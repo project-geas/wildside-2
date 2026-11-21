@@ -1,0 +1,26 @@
+# The player's own disc images and anything extracted or converted from them.
+# Nothing from the retail discs is ever committed or shipped.
+/*.bin
+/*.cue
+/*.chd
+/*.iso
+/*.img
+
+# Godot, .NET and native build output
+.godot/
+.mono/
+bin/
+obj/
+*.import
+*.log
+
+# Local test captures and run output
+/test-results/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Intentional upstream binary dependencies, maintained as a vendored release.
+!/addons/wol_engine/native/bin/
+!/addons/wol_engine/native/bin/*
