@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Wol.Games.Wild2.Installation;
+using Wol.Games.Wild2.Title;
 
 namespace Wol.Games.Wild2.Runtime;
 
@@ -31,7 +32,21 @@ public partial class RetailContent : Node
         Reload();
     }
 
-    public void Reload() => Failure = new RetailInstallation(GlobalRoot).Check();
+    public void Reload()
+    {
+        Failure = new RetailInstallation(GlobalRoot).Check();
+        _title = null;
+    }
+
+    private TitleArt? _title;
+
+    /// <summary>The title screen's pictures, decoded from the installed disc 1 the first time they are asked for.</summary>
+    public TitleArt Title => _title ??= TitleArt.Decode(System.IO.File.ReadAllBytes(
+        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), TitleArt.File)));
+
+    /// <summary>A decoded picture as a Godot image.</summary>
+    public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>
+        Image.CreateFromData(picture.Width, picture.Height, false, Image.Format.Rgba8, picture.Pixels);
 
     /// <summary>Installs both discs' verified files (disc 1 first). Throws with a player-facing message on rejection.</summary>
     public void Install(IReadOnlyList<string> discs, Action<string> progress)

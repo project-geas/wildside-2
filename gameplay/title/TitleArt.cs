@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.IO;
+using Wol.Engine.Imaging;
+using Wol.Games.Wild2.Formats;
+
+namespace Wol.Games.Wild2.Title;
+
+/// <summary>
+/// The title screen's pictures, as EXE/OPENING.EXE on disc 1 holds them compressed (<see cref="Lzss"/>): the 640 by 512
+/// title picture (8 bits a pixel, its 256 colours stored just before it), whose 480 shown lines carry the logo and
+/// copyright and whose last 32 lines the PUSH START BUTTON sprite; and the title's 256 by 256 font sheet, four 1-bit
+/// glyph sets in one 4-bit picture, of which the third bit is the small set the menu is written in.
+/// </summary>
+public sealed class TitleArt
+{
+    public const string File = "EXE/OPENING.EXE";
+    private const int FontStream = 0xA04, Palette = 0x4B88, ScreenStream = 0x4D88;
+    public const int Width = 640, Height = 512, ShownLines = 480;
+    /// <summary>Glyph cells of the menu font: 8 pixels wide on a 12-line pitch, 32 codes a row from line 128.</summary>
+    public const int GlyphWidth = 8, GlyphHeight = 12, GlyphTop = 128;
+
+    /// <summary>The whole title picture, transparent where its colour is 0.</summary>
+    public RasterImage Screen { get; }
+    /// <summary>Where the PUSH START BUTTON sprite lies in <see cref="Screen"/>, below the shown lines.</summary>
+    public (int X, int Y, int Width, int Height) PushStart { get; }
+    /// <summary>The menu font: white glyphs on transparency.</summary>
+    public RasterImage Font { get; }
+
+    private TitleArt(RasterImage screen, (int, int, int, int) pushStart, RasterImage font)
+    {
+        Screen = screen;
+        PushStart = pushStart;
+        Font = font;
+    }
+
+    /// <summary>The cell of character <paramref name="code"/> (32 to 126) in <see cref="Font"/>.</summary>
+    public static (int X, int Y) Glyph(char code) => ((code & 31) * GlyphWidth, GlyphTop + (code >> 5) * GlyphHeight);
+
+    /// <summary>Decodes the pictures from the verified OPENING.EXE. Throws <see cref="InvalidDataException"/> when they do not decode.</summary>
+    public static TitleArt Decode(byte[] opening)
+    {
+        byte[] indices = Lzss.Decode(opening, ScreenStream);
+        if (indices.Length != Width * Height) throw new InvalidDataException("The title picture did not decode at its retail size.");
+        var colours = new Rgba32[256];
+        for (int i = 0; i < 256; i++) colours[i] = Colour(BitConverter.ToUInt16(opening, Palette + i * 2));
+        var screen = new RasterImage(Width, Height);
+        for (int i = 0; i < indices.Length; i++) screen.SetPixel(i % Width, i / Width, colours[indices[i]]);
+
+        // The sprite is whatever differs from the background in the lines below the shown picture.
+        var background = screen.Pixel(Width - 1, ShownLines);
+        int left = Width, top = Height, right = -1, bottom = -1;
+        for (int y = ShownLines; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+                if (screen.Pixel(x, y) != background)
+                {
+                    left = Math.Min(left, x); right = Math.Max(right, x);
+                    top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+                }
+        if (right < 0) throw new InvalidDataException("The title picture holds no PUSH START BUTTON sprite.");
+
+        byte[] packed = Lzss.Decode(opening, FontStream);
+        if (packed.Length != 256 * 256 / 2) throw new InvalidDataException("The title font did not decode at its retail size.");
+        var font = new RasterImage(256, 256);
+        for (int i = 0; i < packed.Length * 2; i++)
+        {
+            int nibble = (packed[i / 2] >> (i % 2 * 4)) & 0x0F;
+            font.SetPixel(i % 256, i / 256, (nibble & 0x04) != 0 ? new Rgba32(255, 255, 255) : new Rgba32(0, 0, 0, 0));
+        }
+        return new TitleArt(screen, (left, top, right - left + 1, bottom - top + 1), font);
+    }
+
+    /// <summary>A PlayStation 15-bit colour; 0 is transparent.</summary>
+    private static Rgba32 Colour(ushort value) => value == 0
+        ? new Rgba32(0, 0, 0, 0)
+        : new Rgba32((byte)((value & 31) * 255 / 31), (byte)((value >> 5 & 31) * 255 / 31), (byte)((value >> 10 & 31) * 255 / 31));
+}
