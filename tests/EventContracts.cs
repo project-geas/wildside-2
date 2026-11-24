@@ -249,6 +249,7 @@ public partial class EventContracts : Node
             "an unbound native call is unresolved; zeroed code runs off the image and has no fingerprint");
         NativeFingerprints();
         NativeBehaviours();
+        OpeningNatives();
 
         // Rejections name the slot, the offset and the opcode.
         Rejects(Main().B(0x05), EventFault.UnknownOpcode, Code.Start, 0x05, "an unknown opcode");
@@ -488,6 +489,7 @@ public partial class EventContracts : Node
             GD.Print($"  {(group.Key is { } fingerprint ? $"0x{fingerprint:x16}" : "(none)"),-18} {group.Count(),5} sites in {group.Select(site => site.Slot).Distinct().Count(),3} slots");
         foreach (var group in resolved.GroupBy(site => EventCompiler.NativeName(site.Fingerprint!.Value)).OrderByDescending(group => group.Count()))
             GD.Print($"  bound {group.Key,-28} {group.Count(),5} sites");
+        OpeningCoverage(natives, resolved);
         if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--native-sites=", StringComparison.Ordinal)) is { } dump)
         {
             // slot, call offset, routine address, fingerprint, bound behaviour: for binding work, kept out of the repository.

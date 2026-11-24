@@ -12,7 +12,7 @@ namespace Wol.Games.Wild2.Events;
 /// <remarks>Established from the native routines' code (the user's allowed last resort): the actor lookup helper,
 /// actor_set_tint, actor_set_motion, actor_set_rotation, actor_set_anim, actor_copy_position, actor_change_flags and
 /// cam_focus_actor.</remarks>
-public sealed class FieldActor
+public sealed partial class FieldActor
 {
     /// <summary>The script id of the actor: the byte at +0x0A of the object the entry points to at +0x00.</summary>
     public byte Id;
