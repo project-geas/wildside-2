@@ -111,10 +111,10 @@ public sealed partial class EventCompiler
     [EventNative("slot58.emitter_task", 0x6a66b5dee9e64ef7)]
     private void EmitterTask(EventNativeCall call) =>
         NativeEffect(call, 6, (world, a) => world.Overlay.StartEmitter(world, a[0], a[1], a[2], a[3], a[4], a[5]));
-    /// <summary>C0098(task, actor, x, y, z, step) (slot 21, 21 sites): see <see cref="FieldOverlay.StartTurn"/>.</summary>
+    /// <summary>C0098(task, actor, x, y, z, step) (slot 21, 21 sites): see <see cref="FieldOverlay.StartSlot21Turn"/>.</summary>
     [EventNative("slot21.turn_task", 0xf421791073a265b1)]
     private void TurnTask(EventNativeCall call) =>
-        NativeEffect(call, 6, (world, a) => world.Overlay.StartTurn(world, a[0], a[1], a[2], a[3], a[4], a[5]));
+        NativeEffect(call, 6, (world, a) => world.Overlay.StartSlot21Turn(world, a[0], a[1], a[2], a[3], a[4], a[5]));
 
     /// <summary>C0101(task, amplitude) (slot 38, 20 sites): see <see cref="FieldOverlay.StartHorizontalShake"/>.</summary>
     [EventNative("slot38.shake_x_task", 0x9926c8fc3272ebbb)]
@@ -250,7 +250,7 @@ public sealed partial class EventCompiler
 
     /// <summary>C0333(actor, mask) (slot 30, 4 sites): clears <paramref name="call"/>'s mask bits from the looked-up actor's <see cref="FieldActor.Flags"/>.</summary>
     [EventNative("actor.clear_flags", 0x1f70ca2acefc58ab)]
-    private void ActorClearFlags(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor((short)a[0]).Flags &= ~(uint)a[1]);
+    private void ActorClearFlagWord(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor((short)a[0]).Flags &= ~(uint)a[1]);
     /// <summary>C0330(task) (slot 34, 4 sites): see <see cref="FieldOverlay.ToggleSlot34Task"/>.</summary>
     [EventNative("slot34.task_toggle", 0xb1f6267e9f8774b1)]
     private void Slot34TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot34Task(a[0]));
@@ -484,4 +484,11 @@ public sealed partial class EventCompiler
             case 6: world.Flags[55] = 1; break;
         }
     });
+    /// <summary>
+    /// actor_hop(task, actor, height, count, frames) (slots 6 and 24, 25 sites, for example (4, 42, 12, 3, 8)): see
+    /// <see cref="FieldOverlay.StartHop"/>, whose handler partition 2 bound. Argument order checked against the
+    /// launcher's code: a2 is negated and shifted into the amplitude, a3 is the count, the fifth argument divides 2048.
+    /// </summary>
+    [EventNative("actor.hop", 0x7c03ad199a587c84)]
+    private void ActorHop(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartHop(world, a[0], a[1], a[2], a[3], a[4]));
 }

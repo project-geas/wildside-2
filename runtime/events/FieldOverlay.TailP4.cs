@@ -245,21 +245,21 @@ public sealed partial class FieldOverlay
     /// The parameters of C0098's task (overlay globals): the actor (+0x00), a halfword cleared on start (+0x02), a step
     /// (+0x04), the actor's rotation when it started (+0x08..+0x0C) and the rotation to reach (+0x10..+0x14).
     /// </summary>
-    public short TurnActor, TurnWord2, TurnStep, TurnFromX, TurnFromY, TurnFromZ, TurnToX, TurnToY, TurnToZ;
+    public short Slot21TurnActor, Slot21TurnWord2, Slot21TurnStep, Slot21TurnFromX, Slot21TurnFromY, Slot21TurnFromZ, Slot21TurnToX, Slot21TurnToY, Slot21TurnToZ;
 
     /// <summary>
     /// C0098(task, actor, x, y, z, step) (slot 21, 21 sites, for example (5, 27, 0, 2048, 0, 128)): stops the task when
     /// it runs. Otherwise, when a record is free, starts it and stores the actor, the looked-up actor's current rotation
     /// (<see cref="FieldActor.RotationX"/>…) and the rotation (x, y, z) and step given.
     /// </summary>
-    public void StartTurn(FieldWorld world, int task, int actor, int x, int y, int z, int step)
+    public void StartSlot21Turn(FieldWorld world, int task, int actor, int x, int y, int z, int step)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
         var body = world.Actor(actor);
-        TurnActor = (short)actor; TurnWord2 = 0; TurnStep = (short)step;
-        TurnFromX = body.RotationX; TurnFromY = body.RotationY; TurnFromZ = body.RotationZ;
-        TurnToX = (short)x; TurnToY = (short)y; TurnToZ = (short)z;
+        Slot21TurnActor = (short)actor; Slot21TurnWord2 = 0; Slot21TurnStep = (short)step;
+        Slot21TurnFromX = body.RotationX; Slot21TurnFromY = body.RotationY; Slot21TurnFromZ = body.RotationZ;
+        Slot21TurnToX = (short)x; Slot21TurnToY = (short)y; Slot21TurnToZ = (short)z;
     }
 
     // ---- slot 38: horizontal shake (C0101) -----------------------------------------------------------------------------
