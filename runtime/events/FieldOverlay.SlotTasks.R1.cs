@@ -199,6 +199,45 @@ public sealed partial class FieldOverlay
         return true;
     }
 
+    // ---- slot 28: burst handler (0x089bdbf25e3eab32) over R4's Slot28Burst --------------------------------------------
+
+    /// <summary>
+    /// The handler of slot 28's burst (<see cref="StartSlot28Burst"/>), with the record's phase (+4), count (+6) and
+    /// frames (+8). Phase 0: for 11 frames the display's x offset gains the low byte of shake halfword count &amp; 1, then
+    /// phase 1 starts with the shake halfwords -1, 1, -1, 1; phase 1: 6 frames of that shake, then every frame the
+    /// display offset is put back to 0, 0. Every frame each of the 24 particles is drawn as object resource 501 on a
+    /// circle (x and z gain radius/64 times the cosine and sine of 170 × its index), its radius grows by its step and it
+    /// climbs. Then, once the frames have passed 40, the task ends and the started halfword clears; otherwise they count.
+    /// </summary>
+    [FieldTaskHandler("slot28.burst", 0x089bdbf25e3eab32ul)]
+    internal bool Slot28BurstHandler(FieldWorld world, int record)
+    {
+        short phase = RecordWords[record, 2], count = RecordWords[record, 3];
+        if (phase == 0 && count >= 11)
+        {
+            RecordWords[record, 2] = 1; RecordWords[record, 3] = 0;
+            Slot28BurstShake[0] = -1; Slot28BurstShake[1] = 1; Slot28BurstShake[2] = -1; Slot28BurstShake[3] = 1;
+        }
+        else if (phase == 1 && count >= 6) { world.DisplayX = 0; world.DisplayY = 0; }
+        else if (phase is 0 or 1)
+        {
+            world.DisplayX = (sbyte)(world.DisplayX + (sbyte)Slot28BurstShake[count & 1]);
+            RecordWords[record, 3]++;
+        }
+        for (int i = 0; i < Slot28Burst.Length; i++)
+        {
+            var particle = Slot28Burst[i];
+            int angle = i * 170, radius = particle.Radius >> 6;
+            Draws.Add(new TaskObject(Slot35BurstResource, (short)((particle.X >> 6) + (radius * Cosine(angle) >> 12)), (short)(particle.Y >> 6),
+                (short)((particle.Z >> 6) + (radius * Sine(angle) >> 12)), new ScreenColor(particle.Red, particle.Green, particle.Blue)));
+            particle.Radius = (short)(particle.Radius + particle.RadiusStep);
+            particle.Y += particle.Climb;
+        }
+        if (RecordWords[record, 4] >= 41) { Slot28BurstStarted = 0; return false; }
+        RecordWords[record, 4]++;
+        return true;
+    }
+
     // ---- slot 117: motion blend (launcher 0x05194bfa32cdfa24, handler 0xa8804dba4d3c7cb5) -------------------------------
 
     /// <summary>The record words of the motion blend task: the actor (+4) and the mode (+6).</summary>

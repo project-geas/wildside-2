@@ -144,5 +144,13 @@ public partial class EventContracts
         overlay.StartSlot28(12, 50);
         Expect(overlay.Tasks[1] == 12 && overlay.RecordWords[1, 7] == 12 && overlay.Slot28Marks.All(mark => mark == -1) && overlay.Slot28Actor == 50,
             "slot 28's start takes a record with the id at +0x0E and resets the marks");
+
+        // Slot 28's burst handler over R4's burst state: 42 frames, shaking, then the end.
+        world = TailWorld(0, 41); overlay = world.Overlay;
+        overlay.StartSlot28Burst(world, 5, 41);
+        frames = 0;
+        while (overlay.Slot28BurstHandler(world, 0)) frames++;
+        Expect(frames == 41 && overlay.Slot28BurstStarted == 0 && world.DisplayX == 0 && overlay.Draws.Count == 24 * 42 && overlay.RecordWords[0, 2] == 1,
+            "the burst shakes through both phases, draws 24 objects a frame and ends after 41 counted frames");
     }
 }
