@@ -15,8 +15,9 @@ namespace Wol.Games.Wild2.Tests;
 public partial class EventContracts
 {
     /// <summary>
-    /// Records every <see cref="IFieldStage"/> call. A proxy, so the test keeps compiling as other families add stage
-    /// members; waits are held for the test to complete, or completed at once when <see cref="Satisfied"/> is set.
+    /// The one recording stage of the event checks: records every <see cref="IFieldStage"/> call. A proxy, so the test
+    /// keeps compiling as other families add stage members; a call's receipt (wherever it is among the arguments) is
+    /// held for the test to complete, or completed at once when <see cref="Satisfied"/> is set.
     /// </summary>
     public class StageRecorder : DispatchProxy
     {
@@ -29,7 +30,7 @@ public partial class EventContracts
         {
             args ??= Array.Empty<object?>();
             Calls.Add((method!.Name, args));
-            if (args.LastOrDefault() is PresentationReceipt receipt)
+            if (args.FirstOrDefault(argument => argument is PresentationReceipt) is PresentationReceipt receipt)
             {
                 if (Satisfied) Runtime!.Complete(receipt);
                 else Waits.Add(receipt);

@@ -17,46 +17,30 @@ namespace Wol.Games.Wild2.Tests;
 /// </summary>
 public partial class EventContracts
 {
-    /// <summary>
-    /// A recording <see cref="IFieldStage"/>. It is a dispatch proxy so that stage members other families add do not
-    /// need an implementation here; calling one of them fails the check.
-    /// </summary>
-    public class MessageStage : DispatchProxy
-    {
-        public readonly List<(string Call, PresentationReceipt Receipt, FieldMessage? Message)> Calls = new();
-
-        protected override object? Invoke(MethodInfo? method, object?[]? args)
-        {
-            switch (method?.Name)
-            {
-                case nameof(IFieldStage.ShowMessage): Calls.Add(("show", (PresentationReceipt)args![0]!, (FieldMessage)args[1]!)); return null;
-                case nameof(IFieldStage.CloseMessage): Calls.Add(("close", (PresentationReceipt)args![0]!, null)); return null;
-                default: throw new InvalidOperationException($"the message checks call no stage member {method?.Name}");
-            }
-        }
-    }
-
-    /// <summary>Executes each presented command on the recording stage, completing those that do not own their completion.</summary>
-    private sealed class MessageHost : IFlowPresentation<EventCommand>
+    /// <summary>A program on the shared <see cref="StageRecorder"/>; its calls are read back as message calls.</summary>
+    private sealed class MessageHost
     {
         public readonly FieldWorld World;
-        public readonly IFieldStage Stage = DispatchProxy.Create<IFieldStage, MessageStage>();
+        public readonly StageRecorder Recorder;
         public readonly FlowRuntime<FieldWorld, EventCommand> Runtime;
-        public MessageStage Recorder => (MessageStage)Stage;
 
         public MessageHost(EventScript script, FieldWorld world)
         {
             World = world;
-            Runtime = new FlowRuntime<FieldWorld, EventCommand>(world, script.Programs, this);
+            var stage = DispatchProxy.Create<IFieldStage, StageRecorder>();
+            Recorder = (StageRecorder)(object)stage;
+            var presentation = new RecordingPresentation(stage, world);
+            Runtime = new FlowRuntime<FieldWorld, EventCommand>(world, script.Programs, presentation);
+            presentation.Runtime = Runtime; Recorder.Runtime = Runtime;
         }
 
-        public void Present(in PresentationReceipt receipt, in EventCommand command)
+        /// <summary>The stage calls so far: "show" with its message or "close", and the receipt each waits on.</summary>
+        public List<(string Call, PresentationReceipt Receipt, FieldMessage? Message)> Calls => Recorder.Calls.Select(call => call.Method switch
         {
-            command.Execute(Stage, World, receipt);
-            if (!command.OwnsCompletion) Runtime.Complete(receipt);
-        }
-
-        public void Cancel(in PresentationReceipt receipt) { }
+            nameof(IFieldStage.ShowMessage) => ("show", (PresentationReceipt)call.Arguments[0]!, (FieldMessage?)call.Arguments[1]),
+            nameof(IFieldStage.CloseMessage) => ("close", (PresentationReceipt)call.Arguments[0]!, (FieldMessage?)null),
+            _ => throw new InvalidOperationException($"the message checks call no stage member {call.Method}"),
+        }).ToList();
 
         public void Settle() { for (int tick = 0; tick < 4; tick++) Runtime.AdvanceTick(); }
     }
@@ -110,12 +94,13 @@ public partial class EventContracts
 
         // 0x06 then 0x04: the message waits for the stage, then the close waits for the stage.
         var talk = Host(Main().B(0x03, 0).H(5).B(0x06).B(Ascii("Pooka\r@Hi.\x10\x0c@Bye.")).B(0).B(0x04).B(0x03, 0).H(-9).B(0x00));
-        var calls = talk.Recorder.Calls;
+        var calls = talk.Calls;
         Expect(calls.Count == 1 && calls[0].Call == "show" && talk.Runtime.Status(0) == FlowStatus.AwaitingPresentation, "0x06 shows the message and waits");
         Expect(calls[0].Message!.Placement.Anchor == MessageAnchorKind.Actor && calls[0].Message!.Placement.Actor == 5, "the message opens at the placement 0x03 set");
         Expect(Show(calls[0].Message!.Text) == "Pooka/@Hi.:Button|@Bye.:End Close", "pages, lines and the button break: " + Show(calls[0].Message!.Text));
         Expect(talk.Runtime.Complete(calls[0].Receipt), "the stage completes the message");
         talk.Settle();
+        calls = talk.Calls;
         Expect(calls.Count == 2 && calls[1].Call == "close" && talk.Runtime.Status(0) == FlowStatus.AwaitingPresentation, "0x04 closes the window and waits");
         Expect(talk.Runtime.Complete(calls[1].Receipt), "the stage completes the close");
         talk.Settle();
@@ -139,14 +124,14 @@ public partial class EventContracts
         // Message parameters: a number and a script text with its own page break, drawn in place.
         var parameters = Host(Main().B(0x0F).Imm(1234).B(0x0F).B(0x15).To("title").B(0x06).B(Ascii("\x02 Gella, |\x01|")).B(0).B(0x04).B(0x00)
             .At("title").B(Ascii("Book\x10\x0cTwo")).B(0));
-        var shown = parameters.Recorder.Calls.Single().Message!.Text;
+        var shown = parameters.Calls.Single().Message!.Text;
         Expect(Show(shown) == "<1234> Gella, |Book:Button|Two|:End Close", "parameters are drawn in push order, a text parameter in place: " + Show(shown));
 
         // A menu: the options are the texts var[25..] name; the pick goes to the result register.
         var menuProgram = Host(Main().Set(c => c.B(0x15).To("yes"), c => c.Var(25)).Set(c => c.B(0x15).To("no"), c => c.Var(26))
             .B(0x06).B(Ascii("Read it?\x18" + "2")).B(0).Set(c => c.B(0x11), c => c.Var(0)).B(0x00)
             .At("yes").B(Ascii("Yes")).B(0).At("no").B(Ascii("\x11" + "1No")).B(0));
-        var asked = menuProgram.Recorder.Calls.Single();
+        var asked = menuProgram.Calls.Single();
         Expect(Show(asked.Message!.Text) == "Read it?:End Menu [Yes,<colour1>No]", "the menu's options come from var[25..]: " + Show(asked.Message!.Text));
         Expect(menuProgram.Runtime.Complete(asked.Receipt, 1, FieldMessage.StoreChoice), "the stage completes the menu with the pick");
         menuProgram.Settle();
@@ -154,10 +139,10 @@ public partial class EventContracts
 
         // An inline choice, then its close.
         var choiceProgram = Host(Main().B(0x06).B(Ascii("Go?\rYes\rNo\x1A" + "2")).B(0).B(0x04).Set(c => c.B(0x11), c => c.Var(1)).B(0x00));
-        var offered = choiceProgram.Recorder.Calls.Single();
+        var offered = choiceProgram.Calls.Single();
         Expect(choiceProgram.Runtime.Complete(offered.Receipt, 1, FieldMessage.StoreChoice), "the stage completes the choice with the pick");
         choiceProgram.Settle();
-        Expect(choiceProgram.Recorder.Calls.Count == 2 && choiceProgram.Runtime.Complete(choiceProgram.Recorder.Calls[1].Receipt), "0x04 closes the choice's window");
+        Expect(choiceProgram.Calls.Count == 2 && choiceProgram.Runtime.Complete(choiceProgram.Calls[1].Receipt), "0x04 closes the choice's window");
         choiceProgram.Settle();
         Expect(choiceProgram.World.Variables[1] == 1 && choiceProgram.Runtime.Status(0) == FlowStatus.Complete, "the choice's pick is the result");
 
