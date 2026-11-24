@@ -54,6 +54,39 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/title_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-title
 ```
 
+## Event scripts
+
+The field and story scripts in the installed `disc1/STG/STGEVT.BIN` (120 slots) are compiled into wol-engine flow
+programs (`Wol.Engine.Flow`), which the engine's `FlowRuntime` runs. There is no runtime opcode interpreter: an
+instruction the compiler does not understand is an `EventCompileException` naming the slot, the offset and the opcode.
+The compiler lives in `runtime/events/` because the flow types ship in the Godot-side `WolEngine.dll`.
+
+- `EventSlot.cs` reads one slot: header, pointers P0–P6, entries, init script, u16 address mapping and valid length.
+- `EventCompiler.cs` owns the walk, labels and fix-ups, operand reading, the emission API (`Effect`, `Branch`, `Goto`,
+  `End`, `NotImplemented`) and the single registration point, which collects every `[EventOpcode]` and
+  `[EventNative]` method and rejects duplicates. Subroutine calls are inlined per call site (see `CallContext`).
+- One file per family: `EventCompiler.Control.cs` (0x00, 0x01, 0x09–0x0C), `.Variables.cs` (0x08), `.Arguments.cs`
+  (0x0F–0x11), `.Expressions.cs` (the expression grammar, with the evidence for each operator) and `.Natives.cs`
+  (0x12, 0x13: native routines bound by `(slot, address)`, otherwise unresolved).
+- `FieldWorld.cs` holds the typed state the programs use; `EventCommand.cs` is the presentation payload and the
+  `IFieldStage` boundary.
+- `pending/EventCompiler.PendingXX.cs`: one decode-only handler per opcode whose behaviour is not implemented yet. It
+  reads the instruction's exact operands and compiles to a fault, and the gate counts it.
+
+To implement a family, add `runtime/events/EventCompiler.<Family>.cs` with one `[EventOpcode(code, name)]` method per
+opcode (a parameterless `partial class EventCompiler` method that reads its operands with `U8`/`U16`/`S16`/`U32`/
+`Target`/`Text`/`Expression` and emits flow), delete the `pending/` files of those opcodes (a leftover is rejected as
+a duplicate), add the stage members the family needs to `IFieldStage` and its state to `FieldWorld` in partial files of
+its own, and add synthetic checks to `tests/EventContracts.cs`. A native routine is bound with
+`[EventNative(slot, address, name)]` on a method taking an `EventNativeCall`; its behaviour must come from footage and
+script context, never from the routine's code.
+
+```sh
+# Synthetic bytecode for every control-flow and expression rule, run on the engine's flow runtime; then every entry of
+# every installed slot compiles, with counts of the opcodes not implemented yet and of unresolved natives.
+godot-dotnet --headless --path . res://tests/event_contracts.tscn -- --install-root=/path/to/installation
+```
+
 ## License
 
 AGPL-3.0-only. See [LICENSE](LICENSE). Wild Arms 2 is © Sony Interactive Entertainment; this project contains none

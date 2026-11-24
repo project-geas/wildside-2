@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Godot;
+using Wol.Engine.Flow;
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Installation;
+using Wol.Games.Wild2.Runtime;
+
+namespace Wol.Games.Wild2.Tests;
+
+/// <summary>
+/// Headless checks of the event compiler. Synthetic bytecode (written here, no disc bytes) covers every control-flow
+/// rule, every expression tag and every rejection; the compiled programs run on the engine's flow runtime. Then the
+/// compile-all gate compiles every entry of every slot of the installed STGEVT.BIN (<c>--install-root=</c>) and fails on
+/// any unknown or undecodable instruction, reporting the opcodes that are decoded but not implemented and the native
+/// routines that are unresolved.
+/// </summary>
+public partial class EventContracts : Node
+{
+    public override void _Ready()
+    {
+        try
+        {
+            int checks = Synthetic();
+            GD.Print($"EVENT_CONTRACTS_SYNTHETIC_OK: {checks} checks");
+            var content = GetNode<RetailContent>("/root/RetailContent");
+            if (!content.Installed) throw new InvalidOperationException("the compile-all gate needs an installation (--install-root=): " + content.Failure);
+            Gate(new RetailInstallation(content.GlobalRoot));
+            GetTree().Quit(0);
+        }
+        catch (Exception error)
+        {
+            GD.PrintErr("EVENT_CONTRACTS_FAILED: " + error);
+            GetTree().Quit(1);
+        }
+    }
+
+    // ---- synthetic bytecode ----------------------------------------------------------------------------------------
+
+    /// <summary>A tiny assembler for synthetic slots: bytes, expressions and labelled u16 code addresses.</summary>
+    private sealed class Code
+    {
+        public const int Start = 0x100;
+        private readonly List<byte> _bytes = new();
+        private readonly Dictionary<string, int> _labels = new();
+        private readonly List<(int At, string Label)> _references = new();
+
+        public int Here => Start + _bytes.Count;
+        public Code B(params int[] values) { foreach (int value in values) _bytes.Add((byte)value); return this; }
+        public Code H(int value) => B(value & 0xFF, (value >> 8) & 0xFF);
+        public Code Imm(int value) => B(0x10).H(value);
+        public Code Var(int index) => B(0x13).Imm(index);
+        public Code Flag(int index) => B(0x14).Imm(index);
+        public Code Arg(int index) => B(0x16, index);
+        public Code At(string label) { _labels.Add(label, Here); return this; }
+        public Code To(string label) { _references.Add((_bytes.Count, label)); return H(0); }
+        /// <summary>0x08: <paramref name="value"/>, then the destination.</summary>
+        public Code Set(Action<Code> value, Action<Code> destination) { B(0x08); value(this); destination(this); return this; }
+        public int Offset(string label) => _labels[label];
+
+        /// <summary>A slot image whose header names the label "main" as its one entry and as its init script.</summary>
+        public EventSlot Slot(int validLength = 0x2000)
+        {
+            var image = new byte[EventSlot.Size];
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x08), EventSlot.Base + EventSlot.ScriptStart);
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x0C), (uint)(validLength - EventSlot.ScriptStart));
+            "Sony"u8.CopyTo(image.AsSpan(0x3C));
+            const int table = 0x60;
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x40), EventSlot.Base + table);
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x4C), EventSlot.Base + table + 2);
+            BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(table), EventSlot.AddressOf(_labels["main"]));
+            BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(table + 2), EventSlot.AddressOf(_labels["main"]));
+            var bytes = _bytes.ToArray();
+            foreach (var (at, label) in _references) BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(at), EventSlot.AddressOf(_labels[label]));
+            bytes.AsSpan(0, Math.Min(bytes.Length, image.Length - Start)).CopyTo(image.AsSpan(Start));
+            return new EventSlot(7, image);
+        }
+    }
+
+    private static Code Main() => new Code().At("main");
+
+    private sealed class Stage : IFlowPresentation<EventCommand>
+    {
+        public void Present(in PresentationReceipt receipt, in EventCommand command) => throw new InvalidOperationException("no core instruction presents a command");
+        public void Cancel(in PresentationReceipt receipt) { }
+    }
+
+    private int _checks;
+
+    private void Expect(bool condition, string what)
+    {
+        _checks++;
+        if (!condition) throw new InvalidOperationException(what);
+    }
+
+    /// <summary>Compiles the slot and runs program 0 to its end on the engine runtime.</summary>
+    private FieldWorld Run(Code code, FieldWorld? world = null)
+    {
+        var script = EventCompiler.Compile(code.Slot());
+        world ??= new FieldWorld();
+        var runtime = new FlowRuntime<FieldWorld, EventCommand>(world, script.Programs, new Stage());
+        Expect(runtime.Start(0), "the program starts");
+        for (int tick = 0; tick < 8 && runtime.Status(0) != FlowStatus.Complete; tick++) runtime.AdvanceTick();
+        Expect(runtime.Status(0) == FlowStatus.Complete, $"the program completes, not {runtime.Status(0)}");
+        return world;
+    }
+
+    private void Rejects(Code code, EventFault fault, int offset, byte opcode, string what, int validLength = 0x2000)
+    {
+        try
+        {
+            EventCompiler.Compile(code.Slot(validLength));
+        }
+        catch (EventCompileException error)
+        {
+            Expect(error.Fault == fault && error.Slot == 7 && error.Offset == offset && error.Opcode == opcode,
+                $"{what}: expected {fault} at +0x{offset:X5} opcode 0x{opcode:X2}, got {error.Message}");
+            return;
+        }
+        throw new InvalidOperationException($"{what}: the compiler accepted it");
+    }
+
+    private int Synthetic()
+    {
+        // Binary operators: b op a for the non-commutative ones, with a = 3 and b = 10, then a = b = 4.
+        var binary = new (int Tag, int Different, int Same)[]
+        {
+            (0x00, 0, 1), (0x01, 1, 0), (0x02, 1, 0), (0x03, 1, 1), (0x04, 0, 0), (0x05, 0, 1),
+            (0x06, 3 & 10, 4), (0x07, 3 | 10, 4), (0x08, 3 ^ 10, 0), (0x0A, 13, 8), (0x0B, 7, 0), (0x0C, 30, 16),
+        };
+        var code = Main();
+        for (int i = 0; i < binary.Length; i++)
+        {
+            int tag = binary[i].Tag;
+            code.Set(c => c.B(tag).Imm(3).Imm(10), c => c.Var(i));
+            code.Set(c => c.B(tag).Imm(4).Imm(4), c => c.Var(20 + i));
+        }
+        var world = Run(code.B(0x00));
+        for (int i = 0; i < binary.Length; i++)
+        {
+            Expect(world.Variables[i] == binary[i].Different, $"0x{binary[i].Tag:X2}(3, 10) is {binary[i].Different}, not {world.Variables[i]}");
+            Expect(world.Variables[20 + i] == binary[i].Same, $"0x{binary[i].Tag:X2}(4, 4) is {binary[i].Same}, not {world.Variables[20 + i]}");
+        }
+        world = Run(Main().Set(c => c.B(0x0C).Imm(1024).Imm(256), c => c.Var(0)).Set(c => c.B(0x0B).Imm(5).Imm(-3), c => c.Var(1)).B(0x00));
+        Expect(world.Variables[0] == 262144 && world.Variables[1] == -8, "values are 32-bit and immediates are signed");
+
+        // Unary operators, leaves and stores.
+        var start = new FieldWorld { Result = 11, Gella = 500 };
+        start.Variables[5] = 9; start.Flags[-3] = 1; start.Cells22[-3] = 4; start.Cells26[372] = 1; start.Cells2A[-1] = 6;
+        world = Run(Main()
+            .Set(c => c.B(0x09).Imm(0), c => c.Var(0))
+            .Set(c => c.B(0x09).Imm(5), c => c.Var(1))
+            .Set(c => c.B(0x13).Var(10), c => c.Var(2))                  // var[var[10]] = var[5]
+            .Set(c => c.Imm(7), c => c.Flag(40))                         // a flag stores 0 or 1
+            .Set(c => c.Flag(-3), c => c.Var(3))
+            .Set(c => c.B(0x11), c => c.Var(4))
+            .Set(c => c.B(0x0A).Imm(25).B(0x21), c => c.B(0x21))        // Gella += 25
+            .Set(c => c.B(0x15).H(0xEBF8), c => c.Var(6))
+            .Set(c => c.B(0x22).Imm(-3), c => c.Var(7))
+            .Set(c => c.Imm(12), c => c.B(0x22).Imm(99))
+            .Set(c => c.Imm(5), c => c.B(0x28).Imm(1))
+            .Set(c => c.B(0x26).Imm(372), c => c.Var(8))
+            .Set(c => c.B(0x2A).Imm(-1), c => c.Var(9))
+            .Set(c => c.Imm(42), c => c.B(0x11))
+            .B(0x00), PrepareIndex(start));
+        Expect(world.Variables[0] == 1 && world.Variables[1] == 0, "0x09 is logical not");
+        Expect(world.Variables[2] == 9, "0x13 indexes variables by an expression");
+        Expect(world.Flags[40] == 1 && world.Variables[3] == 1, "0x14 reads and stores flags as 0 or 1, negative flags included");
+        Expect(world.Variables[4] == 11 && world.Result == 42, "leaf 0x11 is the result register and is assignable");
+        Expect(world.Gella == 525, "leaf 0x21 is the money register and is assignable");
+        Expect(world.Variables[6] == 0xEBF8, "leaf 0x15 is the raw u16 address");
+        Expect(world.Variables[7] == 4 && world.Cells22[99] == 12 && world.Cells28[1] == 5, "banks 0x22 and 0x28 read and store");
+        Expect(world.Variables[8] == 1 && world.Variables[9] == 6, "banks 0x26 and 0x2A read");
+
+        // 0x12 random(n) yields 0..n-1.
+        var random = Main().Set(c => c.B(0x12).Imm(6), c => c.Var(0)).B(0x00);
+        var seen = new bool[6];
+        world = new FieldWorld();
+        for (int i = 0; i < 200; i++)
+        {
+            Run(random, world);
+            Expect(world.Variables[0] is >= 0 and < 6, $"random(6) gave {world.Variables[0]}");
+            seen[world.Variables[0]] = true;
+        }
+        Expect(seen.All(value => value), "random(6) reaches every value 0..5");
+
+        // 0x0B: continue at the target when the condition is zero.
+        var choice = Main().B(0x0B).Var(9).To("else").Set(c => c.Imm(1), c => c.Var(0)).B(0x09).To("end")
+            .At("else").Set(c => c.Imm(2), c => c.Var(0)).At("end").B(0x00);
+        var chosen = new FieldWorld(); chosen.Variables[9] = 1;
+        Expect(Run(choice, chosen).Variables[0] == 1, "0x0B falls through on a non-zero condition");
+        Expect(Run(choice).Variables[0] == 2, "0x0B jumps on a zero condition");
+
+        // 0x0C: the body runs into the exit and loops back; 0x0A leaves; a jump to the exit from the body continues.
+        world = Run(Main().At("head").B(0x0C, 0x04).Imm(5).Var(0).To("exit")
+            .Set(c => c.B(0x0A).Imm(1).Var(0), c => c.Var(0))
+            .Set(c => c.B(0x0A).Imm(2).Var(1), c => c.Var(1))
+            .At("exit").B(0x00));
+        Expect(world.Variables[0] == 5 && world.Variables[1] == 10, "0x0C loops while var[0] < 5");
+        world = Run(Main().B(0x0C).Imm(1).To("exit")
+            .Set(c => c.B(0x0A).Imm(1).Var(0), c => c.Var(0))
+            .B(0x0B, 0x00).Imm(3).Var(0).To("skip").B(0x0A).To("exit")
+            .At("skip").Set(c => c.B(0x0A).Imm(1).Var(1), c => c.Var(1))
+            .At("exit").B(0x00));
+        Expect(world.Variables[0] == 3 && world.Variables[1] == 2, "0x0A leaves the loop");
+        world = Run(Main().B(0x0C, 0x04).Imm(4).Var(0).To("exit")
+            .Set(c => c.B(0x0A).Imm(1).Var(0), c => c.Var(0))
+            .B(0x0B, 0x00).Imm(2).Var(0).To("exit")
+            .Set(c => c.B(0x0A).Imm(10).Var(1), c => c.Var(1))
+            .At("exit").B(0x00));
+        Expect(world.Variables[0] == 4 && world.Variables[1] == 10, "a jump to the exit from inside the body tests again");
+        world = Run(Main().B(0x0C, 0x04).Imm(3).Var(0).To("outer")
+            .Set(c => c.B(0x0A).Imm(1).Var(0), c => c.Var(0)).Set(c => c.Imm(0), c => c.Var(1))
+            .B(0x0C, 0x04).Imm(4).Var(1).To("inner")
+            .Set(c => c.B(0x0A).Imm(1).Var(1), c => c.Var(1)).Set(c => c.B(0x0A).Imm(1).Var(2), c => c.Var(2))
+            .At("inner").Set(c => c.B(0x0A).Imm(1).Var(3), c => c.Var(3))
+            .At("outer").B(0x00));
+        Expect(world.Variables[2] == 12 && world.Variables[3] == 3, $"nested loops each loop back to their own head (got {world.Variables[2]}, {world.Variables[3]})");
+
+        // 0x01 / 0x00: inlined subroutines return to each call site; the result register carries a value back.
+        world = Run(Main().B(0x01).To("sub").Set(c => c.B(0x11), c => c.Var(0)).Set(c => c.Imm(0), c => c.B(0x11))
+            .B(0x01).To("sub").Set(c => c.B(0x11), c => c.Var(1)).B(0x00)
+            .At("sub").Set(c => c.B(0x0A).Imm(1).Var(3), c => c.Var(3)).B(0x01).To("leaf").B(0x00)
+            .At("leaf").Set(c => c.Var(3), c => c.B(0x11)).B(0x00));
+        Expect(world.Variables[0] == 1 && world.Variables[1] == 2 && world.Variables[3] == 2, "0x01 calls and 0x00 returns to each call site");
+
+        // 0x10 0x0F 0x01 0x11: arguments are captured when pushed and read in push order; frames nest.
+        var framed = new FieldWorld(); framed.Variables[5] = 40;
+        world = Run(Main().B(0x10).B(0x0F).Imm(30).B(0x0F).Var(5).B(0x01).To("sub").B(0x11)
+            .Set(c => c.Imm(1), c => c.Var(9)).B(0x00)
+            .At("sub").Set(c => c.Imm(0), c => c.Var(5))
+            .Set(c => c.B(0x0B).Arg(0).Arg(1), c => c.Var(0))
+            .B(0x01).To("plain")
+            .B(0x10).B(0x0F).Arg(1).B(0x01).To("inner").B(0x11).B(0x00)
+            .At("plain").Set(c => c.Arg(0), c => c.Var(2)).B(0x00)
+            .At("inner").Set(c => c.Arg(0), c => c.Var(1)).B(0x00), framed);
+        Expect(world.Variables[0] == 10, "arg1 - arg0 = 40 - 30: arguments in push order, captured at the push");
+        Expect(world.Variables[1] == 40 && world.Variables[2] == 30 && world.Variables[9] == 1, "frames nest; a plain call shares its caller's frame");
+
+        // Decoded but not implemented: the opcode compiles, is listed, and faults the program when it runs.
+        var pendingSlot = Main().B(0x06).B('H', 'i', 0).B(0x04).B(0x0F).Imm(5).B(0x06).B(2, 0).B(0x00).Slot();
+        var pending = EventCompiler.Compile(pendingSlot);
+        Expect(pending.Pending.Count == 3 && pending.Pending.Any(site => site.Opcode == 0x06 && site.Offset == Code.Start),
+            "0x06 and 0x04 are listed as decoded but not implemented; a message consumes the parameters 0x0F pushed before it");
+        var faulting = new FlowRuntime<FieldWorld, EventCommand>(new FieldWorld(), pending.Programs, new Stage());
+        faulting.Start(0);
+        try { faulting.Drain(); Expect(false, "a pending opcode faults when it runs"); }
+        catch (InvalidOperationException error) { Expect(error.Message.Contains("+0x00100 opcode 0x06"), "the fault names the instruction: " + error.Message); }
+        Expect(faulting.Status(0) == FlowStatus.Faulted, "the program is faulted");
+        var command = EventCompiler.Compile(Main().Set(c => c.Imm(3), c => c.B(0x22).Imm(-2)).B(0x00).Slot());
+        Expect(command.Pending.Single().What == "write to a command cell", "a write to a negative cell of 0x22 is a pending command");
+        var native = EventCompiler.Compile(Main().B(0x12).H(0x6800).H(0x8014).B(2).Imm(1).Var(0).Set(c => c.B(0x11), c => c.Var(1)).B(0x00).Slot());
+        Expect(native.UnresolvedNatives.Single() == new EventNativeSite(7, Code.Start, 0x80146800), "an unbound native call is unresolved, keyed by slot and address");
+
+        // Rejections name the slot, the offset and the opcode.
+        Rejects(Main().B(0x05), EventFault.UnknownOpcode, Code.Start, 0x05, "an unknown opcode");
+        Rejects(Main().Set(c => c.B(0x30), c => c.Var(0)), EventFault.UnknownOpcode, Code.Start, 0x08, "an unknown expression tag");
+        Rejects(Main().Set(c => c.Imm(1), c => c.Imm(2)), EventFault.BadOperand, Code.Start, 0x08, "a store into an immediate");
+        Rejects(Main().Set(c => c.Arg(0), c => c.Var(0)), EventFault.BadOperand, Code.Start, 0x08, "an argument outside a frame");
+        Rejects(Main().B(0x0F).Imm(1).B(0x00), EventFault.BadOperand, Code.Start + 4, 0x00, "message parameters no message consumes");
+        Rejects(Main().B(0x11), EventFault.BadOperand, Code.Start, 0x11, "0x11 without a frame");
+        Rejects(Main().B(0x03, 0x09), EventFault.BadOperand, Code.Start, 0x03, "an unknown 0x03 mode");
+        Rejects(Main().B(0x13).H(0).H(0x8000).B(0), EventFault.BadOperand, Code.Start, 0x13, "a native outside the slot");
+        Rejects(Main().B(0x09).H(0x5000 + 0x3000), EventFault.BadTarget, Code.Start, 0x09, "a jump outside the valid script");
+        Rejects(Main().B(0x09).To("main"), EventFault.BadOperand, Code.Start, 0x09, "operands past the valid length", Code.Start + 2);
+        var middle = Main().Set(c => c.Imm(1), c => c.Var(0)).B(0x09).H(0x5000 + Code.Start + 1);
+        Rejects(middle, EventFault.BadTarget, Code.Start + 1, 0x00, "a jump into the middle of an instruction", 0x2000);
+        Rejects(Main().B(0x0A).To("main"), EventFault.BadTarget, Code.Start, 0x0A, "0x0A outside a loop");
+        Rejects(Main().At("sub").B(0x01).To("sub"), EventFault.BadTarget, Code.Start, 0x01, "a recursive call");
+        var into = Main().B(0x0B).Var(0).To("loop").B(0x09).To("body").At("loop").B(0x0C).Imm(1).To("exit").At("body").B(0x00).At("exit").B(0x00);
+        Rejects(into, EventFault.BadTarget, Code.Start + 10, 0x0C, "a jump into a loop body from outside");
+        RegistryChecks();
+        return _checks;
+    }
+
+    /// <summary>var[10] = 5, so <c>var[var[10]]</c> reads var[5].</summary>
+    private static FieldWorld PrepareIndex(FieldWorld world) { world.Variables[10] = 5; return world; }
+
+    private void RegistryChecks()
+    {
+        var methods = typeof(EventCompiler).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+        var handlers = methods.Where(method => method.GetCustomAttribute<EventOpcodeAttribute>() != null).ToArray();
+        try { EventCompiler.Register(handlers.Append(handlers[0])); Expect(false, "a duplicate opcode is rejected"); }
+        catch (InvalidOperationException error) { Expect(error.Message.Contains("registered twice"), error.Message); }
+        for (int code = 0; code < 256; code++)
+        {
+            bool framed = code <= 0x29 && code is not (0x05 or 0x07 or 0x14 or 0x28);
+            Expect((EventCompiler.OpcodeName((byte)code) != null) == framed, $"opcode 0x{code:X2} is {(framed ? "" : "not ")}registered");
+        }
+    }
+
+    // ---- the compile-all gate --------------------------------------------------------------------------------------
+
+    private static void Gate(RetailInstallation installation)
+    {
+        int slots = EventSlot.Count(installation), programs = 0;
+        long instructions = 0;
+        var failures = new List<string>();
+        var pending = new HashSet<EventPendingSite>();
+        var natives = new HashSet<EventNativeSite>();
+        foreach (int index in Enumerable.Range(0, slots))
+        {
+            var slot = EventSlot.Read(installation, index);
+            var compiler = new EventCompiler(slot);
+            foreach (int entry in slot.Entries.Append(slot.Init))
+            {
+                try { instructions += compiler.CompileEntry(entry).Length; programs++; }
+                catch (EventCompileException error) { failures.Add(error.Message); }
+            }
+            pending.UnionWith(compiler.Pending);
+            natives.UnionWith(compiler.UnresolvedNatives);
+        }
+        GD.Print($"EVENT_GATE: {slots} slots, {programs} programs, {instructions} flow instructions, {failures.Count} failures");
+        GD.Print("EVENT_GATE: decoded, not yet implemented (distinct sites):");
+        foreach (var group in pending.GroupBy(site => (site.Opcode, site.What)).OrderBy(group => group.Key.Opcode))
+            GD.Print($"  0x{group.Key.Opcode:X2} {group.Key.What,-28} {group.Count(),6}");
+        GD.Print($"EVENT_GATE: unresolved natives: {natives.Select(site => (site.Slot, site.Address)).Distinct().Count()} (slot, address) pairs at {natives.Count} call sites");
+        foreach (var failure in failures.Take(20)) GD.PrintErr("  " + failure);
+        if (slots != 120) throw new InvalidOperationException($"STGEVT.BIN has {slots} slots, not 120");
+        if (failures.Count != 0) throw new InvalidOperationException($"{failures.Count} entries do not compile");
+        GD.Print("EVENT_CONTRACTS_OK: every entry of every slot compiles with no unknown or undecodable instruction");
+    }
+}
