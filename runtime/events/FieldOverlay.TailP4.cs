@@ -932,7 +932,7 @@ public sealed partial class FieldOverlay
         return true;
     }
     /// <summary>The slot whose tasks <see cref="RunTasks"/> is running: handlers that read the slot's data use its image.</summary>
-    public EventSlot? RunningSlot { get; private set; }
+    public EventSlot? RunningSlot { get; internal set; }
 
     private const int MaximumSequenceControls = 0x10000;
 

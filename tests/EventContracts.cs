@@ -320,6 +320,7 @@ public partial class EventContracts : Node
         TailP2Checks();
         TailP4Checks();
         R0Checks();
+        R1Checks();
         R4Checks();
         return _checks;
     }
