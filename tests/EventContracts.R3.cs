@@ -128,5 +128,31 @@ public partial class EventContracts
         world = R3World(); world.Actors[1].Position.Set(-(50 << 8), 0, 0); overlay = world.Overlay;
         overlay.StartRing(world, 3, 7); overlay.RingHandler(world, 0);
         Expect(overlay.Draws.OfType<TaskFieldQuad>().First().V2.Y == -1, "a point with a negative x packs y as -1, as the retail word does");
+
+        // The move handler interpolates, frees an entry at the end and ends the task when none moves.
+        world = R3World(); overlay = world.Overlay;
+        overlay.StartMove(world, 4, 7, 100, 0, 0, 2048, 1);
+        Expect(overlay.MoveHandler(world, 0) && world.Actor(7).Position.X == 10 << 8, "the first frame places the actor at its start");
+        Expect(overlay.MoveHandler(world, 0) && world.Actor(7).Position.X == 55 << 8 && overlay.Moves[0].Active == 0, "the second at half way, and the entry ends");
+        world.Variables[0] = 3;
+        Expect(!overlay.MoveHandler(world, 0) && world.Variables[0] == 0, "with no entry left var[0] clears and the task ends");
+
+        // Slot 31's selection.
+        world = R3World(); overlay = world.Overlay;
+        var codes = new byte[36];
+        (int, int)[] pairs = [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10), (11, 12)];
+        Expect(overlay.SelectSlot31(world, codes, pairs, 52) is null && overlay.Slot31 is { Selected: 1, Code: 0, PairA: 0 } && world.Variables[5] == 1,
+            "selecting an actor sets its code and var[5]");
+        codes[60 - 46] = 3;
+        overlay.SelectSlot31(world, codes, pairs, 60);
+        Expect(overlay.Slot31 is { Code: 3, PairA: 1, PairB: 2 }, "a second selection keeps the previous code's colour pair");
+        Expect(overlay.SelectSlot31(world, codes, pairs, -1) == unchecked((int)0x80150000) && overlay.Slot31.Selected == 0, "-1 clears the selection");
+        overlay.StartSlot31Selection(world, 13);
+        Expect(overlay.Tasks[0] == 13 && overlay.RecordWords[0, 3] == -60 && overlay.Slot31 is { Word7A8C: -1, Word7C12: 3, PairA: 0 }, "the selection task starts reset");
+        world.Actors.Add(new FieldActor { Id = 122 });
+        overlay.StartSlot31Carry(world, 15, 122, -32, 60);
+        Expect(world.Actor(122).Flags50 == 0x200 && overlay.Slot31CarryStep == -8192 && overlay.Slot31CarryQuotient == -136, "the carry task marks the actor and divides its step");
+        overlay.StartSlot31Carry(world, 15, 122, -32, 60);
+        Expect(world.Actor(122).Flags50 == 0, "and stopping it clears the mark");
     }
 }
