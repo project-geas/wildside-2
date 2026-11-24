@@ -37,6 +37,45 @@ public sealed partial class EventCompiler
         NativeEffect(call, 1, (world, a) => { var actor = world.Actor(a[0]); actor.Animation = (short)(actor.Animation ^ 0x8000); });
 
     /// <summary>
+    /// <c>actor_6_clear_tint()</c>: actor 6's tint (<see cref="FieldActor.TintRed"/>…, the bytes actor_set_tint
+    /// writes) to 0; the routine names the actor itself. Script context: slot 72 +0x1EF3, just before a task is started
+    /// with argument 9.
+    /// </summary>
+    [EventNative("actor.clear_tint_6", 0x91e93a6a9a396ae4)]
+    private void ActorClearTint6(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        var actor = world.Actor(6);
+        actor.TintRed = actor.TintGreen = actor.TintBlue = 0;
+    });
+
+    /// <summary>
+    /// <c>actor_flag50_40(actor, on)</c>: sets (non-zero) or clears bit 0x40 of the actor's
+    /// <see cref="FieldActor.Flags50"/>, the word actor_change_flags also edits. What the bit does is not established.
+    /// Script context: slot 23 +0x30DC sets it on Musketeer 67 as he says "That clumsy fool!" and +0x310D clears it after
+    /// that page.
+    /// </summary>
+    [EventNative("actor.flag50_40", 0xc84dd5f8864c284a)]
+    private void ActorFlag50Bit40(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.Flags50 = (ushort)(a[1] != 0 ? actor.Flags50 | 0x40 : actor.Flags50 & ~0x40);
+    });
+
+    /// <summary>
+    /// <c>actor_slot_yaw(index, yaw)</c>: <see cref="FieldActor.RotationY"/> of the actor at table index <c>index</c>
+    /// (no lookup by id: the routine indexes the table directly) becomes <c>yaw</c>. Script context: slot 1 +0x1C69
+    /// passes 85 and 3071 right after actor_set_anim(85, 1) and the animation toggle on actor 85, so the script uses
+    /// the id as the index; an index outside the table faults here.
+    /// </summary>
+    [EventNative("actor.index_yaw", 0x23af72802d0d69aa)]
+    private void ActorIndexYaw(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
+    {
+        if (a[0] < 0 || a[0] >= world.Actors.Count)
+            throw new System.InvalidOperationException($"actor table index {a[0]} is outside the {world.Actors.Count} actors.");
+        world.Actors[a[0]].RotationY = (short)a[1];
+    });
+
+    /// <summary>
     /// <c>actor_model_colour(actor, red, green, blue)</c>: the actor's three model colour bytes, or the field's
     /// (<see cref="FieldWorld.FieldRed"/>…) for actor 0. Script context: slot 2 +0x277D sets the Posse Leader's to
     /// (0, 0, 0) right after placing him (+0x2768).
