@@ -254,7 +254,9 @@ public partial class EventContracts : Node
         var command = EventCompiler.Compile(Main().Set(c => c.Imm(3), c => c.B(0x22).Imm(-2)).B(0x00).Slot());
         Expect(command.Pending.Single().What == "write to a command cell", "a write to a negative cell of 0x22 is a pending command");
         var native = EventCompiler.Compile(Main().B(0x12).H(0x6800).H(0x8014).B(2).Imm(1).Var(0).Set(c => c.B(0x11), c => c.Var(1)).B(0x00).Slot());
-        Expect(native.UnresolvedNatives.Single() == new EventNativeSite(7, Code.Start, 0x80146800), "an unbound native call is unresolved, keyed by slot and address");
+        Expect(native.UnresolvedNatives.Single() == new EventNativeSite(7, Code.Start, 0x80146800, null),
+            "an unbound native call is unresolved; zeroed code runs off the image and has no fingerprint");
+        NativeFingerprints();
 
         // Rejections name the slot, the offset and the opcode.
         Rejects(Main().B(0x05), EventFault.UnknownOpcode, Code.Start, 0x05, "an unknown opcode");
@@ -275,6 +277,57 @@ public partial class EventContracts : Node
         Rejects(into, EventFault.BadTarget, Code.Start + 10, 0x0C, "a jump into a loop body from outside");
         RegistryChecks();
         return _checks;
+    }
+
+    // ---- native fingerprints ---------------------------------------------------------------------------------------
+
+    private static uint Lui(int rt, int half) => 15u << 26 | (uint)rt << 16 | (uint)(half & 0xFFFF);
+    private static uint IType(int op, int rs, int rt, int immediate) => (uint)op << 26 | (uint)rs << 21 | (uint)rt << 16 | (uint)(immediate & 0xFFFF);
+    private static uint Jal(uint target) => 3u << 26 | (target >> 2 & 0x3FFFFFF);
+    private const uint JrRa = 31u << 21 | 8, Nop = 0;
+    private const int V0 = 2, A0 = 4, A1 = 5;
+
+    /// <summary>
+    /// A synthetic routine at slot offset <paramref name="at"/>: it loads the slot global at <paramref name="global"/>,
+    /// adds <paramref name="constant"/> to a0 and calls a leaf at <paramref name="at"/> + 0x40 that returns
+    /// <paramref name="leaf"/>. Only these MIPS words are written; no disc bytes.
+    /// </summary>
+    private static EventSlot Routine(int at, uint global, int constant, int leaf)
+    {
+        var code = Main().B(0x00).Slot(0x4000);
+        var image = code.Image.ToArray();
+        uint address = EventSlot.Base + (uint)at;
+        int low = (short)(global & 0xFFFF);
+        uint[] words =
+        [
+            Lui(V0, (int)((global - (uint)low) >> 16)), IType(35, V0, V0, low), IType(9, A0, A0, constant),
+            Jal(address + 0x40), Nop, JrRa, Nop,
+        ];
+        for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at + 4 * i), words[i]);
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at + 0x40), IType(9, 0, V0, leaf));
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at + 0x44), JrRa);
+        return new EventSlot(7, image);
+    }
+
+    private void NativeFingerprints()
+    {
+        ulong? Of(int at, uint global, int constant, int leaf) => Routine(at, global, constant, leaf).NativeFingerprint(EventSlot.Base + (uint)at);
+        ulong? reference = Of(0x2000, 0x80148000, 1, 7);
+        Expect(reference != null, "a routine inside the image has a fingerprint");
+        Expect(Of(0x3000, 0x8015A010, 1, 7) == reference, "the same code at another address with another slot global has the same fingerprint");
+        Expect(Of(0x2000, 0x80148000, 2, 7) != reference, "another constant gives another fingerprint");
+        Expect(Of(0x2000, 0x80148000, 1, 8) != reference, "a different callee gives another fingerprint");
+        Expect(Of(0x2000, 0x80010000, 1, 7) != reference, "an executable address is kept, not normalised");
+        var slot = Routine(0x3FF0, 0x80148000, 1, 7);
+        Expect(slot.NativeFingerprint(EventSlot.Base + 0x3FF0) == null, "a routine that runs past the valid image has no fingerprint");
+        Expect(EventCompiler.NativeName(reference!.Value) == null, "an unbound fingerprint has no behaviour");
+        var methods = typeof(EventCompiler).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+        var bindings = methods.Where(method => method.GetCustomAttribute<EventNativeAttribute>() != null).ToArray();
+        if (bindings.Length > 0)
+        {
+            try { EventCompiler.Register(bindings.Append(bindings[0])); Expect(false, "a fingerprint bound twice is rejected"); }
+            catch (InvalidOperationException error) { Expect(error.Message.Contains("bound twice"), error.Message); }
+        }
     }
 
     /// <summary>var[10] = 5, so <c>var[var[10]]</c> reads var[5].</summary>
@@ -302,6 +355,7 @@ public partial class EventContracts : Node
         var failures = new List<string>();
         var pending = new HashSet<EventPendingSite>();
         var natives = new HashSet<EventNativeSite>();
+        var resolved = new HashSet<EventNativeSite>();
         foreach (int index in Enumerable.Range(0, slots))
         {
             var slot = EventSlot.Read(installation, index);
@@ -313,12 +367,29 @@ public partial class EventContracts : Node
             }
             pending.UnionWith(compiler.Pending);
             natives.UnionWith(compiler.UnresolvedNatives);
+            resolved.UnionWith(compiler.ResolvedNatives);
         }
         GD.Print($"EVENT_GATE: {slots} slots, {programs} programs, {instructions} flow instructions, {failures.Count} failures");
         GD.Print("EVENT_GATE: decoded, not yet implemented (distinct sites):");
         foreach (var group in pending.GroupBy(site => (site.Opcode, site.What)).OrderBy(group => group.Key.Opcode))
             GD.Print($"  0x{group.Key.Opcode:X2} {group.Key.What,-28} {group.Count(),6}");
-        GD.Print($"EVENT_GATE: unresolved natives: {natives.Select(site => (site.Slot, site.Address)).Distinct().Count()} (slot, address) pairs at {natives.Count} call sites");
+        int sites = natives.Count + resolved.Count;
+        GD.Print($"EVENT_GATE: natives resolved at {resolved.Count} of {sites} call sites ({100.0 * resolved.Count / Math.Max(1, sites):F1}%), " +
+            $"{resolved.Select(site => (site.Slot, site.Address)).Distinct().Count()} (slot, address) pairs");
+        GD.Print($"EVENT_GATE: unresolved natives: {natives.Select(site => (site.Slot, site.Address)).Distinct().Count()} (slot, address) pairs at {natives.Count} call sites, " +
+            $"{natives.Select(site => site.Fingerprint).Distinct().Count()} fingerprints; the most called:");
+        foreach (var group in natives.GroupBy(site => site.Fingerprint).OrderByDescending(group => group.Count()).ThenBy(group => group.Key).Take(25))
+            GD.Print($"  {(group.Key is { } fingerprint ? $"0x{fingerprint:x16}" : "(none)"),-18} {group.Count(),5} sites in {group.Select(site => site.Slot).Distinct().Count(),3} slots");
+        foreach (var group in resolved.GroupBy(site => EventCompiler.NativeName(site.Fingerprint!.Value)).OrderByDescending(group => group.Count()))
+            GD.Print($"  bound {group.Key,-28} {group.Count(),5} sites");
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--native-sites=", StringComparison.Ordinal)) is { } dump)
+        {
+            // slot, call offset, routine address, fingerprint, bound behaviour: for binding work, kept out of the repository.
+            var lines = natives.Concat(resolved).OrderBy(site => site.Slot).ThenBy(site => site.Offset).Select(site =>
+                $"{site.Slot}\t0x{site.Offset:X5}\t0x{site.Address:X8}\t{(site.Fingerprint is { } fingerprint ? $"0x{fingerprint:x16}" : "-")}\t" +
+                (site.Fingerprint is { } bound ? EventCompiler.NativeName(bound) ?? "-" : "-"));
+            System.IO.File.WriteAllLines(dump["--native-sites=".Length..], lines.Prepend("slot\toffset\taddress\tfingerprint\tbehaviour"));
+        }
         foreach (var failure in failures.Take(20)) GD.PrintErr("  " + failure);
         if (slots != 120) throw new InvalidOperationException($"STGEVT.BIN has {slots} slots, not 120");
         if (failures.Count != 0) throw new InvalidOperationException($"{failures.Count} entries do not compile");

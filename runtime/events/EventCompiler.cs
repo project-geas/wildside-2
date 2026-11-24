@@ -13,8 +13,11 @@ namespace Wol.Games.Wild2.Events;
 /// <summary>A decoded instruction that has no behaviour yet: it compiles to a fault, and the compile-all gate counts it.</summary>
 public readonly record struct EventPendingSite(int Slot, int Offset, byte Opcode, string What);
 
-/// <summary>A native call (opcode 0x12 or 0x13) whose routine has no <see cref="EventNativeAttribute"/> binding yet.</summary>
-public readonly record struct EventNativeSite(int Slot, int Offset, uint Address);
+/// <summary>
+/// A native call (opcode 0x12 or 0x13): the routine's absolute address and its <see cref="EventSlot.NativeFingerprint"/>
+/// (null when its code cannot be followed).
+/// </summary>
+public readonly record struct EventNativeSite(int Slot, int Offset, uint Address, ulong? Fingerprint);
 
 /// <summary>Every entry of one slot compiled: <see cref="Programs"/> holds the P0 entries in table order, then the init script.</summary>
 public sealed record EventScript(EventSlot Slot, Program[] Programs, IReadOnlyCollection<EventPendingSite> Pending, IReadOnlyCollection<EventNativeSite> UnresolvedNatives)
@@ -74,22 +77,24 @@ public sealed partial class EventCompiler
 
     // ---- registration ----------------------------------------------------------------------------------------------
 
-    internal sealed record Registry(Action<EventCompiler>?[] Handlers, string?[] Names, Dictionary<(int Slot, uint Address), Action<EventCompiler, EventNativeCall>> Natives);
+    internal sealed record Registry(Action<EventCompiler>?[] Handlers, string?[] Names, Dictionary<ulong, Action<EventCompiler, EventNativeCall>> Natives,
+        Dictionary<ulong, string> NativeNames);
 
     private static readonly Registry Registered = Register(typeof(EventCompiler).GetMethods(
         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly));
 
     /// <summary>
-    /// The single registration point: one handler per opcode and one binding per (slot, native address). A second
-    /// handler for an opcode or native, or a handler with the wrong shape, is rejected.
+    /// The single registration point: one handler per opcode and one binding per native fingerprint. A second
+    /// handler for an opcode or fingerprint, or a handler with the wrong shape, is rejected.
     /// </summary>
     internal static Registry Register(IEnumerable<MethodInfo> methods)
     {
         var handlers = new Action<EventCompiler>?[256];
         var names = new string?[256];
         var owners = new MethodInfo?[256];
-        var natives = new Dictionary<(int, uint), Action<EventCompiler, EventNativeCall>>();
-        var nativeOwners = new Dictionary<(int, uint), MethodInfo>();
+        var natives = new Dictionary<ulong, Action<EventCompiler, EventNativeCall>>();
+        var nativeNames = new Dictionary<ulong, string>();
+        var nativeOwners = new Dictionary<ulong, MethodInfo>();
         foreach (var method in methods)
         {
             if (method.GetCustomAttribute<EventOpcodeAttribute>() is { } opcode)
@@ -102,23 +107,31 @@ public sealed partial class EventCompiler
                 handlers[opcode.Code] = method.CreateDelegate<Action<EventCompiler>>();
                 names[opcode.Code] = opcode.Name;
             }
-            foreach (var native in method.GetCustomAttributes<EventNativeAttribute>())
+            if (method.GetCustomAttribute<EventNativeAttribute>() is { } native)
             {
                 var parameters = method.GetParameters();
                 if (method.IsStatic || method.ReturnType != typeof(void) || parameters.Length != 1 || parameters[0].ParameterType != typeof(EventNativeCall))
                     throw new InvalidOperationException($"Native binding {method.Name} must be an instance method taking one EventNativeCall.");
-                var key = (native.Slot, native.Address);
-                if (nativeOwners.TryGetValue(key, out var previous))
-                    throw new InvalidOperationException($"Native {native.Address:X8} of slot {native.Slot} is bound twice: {previous.Name} and {method.Name}.");
-                nativeOwners.Add(key, method);
-                natives.Add(key, method.CreateDelegate<Action<EventCompiler, EventNativeCall>>());
+                if (native.Fingerprints.Length == 0) throw new InvalidOperationException($"Native binding {method.Name} lists no fingerprint.");
+                var binding = method.CreateDelegate<Action<EventCompiler, EventNativeCall>>();
+                foreach (ulong fingerprint in native.Fingerprints)
+                {
+                    if (nativeOwners.TryGetValue(fingerprint, out var previous))
+                        throw new InvalidOperationException($"Native fingerprint {fingerprint:x16} is bound twice: {previous.Name} and {method.Name}.");
+                    nativeOwners.Add(fingerprint, method);
+                    natives.Add(fingerprint, binding);
+                    nativeNames.Add(fingerprint, native.Name);
+                }
             }
         }
-        return new Registry(handlers, names, natives);
+        return new Registry(handlers, names, natives, nativeNames);
     }
 
     /// <summary>The name of the handler registered for a statement opcode, or null when none is.</summary>
     public static string? OpcodeName(byte opcode) => Registered.Names[opcode];
+
+    /// <summary>The name of the native behaviour bound to a fingerprint, or null when none is.</summary>
+    public static string? NativeName(ulong fingerprint) => Registered.NativeNames.GetValueOrDefault(fingerprint);
 
     // ---- per-slot state ----------------------------------------------------------------------------------------------
 
@@ -129,9 +142,12 @@ public sealed partial class EventCompiler
     private readonly HashSet<(int From, int To)> _edges = new();
     private readonly HashSet<EventPendingSite> _pending = new();
     private readonly HashSet<EventNativeSite> _unresolved = new();
+    private readonly HashSet<EventNativeSite> _resolved = new();
 
     public IReadOnlyCollection<EventPendingSite> Pending => _pending;
     public IReadOnlyCollection<EventNativeSite> UnresolvedNatives => _unresolved;
+    /// <summary>The native call sites compiled by a binding.</summary>
+    public IReadOnlyCollection<EventNativeSite> ResolvedNatives => _resolved;
 
     // ---- per-program state ---------------------------------------------------------------------------------------------
 

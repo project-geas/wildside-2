@@ -26,7 +26,7 @@ namespace Wol.Games.Wild2.Events;
 /// <see cref="Base"/> + offset).</item>
 /// </list>
 /// </remarks>
-public sealed class EventSlot
+public sealed partial class EventSlot
 {
     /// <summary>The installed file, relative to disc 1's folder. Disc 2's copy is byte-identical.</summary>
     public const string File = "STG/STGEVT.BIN";
