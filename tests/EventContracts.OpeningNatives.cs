@@ -69,15 +69,15 @@ public partial class EventContracts
 
         // Sides compare whole map units, rounded towards zero; placement treats actor 0 as the player.
         var origin = new FieldPoint();
-        world.Player.Set(256, 0, 256);
+        world.Leader.Position.Set(256, 0, 256);
         Expect(world.SideOf(origin) == 3, "player at higher x and z");
-        world.Player.Set(255, 0, -255);
+        world.Leader.Position.Set(255, 0, -255);
         Expect(world.SideOf(origin) == 0, "less than a unit apart is the same unit");
-        world.Player.Set(-10, 0, 0);
+        world.Leader.Position.Set(-10, 0, 0);
         var reference = new FieldPoint(); reference.Set(-300, 0, 600);
         Expect(world.SideOf(reference) == 2, "negative positions round towards zero");
         world.Actors.Add(new FieldActor { Id = 0 }); world.Actors.Add(actor);
-        Expect(world.PlacementOf(0) == world.Player && world.PlacementOf(3) == actor.Position && world.PlacementOf(9) == world.Actors[0].Position,
+        Expect(world.PlacementOf(0) == world.Leader.Position && world.PlacementOf(3) == actor.Position && world.PlacementOf(9) == world.Actors[0].Position,
             "placement names the player for 0, otherwise the looked-up actor");
 
         // The behaviours are registered under their names.

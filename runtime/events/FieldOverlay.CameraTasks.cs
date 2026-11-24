@@ -306,7 +306,7 @@ public sealed partial class FieldOverlay
         switch (mode)
         {
             case 0:
-                var point = actor == 0 ? world.Player : world.Actor(actor).Position;
+                var point = world.Actor(actor == 0 ? EventActor.Leader : EventActor.WithId(actor)).Position;
                 GlideEndX = (short)(point.X / 256 + x); GlideEndY = (short)(point.Y / 256 + y); GlideEndZ = (short)(point.Z / 256 + z);
                 break;
             case 1: GlideEndX = (short)(GlideStartX + x); GlideEndY = (short)(GlideStartY + y); GlideEndZ = (short)(GlideStartZ + z); break;

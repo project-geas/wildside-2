@@ -76,7 +76,7 @@ public partial class EventContracts
 
         // cam_move_curve: to an actor at a step; the last frame stops short.
         world = new FieldWorld(); overlay = world.Overlay; camera = world.Camera;
-        world.Player.Set(2560, 0, 0);
+        world.Leader.Position.Set(2560, 0, 0);
         overlay.GlideCamera(world, 6, 0, 0, 0, 0, 2048, 0);
         overlay.CameraGlideHandler(world, 0);
         Expect(overlay.CameraGlideHandler(world, 0) == false && camera.FocusTarget.X == 1280 && world.Variables[0] == 0,
@@ -84,7 +84,7 @@ public partial class EventContracts
 
         // Tracking without an offset.
         world = new FieldWorld(); overlay = world.Overlay;
-        world.Player.Set(5, 6, 7);
+        world.Leader.Position.Set(5, 6, 7);
         overlay.TrackCameraSimply(4, 0);
         Expect(overlay.Tasks[0] == 4 && overlay.CameraTrackSimpleHandler(world, 0) && world.Camera.FocusTarget.Z == 7 && world.Camera.FocusApplied.Z == 0,
             "track_actor_simple eases toward its actor");

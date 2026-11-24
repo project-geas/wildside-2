@@ -65,15 +65,15 @@ public sealed partial class FieldWorld
     public short PlayerPointX, PlayerPointY, PlayerPointZ;
 
     /// <summary>
-    /// The position the placement routines name: <see cref="Player"/> for actor 0 (they read the player's record
-    /// through the game state for 0), otherwise the looked-up actor's.
+    /// The position the placement routines name: the <see cref="Leader"/>'s for actor 0 (they read the player's record
+    /// through the game state for 0), otherwise the id's.
     /// </summary>
-    public FieldPoint PlacementOf(int actor) => actor == 0 ? Player : Actor(actor).Position;
+    public FieldPoint PlacementOf(int actor) => Actor(actor == 0 ? EventActor.Leader : EventActor.WithId(actor)).Position;
 
     /// <summary>
     /// The side of <paramref name="reference"/> that the player is on: bit 1 when the reference is at a lower x, bit 0
     /// when it is at a lower z, comparing whole map units (rounded towards zero).
     /// </summary>
     public int SideOf(FieldPoint reference) =>
-        (reference.X / 256 < Player.X / 256 ? 2 : 0) | (reference.Z / 256 < Player.Z / 256 ? 1 : 0);
+        (reference.X / 256 < Leader.Position.X / 256 ? 2 : 0) | (reference.Z / 256 < Leader.Position.Z / 256 ? 1 : 0);
 }

@@ -174,6 +174,23 @@ public partial class EventContracts
                 && (ActorSetup)setups[1].Arguments[1]! == new ActorSetup(new(ActorCoordinateKind.Value, 160), ActorCoordinate.Keep, ActorCoordinate.Keep,
                     new(ActorFacingKind.Direction, 11), null, null), "for the leader the facing is a direction and the behaviour is ignored");
         }
+        // 0x19 changes the world's actor state, the same entries the native actor routines use.
+        {
+            var world = new FieldWorld();
+            world.Leader.Position.Set(5 << 8 | 0x40, 0, 0);
+            world.Actors.Add(new FieldActor { Id = 1 }); world.Actors.Add(new FieldActor { Id = 0x48 }); world.Actors.Add(new FieldActor { Id = 0x48 });
+            world.Actors[1].Position.Set(7, 7, 7);
+            Present(Main().B(0x19).H(0x48).H(-2).H(-1).H(100).B(9).H(512).B(3)
+                .B(0x19).H(0).H(160).H(-1).H(-1).B(11).H(-1).B(0).B(0x00), world);
+            Expect(world.Actors.Skip(1).All(actor => actor.Position.X == 5 << 8 && actor.Position.Z == 100 << 8 && actor.Facing == new ActorFacing(ActorFacingKind.Direction, 2)
+                && actor.Speed == 512 && actor.Behaviour == 3) && world.Actors[1].Position.Y == 7 && world.Actors[0].Position.X == 0,
+                "0x19 sets up every actor with the id: the leader's whole-unit axis, a value in 24.8, the facing, speed and behaviour");
+            Expect(world.Leader.Position.X == 160 << 8 && world.Leader.Facing == new ActorFacing(ActorFacingKind.Direction, 11), "0x19 actor 0 sets up the leader");
+            world.RunningActor = 2;
+            Expect(world.Actor(EventActor.Current) == world.Actors[2] && world.Actor(EventActor.Leader) == world.Leader && world.Actor(EventActor.WithId(99)) == world.Actors[0]
+                && world.PositionOf(-1) == world.Leader.Position && world.PlacementOf(0) == world.Leader.Position,
+                "one resolution: the running actor, the leader, an id (an unknown one names entry 0), and the natives' encodings of the leader");
+        }
         Expect(ActorFacing.FromMask(0) == ActorFacing.Clear && ActorFacing.FromMask(3) == ActorFacing.Clear && ActorFacing.FromMask(5).Direction == 14, "masks map to directions");
 
         // 0x1A: motions.

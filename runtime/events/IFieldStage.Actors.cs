@@ -9,7 +9,8 @@ public partial interface IFieldStage
     /// <summary>0x0D: the leader enters <paramref name="entry"/>'s field, or is placed in this one.</summary>
     void EnterField(in FieldEntry entry);
 
-    /// <summary>0x19: places, turns and configures <paramref name="actor"/> (every actor with the id).</summary>
+    /// <summary>0x19: places, turns and configures <paramref name="actor"/> (every actor with the id). The world has
+    /// already applied <paramref name="setup"/> to its entries (<see cref="FieldWorld.SetUpActor"/>); the stage shows it.</summary>
     void SetUpActor(EventActor actor, in ActorSetup setup);
 
     /// <summary>
@@ -26,7 +27,8 @@ public partial interface IFieldStage
     /// <summary>0x1A with mode 0xFF: pauses <paramref name="actor"/>'s motion, or resumes it when paused.</summary>
     void ToggleActorMotionPause(EventActor actor);
 
-    /// <summary>0x1B: <paramref name="actor"/> starts running <paramref name="steps"/> (replacing any list it runs).</summary>
+    /// <summary>0x1B: <paramref name="actor"/> starts running <paramref name="steps"/> (replacing any list it runs). The
+    /// stage moves the actor's entry of <see cref="FieldWorld.Actors"/> (or the <see cref="FieldWorld.Leader"/>) as it goes.</summary>
     void RunActorSteps(EventActor actor, ActorStepList steps);
 
     /// <summary>0x0E -13 with an id of 1000 or more: <paramref name="actor"/>'s repeating list stops at its end.</summary>

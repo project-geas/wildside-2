@@ -459,13 +459,13 @@ public partial class EventContracts : Node
         Expect(actor.Flags == 0xFFFF8001 && actor.Flags50 == 4, "the low mask is sign-extended; word50 is 16 bits");
         actor.ChangeFlags(0, 1, 0x8000, 4);
         Expect(actor.Flags == 0x7FFF8000 && actor.Flags50 == 0, "clear removes the mask");
-        world.Player.Set(1, 2, 3);
+        world.Leader.Position.Set(1, 2, 3);
         world.PositionOf(0x1FFFF).CopyFrom(world.PositionOf(5));
-        Expect(world.Player is { X: 0, Y: 0, Z: 0 }, "-1 as 16 bits is the player");
+        Expect(world.Leader.Position is { X: 0, Y: 0, Z: 0 }, "-1 as 16 bits is the player");
         world.Actors[3].Position.Set(4, 5, 6);
         world.PositionOf(7).CopyFrom(world.PositionOf(5));
         Expect(world.Actors[0].Position is { X: 4, Y: 5, Z: 6 }, "copy position copies the three coordinates");
-        world.Player.Set(1000, 2000, 3000);
+        world.Leader.Position.Set(1000, 2000, 3000);
         world.FocusCamera(0, 0, 1, 2, -1);
         Expect(world.Camera.FocusTarget is { X: 1256, Y: 2512, Z: 2744 } && world.Camera.FocusApplied.X == 1256, "actor 0 focuses the player plus offsets << 8");
         world.FocusCamera(5, FieldCamera.TargetOnly, 0, 0, 0);

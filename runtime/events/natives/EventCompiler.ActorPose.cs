@@ -144,7 +144,7 @@ public sealed partial class EventCompiler
     private void PlayerBesideActor50(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
     {
         var reference = world.Actor(50).Position;
-        world.Player.Set(reference.X + 2048, reference.Y, reference.Z);
+        world.Leader.Position.Set(reference.X + 2048, reference.Y, reference.Z);
     });
 
     /// <summary>

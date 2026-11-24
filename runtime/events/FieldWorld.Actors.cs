@@ -33,6 +33,35 @@ public sealed partial class FieldActor
     /// <summary>+0x50: the 16-bit flag word actor_change_flags edits.</summary>
     public ushort Flags50;
 
+    /// <summary>The facing opcode 0x19 last set; <see cref="ActorFacingKind.Clear"/> holds no direction.</summary>
+    public ActorFacing Facing = ActorFacing.Clear;
+    /// <summary>The walking speed opcode 0x19 last set (field units × 256 per tick, see <see cref="ActorSetup"/>).</summary>
+    public int Speed;
+    /// <summary>The controller mode opcode 0x19 last set (0 idle; see <see cref="ActorSetup"/>).</summary>
+    public int Behaviour;
+
+    /// <summary>
+    /// Opcode 0x19 on this actor: each axis kept, set to a value in field units (stored as 24.8 fixed point), or set to
+    /// the leader's (<paramref name="leader"/>, in whole field units as the handler reads it); then the facing, speed
+    /// and behaviour unless kept. Established from the statement handler (the user's allowed last resort), which writes
+    /// the leader's record through G+0x810 and the other actors' entries.
+    /// </summary>
+    public void SetUp(in ActorSetup setup, FieldPoint leader)
+    {
+        Position.Set(Axis(setup.X, Position.X, leader.X), Axis(setup.Y, Position.Y, leader.Y), Axis(setup.Z, Position.Z, leader.Z));
+        if (setup.Facing.Kind != ActorFacingKind.Keep) Facing = setup.Facing;
+        if (setup.Speed is int speed) Speed = speed;
+        if (setup.Behaviour is int behaviour) Behaviour = behaviour;
+    }
+
+    private static int Axis(ActorCoordinate axis, int current, int leader) => axis.Kind switch
+    {
+        ActorCoordinateKind.Keep => current,
+        ActorCoordinateKind.Value => axis.Value << 8,
+        ActorCoordinateKind.Leader => leader / 256 << 8,
+        _ => throw new InvalidOperationException($"an actor setup takes no {axis.Kind} coordinate."),
+    };
+
     /// <summary>
     /// actor_set_rotation(actor, x, y, z): the routine stores x and y with one 32-bit write of <c>y &lt;&lt; 16 | x</c>,
     /// so a negative x (sign-extended) also sets every bit of y; then z.
@@ -65,10 +94,31 @@ public sealed partial class FieldWorld
     public readonly List<FieldActor> Actors = new();
 
     /// <summary>
-    /// The player's position, which the routines reach through a pointer in the game state (G+0x810) for actor 0 or -1.
-    /// The field scene points it at the player actor's <see cref="FieldActor.Position"/>.
+    /// The leader, the character the player controls. The routines reach its record through a pointer in the game state
+    /// (G+0x810) rather than through the table; the field scene sets this to the player's entry of <see cref="Actors"/>.
     /// </summary>
-    public FieldPoint Player = new();
+    public FieldActor Leader = new();
+
+    /// <summary>
+    /// The table index of the actor whose script is running (the script context's +0x0E), which
+    /// <see cref="EventActorKind.Current"/> names; -1 while no actor's script runs. The host sets it when it runs an
+    /// actor's program.
+    /// </summary>
+    public int RunningActor = -1;
+
+    /// <summary>
+    /// The one resolution of an <see cref="EventActor"/>: the leader, the running actor, or the actor with an id as
+    /// <see cref="Actor(int)"/> finds it. Opcodes and natives encode actors differently (an opcode's -1 is the running
+    /// actor, while several natives take -1 or 0 for the leader); each decodes its operand to an <see cref="EventActor"/>
+    /// and resolves it here.
+    /// </summary>
+    public FieldActor Actor(EventActor actor) => actor.Kind switch
+    {
+        EventActorKind.Leader => Leader,
+        EventActorKind.Current => RunningActor >= 0 && RunningActor < Actors.Count ? Actors[RunningActor]
+            : throw new InvalidOperationException($"the running actor ({RunningActor}) is not in the actor table of {Actors.Count}."),
+        _ => Actor(actor.Id),
+    };
 
     /// <summary>
     /// The actor lookup every native actor routine uses: the highest table index from count-1 down to 1 whose
@@ -84,16 +134,27 @@ public sealed partial class FieldWorld
     }
 
     /// <summary>
+    /// Opcode 0x19: places, turns and configures <paramref name="actor"/>. An id names every actor in the table with
+    /// that id (none is an empty set, not a fault); the leader and the running actor name one.
+    /// </summary>
+    public void SetUpActor(EventActor actor, in ActorSetup setup)
+    {
+        if (actor.Kind != EventActorKind.Id) { Actor(actor).SetUp(setup, Leader.Position); return; }
+        foreach (var entry in Actors)
+            if (entry.Id == actor.Id) entry.SetUp(setup, Leader.Position);
+    }
+
+    /// <summary>
     /// cam_focus_actor(actor, flags, dx, dy, dz): focuses <see cref="Camera"/> on an actor's position plus the offsets
-    /// in script units (shifted left by 8). Actor 0 and -1 name <see cref="Player"/>; any other value is looked up
-    /// with <see cref="Actor"/>. Flags as <see cref="FieldCamera.Focus"/>.
+    /// in script units (shifted left by 8). Actor 0 and -1 name the <see cref="Leader"/>; any other value is an id.
+    /// Flags as <see cref="FieldCamera.Focus"/>.
     /// </summary>
     public void FocusCamera(int actor, int flags, int x, int y, int z)
     {
-        var point = actor is 0 or -1 ? Player : Actor(actor).Position;
+        var point = Actor(actor is 0 or -1 ? EventActor.Leader : EventActor.WithId(actor)).Position;
         Camera.Focus(point.X + (x << 8), point.Y + (y << 8), point.Z + (z << 8), flags);
     }
 
-    /// <summary>The position actor_copy_position names: <see cref="Player"/> for -1 (compared as 16 bits), otherwise the looked-up actor's.</summary>
-    public FieldPoint PositionOf(int actor) => (short)actor == -1 ? Player : Actor((short)actor).Position;
+    /// <summary>The position actor_copy_position names: the <see cref="Leader"/>'s for -1 (compared as 16 bits), otherwise the id's.</summary>
+    public FieldPoint PositionOf(int actor) => Actor((short)actor == -1 ? EventActor.Leader : EventActor.WithId((short)actor)).Position;
 }

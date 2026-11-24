@@ -9,11 +9,15 @@ namespace Wol.Games.Wild2.Events;
 /// Actors and the leader: field entry (0x0D), actor setup (0x19), motions (0x1A) and step lists (0x1B).
 /// </summary>
 /// <remarks>
-/// None of these block: each hands its command to the stage and the script runs on in the same tick; scripts wait for
+/// <para><b>Actor state.</b> <see cref="FieldWorld"/> owns the actors' state (<see cref="FieldWorld.Actors"/>, the
+/// <see cref="FieldWorld.Leader"/>), which the native actor routines also read and write; every actor operand is an
+/// <see cref="EventActor"/> resolved by <see cref="FieldWorld.Actor(EventActor)"/>. 0x19 updates that state and then
+/// tells the stage; motions and step lists run over time on the stage, which moves the world's entries.</para>
+/// <para>None of these block: each hands its command to the stage and the script runs on in the same tick; scripts wait for
 /// the results with opcode 0x0E (see <see cref="Wait"/>). The operand layouts and their effects were established from
 /// the game's code (the statement handlers and the actor routines they call), as the user allows when data and
 /// footage cannot settle them; the retail data is consistent with every rule below. No code was translated: the
-/// commands are typed descriptions of the effects.
+/// commands are typed descriptions of the effects.</para>
 /// </remarks>
 public sealed partial class EventCompiler
 {
@@ -77,6 +81,7 @@ public sealed partial class EventCompiler
         else turn = facing == -2 ? ActorFacing.Clear : ActorFacing.Keep;
         var setup = new ActorSetup(Axis(x), Axis(y), Axis(z), turn, speed == -1 ? null : speed,
             behaviour == -1 || leader ? null : behaviour);
+        Effect(world => world.SetUpActor(actor, setup));
         Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.SetUpActor(actor, setup))));
     }
 

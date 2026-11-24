@@ -16,7 +16,11 @@ public enum EventActorKind : byte
     Id,
 }
 
-/// <summary>An actor operand, resolved at compile time from its encoding; see <see cref="EventActorKind"/>.</summary>
+/// <summary>
+/// The one actor reference: how an opcode operand or a native argument names an actor (see <see cref="EventActorKind"/>).
+/// Opcodes decode it at compile time, natives from their argument at run time; <see cref="FieldWorld.Actor(EventActor)"/>
+/// resolves it to the actor's state.
+/// </summary>
 public readonly record struct EventActor(EventActorKind Kind, int Id = 0)
 {
     public static EventActor Leader => new(EventActorKind.Leader);
