@@ -8,10 +8,12 @@ using Wol.Games.Wild2.Scenes.Title;
 namespace Wol.Games.Wild2.Tests;
 
 /// <summary>
-/// Drives the title sequence with pad input: Start skips the opening movie; PUSH START BUTTON blinks; Start opens the
-/// menu; Up and Down move through NEW GAME, CONTINUE and SETTINGS and wrap; SETTINGS opens the settings window; NEW GAME
-/// shows its notice; Circle returns to PUSH START BUTTON. Arguments: <c>--install-root=</c>; <c>--capture=DIR</c>
-/// saves each screen (on a rendering display). Run with <c>--fixed-fps 60</c>.
+/// Drives the title sequence with pad input: the title comes first and PUSH START BUTTON blinks 30 frames on, 30 off;
+/// Start opens the start menu on Load with its message; Left and Right move through Load, New Game, MEMORY CARD
+/// Management and Settings and wrap; Settings opens the settings window; New Game asks its question, where No returns
+/// to the menu; Circle returns to PUSH START BUTTON; Yes plays the opening movie, which Start skips back to the title.
+/// Arguments: <c>--install-root=</c>; <c>--capture=DIR</c> saves each screen (on a rendering display). Run with
+/// <c>--fixed-fps 60</c>.
 /// </summary>
 public partial class TitleContracts : Node
 {
@@ -50,41 +52,72 @@ public partial class TitleContracts : Node
     {
         if (_capture.Length == 0) return;
         System.IO.Directory.CreateDirectory(_capture);
-        GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_capture, name + ".png"));
+        // The window renders 2D in HDR: its picture is linear, so it is turned back into sRGB before saving.
+        var image = GetViewport().GetTexture().GetImage();
+        if (GetViewport().UseHdr2D)
+        {
+            image.Convert(Image.Format.Rgbaf);
+            for (int y = 0; y < image.GetHeight(); y++)
+                for (int x = 0; x < image.GetWidth(); x++) image.SetPixel(x, y, image.GetPixel(x, y).LinearToSrgb());
+        }
+        image.Convert(Image.Format.Rgba8);
+        image.SavePng(System.IO.Path.Combine(_capture, name + ".png"));
     }
 
     /// <summary>Each yield waits that many frames; a button press is held one frame.</summary>
     private IEnumerable<int> Steps()
     {
-        yield return 90;
-        Expect(_title.Screen == "opening" && _title.Movie.IsPlaying(), "the opening movie plays first");
-        Capture("1_opening");
+        yield return 2;
+        Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "the title comes first, without the movie");
+        Capture("1_press_start");
+        var runs = new List<int>();
+        bool last = _title.PushStartShown;
+        int run = 0;
+        for (int i = 0; i < 150; i++)
+        {
+            yield return 1;
+            if (_title.PushStartShown == last) { run++; continue; }
+            runs.Add(run + 1); last = _title.PushStartShown; run = 0;
+        }
+        Expect(runs.Count >= 3 && runs.GetRange(1, runs.Count - 1).TrueForAll(length => length == 30),
+            "PUSH START BUTTON blinks 30 frames on and 30 off: " + string.Join(",", runs));
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
-        Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "Start skips the movie to PUSH START BUTTON");
-        Capture("2_press_start");
-        bool shown = false, hidden = false;
-        for (int i = 0; i < 80; i++) { shown |= _title.PushStartShown; hidden |= !_title.PushStartShown; yield return 1; }
-        Expect(shown && hidden, "PUSH START BUTTON blinks");
-        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
-        Expect(_title.Screen == "menu" && _title.SelectedItem == 0 && !_title.PushStartShown, "Start opens the menu on NEW GAME");
-        Capture("3_menu");
-        foreach (var (action, expected) in new[] { ("ps_down", 1), ("ps_down", 2), ("ps_down", 0), ("ps_up", 2) })
+        var menu = _title.Menu;
+        Expect(_title.Screen == "menu" && menu.Selected == StartMenu.Item.Load && menu.Message.Length > 0,
+            "Start opens the menu on Load, with its message");
+        Capture("2_menu_load");
+        foreach (var (action, expected) in new[] { ("ps_right", StartMenu.Item.NewGame), ("ps_right", StartMenu.Item.MemoryCard),
+                     ("ps_right", StartMenu.Item.Settings), ("ps_right", StartMenu.Item.Load), ("ps_left", StartMenu.Item.Settings) })
         {
             Press(action); yield return 1; Release(action); yield return 2;
-            Expect(_title.SelectedItem == expected, $"{action} selects item {expected}, not {_title.SelectedItem}");
+            Expect(menu.Selected == expected, $"{action} selects {expected}, not {menu.Selected}");
         }
-        Capture("4_menu_settings");
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 10;
-        Expect(_title.SettingsOpen, "SETTINGS opens the settings window");
-        Capture("5_settings");
+        Expect(_title.SettingsOpen, "Settings opens the settings window");
+        Capture("3_settings");
         _title.Settings.Hide(); yield return 2;
         Expect(!_title.SettingsOpen && _title.Screen == "menu", "closing settings returns to the menu");
+        Press("ps_left"); yield return 1; Release("ps_left"); yield return 2;
+        Press("ps_left"); yield return 1; Release("ps_left"); yield return 2;
+        Expect(menu.Selected == StartMenu.Item.NewGame && menu.Message.Length == 0, "New Game is selected, with no message");
+        Capture("4_menu_new_game");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(menu.Confirming && menu.ConfirmChoice == 0, "New Game asks its question, on Yes");
+        Capture("5_confirm");
         Press("ps_down"); yield return 1; Release("ps_down"); yield return 2;
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
-        Expect(_title.Notice.StartsWith("NEW GAME", StringComparison.Ordinal), "NEW GAME shows its notice");
+        Expect(!menu.Confirming && _title.Screen == "menu", "No returns to the menu");
         Press("ps_circle"); yield return 1; Release("ps_circle"); yield return 2;
         Expect(_title.Screen == "press_start", "Circle returns to PUSH START BUTTON");
-        GD.Print("TITLE_CONTRACTS_OK: movie skip, blinking PUSH START BUTTON, menu movement and wrap, settings window, NEW GAME notice and return");
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
+        Press("ps_right"); yield return 1; Release("ps_right"); yield return 2;
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 90;
+        Expect(_title.Screen == "opening" && _title.Movie.IsPlaying(), "Yes plays the opening movie");
+        Capture("6_opening");
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
+        Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "Start skips the movie back to the title");
+        GD.Print("TITLE_CONTRACTS_OK: title first, 30-frame PUSH START BUTTON blink, start menu movement and wrap, settings window, new game question, movie and skip");
         SetProcess(false);
         GetTree().Quit(0);
     }

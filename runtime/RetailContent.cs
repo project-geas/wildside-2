@@ -36,6 +36,8 @@ public partial class RetailContent : Node
     {
         Failure = new RetailInstallation(GlobalRoot).Check();
         _title = null;
+        _menuSkin = null;
+        _menuText = null;
     }
 
     private TitleArt? _title;
@@ -43,6 +45,17 @@ public partial class RetailContent : Node
     /// <summary>The title screen's pictures, decoded from the installed disc 1 the first time they are asked for.</summary>
     public TitleArt Title => _title ??= TitleArt.Decode(System.IO.File.ReadAllBytes(
         System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), TitleArt.File)));
+
+    private WindowSkin? _menuSkin;
+    private MenuText? _menuText;
+
+    /// <summary>The start menu's window skin, decoded from the installed WICON.BIN on first use.</summary>
+    public WindowSkin MenuSkin => _menuSkin ??= WindowSkin.Decode(System.IO.File.ReadAllBytes(
+        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), WindowSkin.File)), WindowSkin.StartMenu);
+
+    /// <summary>The start menu's words, read from the installed WILDARM2.EXE on first use.</summary>
+    public MenuText MenuText => _menuText ??= MenuText.Decode(System.IO.File.ReadAllBytes(
+        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), MenuText.File)));
 
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>

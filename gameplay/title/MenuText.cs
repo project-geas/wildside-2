@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.IO;
+using System.Text;
+
+namespace Wol.Games.Wild2.Title;
+
+/// <summary>
+/// The start menu's words, read from EXE/WILDARM2.EXE on disc 1, where they are stored as zero-terminated ASCII at
+/// fixed places in the verified file: the three menu items, the two slot names, the slot and status messages, the new
+/// game question and its two answers.
+/// </summary>
+public sealed class MenuText
+{
+    public const string File = "EXE/WILDARM2.EXE";
+
+    public string Load { get; }
+    public string NewGame { get; }
+    public string MemoryCardManagement { get; }
+    public string Slot1 { get; }
+    public string Slot2 { get; }
+    public string NoGamesFound { get; }
+    public string NotInserted { get; }
+    public string ConfirmNewGame { get; }
+    public string Yes { get; }
+    public string No { get; }
+
+    private MenuText(byte[] exe)
+    {
+        Load = Read(exe, 0xE0B8);
+        NewGame = Read(exe, 0xE0C2);
+        MemoryCardManagement = Read(exe, 0xE0CB);
+        Slot1 = Read(exe, 0xE164);
+        Slot2 = Read(exe, 0xE16B);
+        NoGamesFound = Read(exe, 0xE190);
+        NotInserted = Read(exe, 0xE3B7);
+        ConfirmNewGame = Read(exe, 0xE1ED);
+        Yes = Read(exe, 0x8541);
+        No = Read(exe, 0x8545);
+    }
+
+    /// <summary>Reads the words from the verified WILDARM2.EXE. Throws <see cref="InvalidDataException"/> when one is not text.</summary>
+    public static MenuText Decode(byte[] exe) => new(exe);
+
+    private static string Read(byte[] exe, int offset)
+    {
+        int end = offset;
+        while (end < exe.Length && end - offset < 64 && exe[end] != 0)
+        {
+            if (exe[end] < 0x20 || exe[end] > 0x7E) throw new InvalidDataException($"The menu text at {offset:X} is not text.");
+            end++;
+        }
+        if (end == offset || end >= exe.Length || exe[end] != 0) throw new InvalidDataException($"The menu text at {offset:X} does not end.");
+        return Encoding.ASCII.GetString(exe, offset, end - offset);
+    }
+}

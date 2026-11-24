@@ -37,6 +37,31 @@ public sealed class TitleArt
     /// <summary>The cell of character <paramref name="code"/> (32 to 126) in <see cref="Font"/>.</summary>
     public static (int X, int Y) Glyph(char code) => ((code & 31) * GlyphWidth, GlyphTop + (code >> 5) * GlyphHeight);
 
+    /// <summary>
+    /// How far the menu font moves on after <paramref name="code"/>: the glyph's inked width and one blank column, and 5
+    /// for a space, as retail footage of the start menu shows.
+    /// </summary>
+    public int Advance(char code)
+    {
+        if (code == ' ') return SpaceAdvance;
+        var (gx, gy) = Glyph(code);
+        for (int x = GlyphWidth - 1; x >= 0; x--)
+            for (int y = 0; y < GlyphHeight; y++)
+                if (Font.Pixel(gx + x, gy + y) != Transparent) return x + 2;
+        return SpaceAdvance;
+    }
+
+    /// <summary>The width <paramref name="text"/> takes in the menu font.</summary>
+    public int Measure(string text)
+    {
+        int width = 0;
+        foreach (char code in text) width += Advance(code);
+        return width;
+    }
+
+    private const int SpaceAdvance = 5;
+    private static readonly Rgba32 Transparent = new(0, 0, 0, 0);
+
     /// <summary>Decodes the pictures from the verified OPENING.EXE. Throws <see cref="InvalidDataException"/> when they do not decode.</summary>
     public static TitleArt Decode(byte[] opening)
     {
@@ -65,7 +90,7 @@ public sealed class TitleArt
         for (int i = 0; i < packed.Length * 2; i++)
         {
             int nibble = (packed[i / 2] >> (i % 2 * 4)) & 0x0F;
-            font.SetPixel(i % 256, i / 256, (nibble & 0x04) != 0 ? new Rgba32(255, 255, 255) : new Rgba32(0, 0, 0, 0));
+            font.SetPixel(i % 256, i / 256, (nibble & 0x04) != 0 ? new Rgba32(255, 255, 255) : Transparent);
         }
         return new TitleArt(screen, (left, top, right - left + 1, bottom - top + 1), font);
     }
