@@ -80,7 +80,15 @@ The compiler lives in `runtime/events/` because the flow types ship in the Godot
   slot's handler table (`EventSlot.Tasks.cs`). `FieldOverlay.RunTasks`, which the field scene calls once per frame,
   runs each record's handler, identified by the fingerprint of its code and bound with `[FieldTaskHandler]` on a
   `FieldOverlay` method in `FieldOverlay.<Group>Tasks.cs`, next to its launcher. A running handler with no behaviour
-  is a fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints.
+  is a fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints. The rest of
+  each 16-byte record is `FieldOverlay.RecordWords`, the only model of a record's halfwords. Words a launcher passes
+  to its handler outside the record are typed `FieldOverlay` members next to them (per task id where one launcher
+  fingerprint serves several pairs: `TaskValue`, `TaskLatch`, …).
+- Task draws (`FieldOverlay.Draws.cs`): a handler that draws adds a typed `TaskDraw` (screen quads and primitives,
+  glows, sprite chains, objects) to `FieldOverlay.Draws`, which `RunTasks` clears before the first record runs. The
+  field scene's frame: run the event programs, set `FieldWorld.HandlerPhase`, `RunTasks`, then draw the field and
+  that frame's `Draws`. Colour-table (VRAM) edits are one stage command, `IFieldStage.EditClut` with a `ClutEdit`
+  (`IFieldStage.Vram.cs`).
 - `FieldWorld.cs` and its partial files hold the typed state the programs use, each piece with one owner: the party
   (`FieldWorld.Party.cs`: member lists, leaders, rosters, character records, names; bank 0x22, bank 0x28, party
   natives), the actors (`FieldWorld.Actors.cs`: the actor table and the leader, resolved from the one actor reference
