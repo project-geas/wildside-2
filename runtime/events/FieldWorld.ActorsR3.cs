@@ -65,12 +65,14 @@ public sealed partial class FieldWorld
     }
 
     /// <summary>
-    /// render_point_a(x, y, z) (slot 24, 8 sites): the render block's mode bytes as <see cref="PlaceRenderPoints"/> leaves
-    /// them (+0x15136 = 2, +0x17D and +0x17E cleared) and point A = (x, y, z) as 16 bits; returns -1. With x = -1, point A
-    /// is instead model 1's anchor x, y, and that anchor's z + 200 (the anchor words read as unsigned 16 bits), and the
-    /// routine returns that z. Its value goes to the result register (the scripts call it with 0x12).
+    /// Point A of the render block, as two slot routines set it (the routines' code, the user's allowed last resort): the
+    /// mode bytes as <see cref="PlaceRenderPoints"/> leaves them (+0x15136 = 2, +0x17D and +0x17E cleared) and point A =
+    /// (x, y, z) as 16 bits, returning -1. With x = -1, point A is instead render anchor <paramref name="anchor"/>'s x, y,
+    /// and that anchor's z plus <paramref name="zOffset"/> (the anchor words read as unsigned 16 bits), and the routine
+    /// returns that z. Slot 24's render_point_a (0x3cf54d55fc1ff9f9, 8 sites) uses anchor 1 and +200; slot 112's C0470
+    /// (2 sites) anchor 0 and -200. The value goes to the result register.
     /// </summary>
-    public int PlaceRenderPointA(int x, int y, int z)
+    public int PlaceRenderPointA(int x, int y, int z, int anchor, int zOffset)
     {
         Render15136 = 2; Render17D = 0; Render17E = 0;
         if (x != -1)
@@ -78,9 +80,9 @@ public sealed partial class FieldWorld
             RenderPointAX = (short)x; RenderPointAY = (short)y; RenderPointAZ = (short)z;
             return -1;
         }
-        int anchorZ = (ushort)RenderAnchorZ[1] + 200;
+        int anchorZ = (ushort)RenderAnchorZ[anchor] + zOffset;
         RenderPointAY = (short)y;
-        RenderPointAX = (short)RenderAnchorX[1];
+        RenderPointAX = (short)RenderAnchorX[anchor];
         RenderPointAZ = (short)anchorZ;
         return anchorZ;
     }
@@ -110,7 +112,8 @@ public sealed partial class FieldWorld
 
     /// <summary>
     /// Field state (G+0x818) halfwords +0x54 (a latch), +0x56 (a value), +0x58 and +0x5A that slot 3's
-    /// <see cref="LatchFieldState54"/> writes; slot 62's chain handler reads +0x54. Meanings not established.
+    /// <see cref="LatchFieldState54"/> writes (and slot 35's C0514, with 8); slot 62's chain handler reads +0x54.
+    /// Meanings not established.
     /// </summary>
     public short FieldState54, FieldState56, FieldState58, FieldState5A;
 

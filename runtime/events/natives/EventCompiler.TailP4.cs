@@ -244,10 +244,10 @@ public sealed partial class EventCompiler
     private void Slot34TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot34Task(a[0]));
 
     /// <summary>
-    /// C0324(a, b) (slot 35, 4 sites): 1 when the zero-terminated byte strings at the two script addresses (expression
+    /// C0324(a, b) (slot 35, 4 sites) and its copy C0717 (slot 39, 1 site): 1 when the zero-terminated byte strings at the two script addresses (expression
     /// 0x15) have the same length and bytes, otherwise 0. A string that runs past the slot's valid image is rejected.
     /// </summary>
-    [EventNative("slot.strings_equal", 0x9b5be2b42869a651)]
+    [EventNative("slot.strings_equal", 0x9b5be2b42869a651, 0x10f0ba290610f6b2)]
     private void StringsEqual(EventNativeCall call)
     {
         var slot = Slot;
@@ -329,8 +329,13 @@ public sealed partial class EventCompiler
         return FieldWorld.GameStateAddress + 0x25;
     });
 
-    /// <summary>C0124(task, a, b) (slots 19, 33, 43): see <see cref="FieldOverlay.StartSlot124Task"/>; the three fingerprints are copies (same instructions and constants).</summary>
-    [EventNative("overlay.task_124", 0x30ae7126e110535c, 0xbe59d5820fd84f98, 0x96a18a811969894f)]
+    /// <summary>
+    /// C0124(task, a, b) (slots 19, 33, 43, and 15, 30, 78): see <see cref="FieldOverlay.StartSlot124Task"/>; the six
+    /// fingerprints are copies (same instructions and constants: flag 1845 cleared, the running-task toggle, a free
+    /// record and the four halfwords; the last three checked by partition R3 by listing both routines side by side).
+    /// </summary>
+    [EventNative("overlay.task_124", 0x30ae7126e110535c, 0xbe59d5820fd84f98, 0x96a18a811969894f,
+        0x6109b5b38311397f, 0x7df98b1e68165f09, 0x7ad2af473d9515d1)]
     private void Slot124Task(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartSlot124Task(world, a[0], a[1], a[2]));
     /// <summary>
     /// C0320(actor, target) (slot 31, 4 sites, actors 110..115 towards 117): turns the actor towards the target: with

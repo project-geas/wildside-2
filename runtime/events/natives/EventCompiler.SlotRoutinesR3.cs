@@ -47,7 +47,7 @@ public sealed partial class EventCompiler
     /// opening) calls it with (-1, -60) and with fixed points such as (-200, -50, 350).
     /// </summary>
     [EventNative("slot24.render_point_a", 0x3cf54d55fc1ff9f9)]
-    private void RenderPointA(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointA(a[0], a[1], a[2]));
+    private void RenderPointA(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointA(a[0], a[1], a[2], 1, 200));
 
     /// <summary>spoke_effect(task, count, data): see <see cref="FieldOverlay.StartSpokes"/>.</summary>
     [EventNative("effect.spokes", 0x80c74f651f3f6560)]

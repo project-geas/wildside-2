@@ -61,9 +61,9 @@ public partial class EventContracts
 
         // Render point A.
         world = R3World(); world.RenderAnchorX[1] = 300; world.RenderAnchorZ[1] = 400;
-        Expect(world.PlaceRenderPointA(-1, -60, 0) == 600 && world is { RenderPointAX: 300, RenderPointAY: -60, RenderPointAZ: 600, Render15136: 2 },
+        Expect(world.PlaceRenderPointA(-1, -60, 0, 1, 200) == 600 && world is { RenderPointAX: 300, RenderPointAY: -60, RenderPointAZ: 600, Render15136: 2 },
             "x = -1 puts point A at model 1's anchor, 200 further in z");
-        Expect(world.PlaceRenderPointA(-200, -50, 350) == -1 && world is { RenderPointAX: -200, RenderPointAZ: 350 }, "otherwise at the given point");
+        Expect(world.PlaceRenderPointA(-200, -50, 350, 1, 200) == -1 && world is { RenderPointAX: -200, RenderPointAZ: 350 }, "otherwise at the given point");
 
         // Spokes, sparkles, the hinge, the level pair.
         world = R3World(); overlay = world.Overlay;
