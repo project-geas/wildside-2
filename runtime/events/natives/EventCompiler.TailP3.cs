@@ -68,11 +68,6 @@ public sealed partial class EventCompiler
     private void CameraShift(EventNativeCall call) =>
         NativeEffect(call, 5, (world, a) => world.Overlay.ShiftCamera(a[0], a[1], a[2], a[3], a[4]));
 
-    /// <summary>C0089 actor_hop(task, actor, height, count, frames): see partition 2's <see cref="FieldOverlay.StartHop"/>, which the launcher's code matches (read as the user's allowed last resort).</summary>
-    [EventNative("actor.hop", 0x7c03ad199a587c84)]
-    private void ActorHop(EventNativeCall call) =>
-        NativeEffect(call, 5, (world, a) => world.Overlay.StartHop(world, a[0], a[1], a[2], a[3], a[4]));
-
     /// <summary>C0103 task_circle_tables(task): see <see cref="FieldOverlay.StartCircleTables"/>.</summary>
     [EventNative("task.circle_tables", 0xe1861cf852aee2c4)]
     private void TaskCircleTables(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartCircleTables(a[0]));
