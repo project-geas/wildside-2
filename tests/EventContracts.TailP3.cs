@@ -46,7 +46,7 @@ public partial class EventContracts
         // actor.turn: the shorter of two differences per frame.
         world = new FieldWorld(); overlay = world.Overlay;
         world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 4, RotationX = 100 }]);
-        overlay.TurnActor(world, 3, 4, 0, 3840, 2);
+        overlay.TurnActorModel(world, 3, 4, 0, 3840, 2);
         Expect(overlay.RecordWords[0, FieldOverlay.TurnActorWord] == 4 && overlay.RecordWords[0, FieldOverlay.TurnStepWord] == -177
             && overlay.RecordWords[0, FieldOverlay.TurnFramesWord] == 2, "a turn goes the way below 0: " + overlay.RecordWords[0, FieldOverlay.TurnStepWord]);
 
@@ -73,8 +73,6 @@ public partial class EventContracts
         world = new FieldWorld(); overlay = world.Overlay;
         world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 42 }]);
         world.Actors[1].Position.Set(0, 300, 0);
-        overlay.HopActor(world, 4, 42, 12, 3, 8);
-        Expect(overlay.Hops[0] is { Used: true, Actor: 42, Speed: -3072, Step: 256, BaseY: 300 } && world.Actors[1].Flags50 == 0x200, "a hop takes the actor");
         overlay.StartCircleTables(5);
         Expect(overlay.CircleSines[8] == 4096 && overlay.CircleCosines[16] == -4096, "the circle tables hold sine and cosine at steps of 128");
         overlay.StartRing(DataSlot(1, 2, 3, 4), 6, 0x6000);

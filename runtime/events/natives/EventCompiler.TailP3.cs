@@ -36,13 +36,13 @@ public sealed partial class EventCompiler
 
     /// <summary>C0056 actor_sequence(task, actor, mode, data): see <see cref="FieldOverlay.SequenceActorTask"/>.</summary>
     [EventNative("actor.sequence", 0xf672ba4708449222)]
-    private void ActorSequence(EventNativeCall call) =>
+    private void ActorSequenceTask(EventNativeCall call) =>
         NativeEffect(call, 4, (world, a) => world.Overlay.SequenceActorTask(a[0], a[1], a[2], a[3]));
 
-    /// <summary>C0066 actor_turn(task, actor, axis, angle, frames): see <see cref="FieldOverlay.TurnActor"/>.</summary>
+    /// <summary>C0066 actor_turn(task, actor, axis, angle, frames): see <see cref="FieldOverlay.TurnActorModel"/>.</summary>
     [EventNative("actor.turn", 0x718a35129bd49b31)]
     private void ActorTurn(EventNativeCall call) =>
-        NativeEffect(call, 5, (world, a) => world.Overlay.TurnActor(world, a[0], a[1], a[2], a[3], a[4]));
+        NativeEffect(call, 5, (world, a) => world.Overlay.TurnActorModel(world, a[0], a[1], a[2], a[3], a[4]));
 
     /// <summary>C0080 task_level(task, direction): see <see cref="FieldOverlay.StartLevelTask"/>.</summary>
     [EventNative("task.level", 0x58b8978c8f194d55)]
@@ -68,10 +68,10 @@ public sealed partial class EventCompiler
     private void CameraShift(EventNativeCall call) =>
         NativeEffect(call, 5, (world, a) => world.Overlay.ShiftCamera(a[0], a[1], a[2], a[3], a[4]));
 
-    /// <summary>C0089 actor_hop(task, actor, height, count, frames): see <see cref="FieldOverlay.HopActor"/>.</summary>
+    /// <summary>C0089 actor_hop(task, actor, height, count, frames): see partition 2's <see cref="FieldOverlay.StartHop"/>, which the launcher's code matches (read as the user's allowed last resort).</summary>
     [EventNative("actor.hop", 0x7c03ad199a587c84)]
     private void ActorHop(EventNativeCall call) =>
-        NativeEffect(call, 5, (world, a) => world.Overlay.HopActor(world, a[0], a[1], a[2], a[3], a[4]));
+        NativeEffect(call, 5, (world, a) => world.Overlay.StartHop(world, a[0], a[1], a[2], a[3], a[4]));
 
     /// <summary>C0103 task_circle_tables(task): see <see cref="FieldOverlay.StartCircleTables"/>.</summary>
     [EventNative("task.circle_tables", 0xe1861cf852aee2c4)]
@@ -175,4 +175,13 @@ public sealed partial class EventCompiler
     /// <summary>C0079 actor_burst(task, actor): see <see cref="FieldOverlay.StartBurst"/>.</summary>
     [EventNative("slot35.burst", 0x5dd1c7ade2af4c25)]
     private void ActorBurst(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartBurst(world, a[0], a[1]));
+
+    /// <summary>
+    /// name_card(task, picture), slot 6 (2 reached sites, task 7 picture 6): partition 2's
+    /// <see cref="FieldOverlay.StartNameCard"/>. The launcher's code (read as the user's allowed last resort) tests flag
+    /// 1017, looks for the running task, takes a free record, and stores phase 0, hold 0, columns 0 and 1, top 88, x 32
+    /// and the picture, as that method does.
+    /// </summary>
+    [EventNative("name_card", 0x6fcc76795a40639c)]
+    private void NameCardLauncher(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
 }

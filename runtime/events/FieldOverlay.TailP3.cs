@@ -192,7 +192,7 @@ public sealed partial class FieldOverlay
     /// <c>angle - r</c> and <c>angle - 4095 - r</c> (16 bits each), the one smaller in size, divided by the frames.
     /// Another axis stores no step. The retail routine writes past the records when none is free; here nothing starts.
     /// </summary>
-    public void TurnActor(FieldWorld world, int task, int actor, int axis, int angle, int frames)
+    public void TurnActorModel(FieldWorld world, int task, int actor, int axis, int angle, int frames)
     {
         var body = world.Actor((short)actor);
         int record = StartTask(task);
@@ -317,39 +317,6 @@ public sealed partial class FieldOverlay
         }
         world.Variables[1] = 0;
         return false;
-    }
-
-    // ---- actor.hop ----------------------------------------------------------------------------------------------------
-
-    /// <summary>One of the five 16-byte hop entries: in use (+0), actor (+2), count (+4), step (+6), phase (+8), speed (+10) and the actor's height at the start (+12).</summary>
-    public sealed class Hop
-    {
-        public bool Used;
-        public short Actor, Count, Step, Phase, Speed;
-        public int BaseY;
-    }
-
-    public const int HopCount = 5;
-    public readonly Hop[] Hops = [new(), new(), new(), new(), new()];
-
-    /// <summary>
-    /// actor_hop(task, actor, height, count, frames), 25 reached sites in 8 slots: starts the task unless it runs
-    /// (freeing the five hops when it starts), then the first free hop takes the actor: speed <c>-height &lt;&lt; 8</c>
-    /// (upward), step 2048 / frames, phase 0, and the actor's current y; the actor's arc mark (flags +0x50 bit 0x200) is
-    /// set. None free: nothing. Script context: slot 6 hops actor 42 by 12 or 16 with counts 1 to 3 over 8 or 10 frames.
-    /// The slot's handler moves the actor.
-    /// </summary>
-    public void HopActor(FieldWorld world, int task, int actor, int height, int count, int frames)
-    {
-        if (FindTask(task) < 0 && StartTask(task) >= 0)
-            foreach (var entry in Hops) entry.Used = false;
-        var hop = Array.Find(Hops, entry => !entry.Used);
-        if (hop is null) return;
-        if (frames == 0) throw new InvalidOperationException("actor_hop with 0 frames divides by zero");
-        var body = world.Actor(actor);
-        hop.Used = true; hop.Actor = (short)actor; hop.Count = (short)count; hop.Phase = 0;
-        hop.Speed = (short)(-height << 8); hop.BaseY = body.Position.Y; hop.Step = (short)(2048 / frames);
-        body.Flags50 |= 0x200;
     }
 
     // ---- task.circle_tables -------------------------------------------------------------------------------------------
