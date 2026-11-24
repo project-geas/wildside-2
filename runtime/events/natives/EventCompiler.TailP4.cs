@@ -26,7 +26,7 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0041 vram_copy_task(task, a, row): <see cref="FieldOverlay.StartClutTask"/>; when it starts the task the stage
-    /// marks a colour table semi-transparent (<see cref="ClutEdit"/>). The routine returns nothing
+    /// marks a colour table semi-transparent (<see cref="ClutOperation.SetSemiTransparentOpaque"/>). The routine returns nothing
     /// meaningful. 66 sites in 28 slots, row 4 at every one.
     /// </summary>
     [EventNative("display.clut_task", 0xe283d0c30b49d55c)]
@@ -42,7 +42,7 @@ public sealed partial class EventCompiler
         {
             var a = call.Evaluate(world, 3);
             bool started = (pool ? world.Overlay.StartClutPoolTask(world, a[0], a[1], a[2]) : world.Overlay.StartClutTask(world, a[0], a[1], a[2])) >= 0;
-            var edit = new ClutEdit(0, ClutEdit.FirstRow + (short)a[2], SemiTransparent: true);
+            var edit = ClutEdit.Row((short)a[2], ClutOperation.SetSemiTransparentOpaque);
             return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
             {
                 if (started) stage.EditClut(edit);
@@ -378,7 +378,7 @@ public sealed partial class EventCompiler
         {
             var a = call.Evaluate(world, 1);
             bool edits = world.Overlay.StartSlot32Task(world, a[0]);
-            var edit = new ClutEdit(0, ClutEdit.FirstRow + 8, SemiTransparent: true);
+            var edit = ClutEdit.Row(8, ClutOperation.SetSemiTransparentOpaque);
             return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
             {
                 if (edits) stage.EditClut(edit);
@@ -439,13 +439,13 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0500(x, y) (slot 15, 2 sites, (0, 486) and (0, 488)): clears the semi-transparency bit of the 256 colours at
-    /// VRAM (x, y); see <see cref="ClutEdit"/>.
+    /// VRAM (x, y), a <see cref="ClutOperation.ClearSemiTransparent"/> edit.
     /// </summary>
     [EventNative("vram.clut_opaque", 0xb5858e02351777a6)]
     private void ClutOpaque(EventNativeCall call) => Emit(new Instruction(world =>
     {
         var a = call.Evaluate(world, 2);
-        var edit = new ClutEdit((short)a[0], (short)a[1], SemiTransparent: false);
+        var edit = new ClutEdit((short)a[0], (short)a[1], 256, 1, ClutOperation.ClearSemiTransparent);
         return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EditClut(edit));
     }));
     /// <summary>

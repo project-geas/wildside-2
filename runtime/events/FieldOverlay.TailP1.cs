@@ -402,11 +402,8 @@ public sealed partial class FieldOverlay
         return true;
     }
 
-    /// <summary>Whether the last palette_task_toggle call edits the palette (read by its stage command).</summary>
-    public bool PaletteEditDue;
-
-    /// <summary>The palette slot 30's palette task launcher makes semi-transparent: VRAM (16, 485), 16 colours.</summary>
-    public static readonly PaletteRow TranslucentPalette = new(16, 485, 16);
+    /// <summary>The edit slot 30's palette task launcher makes: bit 15 on all 16 colours of the palette at VRAM (16, 485).</summary>
+    public static readonly ClutEdit TranslucentPalette = new(16, 485, 16, 1, ClutOperation.SetSemiTransparent);
 
     // ---- leader mark ---------------------------------------------------------------------------------------------------
 

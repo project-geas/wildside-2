@@ -268,7 +268,7 @@ public sealed partial class FieldOverlay
     public short ShimmerActor, ShimmerPhase;
 
     /// <summary>The palette rows palette_mask_toggle changes: x 0..255 of VRAM rows 480..484.</summary>
-    public static readonly PaletteMask PulsePalettes = new(0, 480, 256, 5);
+    public static readonly ClutEdit PulsePalettes = new(0, 480, 256, 5, ClutOperation.KeepSemiTransparent);
 
     /// <summary>
     /// palette_mask_toggle(task), slot 31 (26 sites, all task 18): stops the task if it runs and returns false;

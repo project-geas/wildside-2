@@ -90,18 +90,17 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// palette_task_toggle(task): see <see cref="FieldOverlay.TogglePaletteTask"/>; when the palette edit is due the stage
-    /// sets the semi-transparency bit of palette (16, 485, 16 colours), see <see cref="IFieldStage.SetPaletteTranslucent"/>.
-    /// 11 sites in slot 30 (task 2).
+    /// applies <see cref="FieldOverlay.TranslucentPalette"/>. 11 sites in slot 30 (task 2).
     /// </summary>
     [EventNative("slot30.palette_task", 0x80c961a6eb274ebb)]
-    private void PaletteTask(EventNativeCall call)
+    private void PaletteTask(EventNativeCall call) => Emit(new Instruction(world =>
     {
-        NativeEffect(call, 1, (world, a) => world.Overlay.PaletteEditDue = world.Overlay.TogglePaletteTask(world, a[0]));
-        Emit(new Instruction(_ => new EventCommand(static (IFieldStage stage, FieldWorld world, in PresentationReceipt _) =>
+        bool edits = world.Overlay.TogglePaletteTask(world, call.Evaluate(world, 1)[0]);
+        return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
         {
-            if (world.Overlay.PaletteEditDue) stage.SetPaletteTranslucent(FieldOverlay.TranslucentPalette);
-        })));
-    }
+            if (edits) stage.EditClut(FieldOverlay.TranslucentPalette);
+        });
+    }));
 
     /// <summary>task_start_word6(id, value): see <see cref="FieldOverlay.StartWithWord6"/>.</summary>
     [EventNative("task.start_word6", 0xa520028090b41edc)]
@@ -146,17 +145,14 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// clear_palette_rows(n): VRAM rows 480 + n and 481 + n, x 0..255, are filled with 0x8000 (black with the
-    /// semi-transparency bit); see <see cref="IFieldStage.FillVram"/>. Slots 19, 27, 66 and 78 call it with 0 or 1.
+    /// semi-transparency bit), a <see cref="ClutOperation.Fill"/>. Slots 19, 27, 66 and 78 call it with 0 or 1.
     /// </summary>
     [EventNative("vram.clear_palette_rows", 0x72e5b438d6e8273e)]
-    private void ClearPaletteRows(EventNativeCall call)
+    private void ClearPaletteRows(EventNativeCall call) => Emit(new Instruction(world =>
     {
-        Emit(new Instruction(world =>
-        {
-            var fill = new VramFill(0, 480 + call.Evaluate(world, 1)[0], 256, 2, 0x8000);
-            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.FillVram(fill));
-        }));
-    }
+        var fill = new ClutEdit(0, ClutEdit.FirstRow + call.Evaluate(world, 1)[0], 256, 2, ClutOperation.Fill, 0x8000);
+        return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EditClut(fill));
+    }));
 
     /// <summary>task_start_counted(id): see <see cref="FieldOverlay.StartCounted"/>.</summary>
     [EventNative("task.start_counted", 0x1d3326f2503e25b1)]

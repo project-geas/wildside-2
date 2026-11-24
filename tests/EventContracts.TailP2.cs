@@ -168,7 +168,7 @@ public partial class EventContracts
         overlay = new FieldOverlay { ShimmerActor = 7, ShimmerPhase = 300 };
         Expect(overlay.TogglePalettePulse(18) && overlay.Tasks[0] == 18 && overlay is { ShimmerActor: -1, ShimmerPhase: 0 }, "the first call starts the task and resets the shimmer");
         Expect(!overlay.TogglePalettePulse(18) && overlay.Tasks[0] == 0, "the second call stops it without a mask");
-        Expect(FieldOverlay.PulsePalettes == new PaletteMask(0, 480, 256, 5), "the mask covers rows 480..484");
+        Expect(FieldOverlay.PulsePalettes == new ClutEdit(0, 480, 256, 5, ClutOperation.KeepSemiTransparent), "the mask covers rows 480..484");
 
         // Settling in a box: the leader and actors 192..195 strictly inside the box are put on the ground.
         world = new FieldWorld();

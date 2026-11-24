@@ -105,20 +105,18 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0086 palette_mask_toggle(task): see <see cref="FieldOverlay.TogglePalettePulse"/>; when it starts the task,
-    /// the routine masks the palettes <see cref="FieldOverlay.PulsePalettes"/> (<see cref="IFieldStage.MaskPalettes"/>).
+    /// the routine masks the palettes <see cref="FieldOverlay.PulsePalettes"/> (<see cref="IFieldStage.EditClut"/>).
     /// Video memory is the stage's, so the call is a presented command.
     /// </summary>
     [EventNative("palette_mask_toggle", 0x164274dd5ceb5b63)]
     private void PaletteMaskToggle(EventNativeCall call)
     {
-        NativeArguments(call, 1);
-        var task = call.Arguments[0];
         Emit(new Instruction(world =>
         {
-            int id = task(world);
-            return new EventCommand((IFieldStage stage, FieldWorld w, in PresentationReceipt _) =>
+            bool masks = world.Overlay.TogglePalettePulse(call.Evaluate(world, 1)[0]);
+            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
             {
-                if (w.Overlay.TogglePalettePulse(id)) stage.MaskPalettes(FieldOverlay.PulsePalettes);
+                if (masks) stage.EditClut(FieldOverlay.PulsePalettes);
             });
         }));
     }
