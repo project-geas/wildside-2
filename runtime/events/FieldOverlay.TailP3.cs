@@ -478,7 +478,7 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The actor_body_fade handler. On its first frame it sets <see cref="FieldWorld.Engine7C"/> to 31. Each frame the
+    /// The actor_body_fade handler. On its first frame it sets <see cref="FieldWorld.ServiceByte7C"/> to 31. Each frame the
     /// position grows by 91; at 4096 or past it the task ends at 4096, and the actor's <see cref="FieldActor.ShadeCode"/>
     /// is cleared (mode other than 0) or its <see cref="FieldActor.Word1E"/> (mode 0). Then the body colour's three
     /// channels become <c>p * 255 / 4096</c> (fading in) or <c>(4096 - p) * 255 / 4096</c> (mode 0, fading out) and
@@ -488,7 +488,7 @@ public sealed partial class FieldOverlay
     internal bool BodyFadeHandler(FieldWorld world, int record)
     {
         bool running = true;
-        if (RecordWords[record, BodyFadePosition] == 0) world.Engine7C = 31;
+        if (RecordWords[record, BodyFadePosition] == 0) world.ServiceByte7C = 31;
         var body = world.Actor(RecordWords[record, BodyFadeActor]);
         RecordWords[record, BodyFadePosition] = (short)(RecordWords[record, BodyFadePosition] + 91);
         if (RecordWords[record, BodyFadePosition] >= 4096)
@@ -662,7 +662,7 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// The drift handler (slot 22, task 6; its launchers are <see cref="SetDrift"/> and <see cref="ToggleDrift"/>). Each
     /// frame: when the phase has reached 4096 it restarts at 0, the rate grows by the step (capped at 512, with no lower
-    /// bound) and <see cref="FieldWorld.Engine7C"/> is set to 38; otherwise the phase grows by the rate. Then each of the
+    /// bound) and <see cref="FieldWorld.ServiceByte7C"/> is set to 38; otherwise the phase grows by the rate. Then each of the
     /// three actors moves by the velocity (script units, shifted left by 8). The task runs until it is stopped.
     /// </summary>
     [FieldTaskHandler("slot22.drift", 0x5e942c833fe51139ul)]
@@ -672,7 +672,7 @@ public sealed partial class FieldOverlay
         {
             DriftPhase = 0;
             DriftRate = (short)(DriftRate + DriftStep);
-            world.Engine7C = 38;
+            world.ServiceByte7C = 38;
             if (DriftRate >= 512) DriftRate = 512;
         }
         else DriftPhase = (short)(DriftPhase + DriftRate);
@@ -885,8 +885,6 @@ public sealed partial class FieldWorld
     public readonly uint[] CharacterMarks = new uint[6];
 
 
-    /// <summary>Byte 0 of the engine block service-table entry 0x7C points to, which the body fade sets to 31 on its first frame; its meaning is not established.</summary>
-    public byte Engine7C;
 
     /// <summary>
     /// The half-words at G+0x96 + 124 × n + 2 × k (n 0..5, k 0..10: the character records' 124-byte stride, up to

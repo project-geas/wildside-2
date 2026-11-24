@@ -82,7 +82,7 @@ public partial class EventContracts
         world = TailP4World(); overlay = world.Overlay;
         overlay.StartSlot72Task(1, 5, 3, 2);
         int writes = 0;
-        for (int frame = 0; frame < 7; frame++) { world.SignalByte7C = 0; overlay.Slot72Handler(world, 0); if (world.SignalByte7C == 5) writes++; }
+        for (int frame = 0; frame < 7; frame++) { world.ServiceByte7C = 0; overlay.Slot72Handler(world, 0); if (world.ServiceByte7C == 5) writes++; }
         Expect(writes == 2, "the periodic task writes on frames 1 and 4 of 7");
 
         // Toggles that seed record +0x04; the picture task waits on flag 1017.

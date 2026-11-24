@@ -963,13 +963,13 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// The handler of C0166's task (slot 72): on each frame where the counter (+0x04, starting at C0166's c) is 0 the
-    /// low byte of a (+0x00) is written to <see cref="FieldWorld.SignalByte7C"/>; then the counter goes up by one and
+    /// low byte of a (+0x00) is written to <see cref="FieldWorld.ServiceByte7C"/>; then the counter goes up by one and
     /// wraps to 0 when it reaches b (+0x08). So the byte is written every b frames. The task runs until it is stopped.
     /// </summary>
     [FieldTaskHandler("slot72.periodic_signal", 0xa74e6d338ad85b3bul)]
     internal bool Slot72Handler(FieldWorld world, int record)
     {
-        if (Slot72Word4 == 0) world.SignalByte7C = (byte)Slot72Word0;
+        if (Slot72Word4 == 0) world.ServiceByte7C = (byte)Slot72Word0;
         Slot72Word4++;
         if (Slot72Word8 == Slot72Word4) Slot72Word4 = 0;
         return true;

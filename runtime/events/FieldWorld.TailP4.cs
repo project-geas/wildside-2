@@ -158,6 +158,12 @@ public sealed partial class FieldWorld
     /// </summary>
     public int HandlerPhase;
 
-    /// <summary>Byte 0 of the block service-table entry 0x7C points to, which slot 72's periodic task writes. Meaning not established.</summary>
-    public byte SignalByte7C;
+    /// <summary>
+    /// Byte 0 of the engine block service-table entry 0x7C points to, the one model of that byte: the actor_body_fade
+    /// handler sets it to 31 on its first frame, slot 22's drift handler to 38 each time its phase restarts, and slot
+    /// 72's periodic task to its script value every few frames. Those are one-off writes at moments of an effect, with
+    /// values in the range of the sound numbers opcode 0x1C uses (0..62), which suggests a sound request; what reads the
+    /// byte is in the executable and is not established.
+    /// </summary>
+    public byte ServiceByte7C;
 }

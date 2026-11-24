@@ -104,7 +104,7 @@ public partial class EventContracts
         overlay.FadeBody(18, 93, 1);
         int record = overlay.FindTask(18);
         overlay.BodyFadeHandler(world, record);
-        Expect(world.Engine7C == 31 && world.Actors[2] is { ShadeRed: 5, ShadeCode: 0x21 }, "a body fade in starts dark");
+        Expect(world.ServiceByte7C == 31 && world.Actors[2] is { ShadeRed: 5, ShadeCode: 0x21 }, "a body fade in starts dark");
         while (overlay.BodyFadeHandler(world, record)) { }
         Expect(world.Actors[2] is { ShadeRed: 255, ShadeCode: 0x21 }, "and ends at full colour");
         world.OrderMask = 0b100;
@@ -139,7 +139,7 @@ public partial class EventContracts
         overlay.SetDrift(1, 0, -1);
         overlay.ToggleDrift(6, 1, 100);
         overlay.DriftHandler(world, 0);
-        Expect(overlay is { DriftPhase: 0, DriftRate: 412 } && world.Engine7C == 38 && world.Actors[2].Position is { X: 256, Z: -256 },
+        Expect(overlay is { DriftPhase: 0, DriftRate: 412 } && world.ServiceByte7C == 38 && world.Actors[2].Position is { X: 256, Z: -256 },
             "a beat restarts the phase, steps the rate and moves the three actors");
         overlay.DriftHandler(world, 0);
         Expect(overlay.DriftPhase == 412 && world.Actors[3].Position.X == 512, "between beats the phase grows by the rate");
