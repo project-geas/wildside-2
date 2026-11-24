@@ -101,5 +101,28 @@ public partial class EventContracts
         Expect(world.Camera.FocusTarget.X == 50 << 8 && world.Camera.YawApplied == 512 && overlay.CameraPathProgress == 2048, "half way to the middle key");
         world.Variables[0] = 9;
         Expect(!overlay.CameraPathHandler(world, 0) && world.Camera.FocusApplied.X == 100 << 8 && world.Variables[0] == 0, "at the end the task stops and clears var[0]");
+
+        // Slot 51's glow rings: two rings per entry, the phase steps by 128, no entry ends the task.
+        world = R0World(); overlay = world.Overlay;
+        overlay.AddActorGlow(11, 15, 2, -26, 0);
+        Expect(overlay.ActorGlowHandler(world, 0) && overlay.Draws.OfType<TaskScreenRing>().Count() == 2 && overlay.RecordWords[0, 5] == 128
+            && overlay.Draws.OfType<TaskScreenRing>().First() is { X: 12, Y: -29, Z: 700, InnerRadius: 0, OuterRadius: 4 }, "the glow draws two rings at the actor");
+        var white = overlay.Draws.OfType<TaskScreenRing>().First();
+        Expect(white.Inner == new ScreenColor(255, 255, 255) && white.Outer == new ScreenColor(32, 64, 32), "at phase 0 the pulse colour is the first colour");
+        overlay.AddActorGlow(11, -15, 0, 0, 0);
+        overlay.Draws.Clear();
+        Expect(!overlay.ActorGlowHandler(world, 0) && overlay.Tasks[0] == 0, "with no entry the glow task ends");
+
+        // Slot 51's shade ramps over 16 frames; slot 45's actor bobs around its saved y.
+        world = R0World(); overlay = world.Overlay;
+        overlay.ToggleSlot51Shade(world, 16, 15);
+        int frames = 0;
+        while (overlay.Slot51ShadeHandler(world, 0)) frames++;
+        Expect(frames == 15 && world.Actor(15).ShadeRed == 120 && world.ServiceByte7C == 31 && overlay.Tasks[0] == 0, "the shade ramps to 120 in 16 frames");
+        world = R0World(); overlay = world.Overlay;
+        overlay.ToggleSlot45Bob(world, 11, 15, 4, 1024);
+        overlay.Slot45BobHandler(world, 0);
+        overlay.Slot45BobHandler(world, 0);
+        Expect(world.Actor(15).Position.Y == -3 * 256 + 1024 && overlay.RecordWords[0, 4] == 2048, "the bob reaches its amplitude a quarter turn on");
     }
 }
