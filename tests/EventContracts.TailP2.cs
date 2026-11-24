@@ -153,6 +153,17 @@ public partial class EventContracts
         Expect(flight == 43 && world.Overlay.Glows[^1] == new FieldGlow(400, 0, 80) && world.HitRequest == 1 && world.HitAmount == 100,
             $"it lands on the second point after 43 frames and scorches the leader standing there ({flight}, {world.Overlay.Glows[^1]})");
 
+        // The order puzzle: seven pieces in order give 1, one out of place gives -1.
+        world = new FieldWorld();
+        for (int piece = 0; piece < 7; piece++) world.RecordOrder(piece);
+        Expect(world.Variables[62] == 1 && world.OrderMask == 0x7F && world.OrderCount == 7, "seven pieces in order solve the puzzle");
+        world = new FieldWorld();
+        foreach (int piece in new[] { 0, 1, 3, 2, 4, 5, 6 }) world.RecordOrder(piece);
+        Expect(world.Variables[62] == -1, "a piece out of place fails it");
+        world.RecordOrder(1);
+        try { world.RecordOrder(1); Expect(false, "a ninth piece faults"); }
+        catch (InvalidOperationException) { Expect(true, "a ninth piece faults"); }
+
         // Settling in a box: the leader and actors 192..195 strictly inside the box are put on the ground.
         world = new FieldWorld();
         world.Actors.Add(new FieldActor());

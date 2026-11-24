@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System;
+
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
@@ -28,6 +30,37 @@ public sealed partial class FieldWorld
     /// <c>var_from_leader_15(i)</c> copies it into var[i]. Its meaning is not established.
     /// </summary>
     public sbyte LeaderByte15;
+
+    /// <summary>
+    /// G+0x18 + 2 * scenario (s16), one per scenario: the routines read the current <see cref="Scenario"/>'s and compare
+    /// it with numbers such as 186, 197 and 200 (slot 3) or 204 and 210 (slot 4) to choose which actors to set up, so it
+    /// reads as the scenario's current room; that is not established.
+    /// </summary>
+    public readonly short[] ScenarioRooms = new short[Scenarios];
+
+    /// <summary>The order puzzle of slot 65 (see <see cref="RecordOrder"/>): a mask of the pieces given, their order, and the count.</summary>
+    public ushort OrderMask;
+    public readonly byte[] Order = new byte[OrderCapacity];
+    public short OrderCount;
+    /// <summary>The order array is 8 bytes before the next overlay global in slot 65; retail does not check it.</summary>
+    public const int OrderCapacity = 8;
+
+    /// <summary>
+    /// order_record(piece), slot 65 (7 sites, pieces 0..6): sets bit piece (16 bits) of <see cref="OrderMask"/>, appends
+    /// the piece's low byte to <see cref="Order"/>; when that makes seven, var[62] = 1 if the pieces came in the order
+    /// 0, 1, …, 6 and -1 at the first one out of place. Beyond the array's room it faults.
+    /// </summary>
+    public void RecordOrder(int piece)
+    {
+        OrderMask = (ushort)(OrderMask | 1 << (short)piece);
+        if (OrderCount < 0 || OrderCount >= OrderCapacity) throw new InvalidOperationException($"the order array is full ({OrderCount})");
+        Order[OrderCount] = (byte)piece;
+        OrderCount++;
+        if (OrderCount != 7) return;
+        Variables[62] = 1;
+        for (int i = 0; i < 7; i++)
+            if (Order[i] != i) { Variables[62] = -1; return; }
+    }
 }
 
 public sealed partial class FieldActor
@@ -50,4 +83,8 @@ public sealed partial class FieldActor
     /// 255 to 0, and model +0x07, in which it sets bits 0x21. What the renderer does with them is not established.
     /// </summary>
     public byte FadeRed, FadeGreen, FadeBlue, FadeFlags;
+
+    /// <summary>Entry +0x48, +0x49 and +0x59 (bytes) and +0x4A (s16), which the slot 57 and 65 actor routines write; meanings not established.</summary>
+    public byte Byte48, Byte49, Byte59;
+    public short Word4A;
 }
