@@ -55,6 +55,34 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
+    /// <c>actor_toggle_anim_4000(actor)</c>: toggles bit 0x4000 of the actor's animation half-word. Established from the
+    /// routine's code (the user's allowed last resort). Script context: it always follows actor_set_anim on the same
+    /// actor, so it sets the bit on the animation just chosen; slot 1 +0x1BE9, +0x1C60 and +0x1CBD do this three times
+    /// for actor 85, each after choosing its next animation, in a scene of slot 1 where the camera circles it.
+    /// </summary>
+    [EventNative("actor.toggle_anim_4000", 0x1536d9830166932d)]
+    private void ActorToggleAnimation4000(EventNativeCall call) => ActorToggleAnimationBits(call, 0x4000);
+
+    /// <summary>
+    /// <c>actor_toggle_anim_8000(actor)</c>: toggles bit 0x8000 of the actor's animation half-word. Established from the
+    /// routine's code (the user's allowed last resort). Script context: slot 72 +0x1A70 sets it on actor 6 and +0x1B20
+    /// clears it again just before actor_set_anim(6, 0).
+    /// </summary>
+    [EventNative("actor.toggle_anim_8000", 0x383a15f2de4adf67)]
+    private void ActorToggleAnimation8000(EventNativeCall call) => ActorToggleAnimationBits(call, 0x8000);
+
+    private void ActorToggleAnimationBits(EventNativeCall call, int bits)
+    {
+        NativeArguments(call, 1);
+        var actor = call.Arguments[0];
+        Emit(new Instruction(world =>
+        {
+            int who = actor(world);
+            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.ToggleActorAnimationBits(who, bits));
+        }));
+    }
+
+    /// <summary>
     /// <c>actor_model_colour(actor, red, green, blue)</c>: sets the three colour bytes of the actor's model, or of the
     /// field itself for actor 0. Established from the routine's code (the user's allowed last resort), which writes
     /// three consecutive bytes of the model, or of the field state for actor 0. Script context: slot 2 +0x277D sets

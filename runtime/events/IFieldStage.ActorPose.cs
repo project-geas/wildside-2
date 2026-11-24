@@ -30,6 +30,12 @@ public partial interface IFieldStage
     /// </summary>
     void SetActorKeyframe(int actor, int keyframe, int? framesLeft);
 
+    /// <summary>
+    /// Toggles <paramref name="bits"/> (0x4000 or 0x8000) of the half-word that actor_set_anim sets on the actor's
+    /// model. What the two bits do is not established.
+    /// </summary>
+    void ToggleActorAnimationBits(int actor, int bits);
+
     /// <summary>Sets the three colour bytes of the actor's model.</summary>
     void SetActorModelColour(int actor, byte red, byte green, byte blue);
 
