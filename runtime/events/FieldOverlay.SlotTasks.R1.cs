@@ -278,6 +278,30 @@ public sealed partial class FieldOverlay
         mark.X = (short)(position.X / 256); mark.Y = (short)(position.Y / 256); mark.Z = (short)(position.Z / 256);
     }
 
+    /// <summary>One of slot 61's two 30-byte pair entries: the actor (+0), three cleared halfwords (+2..+6), two values (+8, +10) and the actor's position in whole units (+12..+16).</summary>
+    public sealed class Slot61Pair
+    {
+        public short Actor, Word2, Word4, Word6, A, B, X, Y, Z;
+    }
+
+    public readonly Slot61Pair[] Slot61Pairs = [new(), new()];
+
+    /// <summary>
+    /// Slot 61 pair(task, actor, a, b) (0x404967a919a9a733), 3 sites: unless the task runs, it starts in the first free
+    /// record and both entries are freed (none free: neither). Then the first free entry takes the actor, a, b and the
+    /// actor's position divided by 256 (toward zero), with +2..+6 cleared.
+    /// </summary>
+    public void PairSlot61(FieldWorld world, int task, int actor, int a, int b)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            foreach (var entry in Slot61Pairs) entry.Actor = 0;
+        var pair = Array.Find(Slot61Pairs, entry => entry.Actor == 0);
+        if (pair is null) return;
+        var position = world.Actor(actor).Position;
+        pair.Actor = (short)actor; pair.Word2 = 0; pair.Word4 = 0; pair.Word6 = 0; pair.A = (short)a; pair.B = (short)b;
+        pair.X = (short)(position.X / 256); pair.Y = (short)(position.Y / 256); pair.Z = (short)(position.Z / 256);
+    }
+
     // ---- slot 52: task 15 values (0x6aef71ccff7a3568) ------------------------------------------------------------------
 
     /// <summary>Slot 52's task 15 globals: a phase (+0), four values (+4..+16) and the phase step (+20).</summary>
@@ -314,6 +338,29 @@ public sealed partial class FieldOverlay
         SwirlCounter = 0; SwirlX = (short)x; SwirlY = (short)y; SwirlZ = (short)z; SwirlWord12 = 0; SwirlSize = 2048;
         int angle = world.NextRandom(4096);
         for (int i = 0; i < 8; i++) { SwirlAngles[i] = angle + 512 * i; SwirlSpins[i] = (i & 1) != 0 ? -32 : 32; }
+    }
+
+    /// <summary>Two more overlay words slot 66's actor swirl stores.</summary>
+    public int SwirlExtraA, SwirlExtraB;
+
+    /// <summary>
+    /// actor_swirl(task, actor, dx, dy, dz, e, f) (0x088d4b779de31f8a), 3 sites in slot 66: the swirl of
+    /// <see cref="ToggleSwirl"/> centred on the actor: a running task stops; otherwise, when a record is free, it starts
+    /// with the counter 0, the centre at the actor's position / 256 (toward zero) plus the offset (16 bits), +12 = 0,
+    /// +16 = 2048, the eight angles from random(4096) and the alternating spins, and the words e and f. No free record:
+    /// nothing.
+    /// </summary>
+    public void ToggleActorSwirl(FieldWorld world, int task, int actor, int dx, int dy, int dz, int e, int f)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        var position = world.Actor(actor).Position;
+        SwirlCounter = 0;
+        SwirlX = (short)(position.X / 256 + dx); SwirlY = (short)(position.Y / 256 + dy); SwirlZ = (short)(position.Z / 256 + dz);
+        SwirlWord12 = 0; SwirlSize = 2048;
+        int angle = world.NextRandom(4096);
+        for (int i = 0; i < 8; i++) { SwirlAngles[i] = angle + 512 * i; SwirlSpins[i] = (i & 1) != 0 ? -32 : 32; }
+        SwirlExtraA = e; SwirlExtraB = f;
     }
 
     // ---- slots 55 and 77: tint (0x15d37444aba41d2e) --------------------------------------------------------------------
@@ -381,6 +428,70 @@ public sealed partial class FieldOverlay
     {
         if (ToggleTask(task) < 0) return;
         for (int i = 0; i < 4; i++) TaskClearedWords[IdIndex(task), i] = 0;
+    }
+
+    /// <summary>One of the 192 particles of the sphere burst (20 bytes): active (+0), +2, the centre (+4..+8) and the point (+12..+16), in script units.</summary>
+    public sealed class SphereParticle
+    {
+        public short Active, Word2, CentreX, CentreY, CentreZ, X, Y, Z;
+    }
+
+    public readonly SphereParticle[] SphereParticles = CreateSphereParticles();
+    private static SphereParticle[] CreateSphereParticles()
+    {
+        var particles = new SphereParticle[192];
+        for (int i = 0; i < particles.Length; i++) particles[i] = new SphereParticle();
+        return particles;
+    }
+
+    /// <summary>The sphere burst's actor (an overlay word) and offset (three halfwords).</summary>
+    public int SphereActor;
+    public short SphereOffsetX, SphereOffsetY, SphereOffsetZ;
+
+    /// <summary>
+    /// sphere_burst(task, actor, dx, dy, dz) (0x0c89c51c0d21afa6), 5 sites in slots 21, 37, 60 and 85: a running task
+    /// stops; otherwise, when a record is free, it starts the task, stores the actor and the offset, and sets every one
+    /// of the 192 particles active with +2 = 0, its centre at the actor's position / 256 (toward zero) plus the offset
+    /// (16 bits), and its point on a sphere of radius 48 around the centre: with a = random(4096) and b = random(4096),
+    /// y = (cy·4096 - 48·sin a) / 4096, r = 48·cos a / 4096, x = (cx·4096 + r·cos b) / 4096 and
+    /// z = (cz·4096 - r·sin b) / 4096 (arithmetic shifts). No free record: nothing.
+    /// </summary>
+    public void StartSphereBurst(FieldWorld world, int task, int actor, int dx, int dy, int dz)
+    {
+        var position = world.Actor(actor).Position;
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        SphereOffsetX = (short)dx; SphereOffsetY = (short)dy; SphereOffsetZ = (short)dz;
+        SphereActor = actor;
+        foreach (var particle in SphereParticles)
+        {
+            particle.Active = 1; particle.Word2 = 0;
+            particle.CentreX = (short)(SphereOffsetX + position.X / 256);
+            particle.CentreY = (short)(SphereOffsetY + position.Y / 256);
+            particle.CentreZ = (short)(SphereOffsetZ + position.Z / 256);
+            int a = world.NextRandom(0x8000) % 4096;
+            particle.Y = (short)(((particle.CentreY << 12) - 48 * Sine(a)) >> 12);
+            int radius = 48 * Cosine(a) >> 12;
+            int b = world.NextRandom(0x8000) % 4096;
+            particle.X = (short)(((particle.CentreX << 12) + Cosine(b) * radius) >> 12);
+            particle.Z = (short)(((particle.CentreZ << 12) - Sine(b) * radius) >> 12);
+        }
+    }
+
+    /// <summary>Slot 53's overlay halfwords its toggle sets: the value and two levels.</summary>
+    public short Slot53Value, Slot53Level, Slot53Level2;
+
+    /// <summary>
+    /// Slot 53 toggle(task, value) (0x1b205a2faf7beb89), 1 site: a running task stops; otherwise the task starts in the
+    /// first free record (if any) with +4..+10 cleared, and the value and both levels (2048) are stored (with no free
+    /// record the retail routine clears halfwords at address 4, not modelled).
+    /// </summary>
+    public void ToggleSlot53(int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Slot53Value = (short)value; Slot53Level = 2048; Slot53Level2 = 2048;
+        if (record >= 0) for (int word = 2; word <= 5; word++) RecordWords[record, word] = 0;
     }
 
     /// <summary>Slot 45's two overlay halfwords its toggle clears.</summary>

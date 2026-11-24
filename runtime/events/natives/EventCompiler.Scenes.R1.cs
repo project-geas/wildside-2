@@ -126,6 +126,35 @@ public sealed partial class EventCompiler
     [EventNative("slot26.add", 0xe29386f35745521c)]
     private void Slot26AddR1(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.AddSlot26(world, a[0], a[1], a[2], a[3]));
 
+    /// <summary>
+    /// name_card(task, picture), 20 sites in 15 slots: <see cref="FieldOverlay.StartNameCard"/>. These 15 fingerprints are
+    /// further copies of the name card launcher bound in <c>EventCompiler.TailP3.cs</c>, each checked by running its
+    /// code on a local interpreter (the user's allowed last resort): the slot's flag test of 1017, the running-task test,
+    /// a free record, then 1, 0, 0, 0, 88, 32 into the card's block (+6, +4, +2, +0, +8, +10) and the picture.
+    /// </summary>
+    [EventNative("name_card_r1",
+        0x454b913dd85b00c7, 0xeab89b24deea26f3, 0x54a59c64bc1a91a7, 0x64e617a75891e87e, 0xcbe48649212e4d7a, 0x2b6f5beb4b2dfdad,
+        0xf6a9cfd1af1bc06f, 0x78dfea5bda75fcce, 0x60c507116ef425da, 0xba12787ee3ef861f, 0xe10aa906a8b9de6f, 0xa33f37616679a9b5,
+        0xb448a35c5e73d665, 0xe702b4a295519d4a, 0x54fad8a012ee62ca)]
+    private void NameCardLauncherR1(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
+
+    /// <summary>Slot 53 toggle(task, value), 1 site: see <see cref="FieldOverlay.ToggleSlot53"/>.</summary>
+    [EventNative("slot53.toggle", 0x1b205a2faf7beb89)]
+    private void Slot53ToggleR1(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot53(a[0], a[1]));
+
+    /// <summary>sphere_burst(task, actor, dx, dy, dz), 5 sites in slots 21, 37, 60 and 85: see <see cref="FieldOverlay.StartSphereBurst"/>.</summary>
+    [EventNative("sphere.burst", 0x0c89c51c0d21afa6)]
+    private void SphereBurstR1(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartSphereBurst(world, a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>Slot 61 pair(task, actor, a, b), 3 sites: see <see cref="FieldOverlay.PairSlot61"/>.</summary>
+    [EventNative("slot61.pair", 0x404967a919a9a733)]
+    private void Slot61PairR1(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.PairSlot61(world, a[0], a[1], a[2], a[3]));
+
+    /// <summary>actor_swirl(task, actor, dx, dy, dz, e, f), 3 sites in slot 66: see <see cref="FieldOverlay.ToggleActorSwirl"/>.</summary>
+    [EventNative("swirl.actor_toggle", 0x088d4b779de31f8a)]
+    private void ActorSwirlR1(EventNativeCall call) =>
+        NativeEffect(call, 7, (world, a) => world.Overlay.ToggleActorSwirl(world, a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
+
     /// <summary>A copy of task_toggle (stop the record running the id, else start it in the first free one), 4 sites in slot 69: <see cref="FieldOverlay.ToggleTask"/>.</summary>
     [EventNative("task.toggle_r1", 0x956f6168b8b5b24d)]
     private void TaskToggleR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTask(a[0]));
