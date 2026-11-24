@@ -10,21 +10,14 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class FieldActor
 {
-    /// <summary>Entry +0x1E (u16). The slot 86 row launcher clears its bit 0 on an actor it uses, and zeroes it on one it leaves out.</summary>
-    public ushort Entry1E;
+    // Entry +0x1E (Word1E), +0x49 (Byte49), +0x4A (Word4A) and model +0x04..+0x07 (Shade*) are owned by
+    // FieldWorld.TailP1.cs; the partition-0 routines write them too (slot 86 row, slots 32, 43, 57, 62, 31, 38).
 
     /// <summary>Entry +0x48 (u8). The slot 53 routine <c>actor.mark_69</c> writes 69 into it; its meaning is not established.</summary>
     public byte Entry48;
 
-    /// <summary>Entry +0x49 (u8) and +0x4A (u16), which the slot 62 toggle clears.</summary>
-    public byte Entry49;
-    public ushort Entry4A;
-
-    /// <summary>Entry +0x59 (u8): the slot 32 routine sets it to 1 unless it holds 2.</summary>
+    /// <summary>Entry +0x59 (u8): the slot 32 routine sets it to 1 unless it holds 2; slots 32 and 43 clear or set it too.</summary>
     public byte Entry59;
-
-    /// <summary>Model +0x04..+0x07 (u8). The slot 86 row launcher clears the first three and sets bits 0x21 of the fourth.</summary>
-    public byte Model04, Model05, Model06, Model07;
 }
 
 public sealed partial class FieldWorld
@@ -46,10 +39,10 @@ public sealed partial class FieldWorld
     public short FieldBlockCC, FieldBlockCE;
 
     /// <summary>
-    /// Three halfwords (+0x06, +0x0A, +0x0E) of the engine block reached through service-table entry 0x9C. The slot 51
-    /// toggle puts them back to 128 when it stops its task, which suggests three colour channels; not established.
+    /// Halfwords +0x0A and +0x0E of the engine block reached through service-table entry 0x9C (+0x06 is Level9C). The slot 51
+    /// toggle puts all three back to 128 when it stops its task, which suggests three channels; not established.
     /// </summary>
-    public readonly short[] ServiceBlock9C = [128, 128, 128];
+    public short Block9C0A = 128, Block9C0E = 128;
 
     /// <summary>
     /// The halfword at +0x27D4 of the block the G+0x818 block points to at +0x78. The slot 36 routine copies whether it

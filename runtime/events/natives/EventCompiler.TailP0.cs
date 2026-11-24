@@ -37,7 +37,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 40 toggle(task, value), 40 sites: see <see cref="FieldOverlay.ToggleWithValue"/>.</summary>
     [EventNative("slot40.toggle_value", 0xaacc0b99298d8610)]
-    private void ToggleValue(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleWithValue(a[0], a[1]));
+    private void ToggleValue(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot40Value(a[0], a[1]));
 
     /// <summary>actor_pop_position(actor), 38 sites in 7 slots: see <see cref="FieldOverlay.PopPosition"/>.</summary>
     [EventNative("actor.pop_position", 0xf6e88b314388d021)]
@@ -341,7 +341,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 57 routine(actor), 6 sites: the actor's entry +0x49 becomes 2.</summary>
     [EventNative("slot57.actor_mark", 0xea4bedce6c77c711)]
-    private void Slot57ActorMark(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId(a[0])).Entry49 = 2);
+    private void Slot57ActorMark(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId(a[0])).Byte49 = 2);
 
     /// <summary>
     /// Slot 14 actor_flags(actor, clear, low, high, word50), 5 sites: a variant of <c>actor_change_flags</c> where a

@@ -41,7 +41,7 @@ public sealed partial class FieldOverlay
 
     /// <summary>Whether the fade task was started (a global halfword) and the five entries.</summary>
     public short FadeStarted;
-    public readonly ColourFade[] Fades = [new(), new(), new(), new(), new()];
+    public readonly ColourFade[] ColourFades = [new(), new(), new(), new(), new()];
 
     /// <summary>
     /// colour_fade(task, actor, red, green, blue, frames), 21 sites in 8 slots. The first call starts the task in the
@@ -55,10 +55,10 @@ public sealed partial class FieldOverlay
     {
         if (FadeStarted == 0 && StartTask(task) >= 0)
         {
-            foreach (var fade in Fades) fade.Actor = -2;
+            foreach (var fade in ColourFades) fade.Actor = -2;
             FadeStarted = 1;
         }
-        var entry = Array.Find(Fades, fade => fade.Actor == -2)
+        var entry = Array.Find(ColourFades, fade => fade.Actor == -2)
             ?? throw new InvalidOperationException("colour_fade with no free fade entry writes through a stale pointer");
         if (frames == 0) throw new InvalidOperationException("colour_fade over 0 frames divides by zero");
         byte r = world.FieldRed, g = world.FieldGreen, b = world.FieldBlue;
@@ -99,7 +99,7 @@ public sealed partial class FieldOverlay
         if (PickedActor != -1)
         {
             var body = world.Actor(EventActor.WithId(PickedActor));
-            body.Model04 = 128; body.Model05 = 128; body.Model06 = 128;
+            body.ShadeRed = 128; body.ShadeGreen = 128; body.ShadeBlue = 128;
         }
         PickedActor = slot.Image.Span[PickTable + index];
     }
@@ -140,10 +140,10 @@ public sealed partial class FieldOverlay
             ?? throw new InvalidOperationException("the slot 38 colour routine with no free entry writes through a stale register");
         var body = world.Actor(EventActor.WithId((short)actor));
         free.Actor = body;
-        body.Model07 = 32;
-        free.Byte4 = body.Model04; free.Byte5 = body.Model05; free.Byte6 = body.Model06; free.Byte7 = body.Model07;
+        body.ShadeCode = 32;
+        free.Byte4 = body.ShadeRed; free.Byte5 = body.ShadeGreen; free.Byte6 = body.ShadeBlue; free.Byte7 = body.ShadeCode;
         free.Counter = 0;
-        body.Model04 = 0; body.Model05 = 0; body.Model06 = 0;
+        body.ShadeRed = 0; body.ShadeGreen = 0; body.ShadeBlue = 0;
         if (first) { SavedColourWord6 = 0; SavedColourCount++; }
     }
 }

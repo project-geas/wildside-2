@@ -74,17 +74,17 @@ public sealed partial class FieldOverlay
                 Array.Clear(row.Counters);
                 for (int j = 0; j < row.Particles.Length; j++)
                     row.Particles[j] = (512, (short)(world.NextRandom(0x8000) % 256 + 128), 0, 0);
-                actor.Entry1E &= 0xFFFE;
+                actor.Word1E = (short)(actor.Word1E & ~1);
                 actor.Position.Set((RowX + RowStepX * (i * 32)) << 8, RowY << 8, (RowZ + RowStepZ * (i * 32)) << 8);
-                actor.Model04 = 0; actor.Model05 = 0; actor.Model06 = 0;
-                actor.Model07 |= 0x21;
+                actor.ShadeRed = 0; actor.ShadeGreen = 0; actor.ShadeBlue = 0;
+                actor.ShadeCode |= 0x21;
                 actor.RotationY = RowYaw;
                 RowCount--;
             }
             else
             {
                 row.Active = 0;
-                actor.Entry1E = 0;
+                actor.Word1E = 0;
             }
             row.Delay = (short)(i * 4 + 20);
         }
@@ -138,7 +138,7 @@ public sealed partial class FieldOverlay
     /// The slot 40 toggle(task, value), 40 reached sites: stops the task when it runs; otherwise starts it in the first
     /// free record (none: no start) and stores the value with the eight halfwords after it cleared.
     /// </summary>
-    public void ToggleWithValue(int task, int value)
+    public void ToggleSlot40Value(int task, int value)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         StartTask(task);

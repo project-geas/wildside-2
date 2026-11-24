@@ -45,13 +45,13 @@ public sealed partial class FieldActor
     public void MarkSlot43(int id)
     {
         if (Entry59 != 0) return;
-        Entry59 = 1; Entry4A = 0;
+        Entry59 = 1; Word4A = 0;
         switch (id)
         {
-            case 127: Entry49 = 3; break;
-            case 128: Entry49 = 0; break;
-            case 129: Entry49 = 2; break;
-            case 130: Entry49 = 1; break;
+            case 127: Byte49 = 3; break;
+            case 128: Byte49 = 0; break;
+            case 129: Byte49 = 2; break;
+            case 130: Byte49 = 1; break;
         }
     }
 }
@@ -93,7 +93,7 @@ public sealed partial class FieldOverlay
     public void StartSlot33Task(int task)
     {
         int record = StartTask(task);
-        if (record >= 0) RecordHalf4[record] = 0;
+        if (record >= 0) RecordWords[record, 2] = 0;
     }
 
     /// <summary>The slot 46 start: when the task is not running and a record is free it starts, with <see cref="Slot46Word"/> = 24 and <see cref="Slot46Byte"/> = 0.</summary>

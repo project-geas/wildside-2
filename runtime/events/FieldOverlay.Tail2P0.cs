@@ -9,10 +9,7 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class FieldOverlay
 {
-    /// <summary>Task record halfwords +4, +6 and +8, which some launchers fill for their handler (one value per record).</summary>
-    public readonly short[] RecordHalf4 = new short[TaskCount], RecordHalf6 = new short[TaskCount], RecordHalf8 = new short[TaskCount];
-    /// <summary>Task record halfwords +10, +12 and +14 (see <see cref="RecordHalf4"/>).</summary>
-    public readonly short[] RecordHalf10 = new short[TaskCount], RecordHalf12 = new short[TaskCount], RecordHalf14 = new short[TaskCount];
+    // Task record halfwords are RecordWords[record, n] (FieldOverlay.TailP1.cs), the one owner.
 
     /// <summary>Slot 46's globals: a word set to 24 and a byte cleared when its routine starts the task.</summary>
     public int Slot46Word;
@@ -28,14 +25,14 @@ public sealed partial class FieldOverlay
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         int record = StartTask(task);
         if (record < 0) return;
-        RecordHalf10[record] = 0;
+        RecordWords[record, 5] = 0;
         Slot47Value = value;
         Array.Clear(Slot47Entries);
     }
 
     /// <summary>
     /// The slot 51 toggle(task), 2 sites: a running task stops and the service block's three channels (see
-    /// <see cref="FieldWorld.ServiceBlock9C"/>) go back to 128; otherwise the first free record starts it with +4..+14
+    /// <see cref="FieldWorld.Level9C"/>, <see cref="FieldWorld.Block9C0A"/>, <see cref="FieldWorld.Block9C0E"/>) go back to 128; otherwise the first free record starts it with +4..+14
     /// cleared (none free: the retail code clears halfwords at address 4, not modelled).
     /// </summary>
     public void ToggleSlot51Shade(FieldWorld world, int task)
@@ -43,13 +40,13 @@ public sealed partial class FieldOverlay
         if (FindTask(task) is var running and >= 0)
         {
             Tasks[running] = 0;
-            world.ServiceBlock9C[0] = 128; world.ServiceBlock9C[1] = 128; world.ServiceBlock9C[2] = 128;
+            world.Level9C = 128; world.Block9C0A = 128; world.Block9C0E = 128;
             return;
         }
         int record = StartTask(task);
         if (record < 0) return;
-        RecordHalf4[record] = 0; RecordHalf6[record] = 0; RecordHalf8[record] = 0;
-        RecordHalf10[record] = 0; RecordHalf12[record] = 0; RecordHalf14[record] = 0;
+        RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0;
+        RecordWords[record, 5] = 0; RecordWords[record, 6] = 0; RecordWords[record, 7] = 0;
     }
 
     /// <summary>
@@ -74,7 +71,7 @@ public sealed partial class FieldOverlay
         if (world.Flags[1247] != 0) return;
         int record = StartTask(task);
         world.Variables[6] = 1;
-        if (record >= 0) RecordHalf4[record] = (short)(frames / 2);
+        if (record >= 0) RecordWords[record, 2] = (short)(frames / 2);
     }
 
     /// <summary>Slot 57's global word, cleared by its toggle.</summary>
@@ -91,7 +88,7 @@ public sealed partial class FieldOverlay
         int record = StartTask(task);
         if (record < 0) return;
         Slot57Word = 0;
-        RecordHalf4[record] = 0; RecordHalf6[record] = 0; RecordHalf8[record] = 0;
+        RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0;
     }
 
     /// <summary>
@@ -102,7 +99,7 @@ public sealed partial class FieldOverlay
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         int record = StartTask(task);
-        if (record >= 0) { RecordHalf4[record] = 0; RecordHalf6[record] = 0; }
+        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; }
     }
 
     /// <summary>Slot 17's two global words: a counter cleared on start and the value given.</summary>
@@ -139,7 +136,7 @@ public sealed partial class FieldOverlay
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         int record = StartTask(task);
-        if (record >= 0) { RecordHalf4[record] = 0; RecordHalf6[record] = 0; RecordHalf8[record] = 0; }
+        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0; }
     }
 
     /// <summary>
@@ -154,7 +151,7 @@ public sealed partial class FieldOverlay
         for (int id = 60; id < 68; id++)
         {
             var body = world.Actor(EventActor.WithId(id));
-            body.Entry49 = 0; body.Entry4A = 0; body.Entry59 = 0;
+            body.Byte49 = 0; body.Word4A = 0; body.Entry59 = 0;
         }
     }
 
@@ -191,7 +188,7 @@ public sealed partial class FieldOverlay
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         int record = StartTask(task);
-        if (record >= 0) { RecordHalf4[record] = 0; RecordHalf6[record] = 256; }
+        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 256; }
     }
 
     /// <summary>Slot 40's three 36-byte entries, as far as its release routine reads them: a key word (+32) and a state word (+24).</summary>
@@ -295,9 +292,9 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void StartSlot54Task(int task, int value, int data)
     {
-        if (FindTask(task) is var running and >= 0) { RecordHalf4[running] = 1; return; }
+        if (FindTask(task) is var running and >= 0) { RecordWords[running, 2] = 1; return; }
         int record = StartTask(task);
-        if (record >= 0) { RecordHalf4[record] = 0; RecordHalf6[record] = 0; RecordHalf8[record] = 0; }
+        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0; }
         Slot54Value = value; Slot54Word4 = 1024; Slot54Word8 = 128; Slot54Data = data;
     }
 
@@ -316,7 +313,7 @@ public sealed partial class FieldOverlay
         if (StartTask(task) < 0) return;
         Slot62Actor = actor;
         var body = world.Actor(EventActor.WithId(actor));
-        body.Entry49 = 0; body.Entry4A = 0;
+        body.Byte49 = 0; body.Word4A = 0;
     }
 
     // ---- slot 59: a jump toward a point (C 0x10bc7b11e57af3bb) --------------------------------------------------------
