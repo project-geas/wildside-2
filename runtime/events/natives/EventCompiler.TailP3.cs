@@ -119,4 +119,40 @@ public sealed partial class EventCompiler
     /// <summary>C0120, slot 4's story routine (17 reached sites, no arguments): see <see cref="FieldWorld.ClearStoryEntry1E"/>.</summary>
     [EventNative("story.slot4_clear_1e", 0x09ef22dee56f8e0c)]
     private void StorySlot4Clear1E(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ClearStoryEntry1E());
+
+    /// <summary>C0157 actor_lever_turn(task, actor): see <see cref="FieldOverlay.TurnLever"/>.</summary>
+    [EventNative("actor.lever_turn", 0xffdf1e99e532b8c7)]
+    private void ActorLeverTurn(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.TurnLever(a[0], a[1]));
+
+    /// <summary>C0206 actor_pair_swing(task, first, second, direction): see <see cref="FieldOverlay.SwingPair"/>.</summary>
+    [EventNative("actor.pair_swing", 0x5adf2619d2dfa365)]
+    private void ActorPairSwing(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.SwingPair(a[0], a[1], a[2], a[3]));
+
+    /// <summary>C0209 actor_body_fade(task, actor, mode): see <see cref="FieldOverlay.FadeBody"/>.</summary>
+    [EventNative("actor.body_fade", 0x10f3663084feeeb9)]
+    private void ActorBodyFade(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.FadeBody(a[0], a[1], a[2]));
+
+    /// <summary>C0216 puzzle_bit(n): see <see cref="FieldOverlay.TestPuzzleBit"/>.</summary>
+    [EventNative("overlay.puzzle_bit", 0xe41f3a2ccae13ec6)]
+    private void PuzzleBit(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.TestPuzzleBit(world, a[0]));
+
+    /// <summary>C0123: clears <see cref="FieldOverlay.EntryBytes12"/> (slot 28, 16 reached sites).</summary>
+    [EventNative("overlay.clear_entries_12", 0x71af8681140bb6e5)]
+    private void ClearEntries12(EventNativeCall call) => NativeEffect(call, 0, (world, _) => System.Array.Clear(world.Overlay.EntryBytes12));
+
+    /// <summary>C0231: clears <see cref="FieldOverlay.EntryBytes22"/> (slot 43, 6 reached sites).</summary>
+    [EventNative("overlay.clear_entries_22", 0x2e70c3cfbbdb12a4)]
+    private void ClearEntries22(EventNativeCall call) => NativeEffect(call, 0, (world, _) => System.Array.Clear(world.Overlay.EntryBytes22));
+
+    /// <summary>C0128 actor_set_tint_24(actor, r, g, b): <see cref="FieldActor.Tint24Red"/>, green and blue (slot 58, 16 reached sites).</summary>
+    [EventNative("actor.set_tint_24", 0x33786661eaa192fc)]
+    private void ActorSetTint24(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.Tint24Red = (byte)a[1]; actor.Tint24Green = (byte)a[2]; actor.Tint24Blue = (byte)a[3];
+    });
+
+    /// <summary>C0162 character_word(n, k): <see cref="FieldWorld.CharacterWords"/>[n, k], sign-extended, to the result register (slot 27, 10 reached sites).</summary>
+    [EventNative("character.word", 0x156746ff1e9738e8)]
+    private void CharacterWord(EventNativeCall call) => NativeValue(call, 2, (world, a) => world.CharacterWords[a[0], a[1]]);
 }

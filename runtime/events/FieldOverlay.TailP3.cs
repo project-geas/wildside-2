@@ -417,6 +417,143 @@ public sealed partial class FieldOverlay
     }
 }
 
+public sealed partial class FieldOverlay
+{
+    // ---- actor.lever_turn (slot 29) -----------------------------------------------------------------------------------
+
+    /// <summary>The lever turn's globals: the actor (16 bits) and the frames done.</summary>
+    public short LeverActor, LeverDone;
+
+    /// <summary>
+    /// actor_lever_turn(task, actor), 10 reached sites in slot 29 (actors 130..133): starts the task in the first free
+    /// record (it never looks for a running one) and, when one is free, stores the actor and clears the count.
+    /// </summary>
+    public void TurnLever(int task, int actor)
+    {
+        if (StartTask(task) < 0) return;
+        LeverActor = (short)actor; LeverDone = 0;
+    }
+
+    /// <summary>
+    /// The actor_lever_turn handler: the actor's model z rotation turns by 64 a frame, down when story flag
+    /// <c>143 + (actor - 130)</c> is set and up otherwise; the task ends after 8 frames (an eighth of a turn). The
+    /// routine picks the flag through a table of ten (actors 130..139); another actor reads an unset register in
+    /// retail and is rejected here.
+    /// </summary>
+    [FieldTaskHandler("actor.lever_turn", 0x814902edbd54c381ul)]
+    internal bool LeverTurnHandler(FieldWorld world, int record)
+    {
+        var body = world.Actor(LeverActor);
+        int index = LeverActor - 130;
+        if (index is < 0 or > 9) throw new InvalidOperationException($"actor_lever_turn has no flag for actor {LeverActor}");
+        body.RotationZ = (short)(body.RotationZ + (world.Flags[143 + index] != 0 ? -64 : 64));
+        LeverDone++;
+        return LeverDone != 8;
+    }
+
+    // ---- actor.pair_swing (slot 19) -----------------------------------------------------------------------------------
+
+    /// <summary>The pair swing's globals: the two actors, the frames done and the direction.</summary>
+    public short SwingFirst, SwingSecond, SwingDone, SwingDirection;
+
+    /// <summary>
+    /// actor_pair_swing(task, first, second, direction), 8 reached sites in slot 19 (pairs such as 93 and 94): a running
+    /// task is stopped; otherwise the task starts in the first free record and the globals are stored (even with no
+    /// record free).
+    /// </summary>
+    public void SwingPair(int task, int first, int second, int direction)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        StartTask(task);
+        SwingFirst = (short)first; SwingSecond = (short)second; SwingDone = 0; SwingDirection = (short)direction;
+    }
+
+    /// <summary>
+    /// The actor_pair_swing handler: for 9 frames the two actors' model y rotations turn 128 a frame in opposite ways
+    /// (a non-zero direction turns the first down and the second up); on the tenth the task ends and both actors'
+    /// <see cref="FieldActor.Entry1E"/> is cleared.
+    /// </summary>
+    [FieldTaskHandler("actor.pair_swing", 0x0b845680a4d300b5ul)]
+    internal bool PairSwingHandler(FieldWorld world, int record)
+    {
+        var first = world.Actor(SwingFirst);
+        var second = world.Actor(SwingSecond);
+        if (SwingDone >= 9)
+        {
+            first.Entry1E = 0;
+            second.Entry1E = 0;
+            return false;
+        }
+        int turn = SwingDirection != 0 ? -128 : 128;
+        first.RotationY = (short)(first.RotationY + turn);
+        second.RotationY = (short)(second.RotationY - turn);
+        SwingDone++;
+        return true;
+    }
+
+    // ---- actor.body_fade (slot 53) ------------------------------------------------------------------------------------
+
+    /// <summary>A body fade in a task record: the actor (+4), the position (+6, 0..4096) and the mode (+8, 0 out, other in).</summary>
+    public readonly short[] BodyFadeActor = new short[TaskCount], BodyFadePosition = new short[TaskCount], BodyFadeMode = new short[TaskCount];
+
+    /// <summary>
+    /// actor_body_fade(task, actor, mode), 8 reached sites in slot 53: starts the task in the first free record and
+    /// stores the fade there (with none free retail writes near address 0; here nothing starts).
+    /// </summary>
+    public void FadeBody(int task, int actor, int mode)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        BodyFadeActor[record] = (short)actor; BodyFadePosition[record] = 0; BodyFadeMode[record] = (short)mode;
+    }
+
+    /// <summary>
+    /// The actor_body_fade handler. On its first frame it sets <see cref="FieldWorld.Engine7C"/> to 31. Each frame the
+    /// position grows by 91; at 4096 or past it the task ends at 4096, and the actor's <see cref="FieldActor.BodyCode"/>
+    /// is cleared (mode other than 0) or its <see cref="FieldActor.Entry1E"/> (mode 0). Then the body colour's three
+    /// channels become <c>p * 255 / 4096</c> (fading in) or <c>(4096 - p) * 255 / 4096</c> (mode 0, fading out) and
+    /// the code gains 0x21.
+    /// </summary>
+    [FieldTaskHandler("actor.body_fade", 0xe7d9c6eae5e90533ul)]
+    internal bool BodyFadeHandler(FieldWorld world, int record)
+    {
+        bool running = true;
+        if (BodyFadePosition[record] == 0) world.Engine7C = 31;
+        var body = world.Actor(BodyFadeActor[record]);
+        BodyFadePosition[record] = (short)(BodyFadePosition[record] + 91);
+        if (BodyFadePosition[record] >= 4096)
+        {
+            running = false;
+            BodyFadePosition[record] = 4096;
+            if (BodyFadeMode[record] != 0) body.BodyCode = 0;
+            else body.Entry1E = 0;
+        }
+        int p = BodyFadePosition[record];
+        byte level = (byte)((BodyFadeMode[record] != 0 ? p : 4096 - p) * 255 / 4096);
+        body.BodyRed = level; body.BodyGreen = level; body.BodyBlue = level;
+        body.BodyCode |= 0x21;
+        return running;
+    }
+
+    // ---- small overlay state --------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 65's pressed mask (an overlay half-word): another routine sets bit n when it records n into a sequence of
+    /// seven and clears it with the sequence; puzzle_bit tests it.
+    /// </summary>
+    public short PuzzleMask;
+
+    /// <summary>puzzle_bit(n): var[62] = bit n of <see cref="PuzzleMask"/> (1 or 0).</summary>
+    public void TestPuzzleBit(FieldWorld world, int bit) => world.Variables[62] = (PuzzleMask >> (bit & 31)) & 1;
+
+    /// <summary>
+    /// The first byte of each of slot 28's three 12-byte entries and the second byte of each of slot 43's fourteen
+    /// 22-byte entries, which the two clearing routines zero. What the entries are is not established.
+    /// </summary>
+    public readonly byte[] EntryBytes12 = new byte[3], EntryBytes22 = new byte[14];
+}
+
 /// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
 public enum TaskPrimitiveKind : byte
 {
@@ -461,6 +598,9 @@ public sealed partial class FieldActor
     /// <summary>Entry +0x49 (byte, cleared) and +0x4A (s16) as actor_entry_4a writes them; their meaning is not established.</summary>
     public byte Entry49;
     public short Entry4A;
+
+    /// <summary>Entry +0x24, +0x25, +0x26: a second colour that actor_set_tint_24 writes, next to the tint at +0x27.</summary>
+    public byte Tint24Red, Tint24Green, Tint24Blue;
 }
 
 public sealed partial class FieldWorld
@@ -479,6 +619,15 @@ public sealed partial class FieldWorld
     public byte Request98Busy;
     public sbyte Request98Value;
     public short Request98Count;
+
+    /// <summary>Byte 0 of the engine block service-table entry 0x7C points to, which the body fade sets to 31 on its first frame; its meaning is not established.</summary>
+    public byte Engine7C;
+
+    /// <summary>
+    /// The half-words at G+0x96 + 124 × n + 2 × k (n 0..5, k 0..10: the character records' 124-byte stride, up to
+    /// <see cref="CharacterMarks"/>), which character_word reads. Their meaning is not established.
+    /// </summary>
+    public readonly short[,] CharacterWords = new short[6, 11];
 
     /// <summary>
     /// Slot 4's story routine: when flag 110 is set it clears <see cref="FieldActor.Entry1E"/> of one actor: 85 when

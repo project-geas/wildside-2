@@ -90,5 +90,26 @@ public partial class EventContracts
         world.Flags[111] = 1; world.Actors[1].Entry1E = 5;
         world.ClearStoryEntry1E();
         Expect(world.Actors[1].Entry1E == 5 && world.Actors[0].Entry1E == 0, "flag 111 names actor 85 (here the first entry)");
+        // Slot 29's lever, slot 19's swinging pair and slot 53's body fade.
+        world = new FieldWorld(); overlay = world.Overlay;
+        world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 131 }, new FieldActor { Id = 93 }, new FieldActor { Id = 94, Entry1E = 3 }]);
+        world.Flags[144] = 1;
+        overlay.TurnLever(6, 131);
+        bool turning = true; int frames = 0;
+        while (turning) { turning = overlay.LeverTurnHandler(world, 0); frames++; }
+        Expect(frames == 8 && world.Actors[1].RotationZ == -512, "a lever turns an eighth of a turn down when its flag is set");
+        overlay.SwingPair(2, 93, 94, 1);
+        for (int i = 0; i < 9; i++) overlay.PairSwingHandler(world, 1);
+        Expect(world.Actors[2].RotationY == -1152 && world.Actors[3].RotationY == 1152 && !overlay.PairSwingHandler(world, 1) && world.Actors[3].Entry1E == 0,
+            "a pair swings nine frames apart, then the task ends and clears +0x1E");
+        overlay.FadeBody(18, 93, 1);
+        int record = overlay.FindTask(18);
+        overlay.BodyFadeHandler(world, record);
+        Expect(world.Engine7C == 31 && world.Actors[2] is { BodyRed: 5, BodyCode: 0x21 }, "a body fade in starts dark");
+        while (overlay.BodyFadeHandler(world, record)) { }
+        Expect(world.Actors[2] is { BodyRed: 255, BodyCode: 0x21 }, "and ends at full colour");
+        overlay.PuzzleMask = 0b100;
+        overlay.TestPuzzleBit(world, 2);
+        Expect(world.Variables[62] == 1, "puzzle_bit reads its bit");
     }
 }
