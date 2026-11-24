@@ -417,7 +417,7 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// task_start_latched_clear(id) (0xc4688c550ef369f4, slot 81, task 4): only while the task's latch is clear: starts
     /// it in the first free record (if one was free, sets the latch), clears <see cref="Slot81Counter"/> and var[9], and
-    /// clears record halfwords +0x04..+0x0A. The routine also keeps a pointer to the record for its handler. The
+    /// clears record halfwords +0x04..+0x0A. The routine also keeps a pointer to the record (<see cref="Slot81Record"/>). The
     /// counter is slot 81's halfword 0x8014C72C, which the slot 81 toggle (0x8fc157a63f788f05, called there with task 7)
     /// clears too, so it is that slot's word rather than one of the per-task words.
     /// </summary>
@@ -427,6 +427,7 @@ public sealed partial class FieldOverlay
         if (TaskLatch[index] != 0) return;
         int record = StartTask(id);
         if (record >= 0) TaskLatch[index] = 1;
+        Slot81Record = record;
         Slot81Counter = 0;
         world.Variables[9] = 0;
         if (record < 0) return;
