@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Linq;
+using Wol.Games.Wild2.Events;
+
+namespace Wol.Games.Wild2.Tests;
+
+/// <summary>Synthetic checks of the partition-R3 native behaviours and task handlers, with test values written here, no disc bytes.</summary>
+public partial class EventContracts
+{
+    private static FieldWorld R3World()
+    {
+        var world = new FieldWorld();
+        world.Actors.Add(new FieldActor { Id = 0 });
+        var a = new FieldActor { Id = 7, BoxSizeX = 4, BoxSizeY = 2, BoxSizeZ = 6 };
+        a.Position.Set(10 << 8, 0, 20 << 8);
+        world.Actors.Add(a);
+        world.Actors.Add(new FieldActor { Id = 9, RotationY = -5 });
+        return world;
+    }
+
+    private void R3Checks()
+    {
+        // The slot 62 actor chain: a key's chain is walked through Next; clear flags reset the level and size the box.
+        var world = R3World(); var overlay = world.Overlay;
+        FieldOverlay.ActorChainLink Link(short key, short actor, short next, short flag) => new() { Key = key, Actor = actor, Next = next, Flag = flag, Level = 7, Word0C = 7 };
+        var table = new[] { Link(931, 7, -1, 100), Link(932, 9, 2, 101), Link(932, 7, -1, 102) };
+        world.Flags[101] = 1;
+        overlay.StartActorChain(world, table, 3, 932);
+        Expect(overlay.Tasks[0] == 3 && overlay.ActorChainHead == 1 && overlay.ActorChain![1].Level == 4096 && overlay.ActorChain[2] is { Level: 0, Word0C: 0 }
+            && world.Actor(7).BoxSizeY == 48 && overlay.ActorChain[0].Level == 7 && table[2].Level == 7,
+            "the chain launcher walks the key's chain in the overlay's copy of the table");
+        overlay.StartActorChain(world, table, 3, 932);
+        Expect(overlay.Tasks[0] == 0, "a second call stops the chain task");
+        overlay.StartActorChain(world, table, 3, 999);
+        Expect(overlay.Tasks[0] == 0 && overlay.ActorChainHead == -1, "an unknown key starts nothing and leaves the head at -1");
+
+        // The yaw copy writes the block's +0x0A and answers the yaw zero-extended.
+        world = R3World();
+        Expect(world.Overlay.CopyYawToBlock(world, 9, 0x91A8) == 0xFFFB && world.Overlay.BlockYaw[0x91A8] == -5, "the yaw copy stores the actor's yaw in the block");
+
+        // Actor placement from another actor or the leader.
+        world = R3World();
+        world.Leader.Position.Set(1000, 2000, 3000);
+        Expect(world.PlaceActorFrom(-1, 9, 1, -2, 3) == 768 && world.Actor(9).Position is { X: 1256, Y: 1488, Z: 3768 }, "an actor is placed from the leader");
+        world.PlaceActorFrom(7, -1, 0, 0, 0);
+        Expect(world.Leader.Position is { X: 10 << 8, Y: 0, Z: 20 << 8 }, "and the leader from an actor");
+
+        // The leader's quarter around an actor.
+        world = R3World();
+        world.Leader.Position.Set(30 << 8, 0, 21 << 8);
+        Expect(world.LeaderQuarter(7) == 0, "east of the actor is 0");
+        world.Leader.Position.Set(10 << 8, 0, 0);
+        Expect(world.LeaderQuarter(7) == 3, "south of it (lower z) is 3");
+
+        // The box test: inside answers 1 and var[0] = 1; outside the bank's address and var[0] = 0.
+        world = R3World();
+        world.Leader.Position.Set((10 << 8) + (1 << 8) + 255, 25 << 8, 20 << 8);
+        Expect(world.LeaderInActorBox(7, 0, 0, 0) == 1 && world.Variables[0] == 1, "the leader within half the box is inside");
+        world.Leader.Position.Set(12 << 8, 0, 20 << 8);
+        Expect(world.LeaderInActorBox(7, 0, 0, 0) == FieldWorld.VariablesAddress && world.Variables[0] == 0, "at half the box on x it is outside");
+
+        // Render point A.
+        world = R3World(); world.RenderAnchorX[1] = 300; world.RenderAnchorZ[1] = 400;
+        Expect(world.PlaceRenderPointA(-1, -60, 0) == 600 && world is { RenderPointAX: 300, RenderPointAY: -60, RenderPointAZ: 600, Render15136: 2 },
+            "x = -1 puts point A at model 1's anchor, 200 further in z");
+        Expect(world.PlaceRenderPointA(-200, -50, 350) == -1 && world is { RenderPointAX: -200, RenderPointAZ: 350 }, "otherwise at the given point");
+
+        // Spokes, sparkles, the hinge, the level pair.
+        world = R3World(); overlay = world.Overlay;
+        overlay.StartSpokes(world, 13, 55, 0xF058);
+        Expect(overlay.Tasks[0] == 13 && overlay.Spokes is { Count: 55, Data: 0xF058 } && overlay.Spokes.Spokes[2].A[3] == 1364
+            && overlay.Spokes.Spokes[5].B[0] == 30 && overlay.Spokes.Spokes.All(s => s.A[2] is 0 or 32), "the spoke effect lays out six spokes");
+        overlay.StartSpokes(world, 13, 55, 0xF058);
+        Expect(overlay.Tasks[1] == 13, "it starts again in the next record without a running test");
+        world = R3World(); overlay = world.Overlay;
+        overlay.StartSparkles(world, 3, 9, 255, 0, 0);
+        Expect(overlay.Tasks[0] == 3 && overlay.Sparkles is { Mode: 9, Red: 255, Green: 0 } && overlay.Sparkles.Sparkles.All(s => s.Size is >= 32 and < 36),
+            "the sparkle effect stores its colour and sizes 32..35");
+        overlay.StartSparkles(world, 3, 9, 255, 0, 0);
+        Expect(overlay.Tasks[0] == 0, "and toggles");
+        world = R3World(); world.Actors.Add(new FieldActor { Id = 73, RotationX = 5 }); world.Actors.Add(new FieldActor { Id = 74, RotationX = 6 });
+        overlay = world.Overlay; overlay.HingeWord = 9;
+        overlay.StartHinge(world, 28);
+        Expect(world.Actor(73).RotationX == 0 && world.Actor(74).RotationX == 0 && overlay.HingeWord == 0 && overlay.Tasks[0] == 28, "the hinge starts flat");
+        overlay.StartLevelPair(2, 0);
+        Expect(overlay.Tasks[1] == 2 && overlay.RecordWords[1, 2] == 255 && overlay.RecordWords[1, 3] == 255 && overlay.RecordWords[1, 4] == 0, "mode 0 starts the pair at 255");
+
+        // The two-word CLUT task clears both words and var[0].
+        world = R3World(); overlay = world.Overlay; overlay.ClutTaskWord = 3; overlay.ClutTaskWord4 = 4; world.Variables[0] = 1;
+        Expect(overlay.StartClutTaskTwoWords(world, 15, 0, 4) == 0 && overlay is { ClutTaskWord: 0, ClutTaskWord4: 0 } && world.Variables[0] == 0,
+            "the two-word CLUT task clears both words");
+    }
+}

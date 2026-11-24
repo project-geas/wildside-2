@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// Partition R3: actor-table routines over <see cref="Actors"/> and <see cref="Leader"/>, and one render-block point
+/// setter next to <see cref="PlaceRenderPoints"/>, established by reading each
+/// routine's code (the user's allowed last resort) and written independently.
+/// </summary>
+public sealed partial class FieldWorld
+{
+    /// <summary>
+    /// actor_place_from(from, to, dx, dy, dz) (slots 38 and 118, 8 sites): <paramref name="to"/>'s position becomes
+    /// <paramref name="from"/>'s plus the offsets (16-bit script units, shifted left by 8). Each of the two actors is the
+    /// leader's record for -1 (compared as 16 bits) and otherwise the actor lookup's. Returns the last offset in field
+    /// units (the routine's v0), which goes to the result register.
+    /// </summary>
+    public int PlaceActorFrom(int from, int to, int dx, int dy, int dz)
+    {
+        var source = (short)from == -1 ? Leader.Position : Actor((short)from).Position;
+        var target = (short)to == -1 ? Leader.Position : Actor((short)to).Position;
+        target.X = source.X + ((short)dx << 8);
+        target.Y = source.Y + ((short)dy << 8);
+        target.Z = source.Z + ((short)dz << 8);
+        return (short)dz << 8;
+    }
+
+    /// <summary>
+    /// leader_quarter(actor) (slots 26, 30, 32, 38; 6 sites): which side of the looked-up actor the leader is on, by the
+    /// larger of the two horizontal distances (field units): along x (x strictly larger), 0 when the leader's x is
+    /// greater than the actor's and 1 otherwise; along z, 2 when the leader's z is greater and 3 otherwise.
+    /// </summary>
+    public int LeaderQuarter(int actor)
+    {
+        var body = Actor(actor).Position; var leader = Leader.Position;
+        int dx = System.Math.Abs(leader.X - body.X), dz = System.Math.Abs(leader.Z - body.Z);
+        if (dz < dx) return body.X < leader.X ? 0 : 1;
+        return body.Z < leader.Z ? 2 : 3;
+    }
+
+    /// <summary>
+    /// The address of the variable bank (<see cref="Variables"/>): the word at service-table entry 0x24 in the
+    /// executable's table at 0x80011124 (entry 0x18 there is <see cref="GameStateAddress"/>). A routine that leaves the
+    /// bank's address in v0 returns it.
+    /// </summary>
+    public const int VariablesAddress = unchecked((int)0x800F6870);
+
+    /// <summary>
+    /// leader_in_actor_box(actor, mx, my, mz) (slot 65, 8 sites, actors 105..115 with no margins): var[0] = 1 when the
+    /// leader is inside the looked-up actor's box grown by the margins, else 0. Per axis the distance between the two
+    /// positions, in whole map units (its magnitude shifted right by 8), must be below half the box size
+    /// (<see cref="FieldActor.BoxSizeX"/>…, halved as unsigned bytes) plus the margin on x and z, and at most half the
+    /// size plus the margin plus 24 on y; the margins are 16-bit. Returns 1 inside and, outside, the bank's address
+    /// (the routine's v0 after it stores the 0), which goes to the result register (the scripts call it with 0x12).
+    /// </summary>
+    public int LeaderInActorBox(int actor, int mx, int my, int mz)
+    {
+        var body = Actor((short)actor);
+        var leader = Leader.Position; var at = body.Position;
+        bool inside = (System.Math.Abs(leader.X - at.X) >> 8) - (body.BoxSizeX >> 1) - (short)mx < 0
+            && (System.Math.Abs(leader.Y - at.Y) >> 8) - (body.BoxSizeY >> 1) - ((short)my + 24) <= 0
+            && (System.Math.Abs(leader.Z - at.Z) >> 8) - (body.BoxSizeZ >> 1) - (short)mz < 0;
+        Variables[0] = inside ? 1 : 0;
+        return inside ? 1 : VariablesAddress;
+    }
+
+    /// <summary>
+    /// render_point_a(x, y, z) (slot 24, 8 sites): the render block's mode bytes as <see cref="PlaceRenderPoints"/> leaves
+    /// them (+0x15136 = 2, +0x17D and +0x17E cleared) and point A = (x, y, z) as 16 bits; returns -1. With x = -1, point A
+    /// is instead model 1's anchor x, y, and that anchor's z + 200 (the anchor words read as unsigned 16 bits), and the
+    /// routine returns that z. Its value goes to the result register (the scripts call it with 0x12).
+    /// </summary>
+    public int PlaceRenderPointA(int x, int y, int z)
+    {
+        Render15136 = 2; Render17D = 0; Render17E = 0;
+        if (x != -1)
+        {
+            RenderPointAX = (short)x; RenderPointAY = (short)y; RenderPointAZ = (short)z;
+            return -1;
+        }
+        int anchorZ = (ushort)RenderAnchorZ[1] + 200;
+        RenderPointAY = (short)y;
+        RenderPointAX = (short)RenderAnchorX[1];
+        RenderPointAZ = (short)anchorZ;
+        return anchorZ;
+    }
+}
