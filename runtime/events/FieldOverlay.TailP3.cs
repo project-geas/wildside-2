@@ -14,8 +14,8 @@ public sealed partial class FieldOverlay
 {
     // ---- camera.chase_actor ---------------------------------------------------------------------------------------------
 
-    /// <summary>The camera chase: the actor (record +0x0E), its frames (+0x0A), frames done (+0x0C) and the eased mode's angle step (+0x04).</summary>
-    public short ChaseActor, ChaseFrames, ChaseDone, ChaseRate;
+    /// <summary>The chase's record words (<see cref="RecordWords"/>): the eased mode's angle step (+0x04), its frames (+0x0A), frames done (+0x0C) and the actor (+0x0E).</summary>
+    private const int ChaseRate = 2, ChaseFrames = 5, ChaseDone = 6, ChaseActor = 7;
     /// <summary>
     /// Overlay globals of the chase: +0x00..+0x08 the per-frame step (modes 0 and 1) or the end point (mode 2), field
     /// units; +0x0C..+0x14 the start point (mode 2); +0x18..+0x1C the offset from the actor in script units; +0x1E the mode.
@@ -37,15 +37,16 @@ public sealed partial class FieldOverlay
         int running = FindTask(task);
         if (running >= 0) { Tasks[running] = 0; return; }
         if ((short)frames == 0) throw new InvalidOperationException("cam_chase_actor with 0 frames divides by zero");
-        if (StartTask(task) < 0) return;
+        int record = StartTask(task);
+        if (record < 0) return;
         var point = ChasePoint(world, actor);
         var focus = world.Camera.FocusTarget;
-        ChaseFrames = (short)frames; ChaseDone = 0; ChaseActor = (short)actor;
+        RecordWords[record, ChaseFrames] = (short)frames; RecordWords[record, ChaseDone] = 0; RecordWords[record, ChaseActor] = (short)actor;
         ChaseMode = (short)mode;
         int ex = point.X + ((short)x << 8), ey = point.Y + ((short)y << 8), ez = point.Z + ((short)z << 8);
         if ((short)mode == 2)
         {
-            ChaseRate = (short)(1024 / (short)frames);
+            RecordWords[record, ChaseRate] = (short)(1024 / (short)frames);
             ChaseStep.Set(ex, ey, ez);
             ChaseStart.CopyFrom(focus);
             return;
@@ -63,35 +64,37 @@ public sealed partial class FieldOverlay
     /// Mode 2 sets the focus target to <c>(start * (4096 - s) + end * s) / 4096</c> with s the sine of
     /// <c>rate * done</c> (4096ths of a turn), so the last frame stops short of the end. Modes 1 and 2 then end the task
     /// with var[0] = 0. Other modes do nothing. Only the target moves; the camera eases the applied focus after it.
-    /// Sine is computed exactly and rounded, as the other camera tasks do; the retail sine table is not reproduced.
+    /// Sine is the shared <see cref="Sine"/>.
     /// </summary>
     [FieldTaskHandler("camera.chase_actor", 0x770563fba5a59b5eul)]
     internal bool CameraChaseHandler(FieldWorld world, int record)
     {
         var focus = world.Camera.FocusTarget;
+        short frames = RecordWords[record, ChaseFrames];
+        ref short done = ref RecordWords[record, ChaseDone];
         switch (ChaseMode)
         {
             case 0:
             {
-                var point = ChasePoint(world, ChaseActor);
-                ChaseStep.Set((point.X + (ChaseX << 8) - focus.X) / ChaseFrames, (point.Y + (ChaseY << 8) - focus.Y) / ChaseFrames,
-                    (point.Z + (ChaseZ << 8) - focus.Z) / ChaseFrames);
+                var point = ChasePoint(world, RecordWords[record, ChaseActor]);
+                ChaseStep.Set((point.X + (ChaseX << 8) - focus.X) / frames, (point.Y + (ChaseY << 8) - focus.Y) / frames,
+                    (point.Z + (ChaseZ << 8) - focus.Z) / frames);
                 focus.Set(focus.X + ChaseStep.X, focus.Y + ChaseStep.Y, focus.Z + ChaseStep.Z);
                 return true;
             }
             case 1:
-                if (ChaseDone >= ChaseFrames) break;
+                if (done >= frames) break;
                 focus.Set(focus.X + ChaseStep.X, focus.Y + ChaseStep.Y, focus.Z + ChaseStep.Z);
-                ChaseDone++;
+                done++;
                 return true;
             case 2:
             {
-                if (ChaseDone >= ChaseFrames) break;
-                short angle = (short)((ushort)ChaseRate * (ushort)ChaseDone);
-                int s = (int)Math.Round(Math.Sin(angle * Math.PI / 2048) * 4096), rest = 4096 - s;
+                if (done >= frames) break;
+                short angle = (short)((ushort)RecordWords[record, ChaseRate] * (ushort)done);
+                int s = Sine(angle), rest = 4096 - s;
                 focus.Set(unchecked(ChaseStart.X * rest + ChaseStep.X * s) / 4096, unchecked(ChaseStart.Y * rest + ChaseStep.Y * s) / 4096,
                     unchecked(ChaseStart.Z * rest + ChaseStep.Z * s) / 4096);
-                ChaseDone++;
+                done++;
                 return true;
             }
             default:
@@ -148,8 +151,8 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The 32-entry actor_colour_fade handler. For each fade: the actor's <see cref="FieldActor.BodyRed"/>, green and blue
-    /// become <c>((4096 - p) * from + p * to) / 4096</c> clamped to 0..255, and <see cref="FieldActor.BodyCode"/> 0x21;
+    /// The 32-entry actor_colour_fade handler. For each fade: the actor's <see cref="FieldActor.ShadeRed"/>, green and blue
+    /// become <c>((4096 - p) * from + p * to) / 4096</c> clamped to 0..255, and <see cref="FieldActor.ShadeCode"/> 0x21;
     /// then a fade at 4096 is freed, otherwise p grows by the step (clamped to 0..4096). On the first frame with no fade
     /// left after this the task ends with var[0] = 0.
     /// </summary>
@@ -162,10 +165,10 @@ public sealed partial class FieldOverlay
             if (fade.Actor == -1) continue;
             var body = world.Actor(fade.Actor);
             int p = fade.Position, rest = 4096 - p;
-            body.BodyRed = Channel(fade.From.Red, fade.To.Red);
-            body.BodyGreen = Channel(fade.From.Green, fade.To.Green);
-            body.BodyBlue = Channel(fade.From.Blue, fade.To.Blue);
-            body.BodyCode = 0x21;
+            body.ShadeRed = Channel(fade.From.Red, fade.To.Red);
+            body.ShadeGreen = Channel(fade.From.Green, fade.To.Green);
+            body.ShadeBlue = Channel(fade.From.Blue, fade.To.Blue);
+            body.ShadeCode = 0x21;
             if (fade.Position == 4096) { fade.Actor = -1; continue; }
             fade.Position = (short)Math.Clamp((int)(short)(fade.Position + fade.Step), 0, 4096);
             active++;
@@ -179,9 +182,8 @@ public sealed partial class FieldOverlay
 
     // ---- actor.turn ---------------------------------------------------------------------------------------------------
 
-    /// <summary>A turn in a task record: the actor (+4), the axis (+6), the step per frame (+8), the frames (+10) and frames done (+12).</summary>
-    public readonly record struct ActorTurn(short Actor, short Axis, short Step, short Frames, short Done);
-    public readonly ActorTurn[] Turns = new ActorTurn[TaskCount];
+    /// <summary>A turn's record words (<see cref="RecordWords"/>): the actor (+4), the axis (+6), the step per frame (+8), the frames (+10) and frames done (+12).</summary>
+    public const int TurnActorWord = 2, TurnAxisWord = 3, TurnStepWord = 4, TurnFramesWord = 5, TurnDoneWord = 6;
 
     /// <summary>
     /// actor_turn(task, actor, axis, angle, frames), 33 reached sites in 10 slots: starts the task in the first free
@@ -203,7 +205,8 @@ public sealed partial class FieldOverlay
             short direct = (short)(angle - current), other = (short)(angle - 4095 - current);
             step = (short)((Math.Abs((int)direct) < Math.Abs((int)other) ? direct : other) / (short)frames);
         }
-        Turns[record] = new ActorTurn((short)actor, kind, step, (short)frames, 0);
+        RecordWords[record, TurnActorWord] = (short)actor; RecordWords[record, TurnAxisWord] = kind; RecordWords[record, TurnStepWord] = step;
+        RecordWords[record, TurnFramesWord] = (short)frames; RecordWords[record, TurnDoneWord] = 0;
     }
 
     // ---- actor.sequence -----------------------------------------------------------------------------------------------
@@ -279,9 +282,8 @@ public sealed partial class FieldOverlay
 {
     // ---- camera.shift -------------------------------------------------------------------------------------------------
 
-    /// <summary>The camera shift's per-frame step (overlay globals, field units) and, per task record, its frames (+0x0A) and frames done (+0x0C).</summary>
+    /// <summary>The camera shift's per-frame step (overlay globals, field units); its frames and frames done are record words +0x0A and +0x0C (<see cref="RecordWords"/>).</summary>
     public readonly FieldPoint ShiftStep = new();
-    public readonly short[] ShiftFrames = new short[TaskCount], ShiftDone = new short[TaskCount];
 
     /// <summary>
     /// cam_shift(task, dx, dy, dz, frames), 20 reached sites in 5 slots: a running task is stopped; otherwise the task
@@ -295,7 +297,7 @@ public sealed partial class FieldOverlay
         if (running >= 0) { Tasks[running] = 0; return; }
         int record = StartTask(task);
         if ((short)frames == 0) throw new InvalidOperationException("cam_shift with 0 frames divides by zero");
-        if (record >= 0) { ShiftFrames[record] = (short)frames; ShiftDone[record] = 0; }
+        if (record >= 0) { RecordWords[record, 5] = (short)frames; RecordWords[record, 6] = 0; }
         ShiftStep.Set(((short)x << 8) / (short)frames, ((short)y << 8) / (short)frames, ((short)z << 8) / (short)frames);
     }
 
@@ -306,11 +308,11 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("camera.shift", 0x38fa61ad40bb2568ul, 0xb5e6ee0f369bb630ul)]
     internal bool CameraShiftHandler(FieldWorld world, int record)
     {
-        if (ShiftDone[record] < ShiftFrames[record])
+        if (RecordWords[record, 6] < RecordWords[record, 5])
         {
             var focus = world.Camera.FocusTarget;
             focus.Set(focus.X + ShiftStep.X, focus.Y + ShiftStep.Y, focus.Z + ShiftStep.Z);
-            ShiftDone[record]++;
+            RecordWords[record, 6]++;
             return true;
         }
         world.Variables[1] = 0;
@@ -359,8 +361,8 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// task_circle_tables(task), 19 reached sites in slot 17: toggles the task; starting clears the counter and fills the
-    /// tables with the sine and cosine of i × 128 for i 0..32 (a full turn of 4096). Sine and cosine are computed exactly
-    /// and rounded; the retail table is not reproduced. The slot's handler draws with them.
+    /// tables with the sine and cosine of i × 128 for i 0..32 (a full turn of 4096), from <see cref="Sine"/> and <see cref="Cosine"/>.
+    /// The slot's handler draws with them.
     /// </summary>
     public void StartCircleTables(int task)
     {
@@ -368,8 +370,8 @@ public sealed partial class FieldOverlay
         CircleCounter = 0;
         for (int i = 0; i < CircleSteps; i++)
         {
-            CircleSines[i] = (int)Math.Round(Math.Sin(i * 128 * Math.PI / 2048) * 4096);
-            CircleCosines[i] = (int)Math.Round(Math.Cos(i * 128 * Math.PI / 2048) * 4096);
+            CircleSines[i] = Sine(i * 128);
+            CircleCosines[i] = Cosine(i * 128);
         }
     }
 
@@ -472,7 +474,7 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// The actor_pair_swing handler: for 9 frames the two actors' model y rotations turn 128 a frame in opposite ways
     /// (a non-zero direction turns the first down and the second up); on the tenth the task ends and both actors'
-    /// <see cref="FieldActor.Entry1E"/> is cleared.
+    /// <see cref="FieldActor.Word1E"/> is cleared.
     /// </summary>
     [FieldTaskHandler("actor.pair_swing", 0x0b845680a4d300b5ul)]
     internal bool PairSwingHandler(FieldWorld world, int record)
@@ -481,8 +483,8 @@ public sealed partial class FieldOverlay
         var second = world.Actor(SwingSecond);
         if (SwingDone >= 9)
         {
-            first.Entry1E = 0;
-            second.Entry1E = 0;
+            first.Word1E = 0;
+            second.Word1E = 0;
             return false;
         }
         int turn = SwingDirection != 0 ? -128 : 128;
@@ -494,8 +496,8 @@ public sealed partial class FieldOverlay
 
     // ---- actor.body_fade (slot 53) ------------------------------------------------------------------------------------
 
-    /// <summary>A body fade in a task record: the actor (+4), the position (+6, 0..4096) and the mode (+8, 0 out, other in).</summary>
-    public readonly short[] BodyFadeActor = new short[TaskCount], BodyFadePosition = new short[TaskCount], BodyFadeMode = new short[TaskCount];
+    /// <summary>A body fade's record words (<see cref="RecordWords"/>): the actor (+4), the position (+6, 0..4096) and the mode (+8, 0 out, other in).</summary>
+    private const int BodyFadeActor = 2, BodyFadePosition = 3, BodyFadeMode = 4;
 
     /// <summary>
     /// actor_body_fade(task, actor, mode), 8 reached sites in slot 53: starts the task in the first free record and
@@ -505,13 +507,13 @@ public sealed partial class FieldOverlay
     {
         int record = StartTask(task);
         if (record < 0) return;
-        BodyFadeActor[record] = (short)actor; BodyFadePosition[record] = 0; BodyFadeMode[record] = (short)mode;
+        RecordWords[record, BodyFadeActor] = (short)actor; RecordWords[record, BodyFadePosition] = 0; RecordWords[record, BodyFadeMode] = (short)mode;
     }
 
     /// <summary>
     /// The actor_body_fade handler. On its first frame it sets <see cref="FieldWorld.Engine7C"/> to 31. Each frame the
-    /// position grows by 91; at 4096 or past it the task ends at 4096, and the actor's <see cref="FieldActor.BodyCode"/>
-    /// is cleared (mode other than 0) or its <see cref="FieldActor.Entry1E"/> (mode 0). Then the body colour's three
+    /// position grows by 91; at 4096 or past it the task ends at 4096, and the actor's <see cref="FieldActor.ShadeCode"/>
+    /// is cleared (mode other than 0) or its <see cref="FieldActor.Word1E"/> (mode 0). Then the body colour's three
     /// channels become <c>p * 255 / 4096</c> (fading in) or <c>(4096 - p) * 255 / 4096</c> (mode 0, fading out) and
     /// the code gains 0x21.
     /// </summary>
@@ -519,20 +521,20 @@ public sealed partial class FieldOverlay
     internal bool BodyFadeHandler(FieldWorld world, int record)
     {
         bool running = true;
-        if (BodyFadePosition[record] == 0) world.Engine7C = 31;
-        var body = world.Actor(BodyFadeActor[record]);
-        BodyFadePosition[record] = (short)(BodyFadePosition[record] + 91);
-        if (BodyFadePosition[record] >= 4096)
+        if (RecordWords[record, BodyFadePosition] == 0) world.Engine7C = 31;
+        var body = world.Actor(RecordWords[record, BodyFadeActor]);
+        RecordWords[record, BodyFadePosition] = (short)(RecordWords[record, BodyFadePosition] + 91);
+        if (RecordWords[record, BodyFadePosition] >= 4096)
         {
             running = false;
-            BodyFadePosition[record] = 4096;
-            if (BodyFadeMode[record] != 0) body.BodyCode = 0;
-            else body.Entry1E = 0;
+            RecordWords[record, BodyFadePosition] = 4096;
+            if (RecordWords[record, BodyFadeMode] != 0) body.ShadeCode = 0;
+            else body.Word1E = 0;
         }
-        int p = BodyFadePosition[record];
-        byte level = (byte)((BodyFadeMode[record] != 0 ? p : 4096 - p) * 255 / 4096);
-        body.BodyRed = level; body.BodyGreen = level; body.BodyBlue = level;
-        body.BodyCode |= 0x21;
+        int p = RecordWords[record, BodyFadePosition];
+        byte level = (byte)((RecordWords[record, BodyFadeMode] != 0 ? p : 4096 - p) * 255 / 4096);
+        body.ShadeRed = level; body.ShadeGreen = level; body.ShadeBlue = level;
+        body.ShadeCode |= 0x21;
         return running;
     }
 
@@ -722,23 +724,12 @@ public sealed partial class FieldWorld
 public sealed partial class FieldActor
 {
     /// <summary>
-    /// Model +0x04..+0x06: a colour the model colour fades write, and +0x07, which they set to 0x21. What the colour
-    /// does on the model is not established.
-    /// </summary>
-    public byte BodyRed, BodyGreen, BodyBlue, BodyCode;
-
-    /// <summary>
     /// Model +0x18, +0x1A, +0x1C (s16), written by actor_model_offset. Their meaning is not established; scripts write
     /// small signed values (-128..64) on one axis at a time, as for an offset.
     /// </summary>
     public short ModelOffsetX, ModelOffsetY, ModelOffsetZ;
 
-    /// <summary>Entry +0x1E (s16): cleared for one actor by the slot 4 story routine; its meaning is not established.</summary>
-    public short Entry1E;
 
-    /// <summary>Entry +0x49 (byte, cleared) and +0x4A (s16) as actor_entry_4a writes them; their meaning is not established.</summary>
-    public byte Entry49;
-    public short Entry4A;
 
     /// <summary>Entry +0x24, +0x25, +0x26: a second colour that actor_set_tint_24 writes, next to the tint at +0x27.</summary>
     public byte Tint24Red, Tint24Green, Tint24Blue;
@@ -771,11 +762,11 @@ public sealed partial class FieldWorld
     public readonly short[,] CharacterWords = new short[6, 11];
 
     /// <summary>
-    /// Slot 4's story routine: when flag 110 is set it clears <see cref="FieldActor.Entry1E"/> of one actor: 85 when
+    /// Slot 4's story routine: when flag 110 is set it clears <see cref="FieldActor.Word1E"/> of one actor: 85 when
     /// flag 111 is set; otherwise by the current scenario's second mark (<see cref="ScenarioMark.Second"/>, as 16 bits):
     /// 200 actor 60, 197 actor 86, 204 actor 63 when flag 598 is set; any other case clears nothing.
     /// </summary>
-    public void ClearStoryEntry1E()
+    public void ClearStoryWord1E()
     {
         if (Flags[110] == 0) return;
         int actor;
@@ -790,6 +781,6 @@ public sealed partial class FieldWorld
                 default: return;
             }
         }
-        Actor(actor).Entry1E = 0;
+        Actor(actor).Word1E = 0;
     }
 }

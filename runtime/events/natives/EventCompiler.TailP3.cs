@@ -86,14 +86,14 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
-    /// C0092 actor_entry_4a(actor, value): clears <see cref="FieldActor.Entry49"/> and sets <see cref="FieldActor.Entry4A"/>
+    /// C0092 actor_entry_4a(actor, value): clears <see cref="FieldActor.Byte49"/> and sets <see cref="FieldActor.Word4A"/>
     /// (16 bits). Slot 34 calls it 24 times with pairs such as (64, 70) and (66, 40).
     /// </summary>
     [EventNative("actor.entry_4a", 0xa442dd95f95a279b)]
-    private void ActorEntry4A(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
+    private void ActorWord4A(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.Entry49 = 0; actor.Entry4A = (short)a[1];
+        actor.Byte49 = 0; actor.Word4A = (short)a[1];
     });
 
     /// <summary>
@@ -116,9 +116,9 @@ public sealed partial class EventCompiler
         return 10;
     });
 
-    /// <summary>C0120, slot 4's story routine (17 reached sites, no arguments): see <see cref="FieldWorld.ClearStoryEntry1E"/>.</summary>
+    /// <summary>C0120, slot 4's story routine (17 reached sites, no arguments): see <see cref="FieldWorld.ClearStoryWord1E"/>.</summary>
     [EventNative("story.slot4_clear_1e", 0x09ef22dee56f8e0c)]
-    private void StorySlot4Clear1E(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ClearStoryEntry1E());
+    private void StorySlot4Clear1E(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ClearStoryWord1E());
 
     /// <summary>C0157 actor_lever_turn(task, actor): see <see cref="FieldOverlay.TurnLever"/>.</summary>
     [EventNative("actor.lever_turn", 0xffdf1e99e532b8c7)]
