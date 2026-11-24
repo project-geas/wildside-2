@@ -26,39 +26,37 @@ public sealed partial class FieldWorld
     /// </summary>
     public readonly EventCellBank Flags = new("flag", -3, 4099, boolean: true);
 
-    /// <summary>
-    /// Expression tag 0x22. Meaning not established. Evidence: cells 0..5 are tested against -1 one after the other in
-    /// groups of six (slot 1 +0x3A42 and five other slots), which suggests six character slots; cell -3 is compared with
-    /// 0..5 1,349 times and written by slot 2 +0x1A35; cells 97 and 98 are added into variables (slot 1 +0x4F65) and
-    /// cell 99 is set to 0 or 1. Writes to -4..-1 behave as commands (see <see cref="EventCompiler"/>).
-    /// </summary>
-    public readonly EventCellBank Cells22 = new("cell22", -4, 260);
-
-    /// <summary>
-    /// Expression tag 0x26. Meaning not established. Positive cells (41, 45, 355, 356, 372..374) are only ever read as
-    /// truth values; -2 and -1 are only written, and a write to -1 is followed by a test of the result register against
-    /// -1 (slot 0 +0x0AFA, slot 16 +0x0BA2C), so those writes behave as commands.
-    /// </summary>
-    public readonly EventCellBank Cells26 = new("cell26", -2, 1026);
-
-    /// <summary>Expression tag 0x28. Meaning not established: only cell 1 is used, written with 1..7 (slot 2 +0x58AC and six more).</summary>
-    public readonly EventCellBank Cells28 = new("cell28", 0, 16);
-
-    /// <summary>Expression tag 0x2A. Meaning not established: only cell -1 is used, and only written (40 times), which behaves as a command.</summary>
-    public readonly EventCellBank Cells2A = new("cell2A", -1, 17);
+    // Expression tags 0x22, 0x26, 0x28 and 0x2A are not cell banks: they are the scripts' views of the party
+    // (FieldWorld.Party.cs: PartyCell, GroupCell), the items (Carries) and the tools (HasTool), and their writes are
+    // commands (EventCompiler.Cells.cs).
 
     /// <summary>
     /// Expression leaf 0x11: the result register. Native calls with opcode 0x12 leave their result here, a message
     /// choice is tested in it (<c>if R == 0</c> after a <c>0x18</c> menu text, slot 6 +0x20F6), and subroutines return
-    /// a value in it (<c>R = 1</c> / <c>R = 0</c> before <c>0x00</c>, slot 2 +0x0A5F, tested by the caller).
+    /// a value in it (<c>R = 1</c> / <c>R = 0</c> before <c>0x00</c>, slot 2 +0x0A5F, tested by the caller). Every
+    /// assignment (0x08) also leaves its store's answer here (see EventCompiler.Variables.cs).
     /// </summary>
     public int Result;
 
     /// <summary>
     /// Expression leaf 0x21: the party's money (Gella). Evidence: slot 1 +0x3BC8 tests <c>R2 &lt; var[2]</c> and then
     /// shows "You don't seem to have enough money", otherwise sets <c>R2 = R2 - var[2]</c>; other scripts add to it.
+    /// It is G+0x7FC; the retail store (executable 0x80079DCC, read as the user's allowed last resort) caps it at
+    /// <see cref="MaximumGella"/>.
     /// </summary>
     public int Gella;
+
+    public const int MaximumGella = 9_999_999;
+
+    /// <summary>
+    /// <c>money = n</c>: stores n, capped at <see cref="MaximumGella"/> (there is no lower bound). Returns 1 when the
+    /// value was capped, otherwise 0; assignment leaves that in the result register.
+    /// </summary>
+    public int StoreGella(int value)
+    {
+        Gella = Math.Min(value, MaximumGella);
+        return value > MaximumGella ? 1 : 0;
+    }
 
     /// <summary>
     /// The arguments of open subroutine frames (opcodes 0x10, 0x0F, 0x11; expression leaf 0x16). The compiler assigns

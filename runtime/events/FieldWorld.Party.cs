@@ -3,35 +3,105 @@ using System;
 
 namespace Wol.Games.Wild2.Events;
 
-/// <summary>The party: one list of members per scenario and each scenario's leader.</summary>
+/// <summary>
+/// The party, the one owner of the party state in the game-state block G (service-table entry 0x18): the member lists
+/// of the four scenarios, each scenario's leader, the two rosters of <see cref="PartyGroup"/>, the character records,
+/// the entered names and the per-scenario progress words. Expression banks 0x22 and 0x28, the party natives and
+/// opcode 0x27 all read and write it here.
+/// </summary>
 /// <remarks>
-/// <para>Expression bank 0x22 (<see cref="Cells22"/>) is the scripts' view of the party. Established from the retail
-/// cell handlers (the user's allowed last resort) and the data: cell <c>s × 6 + i</c> is member i of scenario s's
-/// list (4 scenarios × 6 members, -1 for an empty place, members packed at the front; the scripts test cells 0..5
-/// against -1), and cell -3 reads the current scenario's leader. Writes to cells -1..-4 are commands, compiled by
-/// <see cref="EventCompiler"/> to the methods here. Character numbers: 0 Ashley, 1 Brad, 2 Lilka, 3 Tim, 4 Kanon,
-/// 5 Marivel (the text codes 0x05 n name them in the same order).</para>
-/// <para>The state that starts a new game must fill the member lists with -1; it is not set here.</para>
+/// <para><b>How this was established.</b> From the retail expression handlers of tags 0x22 and 0x28 (read and store,
+/// executable 0x80079DFC, 0x80079F28, 0x8007A584, 0x8007A62C) and the party_has native, read as the user's allowed last
+/// resort, and checked against the data: bank 0x22 reads the signed byte G+0x20+n, which is the same memory party_has
+/// searches, so the cells and the native share <see cref="PartyMembers"/>. Character numbers: 0 Ashley, 1 Brad,
+/// 2 Lilka, 3 Tim, 4 Kanon, 5 Marivel (the text codes 0x05 n name them in the same order).</para>
+/// <para>Layout of G as modelled: +0x20 the member lists (4 scenarios × 6 signed bytes, -1 for an empty place, members
+/// packed at the front; the scripts test cells 0..5 against -1); +0x800 + s the leader of scenario s; +0x806 the
+/// current scenario; +0x824 and +0x844 the two rosters.</para>
 /// </remarks>
 public sealed partial class FieldWorld
 {
     public const int Scenarios = 4;
     public const int PartySize = 6;
 
-    /// <summary>The story's current scenario (0..3), whose party the field shows.</summary>
+    /// <summary>
+    /// G+0x20: member i of scenario s's party is <c>PartyMembers[s × 6 + i]</c>, -1 for an empty place. A new world
+    /// has empty parties; the state that starts or loads a game fills them.
+    /// </summary>
+    public readonly sbyte[] PartyMembers = NewParties();
+
+    private static sbyte[] NewParties()
+    {
+        var members = new sbyte[Scenarios * PartySize];
+        Array.Fill(members, (sbyte)-1);
+        return members;
+    }
+
+    /// <summary>G+0x806: the story's current scenario (0..3), whose party the field shows.</summary>
     public int Scenario;
 
-    /// <summary>Each scenario's leader, the character the player controls; <c>Cells22[-3]</c> shows the current one.</summary>
+    /// <summary>G+0x800 + s: each scenario's leader, the character the player controls.</summary>
     public readonly int[] PartyLeaders = new int[Scenarios];
 
-    /// <summary>Counts changes of the leader, or of the leader's form, after which the field reloads the party's models.</summary>
+    /// <summary>
+    /// Counts changes of the leader, or of the leader's form, after which the field reloads the party's models (the
+    /// retail store sets bit 0x10000 of the field request word whenever the current leader byte changes).
+    /// </summary>
     public int PartyRevision;
+
+    /// <summary>The rosters at G+0x824 (<c>[0]</c>, characters 0..7) and G+0x844 (<c>[1]</c>, records 8 and up).</summary>
+    public readonly PartyGroup[] PartyGroups = [new(0), new(PartyGroup.Size)];
+
+    /// <summary>
+    /// Expression bank 0x22, <c>cell22[n]</c>: 97 and 98 are the <see cref="PartyGroup.Shortfall"/> of roster 0 and 1;
+    /// -3 is the current scenario's leader; any other cell is the signed byte G+0x20+n, of which the member lists
+    /// 0..23 are modelled. Data: the scripts read 0..5, -3, 97 and 98.
+    /// </summary>
+    public int PartyCell(int index) => index switch
+    {
+        97 => PartyGroups[0].Shortfall,
+        98 => PartyGroups[1].Shortfall,
+        -3 => PartyLeaders[Scenario],
+        >= 0 and < Scenarios * PartySize => PartyMembers[index],
+        _ => throw new IndexOutOfRangeException($"cell22[{index}] is outside the modelled party state."),
+    };
+
+    /// <summary>
+    /// Expression bank 0x28, <c>cell28[n]</c>: 1 when roster 1 holds member n, or for n = 0 when roster 0 holds
+    /// character 0; otherwise 0. The retail read searches roster 0 for the index itself when it is 0.
+    /// </summary>
+    public int GroupCell(int index) => (index == 0 ? PartyGroups[0].Contains(0) : PartyGroups[1].Contains(index)) ? 1 : 0;
+
+    /// <summary>
+    /// <c>cell28[n] = m</c> for n ≠ 0: member m joins roster 1 (<see cref="PartyGroup.Add"/>). Returns 1 when it was
+    /// added, 0 when the roster is full. Data: 7 writes, all to cell 1, of 1..7, each once.
+    /// </summary>
+    public int JoinGroup(int member) => PartyGroups[1].Add(member) ? 1 : 0;
+
+    /// <summary>
+    /// <c>cell22[99] = g</c>: every member of roster g (0 or 1) gets its charge back (<see cref="PartyGroup.Refill"/>);
+    /// any other value does nothing. Returns 0. Data: 35 writes, 18 of 0 and 17 of 1.
+    /// </summary>
+    public int RefillGroup(int group)
+    {
+        if (group is 0 or 1) PartyGroups[group].Refill();
+        return 0;
+    }
+
+    /// <summary>party_has(member): 1 when one of G+0x20..+0x25, scenario 0's list, holds <paramref name="member"/>,
+    /// compared with the full argument; otherwise 0.</summary>
+    public int PartyHas(int member)
+    {
+        for (int i = 0; i < PartySize; i++)
+            if (PartyMembers[i] == member) return 1;
+        return 0;
+    }
 
     /// <summary>
     /// <c>cell22[-1] = n</c>: character n joins the current scenario's party in the first empty place. Returns -1 when n
     /// is already a member, 0 otherwise (also when the party is full and nothing changes). A number of 20 or more
-    /// adds character n - 20; the retail code then also brings that character's record up to the party, which is not
-    /// modelled here.
+    /// adds character n - 20; the retail code then also brings that character's record up to Ashley's level, which is
+    /// not modelled here.
     /// </summary>
     /// <remarks>Data: 206 writes, of 0..5, 10, 21, 24 and variables; slot 2 adds 1, 0, 2, 3 (+0x1A2D..+0x1AED) right
     /// after removing 0..5.</remarks>
@@ -41,9 +111,9 @@ public sealed partial class FieldWorld
         int first = Scenario * PartySize;
         for (int i = 0; i < PartySize; i++)
         {
-            int member = Cells22[first + i];
+            int member = PartyMembers[first + i];
             if (member == character) return -1;
-            if (member == -1) { Cells22[first + i] = character; return 0; }
+            if (member == -1) { PartyMembers[first + i] = (sbyte)character; return 0; }
         }
         return 0;
     }
@@ -59,10 +129,10 @@ public sealed partial class FieldWorld
             int first = scenario * PartySize, kept = 0;
             for (int i = 0; i < PartySize; i++)
             {
-                int member = Cells22[first + i];
-                if (member != character) Cells22[first + kept++] = member;
+                sbyte member = PartyMembers[first + i];
+                if (member != character) PartyMembers[first + kept++] = member;
             }
-            for (int i = kept; i < PartySize; i++) Cells22[first + i] = -1;
+            for (int i = kept; i < PartySize; i++) PartyMembers[first + i] = -1;
         }
         return 0;
     }
@@ -81,10 +151,11 @@ public sealed partial class FieldWorld
     }
 
     /// <summary><c>cell22[-4] = …</c>: the first member of the current scenario's party leads it; the value is not used. Returns 0.</summary>
-    /// <remarks>Data: 15 writes, all of 0.</remarks>
+    /// <remarks>Data: 15 writes, all of 0. The retail store does the same for every cell it has no other rule for;
+    /// the scripts write no such cell, and the compiler rejects one.</remarks>
     public int ResetPartyLeader()
     {
-        Lead(Cells22[Scenario * PartySize]);
+        Lead(PartyMembers[Scenario * PartySize]);
         return 0;
     }
 
@@ -101,16 +172,8 @@ public sealed partial class FieldWorld
     {
         if (PartyLeaders[Scenario] != character) PartyRevision++;
         PartyLeaders[Scenario] = character;
-        Cells22[-3] = character;
     }
-}
 
-/// <summary>
-/// The six character records, the entered names and the per-scenario progress words: the state the party
-/// natives (<c>natives/EventCompiler.Party.cs</c>) read and write.
-/// </summary>
-public sealed partial class FieldWorld
-{
     /// <summary>The six character records, indexed by character (the rest routine walks exactly six).</summary>
     public readonly FieldCharacter[] Characters = [new(), new(), new(), new(), new(), new()];
 
@@ -215,5 +278,97 @@ public sealed class FieldCharacter
         Status = 0;
         int rolled = table[RestLevel * RestColumns + (random >> 4) % RestColumns];
         if (!(Keeper == RestKeeper && rolled < RestLevel)) RestLevel = rolled;
+    }
+}
+
+/// <summary>One entry of a <see cref="PartyGroup"/>: four bytes in the game-state block.</summary>
+public sealed class PartyGroupEntry
+{
+    /// <summary>Byte 0: the member number, -1 (retail 0xFF) for an empty entry.</summary>
+    public int Member = -1;
+    /// <summary>The high nibble of byte 2, which raises the member's <see cref="PartyGroup.Maximum"/> by up to 9.</summary>
+    public int Bonus;
+    /// <summary>Byte 3: the member's charge, which a refill raises to its maximum.</summary>
+    public int Charge;
+}
+
+/// <summary>
+/// One of the two rosters of the game-state block (G+0x824 and G+0x844): eight entries of a member and a charge
+/// that refills to a maximum. What the charge is in play is not established.
+/// </summary>
+/// <remarks>
+/// Established from the retail store and read of bank 0x22 cells 97..99 and bank 0x28 and the routines they call
+/// (the user's allowed last resort): the record of a member is <see cref="RecordBase"/> + member; its maximum is byte
+/// 3 of that record in an executable table (0x800246A0, four bytes per record) plus the entry's
+/// <see cref="PartyGroupEntry.Bonus"/>, capped at 9. That table is not read yet: the state that starts or loads a game
+/// fills <see cref="BaseCharges"/>.
+/// </remarks>
+public sealed class PartyGroup(int recordBase)
+{
+    public const int Size = 8;
+
+    /// <summary>The record number of member 0: 0 for roster 0, 8 for roster 1.</summary>
+    public int RecordBase { get; } = recordBase;
+
+    public readonly PartyGroupEntry[] Entries = [new(), new(), new(), new(), new(), new(), new(), new()];
+
+    /// <summary>The executable table's base maximum of each member (index = member number).</summary>
+    public readonly int[] BaseCharges = new int[Size];
+
+    /// <summary>The maximum charge of an entry: its base plus its bonus capped at 9.</summary>
+    public int Maximum(PartyGroupEntry entry)
+    {
+        if ((uint)entry.Member >= Size) throw new IndexOutOfRangeException($"record {RecordBase + entry.Member} has no base charge.");
+        return BaseCharges[entry.Member] + Math.Min(entry.Bonus, 9);
+    }
+
+    /// <summary>Cells 97 and 98 of bank 0x22: the sum over the members of their maximum minus their charge.</summary>
+    public int Shortfall
+    {
+        get
+        {
+            int sum = 0;
+            foreach (var entry in Entries)
+                if (entry.Member != -1) sum += Maximum(entry) - entry.Charge;
+            return sum;
+        }
+    }
+
+    /// <summary>Each member's charge rises by its maximum, up to the maximum (never below 0): a full refill.</summary>
+    public void Refill()
+    {
+        foreach (var entry in Entries)
+        {
+            if (entry.Member == -1) continue;
+            int maximum = Maximum(entry), raised = entry.Charge + maximum;
+            entry.Charge = maximum > 0 ? Math.Min(raised, maximum) : Math.Max(raised, 0);
+        }
+    }
+
+    /// <summary>True when an entry before the first empty one holds <paramref name="member"/>.</summary>
+    public bool Contains(int member)
+    {
+        foreach (var entry in Entries)
+        {
+            if (entry.Member == -1) return false;
+            if (entry.Member == member) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// <paramref name="member"/> takes the first empty entry, with a full charge (the entry keeps its old bonus).
+    /// False when every entry is taken. Like the retail store it does not look for the member first.
+    /// </summary>
+    public bool Add(int member)
+    {
+        foreach (var entry in Entries)
+        {
+            if (entry.Member != -1) continue;
+            entry.Member = member;
+            entry.Charge = Maximum(entry);
+            return true;
+        }
+        return false;
     }
 }

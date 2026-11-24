@@ -115,7 +115,7 @@ public partial class EventContracts
             .Set(c => c.Imm(9999), c => c.Var(1)).B(0x27)
             .Set(c => c.Imm(9998), c => c.Var(1)).Set(c => c.Imm(2), c => c.Var(0)).Set(c => c.Imm(3), c => c.Var(2)).B(0x27).B(0x00);
         Gives(Present(modes, world), "0x27", Call("RequestGameMode", 1000), Call("RequestGameMode", 700), Call("RequestChapterSave"), Call("SwitchScenario", 2));
-        Expect(world.Scenario == 2 && world.PartyLeaders[2] == 3 && world.Cells22[-3] == 3, "0x27 with 9998 switches the scenario and sets its leader");
+        Expect(world.Scenario == 2 && world.PartyLeaders[2] == 3 && world.PartyCell(-3) == 3, "0x27 with 9998 switches the scenario and sets its leader");
 
         // 0x29: world objects; object 1 also sets flag 532.
         world = new FieldWorld();
@@ -132,7 +132,6 @@ public partial class EventContracts
     {
         // Party (bank 0x22): join, leave, leader. Each write leaves its answer in the result register.
         var world = new FieldWorld();
-        for (int i = 0; i < FieldWorld.Scenarios * FieldWorld.PartySize; i++) world.Cells22[i] = -1;
         static void Cell(Code c, int bank, int index) => c.B(bank).Imm(index);
         world = Run(Main()
             .Set(c => c.Imm(1), c => Cell(c, 0x22, -1)).Set(c => c.B(0x11), c => c.Var(0))
@@ -145,7 +144,7 @@ public partial class EventContracts
             .Set(c => c.Imm(0), c => Cell(c, 0x22, -4)).Set(c => c.B(0x22).Imm(-3), c => c.Var(5))
             .B(0x00), world);
         Expect(world.Variables[0] == 0 && world.Variables[1] == -1, "cell22[-1] answers 0 on joining and -1 for a member");
-        Expect(world.Cells22[0] == 2 && world.Cells22[1] == 4 && world.Cells22[2] == -1, "22 adds character 2; cell22[-2] removes and the rest move up");
+        Expect(world.PartyCell(0) == 2 && world.PartyCell(1) == 4 && world.PartyCell(2) == -1, "22 adds character 2; cell22[-2] removes and the rest move up");
         Expect(world.Variables[2] == 1 && world.Variables[3] == 0 && world.Variables[4] == 0, "leader 8 is Ashley with flag 971; leader 0 clears it");
         Expect(world.Variables[5] == 2 && world.PartyLeaders[0] == 2 && world.PartyRevision > 0, "cell22[-4] makes the first member the leader");
 

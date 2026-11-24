@@ -7,9 +7,9 @@ namespace Wol.Games.Wild2.Events;
 /// <summary>The items the party carries and the characters' tools.</summary>
 /// <remarks>
 /// Established from the retail cell handlers (the user's allowed last resort) and the text the scripts show next to
-/// the writes. Expression bank 0x26 (<see cref="Cells26"/>) is the scripts' view of the items: <c>cell26[n]</c> reads
-/// 1 while item n is carried, else 0, so <see cref="AddItem"/> and <see cref="RemoveItem"/> keep that cell in step with
-/// <see cref="ItemCounts"/>. Expression bank 0x2A is the tools; the scripts only ever write <c>cell2A[-1]</c>.
+/// the writes. Expression bank 0x26 is the scripts' view of the items: <c>cell26[n]</c> reads <see cref="Carries"/>.
+/// Expression bank 0x2A is the tools: <c>cell2A[n]</c> reads <see cref="HasTool"/>; the scripts only ever write
+/// <c>cell2A[-1]</c>.
 /// </remarks>
 public sealed partial class FieldWorld
 {
@@ -35,7 +35,6 @@ public sealed partial class FieldWorld
         if (ItemCounts[item] == 0 && ItemCounts.Count(count => count > 0) >= ItemKinds) return -1;
         if (ItemCounts[item] >= MaximumItemCount) return -1;
         ItemCounts[item]++;
-        Cells26[item] = 1;
         return 0;
     }
 
@@ -47,8 +46,15 @@ public sealed partial class FieldWorld
     {
         Check(item);
         if (ItemCounts[item] == 0) return -1;
-        if (--ItemCounts[item] == 0) Cells26[item] = 0;
+        ItemCounts[item]--;
         return 0;
+    }
+
+    /// <summary><c>cell26[n]</c>: 1 while item n is carried, else 0. Data: the scripts read 41, 45, 355, 356 and 372..374.</summary>
+    public int Carries(int item)
+    {
+        Check(item);
+        return ItemCounts[item] > 0 ? 1 : 0;
     }
 
     private static void Check(int item)
@@ -62,9 +68,19 @@ public sealed partial class FieldWorld
     /// <summary>The tools each character has, three places per character (tool n belongs to character n / 3); -1 is empty.</summary>
     public readonly int[] ToolSlots = Enumerable.Repeat(-1, ToolCharacters * ToolsPerCharacter).ToArray();
 
+    /// <summary><c>cell2A[n]</c>: 1 when one of character n / 3's three places holds tool n, else 0.</summary>
+    public int HasTool(int tool)
+    {
+        if (tool < 0 || tool >= ToolCharacters * ToolsPerCharacter) throw new IndexOutOfRangeException($"tool {tool} is outside 0..{ToolCharacters * ToolsPerCharacter - 1}");
+        int first = tool / ToolsPerCharacter * ToolsPerCharacter;
+        for (int i = first; i < first + ToolsPerCharacter; i++)
+            if (ToolSlots[i] == tool) return 1;
+        return 0;
+    }
+
     /// <summary>
     /// <c>cell2A[-1] = n</c>: the party gets tool n, in the first empty place of character n / 3. Returns 0, or -1 when
-    /// that character's three places are full.
+    /// that character's three places are full. The retail store ignores the cell index.
     /// </summary>
     /// <remarks>Data: 40 writes; "Tool … acquired." follows (slot 13 +0x008E2 and seven more).</remarks>
     public int AddTool(int tool)

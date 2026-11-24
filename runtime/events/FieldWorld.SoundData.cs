@@ -2,7 +2,10 @@
 
 namespace Wol.Games.Wild2.Events;
 
-/// <summary>The field's sound data: the two entries of the sound archive the field has loaded (opcode 0x22).</summary>
+/// <summary>
+/// The field's sound data: the two entries of the sound archive the field has loaded. Their one owner: opcode 0x22 and
+/// the natives set_music_a and set_music_pair (natives/EventCompiler.Game.cs) all write these two fields.
+/// </summary>
 /// <remarks>
 /// Both are numbers of one sound archive (the EXE keeps one sector table for it, read by the same loader for both
 /// entries). The loader starts the first entry's sequence at full volume, and the overlays' native routines set the
@@ -12,9 +15,9 @@ namespace Wol.Games.Wild2.Events;
 /// </remarks>
 public sealed partial class FieldWorld
 {
-    /// <summary>The music data entry (the game's state block +0x0A). Opcode 0x22's second operand.</summary>
+    /// <summary>The music data entry (G+0x0A, a signed half-word): opcode 0x22's second operand, set_music_a, the first of set_music_pair.</summary>
     public int MusicData = -1;
 
-    /// <summary>The second sound entry (the game's state block +0x08). Opcode 0x22's first operand.</summary>
+    /// <summary>The second sound entry (G+0x08, a signed half-word): opcode 0x22's first operand, the second of set_music_pair.</summary>
     public int SoundData = -1;
 }

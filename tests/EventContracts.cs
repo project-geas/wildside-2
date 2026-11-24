@@ -150,7 +150,7 @@ public partial class EventContracts : Node
 
         // Unary operators, leaves and stores.
         var start = new FieldWorld { Result = 11, Gella = 500 };
-        start.Variables[5] = 9; start.Flags[-3] = 1; start.Cells22[-3] = 4; start.Cells26[372] = 1; start.Cells2A[-1] = 6;
+        start.Variables[5] = 9; start.Flags[-3] = 1; start.PartyLeaders[0] = 4; start.ItemCounts[372] = 1; start.ToolSlots[6] = 6;
         world = Run(Main()
             .Set(c => c.B(0x09).Imm(0), c => c.Var(0))
             .Set(c => c.B(0x09).Imm(5), c => c.Var(1))
@@ -161,20 +161,61 @@ public partial class EventContracts : Node
             .Set(c => c.B(0x0A).Imm(25).B(0x21), c => c.B(0x21))        // Gella += 25
             .Set(c => c.B(0x15).H(0xEBF8), c => c.Var(6))
             .Set(c => c.B(0x22).Imm(-3), c => c.Var(7))
-            .Set(c => c.Imm(12), c => c.B(0x22).Imm(99))
             .Set(c => c.Imm(5), c => c.B(0x28).Imm(1))
+            .Set(c => c.B(0x28).Imm(5), c => c.Var(10))
             .Set(c => c.B(0x26).Imm(372), c => c.Var(8))
-            .Set(c => c.B(0x2A).Imm(-1), c => c.Var(9))
+            .Set(c => c.B(0x2A).Imm(6), c => c.Var(9))
             .Set(c => c.Imm(42), c => c.B(0x11))
             .B(0x00), PrepareIndex(start));
         Expect(world.Variables[0] == 1 && world.Variables[1] == 0, "0x09 is logical not");
         Expect(world.Variables[2] == 9, "0x13 indexes variables by an expression");
         Expect(world.Flags[40] == 1 && world.Variables[3] == 1, "0x14 reads and stores flags as 0 or 1, negative flags included");
-        Expect(world.Variables[4] == 11 && world.Result == 42, "leaf 0x11 is the result register and is assignable");
+        Expect(world.Variables[4] == 1 && world.Result == 42, "leaf 0x11 is the result register, holding the previous assignment's answer (var[3] = 1), and is assignable");
         Expect(world.Gella == 525, "leaf 0x21 is the money register and is assignable");
         Expect(world.Variables[6] == 0xEBF8, "leaf 0x15 is the raw u16 address");
-        Expect(world.Variables[7] == 4 && world.Cells22[99] == 12 && world.Cells28[1] == 5, "banks 0x22 and 0x28 read and store");
-        Expect(world.Variables[8] == 1 && world.Variables[9] == 6, "banks 0x26 and 0x2A read");
+        Expect(world.Variables[7] == 4 && world.Variables[10] == 1, "bank 0x22 reads the leader at -3; bank 0x28 reads the member cell28[1] added");
+        Expect(world.Variables[8] == 1 && world.Variables[9] == 1, "banks 0x26 and 0x2A read the carried item and the held tool");
+
+        // Assignment leaves the store's answer in the result register.
+        world = Run(Main()
+            .Set(c => c.Imm(-7), c => c.Var(0)).Set(c => c.B(0x11), c => c.Var(1))
+            .Set(c => c.Imm(7), c => c.Flag(40)).Set(c => c.B(0x11), c => c.Var(2))
+            .Set(c => c.Imm(1), c => c.B(0x21)).Set(c => c.B(0x11), c => c.Var(3))
+            .Set(c => c.B(0x0C).Imm(1000).Imm(10000), c => c.B(0x21)).Set(c => c.B(0x11), c => c.Var(4))
+            .Set(c => c.Imm(-5), c => c.B(0x21)).Set(c => c.B(0x11), c => c.Var(5))
+            .B(0x00));
+        Expect(world.Variables[1] == -7 && world.Variables[2] == 7 && world.Flags[40] == 1, "a variable and a flag answer the value assigned, a flag its full value");
+        Expect(world.Variables[3] == 0 && world.Variables[4] == 1 && world.Gella == -5 && world.Variables[5] == 0,
+            "money answers 1 when capped at 9,999,999 and 0 otherwise, with no lower bound");
+        world = Run(Main().Set(c => c.B(0x0C).Imm(1000).Imm(10000), c => c.B(0x21)).B(0x00));
+        Expect(world.Gella == FieldWorld.MaximumGella, "money is capped at 9,999,999");
+
+        // The rosters: cell22[97] and [98] read their shortfall, cell22[99] refills one, cell28[n] reads and adds to roster 1.
+        start = new FieldWorld();
+        var first = start.PartyGroups[0];
+        first.BaseCharges[0] = 5; first.BaseCharges[3] = 1;
+        first.Entries[0].Member = 0; first.Entries[0].Bonus = 1; first.Entries[0].Charge = 2;
+        first.Entries[1].Member = 3; first.Entries[1].Bonus = 12; first.Entries[1].Charge = 0;
+        start.PartyGroups[1].BaseCharges[2] = 4;
+        world = Run(Main()
+            .Set(c => c.B(0x22).Imm(97), c => c.Var(0))
+            .Set(c => c.B(0x28).Imm(0), c => c.Var(1))
+            .Set(c => c.Imm(2), c => c.B(0x28).Imm(1)).Set(c => c.B(0x11), c => c.Var(2))
+            .Set(c => c.B(0x28).Imm(2), c => c.Var(3)).Set(c => c.B(0x28).Imm(3), c => c.Var(4))
+            .Set(c => c.B(0x22).Imm(98), c => c.Var(5))
+            .Set(c => c.Imm(0), c => c.B(0x22).Imm(99)).Set(c => c.B(0x11), c => c.Var(6))
+            .Set(c => c.B(0x22).Imm(97), c => c.Var(7))
+            .B(0x00), start);
+        Expect(world.Variables[0] == 4 + 10, "cell22[97] sums maximum minus charge; the bonus counts up to 9");
+        Expect(world.Variables[1] == 1, "cell28[0] asks whether roster 0 holds character 0");
+        Expect(world.Variables[2] == 1 && world.Variables[3] == 1 && world.Variables[4] == 0, "cell28[1] = 2 adds member 2 to roster 1 and answers 1");
+        Expect(world.Variables[5] == 0 && world.PartyGroups[1].Entries[0].Charge == 4, "a member joins roster 1 fully charged");
+        Expect(world.Variables[6] == 0 && world.Variables[7] == 0 && first.Entries[0].Charge == 6 && first.Entries[1].Charge == 10, "cell22[99] = 0 refills roster 0 and answers 0");
+        for (int i = 1; i < PartyGroup.Size; i++) Expect(world.JoinGroup(2) == 1, "roster 1 takes eight members");
+        Expect(world.JoinGroup(2) == 0, "a full roster answers 0");
+        Rejects(Main().Set(c => c.Imm(1), c => c.B(0x22).Var(0)), EventFault.BadOperand, Code.Start, 0x08, "a bank cell written through a computed index");
+        Rejects(Main().Set(c => c.Imm(1), c => c.B(0x22).Imm(5)), EventFault.BadOperand, Code.Start, 0x08, "a party cell the scripts never write");
+        Rejects(Main().Set(c => c.B(0x22).Imm(40), c => c.Var(0)), EventFault.BadOperand, Code.Start, 0x08, "a read of party state that is not modelled");
 
         // 0x12 random(n) yields 0..n-1.
         var random = Main().Set(c => c.B(0x12).Imm(6), c => c.Var(0)).B(0x00);
@@ -434,7 +475,7 @@ public partial class EventContracts : Node
         Expect(world.Camera.FocusTarget is { X: 1000, Y: 2256, Z: 3000 } && world.Camera.FocusApplied.X == 1256, "the tracking task eases toward the actor");
 
         // Party.
-        world.Party[4] = -3;
+        world.PartyMembers[4] = -3;
         Expect(world.PartyHas(-3) == 1 && world.PartyHas(253) == 0 && world.PartyHas(1) == 0, "party slots are signed bytes compared with the full argument");
     }
 

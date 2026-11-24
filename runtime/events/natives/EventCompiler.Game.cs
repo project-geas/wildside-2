@@ -8,16 +8,16 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class EventCompiler
 {
-    /// <summary>C0005 set_music_a(id): <see cref="FieldWorld.SoundDataA"/> = id (16 bits).</summary>
+    /// <summary>C0005 set_music_a(id): <see cref="FieldWorld.MusicData"/> (G+0x0A) = id as a signed half-word.</summary>
     [EventNative("set_music_a", 0x5881c8a80eca39d5)]
-    private void SetSoundDataA(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.SoundDataA = (short)a[0]);
+    private void SetSoundDataA(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.MusicData = (short)a[0]);
 
-    /// <summary>C0009 set_music_pair(a, b): <see cref="FieldWorld.SoundDataA"/> = a, <see cref="FieldWorld.SoundDataB"/> = b.</summary>
+    /// <summary>C0009 set_music_pair(a, b): <see cref="FieldWorld.MusicData"/> (G+0x0A) = a, <see cref="FieldWorld.SoundData"/> (G+0x08) = b, as signed half-words.</summary>
     [EventNative("set_music_pair", 0x92adecd03c584ace)]
     private void SetSoundDataPair(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
     {
-        world.SoundDataA = (short)a[0];
-        world.SoundDataB = (short)a[1];
+        world.MusicData = (short)a[0];
+        world.SoundData = (short)a[1];
     });
 
     /// <summary>C0040 party_has(member): see <see cref="FieldWorld.PartyHas"/>.</summary>

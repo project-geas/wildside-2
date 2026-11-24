@@ -16,8 +16,9 @@ namespace Wol.Games.Wild2.Events;
 /// +0x3A66 pushes 3072, 1647, 145, 144 and calls +0x399C, which copies args 3, 2, 1, 0 into var[1..4]; var[1] and
 /// var[2] (= 144 and 145) are then passed as actor numbers to the same native routine, var[3] (= 1647) is the flag the
 /// caller tested before the call, and var[4] (= 3072) is compared with values the natives return.</para>
-/// <para><b>Unary:</b> 0x13 <c>var[e]</c>; 0x14 <c>flag[e]</c>; 0x22, 0x26, 0x28, 0x2A the cell banks of
-/// <see cref="FieldWorld"/> (their meaning is not established); 0x09 logical not; 0x12 random. 0x12 is applied only to
+/// <para><b>Unary:</b> 0x13 <c>var[e]</c>; 0x14 <c>flag[e]</c>; 0x22 the party (<see cref="FieldWorld.PartyCell"/>),
+/// 0x26 the items (<see cref="FieldWorld.Carries"/>), 0x28 the second roster (<see cref="FieldWorld.GroupCell"/>), 0x2A
+/// the tools (<see cref="FieldWorld.HasTool"/>); 0x09 logical not; 0x12 random. 0x12 is applied only to
 /// immediates (2, 6, 8) and its result is stored and then tested: slot 36 +0x1E80 stores <c>0x12(2)</c> and branches on
 /// it; slot 61 +0x2029 draws <c>var[66] = 0x12(6)</c> again until it differs from var[65]. It is compiled as a uniform
 /// integer 0..n-1; whether the retail range includes n is not established.</para>
@@ -75,8 +76,16 @@ public sealed partial class EventCompiler
             case 0x14: { var index = Expression(depth + 1).Evaluate; return new Operand(world => world.Flags[index(world)]); }
             case 0x22: case 0x26: case 0x28: case 0x2A:
             {
-                var index = Expression(depth + 1).Evaluate; var bank = CellBank(tag);
-                return new Operand(world => bank(world)[index(world)]);
+                var cell = Expression(depth + 1);
+                if (cell.Constant is int constant && !Readable(tag, constant)) throw Fail(EventFault.BadOperand, $"cell 0x{tag:X2}[{constant}] at +0x{at:X5} is outside the modelled state");
+                var index = cell.Evaluate;
+                return tag switch
+                {
+                    0x22 => new Operand(world => world.PartyCell(index(world))),
+                    0x26 => new Operand(world => world.Carries(index(world))),
+                    0x28 => new Operand(world => world.GroupCell(index(world))),
+                    _ => new Operand(world => world.HasTool(index(world))),
+                };
             }
             case 0x09: { var value = Expression(depth + 1).Evaluate; return new Operand(world => value(world) == 0 ? 1 : 0); }
             case 0x12: { var bound = Expression(depth + 1).Evaluate; return new Operand(world => world.NextRandom(bound(world))); }
@@ -103,48 +112,50 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
-    /// Reads one expression that names a storage place, for the second operand of 0x08, and returns its store. Only
-    /// <c>var[e]</c>, <c>flag[e]</c>, the cell banks, the result register and the money register are assignable.
+    /// Reads one expression that names a storage place, for the second operand of 0x08, and returns its store: a
+    /// function that stores the value and returns the store's answer, which the assignment leaves in the result
+    /// register. Only <c>var[e]</c>, <c>flag[e]</c>, the result register, the money register and constant cells of
+    /// banks 0x22, 0x26, 0x28 and 0x2A are assignable.
     /// </summary>
     /// <remarks>
-    /// A write to a negative cell of bank 0x22, 0x26 or 0x2A is not a store: <c>cell26[-1] = var[0]</c> is followed by a
-    /// test of the result register (slot 0 +0x0AFA), and slot 2 +0x19FD writes <c>cell22[-2]</c> = 0, 1, 2, 3, 4, 5 in
-    /// a row, which only makes sense as six commands. They compile to <see cref="CommandCell"/>.
+    /// <para><b>Answers</b>, from the retail store routines the assignment calls through its store table (executable
+    /// 0x800EBA74; read as the user's allowed last resort): a variable, a flag (the value as given, not 0/1) and the
+    /// result register answer the value; money answers 1 when it was capped and 0 otherwise
+    /// (<see cref="FieldWorld.StoreGella"/>); the bank cells are commands that answer their own result
+    /// (<see cref="CommandCell"/>).</para>
+    /// <para>A write to a bank cell is never a store: <c>cell26[-1] = var[0]</c> is followed by a test of the result
+    /// register (slot 0 +0x0AFA), and slot 2 +0x19FD writes <c>cell22[-2]</c> = 0, 1, 2, 3, 4, 5 in a row. Every retail
+    /// write names its cell with a constant; a computed cell is rejected.</para>
     /// </remarks>
-    private Action<FieldWorld, int>? Destination()
+    private Func<FieldWorld, int, int> Destination()
     {
         int at = _pc;
         byte tag = U8();
         switch (tag)
         {
             case 0x11: return static (world, value) => world.Result = value;
-            case 0x21: return static (world, value) => world.Gella = value;
-            case 0x13: { var index = Expression(1).Evaluate; return (world, value) => world.Variables[index(world)] = value; }
-            case 0x14: { var index = Expression(1).Evaluate; return (world, value) => world.Flags[index(world)] = value; }
+            case 0x21: return static (world, value) => world.StoreGella(value);
+            case 0x13: { var index = Expression(1).Evaluate; return (world, value) => { world.Variables[index(world)] = value; return value; }; }
+            case 0x14: { var index = Expression(1).Evaluate; return (world, value) => { world.Flags[index(world)] = value; return value; }; }
             case 0x22: case 0x26: case 0x28: case 0x2A:
             {
-                var index = Expression(1);
-                if (tag != 0x28 && index.Constant is int command and < 0) return CommandCell(tag, command);
-                var bank = CellBank(tag); var cell = index.Evaluate;
-                bool commands = tag != 0x28;
-                string where = $"STGEVT slot {Slot.Index} +0x{_at:X5}";
-                return (world, value) =>
-                {
-                    int i = cell(world);
-                    if (i < 0 && commands) throw new InvalidOperationException($"{where}: a write to {bank(world).Name}[{i}] is a command that is not implemented.");
-                    bank(world)[i] = value;
-                };
+                if (Expression(1).Constant is not int cell) throw Fail(EventFault.BadOperand, $"a write to bank 0x{tag:X2} names its cell with a computed index");
+                return CommandCell(tag, cell);
             }
         }
         throw Fail(EventFault.BadOperand, $"expression tag 0x{tag:X2} at +0x{at:X5} is not assignable");
     }
 
-    private static Func<FieldWorld, EventCellBank> CellBank(byte tag) => tag switch
+    /// <summary>
+    /// Whether a constant cell read names modelled state: the party's member lists, leader and roster sums, an item
+    /// number, a roster member or a tool number. The compile-all gate checks every retail read against it.
+    /// </summary>
+    private static bool Readable(byte tag, int cell) => tag switch
     {
-        0x22 => static world => world.Cells22,
-        0x26 => static world => world.Cells26,
-        0x28 => static world => world.Cells28,
-        _ => static world => world.Cells2A,
+        0x22 => cell is 97 or 98 or -3 or >= 0 and < FieldWorld.Scenarios * FieldWorld.PartySize,
+        0x26 => cell is >= 0 and < FieldWorld.ItemNumbers,
+        0x28 => cell is >= 0 and < PartyGroup.Size,
+        _ => cell is >= 0 and < FieldWorld.ToolCharacters * FieldWorld.ToolsPerCharacter,
     };
 
     /// <summary>Argument <paramref name="index"/> of the current subroutine's frame (leaf 0x16).</summary>
