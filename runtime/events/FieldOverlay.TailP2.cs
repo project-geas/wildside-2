@@ -258,4 +258,49 @@ public sealed partial class FieldOverlay
         }
         return true;
     }
+
+    // ---- palette mask and actor pulse (slot 31) ------------------------------------------------------------------------
+
+    /// <summary>
+    /// The actor whose model colour the shimmer task (handler 0x242850d890400844, bound outside partition 2) pulses, -1
+    /// for none, and its phase (an overlay halfword pair).
+    /// </summary>
+    public short ShimmerActor, ShimmerPhase;
+
+    /// <summary>The palette rows palette_mask_toggle changes: x 0..255 of VRAM rows 480..484.</summary>
+    public static readonly PaletteMask PulsePalettes = new(0, 480, 256, 5);
+
+    /// <summary>
+    /// palette_mask_toggle(task), slot 31 (26 sites, all task 18): stops the task if it runs and returns false;
+    /// otherwise starts it (none free: the id is not written, the rest still happens), sets <see cref="ShimmerActor"/> to
+    /// -1 and <see cref="ShimmerPhase"/> to 0, and returns true: the caller then masks <see cref="PulsePalettes"/>.
+    /// </summary>
+    public bool TogglePalettePulse(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return false; }
+        StartTask(task);
+        ShimmerActor = -1; ShimmerPhase = 0;
+        return true;
+    }
+
+    // ---- overlay objects (slots 97, 102, 107, 110, 117) -------------------------------------------------------------------
+
+    /// <summary>
+    /// The flag byte (+0x00) of each 80-byte object entry of the overlay's object renderer (the task handler
+    /// 0x3e38d37db5d0bde0 in slot 97, bound outside partition 2, which skips every entry whose bit 0 is clear).
+    /// </summary>
+    public readonly byte[] ObjectFlags = new byte[ObjectCount];
+
+    /// <summary>The object table's room: in slot 97 it is 0x190 bytes (five entries) before the next overlay global.</summary>
+    public const int ObjectCount = 5;
+
+    /// <summary>
+    /// object_show(index) and object_hide(index) (39 sites, indices 0..2): set or clear bit 0 of
+    /// <see cref="ObjectFlags"/>[index]. Retail does not check the index; one outside the table faults here.
+    /// </summary>
+    public void ShowObject(int index, bool shown)
+    {
+        if (index < 0 || index >= ObjectCount) throw new InvalidOperationException($"object {index} is outside the table of {ObjectCount}");
+        ObjectFlags[index] = (byte)(shown ? ObjectFlags[index] | 1 : ObjectFlags[index] & ~1);
+    }
 }

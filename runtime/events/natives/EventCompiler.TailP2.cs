@@ -102,4 +102,32 @@ public sealed partial class EventCompiler
     [EventNative("fireball_add", 0x36187811587328e0)]
     private void FireballAdd(EventNativeCall call) =>
         NativeEffect(call, 7, (world, a) => world.Overlay.AddFireball(world, a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
+
+    /// <summary>
+    /// C0086 palette_mask_toggle(task): see <see cref="FieldOverlay.TogglePalettePulse"/>; when it starts the task,
+    /// the routine masks the palettes <see cref="FieldOverlay.PulsePalettes"/> (<see cref="IFieldStage.MaskPalettes"/>).
+    /// Video memory is the stage's, so the call is a presented command.
+    /// </summary>
+    [EventNative("palette_mask_toggle", 0x164274dd5ceb5b63)]
+    private void PaletteMaskToggle(EventNativeCall call)
+    {
+        NativeArguments(call, 1);
+        var task = call.Arguments[0];
+        Emit(new Instruction(world =>
+        {
+            int id = task(world);
+            return new EventCommand((IFieldStage stage, FieldWorld w, in PresentationReceipt _) =>
+            {
+                if (w.Overlay.TogglePalettePulse(id)) stage.MaskPalettes(FieldOverlay.PulsePalettes);
+            });
+        }));
+    }
+
+    /// <summary>C0139 object_show(index): see <see cref="FieldOverlay.ShowObject"/>. 14 sites in 4 slots.</summary>
+    [EventNative("object_show", 0x1324b73d5cfae2af)]
+    private void ObjectShow(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ShowObject(a[0], true));
+
+    /// <summary>C0087 object_hide(index): see <see cref="FieldOverlay.ShowObject"/>. 25 sites in 5 slots.</summary>
+    [EventNative("object_hide", 0x8d346c2ba675b36a)]
+    private void ObjectHide(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ShowObject(a[0], false));
 }

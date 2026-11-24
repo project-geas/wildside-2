@@ -164,6 +164,12 @@ public partial class EventContracts
         try { world.RecordOrder(1); Expect(false, "a ninth piece faults"); }
         catch (InvalidOperationException) { Expect(true, "a ninth piece faults"); }
 
+        // The palette mask toggle: starting resets the shimmer and asks for the mask; stopping does not.
+        overlay = new FieldOverlay { ShimmerActor = 7, ShimmerPhase = 300 };
+        Expect(overlay.TogglePalettePulse(18) && overlay.Tasks[0] == 18 && overlay is { ShimmerActor: -1, ShimmerPhase: 0 }, "the first call starts the task and resets the shimmer");
+        Expect(!overlay.TogglePalettePulse(18) && overlay.Tasks[0] == 0, "the second call stops it without a mask");
+        Expect(FieldOverlay.PulsePalettes == new PaletteMask(0, 480, 256, 5), "the mask covers rows 480..484");
+
         // Settling in a box: the leader and actors 192..195 strictly inside the box are put on the ground.
         world = new FieldWorld();
         world.Actors.Add(new FieldActor());

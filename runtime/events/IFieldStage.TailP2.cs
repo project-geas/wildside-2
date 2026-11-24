@@ -14,3 +14,17 @@ public partial interface IFieldStage
     /// </summary>
     int GroundHeight(int x, int y, int z, int mode);
 }
+
+/// <summary>
+/// A change of palettes in video memory: every 16-bit colour of the rectangle (<paramref name="X"/>,
+/// <paramref name="Y"/>, <paramref name="Width"/>, <paramref name="Height"/>) in VRAM pixels whose semi-transparency bit
+/// (0x8000) is set keeps its colour without that bit, and every other colour becomes 0 (transparent). The retail
+/// routine reads and writes the rectangle 16 pixels by 1 row at a time, waiting for the GPU after each transfer.
+/// </summary>
+public readonly record struct PaletteMask(int X, int Y, int Width, int Height);
+
+public partial interface IFieldStage
+{
+    /// <summary>Applies <paramref name="mask"/> to the palettes in video memory before the next frame is drawn.</summary>
+    void MaskPalettes(in PaletteMask mask);
+}
