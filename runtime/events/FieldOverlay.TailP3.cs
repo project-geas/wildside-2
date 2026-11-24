@@ -508,15 +508,6 @@ public sealed partial class FieldOverlay
     // ---- small overlay state --------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Slot 65's pressed mask (an overlay half-word): another routine sets bit n when it records n into a sequence of
-    /// seven and clears it with the sequence; puzzle_bit tests it.
-    /// </summary>
-    public short PuzzleMask;
-
-    /// <summary>puzzle_bit(n): var[62] = bit n of <see cref="PuzzleMask"/> (1 or 0).</summary>
-    public void TestPuzzleBit(FieldWorld world, int bit) => world.Variables[62] = (PuzzleMask >> (bit & 31)) & 1;
-
-    /// <summary>
     /// The first byte of each of slot 28's three 12-byte entries and the second byte of each of slot 43's fourteen
     /// 22-byte entries, which the two clearing routines zero. What the entries are is not established.
     /// </summary>
@@ -823,6 +814,9 @@ public sealed partial class FieldWorld
     /// </summary>
     public short LeaderWord20;
 
+    /// <summary>order_bit(n), slot 65: var[62] = bit n of partition 2's <see cref="OrderMask"/> (read as a signed half-word), 1 or 0.</summary>
+    public void TestOrderBit(int bit) => Variables[62] = ((short)OrderMask >> (bit & 31)) & 1;
+
     /// <summary>G+0x00 (32 bits), which game_word_0_clear clears. Its meaning is not established.</summary>
     public int GameWord00;
 
@@ -890,14 +884,6 @@ public sealed partial class FieldWorld
     /// </summary>
     public readonly uint[] CharacterMarks = new uint[6];
 
-    /// <summary>
-    /// The engine block service-table entry 0x98 points to: a busy byte (+0), a signed byte (+1) and a half-word (+2),
-    /// which engine_request_98 sets to 1, -1 and 10 when the byte is clear. What the engine does with it is not
-    /// established.
-    /// </summary>
-    public byte Request98Busy;
-    public sbyte Request98Value;
-    public short Request98Count;
 
     /// <summary>Byte 0 of the engine block service-table entry 0x7C points to, which the body fade sets to 31 on its first frame; its meaning is not established.</summary>
     public byte Engine7C;

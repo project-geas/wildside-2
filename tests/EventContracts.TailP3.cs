@@ -107,9 +107,9 @@ public partial class EventContracts
         Expect(world.Engine7C == 31 && world.Actors[2] is { ShadeRed: 5, ShadeCode: 0x21 }, "a body fade in starts dark");
         while (overlay.BodyFadeHandler(world, record)) { }
         Expect(world.Actors[2] is { ShadeRed: 255, ShadeCode: 0x21 }, "and ends at full colour");
-        overlay.PuzzleMask = 0b100;
-        overlay.TestPuzzleBit(world, 2);
-        Expect(world.Variables[62] == 1, "puzzle_bit reads its bit");
+        world.OrderMask = 0b100;
+        world.TestOrderBit(2);
+        Expect(world.Variables[62] == 1, "order_bit reads its bit");
         // actor.sprite: a chain of two descriptors drawn at an actor; the leader placed at an actor.
         world = new FieldWorld(); overlay = world.Overlay;
         world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 4, ModelRed = 9 }]);

@@ -105,14 +105,15 @@ public sealed partial class EventCompiler
         NativeEffect(call, 2, (world, a) => world.CharacterMarks[a[0]] |= 1u << ((a[1] + 28) & 31));
 
     /// <summary>
-    /// C0113 engine_request_98(): when <see cref="FieldWorld.Request98Busy"/> is clear, sets it with -1 and 10 and
-    /// returns 10; otherwise returns 1 (the routine's v0, which the result register takes).
+    /// C0113 leader_hit_10() (slot 27, 18 reached sites): when partition 2's <see cref="FieldWorld.HitRequest"/> is
+    /// clear, makes a hit request of 10 (1, -1, 10, as the fireball's test does with 100) and returns 10; otherwise
+    /// returns 1 (the routine's v0, which the result register takes).
     /// </summary>
-    [EventNative("engine.request_98", 0x343ea1fb79976590)]
-    private void EngineRequest98(EventNativeCall call) => NativeValue(call, 0, (world, _) =>
+    [EventNative("leader.hit_10", 0x343ea1fb79976590)]
+    private void LeaderHit10(EventNativeCall call) => NativeValue(call, 0, (world, _) =>
     {
-        if (world.Request98Busy != 0) return 1;
-        world.Request98Busy = 1; world.Request98Value = -1; world.Request98Count = 10;
+        if (world.HitRequest != 0) return 1;
+        world.HitRequest = 1; world.HitByte1 = -1; world.HitAmount = 10;
         return 10;
     });
 
@@ -132,9 +133,9 @@ public sealed partial class EventCompiler
     [EventNative("actor.body_fade", 0x10f3663084feeeb9)]
     private void ActorBodyFade(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.FadeBody(a[0], a[1], a[2]));
 
-    /// <summary>C0216 puzzle_bit(n): see <see cref="FieldOverlay.TestPuzzleBit"/>.</summary>
-    [EventNative("overlay.puzzle_bit", 0xe41f3a2ccae13ec6)]
-    private void PuzzleBit(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.TestPuzzleBit(world, a[0]));
+    /// <summary>C0216 order_bit(n): see <see cref="FieldWorld.TestOrderBit"/>.</summary>
+    [EventNative("order.bit", 0xe41f3a2ccae13ec6)]
+    private void OrderBit(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.TestOrderBit(a[0]));
 
     /// <summary>C0123: clears <see cref="FieldOverlay.EntryBytes12"/> (slot 28, 16 reached sites).</summary>
     [EventNative("overlay.clear_entries_12", 0x71af8681140bb6e5)]
