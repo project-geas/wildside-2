@@ -167,5 +167,14 @@ public partial class EventContracts
         Expect(overlay.Tasks[0] == -9 && overlay.Tasks[1] == 0, "a running field is negated in slot 39 and stopped in slot 61");
         overlay.StartSlot45Task(17, [1, 2, 3, 4, 5, 6, 7, 8]);
         Expect(overlay.Tasks[1] == 17 && overlay.RecordWords[1, 2] == 32 && overlay.Slot45Data[7] == 8 && overlay.Slot45Words[0] == 12544, "slot 45's task copies its data");
+
+        // The colour_fade handler: two frames of steps, the target on the third, then the task ends.
+        world = R4World(); overlay = world.Overlay;
+        world.Actor(7).ModelRed = 0;
+        overlay.StartScaledColourFade(world, 6, 7, 128, 64, 0, 2);
+        var frames2 = new System.Collections.Generic.List<byte>();
+        while (overlay.ScaledColourFadeHandler(world, 0)) frames2.Add(world.Actor(7).ModelRed);
+        Expect(frames2.SequenceEqual(new byte[] { 0, 64 }) && world.Actor(7) is { ModelRed: 128, ModelGreen: 64 } && overlay.ScaledFadeStarted == 0,
+            "the scaled colour fade steps from the start, lands on the target and ends");
     }
 }
