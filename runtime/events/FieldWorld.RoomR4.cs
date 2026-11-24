@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using Wol.Games.Wild2.Formats;
+using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Events;
 
@@ -8,8 +8,8 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class FieldWorld
 {
     /// <summary>
-    /// The loaded room's models, game resource 217 (STGMAP room section 17, <see cref="Formats.RoomModels"/>). The
-    /// field scene sets it when it loads a room; a routine that reads it while it is null faults.
+    /// The loaded room's models, game resource 217 (STGMAP room section 17, <see cref="FieldRoom.Models"/>). The
+    /// field scene sets it from the loaded room; a routine that reads it while it is null faults.
     /// </summary>
     public RoomModels? RoomModels;
 

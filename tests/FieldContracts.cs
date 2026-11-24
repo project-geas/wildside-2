@@ -58,7 +58,8 @@ public partial class FieldContracts : Node
     {
         var clock = Stopwatch.StartNew();
         using var map = StageMap.Open(disc);
-        int rooms = 0, meshes = 0, primitives = 0, vertices = 0, unloaded = 0;
+        var badModels = new List<string>();
+        int rooms = 0, models = 0, meshes = 0, primitives = 0, vertices = 0, unloaded = 0;
         var unloadedRooms = new List<int>();
         for (int field = 0; field < map.Count; field++)
         {
@@ -68,6 +69,18 @@ public partial class FieldContracts : Node
             catch (Exception exception) { throw new InvalidOperationException($"field {field}: {exception.Message}", exception); }
             rooms++;
             var vram = room.Vram;
+            for (int model = 0; model < room.Models.Count; model++)
+            {
+                models++;
+                int corners = room.Models.Vertices(model).Length;
+                try
+                {
+                    foreach (var primitive in room.Models.Primitives(model))
+                        for (int k = 0; k < primitive.Corners; k++)
+                            if (primitive.Indices[k] >= corners) throw new System.IO.InvalidDataException($"vertex {primitive.Indices[k]} of {corners}");
+                }
+                catch (System.IO.InvalidDataException exception) { badModels.Add($"{field}/{model} ({room.Models.Objects(model)} objects): {exception.Message}"); }
+            }
             if (room.Mesh is not { } mesh) continue;
             meshes++;
             primitives += mesh.Primitives.Count;
@@ -83,8 +96,10 @@ public partial class FieldContracts : Node
             }
             if (missing) { unloaded++; unloadedRooms.Add(field); }
         }
-        GD.Print($"fields {map.Count}, rooms {rooms}, meshes {meshes}, primitives {primitives}, vertices {vertices}; " +
+        GD.Print($"fields {map.Count}, rooms {rooms}, models {models}, meshes {meshes}, primitives {primitives}, vertices {vertices}; " +
             $"rooms drawing a page they do not load: {unloaded} ({string.Join(", ", unloadedRooms)}); {clock.ElapsedMilliseconds} ms");
+        GD.Print($"models whose first object does not decode: {badModels.Count}: {string.Join("; ", badModels.GetRange(0, Math.Min(12, badModels.Count)))}");
+        Expect(badModels.Count == 8, "only the eight 65-object models do not decode as primitives");
         Expect(map.Count == 1483, $"the field table has 1483 fields, not {map.Count}");
         Expect(rooms == 1179, $"STGMAP.BIN holds 1179 rooms, not {rooms}");
         Expect(meshes == 1176, $"1176 rooms have a mesh, not {meshes}");

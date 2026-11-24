@@ -12,9 +12,8 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// semi-transparent ones) go into one surface; the semi-transparent texels of each blend mode into one surface each.
 /// Back faces are culled, as the retail field does: the meshes store faces meant to be seen from both sides twice,
 /// once each way round, and the footage of the Withered Ruins entrance and Lilka's house only matches with the near
-/// walls (seen from behind) left out. Depth is a depth buffer, not the GPU's ordering table. Untextured flat
-/// primitives are drawn in their stored colour; some of them (purple wall tops of the ruins) look like markers the
-/// retail game may not draw, which is not established.
+/// walls (seen from behind) left out. Depth is a depth buffer, not the GPU's ordering table. Opaque untextured flat
+/// primitives are not drawn (<see cref="IsMarker"/>).
 /// </summary>
 public partial class FieldRoomView : Node3D
 {
@@ -43,6 +42,7 @@ public partial class FieldRoomView : Node3D
         for (int i = 0; i < surfaces.Length; i++) surfaces[i] = new Surface();
         foreach (var primitive in mesh.Primitives)
         {
+            if (IsMarker(primitive)) continue;
             if (!primitive.SemiTransparent || primitive.Textured) surfaces[0].Add(mesh, primitive);
             // An untextured primitive names no texture page, so its blend mode is not in the data: mode 0 is assumed.
             if (primitive.SemiTransparent) surfaces[1 + (primitive.Textured ? primitive.Blend : 0)].Add(mesh, primitive);
@@ -59,6 +59,15 @@ public partial class FieldRoomView : Node3D
     }
 
     /// <summary>The room's video memory as a texture: one texel a halfword, low byte in red and high byte in green.</summary>
+    /// <summary>
+    /// Whether a primitive is taken for an editing marker and not drawn: opaque, untextured and flat (codes 0x20 and
+    /// 0x28). They carry pure editor colours ((255, 0, 0) in 560 rooms, (200, 200, 200), (0, 0, 255), (64, 0, 128),
+    /// black) on whole patches of ground and wall tops, such as red patches over the T'Bok square, which no retail
+    /// picture shows. This is an assumption from the data and footage, not an established rule; semi-transparent and
+    /// gouraud untextured primitives (shadows, glows) are drawn.
+    /// </summary>
+    public static bool IsMarker(RoomPrimitive primitive) => !primitive.Textured && !primitive.Gouraud && !primitive.SemiTransparent;
+
     private static ImageTexture VramTexture(FieldVram vram) =>
         ImageTexture.CreateFromImage(Image.CreateFromData(FieldVram.Width, FieldVram.Height, false, Image.Format.Rg8, vram.ToBytes()));
 

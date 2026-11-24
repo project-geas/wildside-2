@@ -97,6 +97,7 @@ public readonly record struct RoomVertex(short X, short Y, short Z, short W);
 public sealed class RoomPrimitive
 {
     public byte Code { get; }
+    /// <summary>The mesh cell the primitive belongs to (0 for a room model's).</summary>
     public int Cell { get; }
     public ushort[] Indices { get; }
     /// <summary>Per corner (r, g, b); a flat primitive repeats its one colour.</summary>
@@ -125,11 +126,11 @@ public sealed class RoomPrimitive
         Code = code; Cell = cell; Indices = indices; Colours = colours; TexCoords = texCoords; Clut = clut; TexturePage = page;
     }
 
-    internal static RoomPrimitive Read(byte[] mesh, ref int at, int cell)
+    internal static RoomPrimitive Read(ReadOnlySpan<byte> mesh, ref int at, int cell)
     {
         if (at + 12 > mesh.Length) throw new InvalidDataException("A mesh primitive runs past the mesh.");
         var indices = new ushort[4];
-        for (int k = 0; k < 4; k++) indices[k] = BitConverter.ToUInt16(mesh, at + 2 * k);
+        for (int k = 0; k < 4; k++) indices[k] = BitConverter.ToUInt16(mesh.Slice(at + 2 * k, 2));
         byte code = mesh[at + 11];
         if (code < 0x20 || code > 0x3F || (code & 1) != 0) throw new InvalidDataException($"Mesh code {code:X2} at {at:X} is not a polygon.");
         at += 8;
@@ -150,8 +151,8 @@ public sealed class RoomPrimitive
         {
             texCoords = new (byte, byte)[corners];
             for (int k = 0; k < corners; k++) texCoords[k] = (mesh[at + 4 * k], mesh[at + 4 * k + 1]);
-            clut = BitConverter.ToUInt16(mesh, at + 2);
-            page = BitConverter.ToUInt16(mesh, at + 6);
+            clut = BitConverter.ToUInt16(mesh.Slice(at + 2, 2));
+            page = BitConverter.ToUInt16(mesh.Slice(at + 6, 2));
             at += 4 * corners;
         }
         return new RoomPrimitive(code, cell, indices, colours, texCoords, clut, page);

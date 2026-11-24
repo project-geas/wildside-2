@@ -18,11 +18,12 @@ namespace Wol.Games.Wild2.Field;
 /// single 0 word. The executable's resource lookup (its code, the user's allowed last resort) returns, for resource
 /// ids 400–499, the word at index id − 396 of the section table, so resource 400 + bank is section 4 + bank.</description></item>
 /// <item><term>9–13</term><description>another format (resources 405–409) holding no sprite sets; not established.</description></item>
+/// <item><term>17</term><description>the room's models (<see cref="Models"/>), game resource 217.</description></item>
 /// <item><term>19</term><description>the room's mesh, compressed (<see cref="RoomMesh"/>).</description></item>
 /// <item><term>20</term><description>256-colour rows, 512 bytes each, one for each loaded slot in slot order, put at
 /// the slot's colour row (<see cref="Vram"/>).</description></item>
 /// <item><term>21 on</term><description>the loaded slots' texture pages, LZSS streams in slot order.</description></item>
-/// <item><term>2, 3, 14–18</term><description>not established; see the field-format findings.</description></item>
+/// <item><term>2, 3, 14–16, 18</term><description>not established; see the field-format findings.</description></item>
 /// </list>
 /// Everything here was learned from the data (checked over all 1,179 rooms) except where a comment says otherwise.
 /// </summary>
@@ -43,6 +44,8 @@ public sealed class FieldRoom
     public IReadOnlyList<SpriteSet?> MotionBanks { get; }
     /// <summary>The room's mesh; null for the three rooms whose mesh section is a single zero word.</summary>
     public RoomMesh? Mesh { get; }
+    /// <summary>Section 17, the room's models (resource 217); see <see cref="RoomModels"/>.</summary>
+    public RoomModels Models { get; }
     /// <summary>
     /// The loaded slots the room holds no page for (set by <see cref="Vram"/>): 0 in most rooms; field 140 marks seven
     /// slots loaded and stores six pages. What the game shows there (presumably what an earlier room left in video
@@ -77,6 +80,7 @@ public sealed class FieldRoom
         }
         MotionBanks = banks;
         if (sections[ColourSection].Length % 512 != 0) throw new InvalidDataException($"Field room {index}'s colour rows are not whole rows.");
+        Models = new RoomModels(sections[RoomModels.Section]);
         Mesh = sections[MeshSection].Length > 4 ? RoomMesh.Decode(Lzss.Decode(sections[MeshSection], 0)) : null;
     }
 
