@@ -109,5 +109,55 @@ public partial class EventContracts
         Expect(overlay.ReleaseSlot26Group(9) == 0 && overlay.Slot26Groups[1] is { Value: -1 } && overlay.Slot26Groups[1].Marks[2] == 0, "a slot 26 group is released");
         world = new FieldWorld { FieldBlock78Word00 = 1, FieldBlock78Word02 = 14 };
         Expect(world.FieldBlock78Is14() == 1, "slot 59's test");
+
+        // Slot 49's party reset: the first scenario still led is returned; none resets the parties.
+        world = new FieldWorld();
+        world.PartyMembers[12] = 4;
+        Expect(world.ResetSlot49Party(0) == 2 && world.PartyLeaders[0] == -1, "the party reset returns the first scenario still led");
+        world.PartyMembers[12] = -1;
+        world.Flags[1089] = 1;
+        Expect(world.ResetSlot49Party(2) == -1 && world.PartyMembers[0] == 0 && world.PartyLeaders[0] == 0 && world.ScenarioProgress[0].Second == 833 && world.Flags[1089] == 0,
+            "with no scenario led the parties reset to character 0");
+
+        // Slot 28's box test and the leader words.
+        world = R2World(new FieldActor { Id = 50, BoxSizeX = 20, BoxSizeZ = 8 });
+        world.Actor(50).Position.Set(100 << 8, 0, 100 << 8);
+        world.Leader.Position.Set(109 << 8, 0, 103 << 8);
+        Expect(world.LeaderInBox(50) == 1, "a leader within half the box is inside");
+        world.Leader.Position.Set(110 << 8, 0, 103 << 8);
+        Expect(world.LeaderInBox(50) == 0, "the box's half-width is exclusive");
+        world.LeaderWord16 = 5;
+        world.MarkWithLeaderWords(115, 1251, 1, 2, 3, -1);
+        Expect(world.LeaderWords28[3] == 5 && world.GameWords81C[2] == 3 && world.ScenarioProgress[world.Scenario] is { First: 115, Second: 1251 }, "the leader words and the mark");
+
+        // The data channels, slot 17's negative id, slot 86's toggle.
+        overlay = new FieldOverlay();
+        overlay.SetDataChannel(13, 1, 0x6946);
+        Expect(overlay.Tasks[0] == 13 && overlay.DataChannels[1] is { Live: 1, Word0: 0x6946, Word8: 0x6946 }, "a data channel takes its address");
+        overlay.SetDataChannel(13, 1, 0);
+        Expect(overlay.DataChannels[1].Live == 0 && overlay.Tasks[1] == 0, "address 0 frees the channel");
+        world = R2World(new FieldActor { Id = 104, MotionWord20 = 3 });
+        world.Actor(104).Position.Set(0, -700, 0);
+        world.Overlay.StartSlot17Actor(world, 6, 104);
+        Expect(world.Overlay.Slot17Height == -2 && world.Actor(104).MotionWord20 == 0, "slot 17's launcher stores the height toward zero");
+        world.Overlay.StartSlot17Actor(world, 6, 104);
+        Expect(world.Overlay.Tasks[0] == -6, "a second call negates the running id");
+        world = new FieldWorld { FieldMode = 0x841 };
+        world.ToggleSlot86(11);
+        Expect(world.Slot86Word4 == 2 && world.Overlay.Tasks[0] == 11, "slot 86's toggle starts");
+        world.ToggleSlot86(11);
+        Expect(world.FieldMode == 0x41 && world.Slot86Word4 == 0 && world.Overlay.Tasks[0] == 0, "slot 86's toggle stops and clears bit 0x800");
+
+        // Slot 97's object ramp, mode 1: 193 frames of 2048, then the task ends.
+        overlay = new FieldOverlay();
+        overlay.ToggleSlot97Mode(9, 1);
+        frames = 0;
+        while (overlay.Slot97ObjectRampHandler(new FieldWorld(), 0)) frames++;
+        Expect(frames == 193 && overlay.ObjectWord18[0] == 193 * 2048 && overlay.Tasks[0] == 0, $"slot 97's mode 1 runs 193 frames ({frames})");
+        overlay.ToggleSlot97Mode(9, 0);
+        overlay.ObjectFlags[2] = 1;
+        for (int i = 0; i < 122 + 64 + 1; i++) overlay.Slot97ObjectRampHandler(new FieldWorld(), 0);
+        Expect(overlay.RecordWords[0, 2] == 1 && overlay.ObjectBytes47[2, 0] == 256 - 128 && overlay.ObjectFlags[1] == 1 && overlay.ObjectFlags[2] == 0,
+            "mode 0's first phase darkens object 2 and swaps it for object 1");
     }
 }
