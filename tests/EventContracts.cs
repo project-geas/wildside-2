@@ -428,6 +428,14 @@ public partial class EventContracts : Node
         world.Actors[3].Position.Set(4, 5, 6);
         world.PositionOf(7).CopyFrom(world.PositionOf(5));
         Expect(world.Actors[0].Position is { X: 4, Y: 5, Z: 6 }, "copy position copies the three coordinates");
+        world.Player.Set(1000, 2000, 3000);
+        world.FocusCamera(0, 0, 1, 2, -1);
+        Expect(world.Camera.FocusTarget is { X: 1256, Y: 2512, Z: 2744 } && world.Camera.FocusApplied.X == 1256, "actor 0 focuses the player plus offsets << 8");
+        world.FocusCamera(5, FieldCamera.TargetOnly, 0, 0, 0);
+        Expect(world.Camera.FocusTarget is { X: 4, Y: 5, Z: 6 } && world.Camera.FocusApplied.X == 1256, "another actor is looked up; 0x8000 eases");
+        world.Overlay.TrackCamera(1, -1, 0, 1, 0);
+        world.Overlay.TrackStep(world);
+        Expect(world.Camera.FocusTarget is { X: 1000, Y: 2256, Z: 3000 } && world.Camera.FocusApplied.X == 1256, "the tracking task eases toward the actor");
 
         // Party.
         world.Party[4] = -3;

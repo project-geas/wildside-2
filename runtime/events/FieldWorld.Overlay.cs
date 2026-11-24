@@ -137,6 +137,12 @@ public sealed class FieldOverlay
         if (ToggleTask(task) < 0) return;
         TrackActor = (short)actor; TrackX = (short)x; TrackY = (short)y; TrackZ = (short)z;
     }
+
+    /// <summary>
+    /// One frame of the cam_track_actor task's handler (read from its code): cam_focus_actor on the stored actor and
+    /// offsets with <see cref="FieldCamera.TargetOnly"/>, so the camera eases after the actor.
+    /// </summary>
+    public void TrackStep(FieldWorld world) => world.FocusCamera(TrackActor, FieldCamera.TargetOnly, TrackX, TrackY, TrackZ);
 }
 
 public sealed partial class FieldWorld

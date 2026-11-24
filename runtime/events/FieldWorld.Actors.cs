@@ -83,6 +83,17 @@ public sealed partial class FieldWorld
         return Actors[0];
     }
 
+    /// <summary>
+    /// cam_focus_actor(actor, flags, dx, dy, dz): focuses <see cref="Camera"/> on an actor's position plus the offsets
+    /// in script units (shifted left by 8). Actor 0 and -1 name <see cref="Player"/>; any other value is looked up
+    /// with <see cref="Actor"/>. Flags as <see cref="FieldCamera.Focus"/>.
+    /// </summary>
+    public void FocusCamera(int actor, int flags, int x, int y, int z)
+    {
+        var point = actor is 0 or -1 ? Player : Actor(actor).Position;
+        Camera.Focus(point.X + (x << 8), point.Y + (y << 8), point.Z + (z << 8), flags);
+    }
+
     /// <summary>The position actor_copy_position names: <see cref="Player"/> for -1 (compared as 16 bits), otherwise the looked-up actor's.</summary>
     public FieldPoint PositionOf(int actor) => (short)actor == -1 ? Player : Actor((short)actor).Position;
 }

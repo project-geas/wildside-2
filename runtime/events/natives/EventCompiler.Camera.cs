@@ -14,17 +14,10 @@ public sealed partial class EventCompiler
     private void CameraSetAngles(EventNativeCall call) =>
         NativeEffect(call, 4, (world, a) => world.Camera.SetAngles(a[0], a[1], a[2], a[3]));
 
-    /// <summary>
-    /// C0002 cam_focus_actor(actor, flags, dx, dy, dz): focuses the camera on an actor's position plus the offsets in
-    /// script units (shifted left by 8). Actor 0 and -1 name <see cref="FieldWorld.Player"/>; any other value is looked
-    /// up with <see cref="FieldWorld.Actor"/>. Flags as <see cref="FieldCamera.Focus"/>.
-    /// </summary>
+    /// <summary>C0002 cam_focus_actor(actor, flags, dx, dy, dz): see <see cref="FieldWorld.FocusCamera"/>.</summary>
     [EventNative("cam_focus_actor", 0x1258a05fbaeb62b7)]
-    private void CameraFocusActor(EventNativeCall call) => NativeEffect(call, 5, (world, a) =>
-    {
-        var point = a[0] is 0 or -1 ? world.Player : world.Actor(a[0]).Position;
-        world.Camera.Focus(point.X + (a[2] << 8), point.Y + (a[3] << 8), point.Z + (a[4] << 8), a[1]);
-    });
+    private void CameraFocusActor(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.FocusCamera(a[0], a[1], a[2], a[3], a[4]));
 
     /// <summary>C0003 cam_set_ease(position, angle): see <see cref="FieldCamera.SetEase"/>.</summary>
     [EventNative("cam_set_ease", 0x4857bb9731709e61)]
@@ -33,8 +26,8 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0004 cam_track_actor(task, actor, dx, dy, dz): toggles a task and stores what it follows; see
-    /// <see cref="FieldOverlay.TrackCamera"/>. The task's per-frame handler (in 680 of 696 sites the same handler
-    /// code) is not implemented yet.
+    /// <see cref="FieldOverlay.TrackCamera"/>. The task's per-frame handler is <see cref="FieldOverlay.TrackStep"/> (in
+    /// 680 of 696 sites the id selects that handler code); running task handlers every frame is not implemented yet.
     /// </summary>
     [EventNative("cam_track_actor", 0x749f994412ede94b)]
     private void CameraTrackActor(EventNativeCall call) =>
