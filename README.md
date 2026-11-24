@@ -75,26 +75,34 @@ The compiler lives in `runtime/events/` because the flow types ship in the Godot
   copy of the same routines at its own addresses, so `NativeFingerprint(address)` hashes the routine's reached code
   with the slot's link addresses normalised away. The same code gives the same 64-bit fingerprint in every slot; only
   these hashes are committed.
-- `natives/EventCompiler.<Group>.cs`: one file per group of native behaviours.
+- `natives/EventCompiler.<Group>.cs`: one file per group of native behaviours (`Actors`, `Camera`, `Display`, `Effects`,
+  `Game`, `Tasks`, …), and `Slots00-29.cs` to `Slots90-119.cs` for the slot-specific routines (named `slotN.*`) in slot
+  order. A behaviour is one method; the copies of a routine that each slot links are fingerprints of that one binding.
 - Tasks: each slot has 32 task records (`FieldOverlay.Tasks`); a running id selects a per-frame handler through the
-  slot's handler table (`EventSlot.Tasks.cs`). `FieldOverlay.RunTasks`, which the field scene calls once per frame,
-  runs each record's handler, identified by the fingerprint of its code and bound with `[FieldTaskHandler]` on a
-  `FieldOverlay` method in `FieldOverlay.<Group>Tasks.cs`, next to its launcher. A running handler with no behaviour
-  is a fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints. The rest of
-  each 16-byte record is `FieldOverlay.RecordWords`, the only model of a record's halfwords. Words a launcher passes
-  to its handler outside the record are typed `FieldOverlay` members next to them (per task id where one launcher
-  fingerprint serves several pairs: `TaskValue`, `TaskLatch`, …).
-- Task draws (`FieldOverlay.Draws.cs`): a handler that draws adds a typed `TaskDraw` (screen quads and primitives,
-  glows, sprite chains, objects) to `FieldOverlay.Draws`, which `RunTasks` clears before the first record runs. The
-  field scene's frame: run the event programs, set `FieldWorld.HandlerPhase`, `RunTasks`, then draw the field and
-  that frame's `Draws`. Colour-table (VRAM) edits are one stage command, `IFieldStage.EditClut` with a `ClutEdit`
-  (`IFieldStage.Vram.cs`).
+  slot's handler table (`EventSlot.Tasks.cs`). `FieldOverlay.RunTasks`, which the field scene calls once per frame, runs
+  each record's handler, identified by the fingerprint of its code and bound with `[FieldTaskHandler]` on a
+  `FieldOverlay` method next to its launcher and the state they share: `FieldOverlay.ActorTasks.cs`, `.CameraTasks.cs`,
+  `.DisplayTasks.cs`, `.Effects.cs`, `.Launchers.cs` (the shared launchers and their per-task-id words) and
+  `.Slots00-29.cs` to `.Slots90-119.cs` (slot-specific state, in slot order). A running handler with no behaviour is a
+  fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints. The rest of each
+  16-byte record is `FieldOverlay.RecordWords`, the only model of a record's halfwords. Words a launcher passes to its
+  handler outside the record are typed `FieldOverlay` members next to them (per task id where one launcher fingerprint
+  serves several pairs: `TaskValue`, `TaskLatch`, …). Slot globals are named by retail address in the doc comments, and
+  each address has one member: where two routines store the same word, they share it.
+- Task draws (`FieldOverlay.Draws.cs`, which declares every kind): a handler that draws adds a typed `TaskDraw` (field
+  dots, lines and quads, rings, glows, sprite chains, objects, effect meshes, screen quads and primitives) to
+  `FieldOverlay.Draws`, which `RunTasks` clears before the first record runs. The file documents the projection contract
+  once: field points are whole field units that the scene projects with the field camera; effect meshes carry their own
+  transform; overlays are screen pixels. The field scene's frame: run the event programs, set `FieldWorld.HandlerPhase`,
+  `RunTasks`, then draw the field and that frame's `Draws`. Colour-table (VRAM) edits are one stage command,
+  `IFieldStage.EditClut` with a `ClutEdit` (`IFieldStage.Vram.cs`).
 - `FieldWorld.cs` and its partial files hold the typed state the programs use, each piece with one owner: the party
   (`FieldWorld.Party.cs`: member lists, leaders, rosters, character records, names; bank 0x22, bank 0x28, party
   natives), the actors (`FieldWorld.Actors.cs`: the actor table and the leader, resolved from the one actor reference
   `EventActor`), the loaded sound data (`FieldWorld.SoundData.cs`: opcode 0x22 and the music natives), the items and
-  tools, the camera and the overlay tasks. `EventCommand.cs` is the presentation payload and the `IFieldStage`
-  boundary.
+  tools, the camera, the overlay tasks, the game and field state words (`FieldWorld.State.cs`), the render block
+  (`FieldWorld.Render.cs`) and slot routines that change world state (`FieldWorld.Slots.cs`). `EventCommand.cs` is the
+  presentation payload and the `IFieldStage` boundary.
 - `pending/EventCompiler.PendingXX.cs`, when present: one decode-only handler per opcode whose behaviour is not
   implemented yet. It reads the instruction's exact operands and compiles to a fault, and the gate counts it.
 

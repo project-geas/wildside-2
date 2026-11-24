@@ -9,15 +9,6 @@ namespace Wol.Games.Wild2.Tests;
 /// <summary>Synthetic checks of the partition-R2 native behaviours and task handlers, with test values written here, no disc bytes.</summary>
 public partial class EventContracts
 {
-    /// <summary>A world whose actor table is entry 0 followed by <paramref name="actors"/>.</summary>
-    private static FieldWorld R2World(params FieldActor[] actors)
-    {
-        var world = new FieldWorld();
-        world.Actors.Add(new FieldActor());
-        world.Actors.AddRange(actors);
-        return world;
-    }
-
     /// <summary>A synthetic slot <paramref name="index"/> whose valid image reaches 0x15000 bytes, with <paramref name="data"/> at <paramref name="address"/>.</summary>
     private static EventSlot R2Slot(int index, uint address, params short[] data)
     {
@@ -46,7 +37,7 @@ public partial class EventContracts
         Expect(overlay.Tasks[0] == 0 && overlay.ParticleGround == 7, "a negative id stops the task");
 
         // The camera glide: mode 1 moves the focus target by (actor - focus) / frames for its frames, then var[0] = 0.
-        var world = R2World(new FieldActor { Id = 48 });
+        var world = ActorWorld(new FieldActor { Id = 48 });
         world.Actor(48).Position.Set(700, 0, -70);
         world.Camera.FocusTarget.Set(0, 0, 0);
         world.Variables[0] = 5;
@@ -72,7 +63,7 @@ public partial class EventContracts
             "a held ramp starts frames - hold into its count");
 
         // The spark fountain: three sparks and a ring at each of the four sources on the first frame.
-        world = R2World();
+        world = ActorWorld();
         world.Overlay.StartSparks(13);
         var slot = R2Slot(4, 0x801590C8, 100, 200, -100, 200, 100, -200, -100, -200);
         world.Overlay.RunSparks(world, slot);
@@ -87,14 +78,14 @@ public partial class EventContracts
         catch (InvalidOperationException) { Expect(true, "a slot without a source table faults"); }
 
         // Slot 4's fountain story routine.
-        world = R2World(new FieldActor { Id = 71, Word1E = 3 }, new FieldActor { Id = 72, Word1E = 3 }, new FieldActor { Id = 89, Word1E = 3 });
+        world = ActorWorld(new FieldActor { Id = 71, Word1E = 3 }, new FieldActor { Id = 72, Word1E = 3 }, new FieldActor { Id = 89, Word1E = 3 });
         world.ScenarioProgress[world.Scenario].Second = 210;
         world.Flags[309] = 1;
         world.Slot4Fountain([71, 72, 89]);
         Expect(world.Overlay.Tasks[0] == 13 && world.Actors.Skip(1).All(actor => actor.Word1E == 0), "mark 210 starts the fountain and clears the three actors");
 
         // Slot 58 spinners: the step's sign by the sides of the leader.
-        world = R2World(new FieldActor { Id = 75 });
+        world = ActorWorld(new FieldActor { Id = 75 });
         world.Actor(75).Position.Set(0, 0, 0);
         world.Leader.Position.Set(512, 0, 512);
         world.Overlay.StartSpinner(world, 3, 75, -1, 0);
@@ -120,7 +111,7 @@ public partial class EventContracts
             "with no scenario led the parties reset to character 0");
 
         // Slot 28's box test and the leader words.
-        world = R2World(new FieldActor { Id = 50, BoxSizeX = 20, BoxSizeZ = 8 });
+        world = ActorWorld(new FieldActor { Id = 50, BoxSizeX = 20, BoxSizeZ = 8 });
         world.Actor(50).Position.Set(100 << 8, 0, 100 << 8);
         world.Leader.Position.Set(109 << 8, 0, 103 << 8);
         Expect(world.LeaderInBox(50) == 1, "a leader within half the box is inside");
@@ -136,7 +127,7 @@ public partial class EventContracts
         Expect(overlay.Tasks[0] == 13 && overlay.DataChannels[1] is { Live: 1, Word0: 0x6946, Word8: 0x6946 }, "a data channel takes its address");
         overlay.SetDataChannel(13, 1, 0);
         Expect(overlay.DataChannels[1].Live == 0 && overlay.Tasks[1] == 0, "address 0 frees the channel");
-        world = R2World(new FieldActor { Id = 104, MotionWord20 = 3 });
+        world = ActorWorld(new FieldActor { Id = 104, MotionWord20 = 3 });
         world.Actor(104).Position.Set(0, -700, 0);
         world.Overlay.StartSlot17Actor(world, 6, 104);
         Expect(world.Overlay.Slot17Height == -2 && world.Actor(104).MotionWord20 == 0, "slot 17's launcher stores the height toward zero");
@@ -175,7 +166,7 @@ public partial class EventContracts
         world.Overlay.StopSlot81(world, 4);
         Expect(world.Overlay.Tasks[0] == 0 && world.Overlay.Slot81Counter == 0 && world.Flags[1242] == 0, "slot 81's stop clears its counter and flag 1242");
         // The six-entry colour fade: actor 0 is the field colour, the task ends with no var[0] write.
-        world = R2World(new FieldActor { Id = 9 });
+        world = ActorWorld(new FieldActor { Id = 9 });
         world.Overlay.Tasks[0] = 15;
         world.Overlay.ScriptColourFades[0].Actor = 0; world.Overlay.ScriptColourFades[0].Step = 4096;
         world.Overlay.ScriptColourFades[0].From = new ScreenColor(0, 0, 0); world.Overlay.ScriptColourFades[0].To = new ScreenColor(200, 100, 50);
@@ -186,7 +177,7 @@ public partial class EventContracts
         Expect(world.Overlay.Tasks[0] == 0 && world.Variables[0] == 7, "with no fade left the task ends, var[0] untouched");
 
         // The flash: 25 frames, 128 rising to 255, then the entry is freed and var[0] = 0.
-        world = R2World(new FieldActor { Id = 9 });
+        world = ActorWorld(new FieldActor { Id = 9 });
         world.Overlay.AddToValueList(3, 9);
         world.Variables[0] = 7;
         world.Overlay.FlashHandler(world, 0);
