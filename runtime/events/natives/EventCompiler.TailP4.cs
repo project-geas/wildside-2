@@ -175,10 +175,6 @@ public sealed partial class EventCompiler
     [EventNative("slot39.entry_task", 0x09888b790ba2f1f5)]
     private void Slot39EntryTask(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.StartSlot39Entry(a[0], a[1], a[2], a[3]));
 
-    /// <summary>C0207(task) (slot 53, 8 sites): see <see cref="FieldOverlay.ToggleSlot53Task"/>.</summary>
-    [EventNative("slot53.task_toggle", 0xe4e854a45421580b)]
-    private void Slot53TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot53Task(a[0]));
-
     /// <summary>
     /// C0208(actor) (slot 59, 8 sites, actor 222): the looked-up actor's bytes +0x20 and +0x21 become the field state's
     /// byte +0x00 (<see cref="FieldWorld.FieldState00"/>).
@@ -200,10 +196,6 @@ public sealed partial class EventCompiler
         var from = world.Actor((short)a[0]).Position;
         world.Actor((short)a[1]).Position.Set(from.X + ((short)a[2] << 8), from.Y + ((short)a[3] << 8), from.Z + ((short)a[4] << 8));
     });
-
-    /// <summary>C0215(task) (slot 25, 7 sites): the task toggle, written inline: see <see cref="FieldOverlay.ToggleTask"/>.</summary>
-    [EventNative("slot25.task_toggle", 0x77deedf8db7b4ac5)]
-    private void Slot25TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTask(a[0]));
 
     /// <summary>C0249(task, a, b, c, d) (slot 15, 6 sites): see <see cref="FieldOverlay.StartSlot15Task"/>.</summary>
     [EventNative("slot15.task", 0x7b8060004c1931d4)]
@@ -235,10 +227,6 @@ public sealed partial class EventCompiler
     /// <summary>C0279(task, a, b, c, d) (slot 6, 5 sites): see <see cref="FieldOverlay.StartSlot6Task"/>.</summary>
     [EventNative("slot6.task", 0xcb461170f45abe6c)]
     private void Slot6Task(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartSlot6Task(a[0], a[1], a[2], a[3], a[4]));
-
-    /// <summary>C0258(task) (slot 10, 5 sites): starts the task in the first free record, without looking for a running one; see <see cref="FieldOverlay.StartTask"/>.</summary>
-    [EventNative("slot10.task_start", 0x1b2711b8d3ee3014)]
-    private void Slot10TaskStart(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartTask(a[0]));
 
     /// <summary>C0260(bits) (slot 26, 5 sites, bits 1, 2 and 4): ORs the low byte into <see cref="FieldOverlay.Slot26Bits"/>.</summary>
     [EventNative("slot26.set_bits", 0x450895906c8bb23b)]
@@ -310,9 +298,9 @@ public sealed partial class EventCompiler
         character.ByteA1 = (byte)a[1];
     });
 
-    /// <summary>C0331(task) (slot 40, 4 sites): see <see cref="FieldOverlay.ToggleSlot40Task"/>.</summary>
+    /// <summary>C0331(task) (slot 40, 4 sites): <see cref="FieldOverlay.ToggleSeeded"/> with +0x04 = 30 and +0x06 = 2.</summary>
     [EventNative("slot40.task_toggle", 0x072da3e75923b54e)]
-    private void Slot40TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot40Task(a[0]));
+    private void Slot40TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 30, 2));
 
     /// <summary>C0297(task, actor, value) (slot 47, 4 sites): see <see cref="FieldOverlay.StartSlot47Entry"/>.</summary>
     [EventNative("slot47.entry_task", 0xb920d0c7b8a0550b)]
@@ -404,17 +392,17 @@ public sealed partial class EventCompiler
         var actor = world.Actor((short)a[0]);
         actor.ScaleX = (short)a[1]; actor.ScaleY = (short)a[2]; actor.ScaleZ = (short)a[3];
     });
-    /// <summary>C0309(task) (slot 110, 4 sites): <see cref="FieldOverlay.ToggleTaskWithWord4"/> with 159.</summary>
+    /// <summary>C0309(task) (slot 110, 4 sites): <see cref="FieldOverlay.ToggleSeeded"/> with 159.</summary>
     [EventNative("slot110.task_toggle", 0xe274342611a1b3aa)]
-    private void Slot110TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTaskWithWord4(a[0], 159));
+    private void Slot110TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 159));
 
-    /// <summary>C0407(task) (slot 89, 3 sites): <see cref="FieldOverlay.ToggleTaskWithWord4"/> with 512.</summary>
+    /// <summary>C0407(task) (slot 89, 3 sites): <see cref="FieldOverlay.ToggleSeeded"/> with 512.</summary>
     [EventNative("slot89.task_toggle", 0xc1327e7535b946b4)]
-    private void Slot89TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTaskWithWord4(a[0], 512));
+    private void Slot89TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 512));
 
-    /// <summary>C0391(task) (slot 117, 3 sites): <see cref="FieldOverlay.ToggleTaskWithWord4"/> with var[2] (read as 16 bits).</summary>
+    /// <summary>C0391(task) (slot 117, 3 sites): <see cref="FieldOverlay.ToggleSeeded"/> with var[2] (read as 16 bits).</summary>
     [EventNative("slot117.task_toggle", 0x13ddb2aefc83b508)]
-    private void Slot117TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTaskWithWord4(a[0], (short)world.Variables[2]));
+    private void Slot117TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], (short)world.Variables[2]));
 
     /// <summary>C0377(task, mode) (slot 94, 3 sites): see <see cref="FieldOverlay.StartSlot94Task"/>.</summary>
     [EventNative("slot94.task", 0x82678ba96b950d1d)]

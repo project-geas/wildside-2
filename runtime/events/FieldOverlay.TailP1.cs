@@ -53,30 +53,6 @@ public sealed partial class FieldOverlay
     // ---- generic launchers ---------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// task_start_arg(id, argument) (0x9c787e19fc08685f, 39 slots): starts the id in the first free record (no check
-    /// that it already runs) and stores the argument in the record's +0x04. With no free record the retail routine still
-    /// writes the argument, through a null record pointer; here nothing happens. Script context: every slot calls it
-    /// from one subroutine that pushes var[63..65], sets var[65] = id, var[64] = argument, var[63] = 1, starts the task
-    /// and waits while var[63] is set (slot 7 +0x0C77); its handlers (for example slot 7's task 26) clear var[63].
-    /// </summary>
-    public void StartWithArgument(int id, int argument)
-    {
-        int record = StartTask(id);
-        if (record >= 0) RecordWords[record, 2] = (short)argument;
-    }
-
-    /// <summary>
-    /// task_toggle_arg(id, argument) (0x5103b58c6241cde9): stops the id if it runs; otherwise starts it in the first
-    /// free record with the argument in +0x04 (no free record: as <see cref="StartWithArgument"/>).
-    /// </summary>
-    public void ToggleWithArgument(int id, int argument)
-    {
-        int running = FindTask(id);
-        if (running >= 0) { Tasks[running] = 0; return; }
-        StartWithArgument(id, argument);
-    }
-
-    /// <summary>
     /// task_start_value(id, value) (0xc1c67c30bfdd83f0): starts the id in the first free record (no check that it runs);
     /// when a record was free, the task's value word becomes <paramref name="value"/> and its counter 0.
     /// </summary>
@@ -423,18 +399,6 @@ public sealed partial class FieldOverlay
     // ---- more record and latch launchers -------------------------------------------------------------------------------
 
     /// <summary>
-    /// task_start_word6(id, value) (0xa520028090b41edc, slots 3 and 4): starts the id in the first free record with
-    /// halfword +0x06 = <paramref name="value"/> and +0x04 = 0; none free: nothing. Script context: task 9 with 0 or 1.
-    /// </summary>
-    public void StartWithWord6(int id, int value)
-    {
-        int record = StartTask(id);
-        if (record < 0) return;
-        RecordWords[record, 3] = (short)value;
-        RecordWords[record, 2] = 0;
-    }
-
-    /// <summary>
     /// task_start_latched(id, a, b, c) (0x8379ad9ae27fdfab, slots 26, 80, 83 and 118): only while the task's latch is
     /// clear: starts it in the first free record (and, if one was free, sets the latch); stores a and b (16 bits) as the
     /// task's value words and, in the record, c at +0x04 and 0 at +0x06. Script context: (2, 99, 100, 1), (2, 32, 33, 1).
@@ -507,21 +471,6 @@ public sealed partial class FieldOverlay
         int entry = Array.IndexOf(Slot66Actors, (short)0);
         if (entry < 0) return;
         Slot66Actors[entry] = (short)actor; Slot66Word2[entry] = 0; Slot66Values[entry] = (short)value;
-    }
-
-    /// <summary>
-    /// task_toggle_cleared(id, words) (0x4669f92d7b49b6bd with 4 words, slot 65 task 9; 0x1cdb05dcac22addc with 2
-    /// words, slots 26 and 45): stops the id if it runs; otherwise starts it in the first free record and clears that
-    /// many record halfwords from +0x04. With no free record the retail routines still clear them through a null
-    /// record pointer; here nothing happens.
-    /// </summary>
-    public void ToggleCleared(int id, int words)
-    {
-        int running = FindTask(id);
-        if (running >= 0) { Tasks[running] = 0; return; }
-        int record = StartTask(id);
-        if (record < 0) return;
-        for (int word = 2; word < 2 + words; word++) RecordWords[record, word] = 0;
     }
 
     /// <summary>

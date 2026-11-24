@@ -208,14 +208,6 @@ public sealed partial class EventCompiler
     private void PartySetFirst(EventNativeCall call) =>
         NativeEffect(call, 1, (world, a) => world.PartyMembers[world.Scenario * FieldWorld.PartySize] = (sbyte)a[0]);
 
-    /// <summary>C0373 task_toggle_clear(task): toggles the task; starting clears record word +0x04 (<see cref="FieldOverlay.RecordWords"/>).</summary>
-    [EventNative("task.toggle_clear", 0xe811990b821f82bd)]
-    private void TaskToggleClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
-    {
-        int record = world.Overlay.ToggleTask(a[0]);
-        if (record >= 0) world.Overlay.RecordWords[record, 2] = 0;
-    });
-
     /// <summary>C0405 actor_clear_49(actor): partition 1's <see cref="FieldActor.Byte49"/> = 0; the actor id is taken as 16 bits.</summary>
     [EventNative("actor.clear_49", 0x30063cbf797d4873)]
     private void ActorClearByte49(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor((short)a[0]).Byte49 = 0);

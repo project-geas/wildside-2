@@ -184,7 +184,7 @@ public partial class EventContracts
         world.Flags[1247] = 1;
         world.Overlay.StartSlot31Timer(world, 24, 31);
         Expect(world.Overlay.Tasks[1] == 0, "story flag 1247 blocks the timer");
-        world.Overlay.ToggleSlot113Task(2);
+        world.Overlay.ToggleSeeded(2, 0, 256);
         Expect(world.Overlay.RecordWords[1, 3] == 256, "the slot 113 toggle starts with +6 = 256");
 
         // Slot 52 negative restart.
@@ -285,7 +285,7 @@ public partial class EventContracts
         Expect(world.Variables[18] == 180 && world.Overlay.Tasks[1] == 2, "the slot 93 toggle with value 0 sets var[18] = 180");
         world.Overlay.ToggleSlot97Task(20, 7, 32);
         Expect(world.Overlay.RecordWords[2, 2] == 7 && world.Overlay.RecordWords[2, 3] == 128, "the slot 97 toggle stores a and 4096 / frames");
-        world.Overlay.ToggleWithRecordHalf(9, 2, 384);
+        world.Overlay.ToggleSeeded(9, 384);
         Expect(world.Overlay.RecordWords[3, 2] == 384, "an inline toggle sets its record halfword");
         world.Overlay.StartSlot39Task(7);
         Expect(world.Overlay.Slot39C == -256, "the slot 39 start sets -256");

@@ -532,13 +532,6 @@ public sealed partial class FieldOverlay
     }
 
 
-    /// <summary>C0207(task) (slot 53, 8 sites): stops the task when it runs; otherwise starts it in a free record with its +0x04 cleared.</summary>
-    public void ToggleSlot53Task(int task)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) is var record and >= 0) RecordWords[record, 2] = 0;
-    }
-
     /// <summary>The second overlay word and the 512 8-byte entries (first halfwords) C0201 clears besides the CLUT task's state.</summary>
     public int ClutTaskWord2;
     public readonly short[] ClutTaskEntries = new short[512];
@@ -719,13 +712,6 @@ public sealed partial class FieldOverlay
     }
 
 
-    /// <summary>C0331(task) (slot 40, 4 sites): stops the task when it runs; otherwise starts it in a free record with +0x04 = 30 and +0x06 = 2.</summary>
-    public void ToggleSlot40Task(int task)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) is var record and >= 0) { RecordWords[record, 2] = 30; RecordWords[record, 3] = 2; }
-    }
-
     /// <summary>One of the fifteen 20-byte entries of C0297: the actor (0 = free), a value, a level from four story flags and fixed start values.</summary>
     public sealed class Slot47Entry
     {
@@ -811,16 +797,6 @@ public sealed partial class FieldOverlay
         return true;
     }
     // ---- toggles with a record value (C0407, C0391), slot 94 (C0377), slot 15 (C0484), slot 19 (C0513) ----------------
-
-    /// <summary>
-    /// The toggle the slot launchers C0309 (+0x04 = 159), C0407 (512) and C0391 (var[2]) write inline: stops the task
-    /// when it runs; otherwise starts it in the first free record (none: nothing) with record +0x04 = <paramref name="word4"/>.
-    /// </summary>
-    public void ToggleTaskWithWord4(int task, int word4)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) is var record and >= 0) RecordWords[record, 2] = (short)word4;
-    }
 
     /// <summary>One of the ten 14-byte entries C0377 resets in mode 1.</summary>
     public sealed class Slot94Entry

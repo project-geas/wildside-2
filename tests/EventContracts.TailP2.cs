@@ -46,12 +46,12 @@ public partial class EventContracts
 
         // Parameter launchers.
         overlay.Tasks[0] = 3;
-        Expect(overlay.StartTaskWithParameter(3, 75) == 1 && overlay.RecordWords[1, 2] == 75 && overlay.RecordWords[1, 3] == 0,
+        Expect(overlay.StartSeeded(3, 75, 0) == 1 && overlay.RecordWords[1, 2] == 75 && overlay.RecordWords[1, 3] == 0,
             "task_start_param starts a second record even when the id runs");
         overlay.RecordWords[2, 2] = 9;
-        overlay.ToggleTaskClearing(8);
+        overlay.ToggleSeeded(8, 0);
         Expect(overlay.Tasks[2] == 8 && overlay.RecordWords[2, 2] == 0, "task_toggle_clear starts with a cleared parameter");
-        overlay.ToggleTaskClearing(8);
+        overlay.ToggleSeeded(8, 0);
         Expect(overlay.Tasks[2] == 0, "task_toggle_clear stops a running task");
 
         // The turn task: nine steps of -128, then it ends and clears +0x1E.
@@ -113,13 +113,13 @@ public partial class EventContracts
         var dancer = new FieldActor { Id = 24, AnimationByte21 = 3, AnimationByte22 = 5 };
         world.Actors.Add(dancer);
         world.Variables[63] = 1;
-        int watched = world.Overlay.StartTaskWithParameter(26, 24);
+        int watched = world.Overlay.StartSeeded(26, 24, 0);
         Expect(world.Overlay.AnimationEndHandler(world, watched) && world.Variables[63] == 1, "the animation-end task waits before the last frame");
         dancer.AnimationByte21 = 4;
         Expect(!world.Overlay.AnimationEndHandler(world, watched) && world.Variables[63] == 0 && world.Overlay.Tasks[watched] == 0, "on the last frame it clears var[63] and ends");
 
         dancer.Word1E = 5;
-        int fading = world.Overlay.StartTaskWithParameter(4, 24);
+        int fading = world.Overlay.StartSeeded(4, 24, 0);
         world.Overlay.ActorFadeHandler(world, fading);
         Expect(dancer.ShadeRed == (4096 - 91) * 255 / 4096 && dancer.ShadeCode == 0x21, "a fade lowers the colour by 91/4096 a frame");
         int fadeFrames = 1;

@@ -11,18 +11,6 @@ public sealed partial class FieldOverlay
 {
     // Task record halfwords are RecordWords[record, n] (FieldOverlay.TailP1.cs), the one owner.
 
-    /// <summary>
-    /// An inline toggle whose start sets one record halfword (slot 112: +4 = 384; slot 109: +4 = 0): a running task
-    /// stops; otherwise the first free record starts it with halfword +2n = value (none free: the slot 109 copy writes
-    /// past the task table, not modelled).
-    /// </summary>
-    public void ToggleWithRecordHalf(int task, int n, short value)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        int record = StartTask(task);
-        if (record >= 0) RecordWords[record, n] = value;
-    }
-
     /// <summary>Slot 93's global word, stored by its toggle.</summary>
     public int Slot93Value;
 
@@ -200,17 +188,6 @@ public sealed partial class FieldOverlay
         RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0;
     }
 
-    /// <summary>
-    /// A plain toggle with cleared parameters (slot 115, 5 sites): a running task stops; otherwise the first free
-    /// record starts it with +4 and +6 cleared.
-    /// </summary>
-    public void ToggleClearedTask(int task)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        int record = StartTask(task);
-        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; }
-    }
-
     /// <summary>Slot 17's two global words: a counter cleared on start and the value given.</summary>
     public int Slot17Counter, Slot17Value;
 
@@ -235,17 +212,6 @@ public sealed partial class FieldOverlay
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         StartTask(task);
         Array.Clear(Slot19Bytes);
-    }
-
-    /// <summary>
-    /// A toggle with three cleared parameters (slot 31, 4 sites): a running task stops; otherwise the first free record
-    /// starts it with +4, +6, +8 cleared (none free: the retail code clears halfwords past the task table, not modelled).
-    /// </summary>
-    public void ToggleThreeClearedTask(int task)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        int record = StartTask(task);
-        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0; }
     }
 
     /// <summary>
@@ -288,17 +254,6 @@ public sealed partial class FieldOverlay
 
     /// <summary>Slot 80's two global halfwords, which its stop routine clears.</summary>
     public short Slot80A, Slot80B;
-
-    /// <summary>
-    /// A toggle with two parameters (slot 113, 4 sites): a running task stops; otherwise the first free record starts
-    /// it with +4 = 0 and +6 = 256.
-    /// </summary>
-    public void ToggleSlot113Task(int task)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        int record = StartTask(task);
-        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 256; }
-    }
 
 
     /// <summary>

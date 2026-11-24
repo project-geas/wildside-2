@@ -87,7 +87,7 @@ public partial class EventContracts
 
         // Toggles that seed record +0x04; the name card waits on flag 1017.
         world = TailP4World(); overlay = world.Overlay;
-        overlay.ToggleTaskWithWord4(2, 512);
+        overlay.ToggleSeeded(2, 512);
         Expect(overlay.Tasks[0] == 2 && overlay.RecordWords[0, 2] == 512, "a toggle stores its record value");
         world.Flags[1017] = 1; overlay.StartNameCard(world, 9, 6);
         Expect(overlay.Tasks[1] == 0, "no name card while flag 1017 is set");

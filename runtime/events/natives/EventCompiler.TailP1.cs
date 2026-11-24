@@ -17,13 +17,18 @@ public sealed partial class EventCompiler
     [EventNative("actor.fade", 0xaeb3f82217c854db)]
     private void ActorFade(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.FadeActor(a[0], a[1]));
 
-    /// <summary>task_start_arg(id, argument): see <see cref="FieldOverlay.StartWithArgument"/>. 39 slots.</summary>
+    /// <summary>
+    /// task_start_arg(id, argument) (39 slots): <see cref="FieldOverlay.StartSeeded"/> with +0x04 = argument (no check
+    /// that the id runs). Script context: every slot calls it from one subroutine that pushes var[63..65], sets var[65] =
+    /// id, var[64] = argument, var[63] = 1, starts the task and waits while var[63] is set (slot 7 +0x0C77); its handlers
+    /// (for example slot 7's task 26) clear var[63].
+    /// </summary>
     [EventNative("task.start_arg", 0x9c787e19fc08685f)]
-    private void TaskStartArgument(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartWithArgument(a[0], a[1]));
+    private void TaskStartArgument(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSeeded(a[0], (short)a[1]));
 
-    /// <summary>task_toggle_arg(id, argument): see <see cref="FieldOverlay.ToggleWithArgument"/>. Slots 38 and 48.</summary>
+    /// <summary>task_toggle_arg(id, argument) (slots 38 and 48): <see cref="FieldOverlay.ToggleSeeded"/> with +0x04 = argument.</summary>
     [EventNative("task.toggle_arg", 0x5103b58c6241cde9)]
-    private void TaskToggleArgument(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleWithArgument(a[0], a[1]));
+    private void TaskToggleArgument(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSeeded(a[0], (short)a[1]));
 
     /// <summary>task_start_value(id, value): see <see cref="FieldOverlay.StartWithValue"/>. Slots 25 and 59.</summary>
     [EventNative("task.start_value", 0xc1c67c30bfdd83f0)]
@@ -36,13 +41,6 @@ public sealed partial class EventCompiler
     /// <summary>task_stop_unlatch(id): see <see cref="FieldOverlay.StopAndUnlatch"/>. Slots 19, 40, 43 and 65.</summary>
     [EventNative("task.stop_unlatch", 0xa7216d4111d6d693)]
     private void TaskStopUnlatch(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopAndUnlatch(a[0]));
-
-    /// <summary>
-    /// task_toggle(id) coded with 16-bit loop counters and both searches inline (slot 14): the behaviour of
-    /// <see cref="FieldOverlay.ToggleTask"/>.
-    /// </summary>
-    [EventNative("task.toggle_short", 0x84e12ab8489d6e77)]
-    private void TaskToggleShort(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTask(a[0]));
 
     /// <summary>drift_velocity(x, y, z): see <see cref="FieldOverlay.SetDrift"/>. 35 sites in slot 22.</summary>
     [EventNative("slot22.drift_velocity", 0x1240ec35be5efeb1)]
@@ -102,9 +100,9 @@ public sealed partial class EventCompiler
         });
     }));
 
-    /// <summary>task_start_word6(id, value): see <see cref="FieldOverlay.StartWithWord6"/>.</summary>
+    /// <summary>task_start_word6(id, value): <see cref="FieldOverlay.StartSeeded"/> with +0x04 = 0 and +0x06 = value.</summary>
     [EventNative("task.start_word6", 0xa520028090b41edc)]
-    private void TaskStartWord6(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartWithWord6(a[0], a[1]));
+    private void TaskStartWord6(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSeeded(a[0], 0, (short)a[1]));
 
     /// <summary>task_start_latched(id, a, b, c): see <see cref="FieldOverlay.StartLatched"/>.</summary>
     [EventNative("task.start_latched", 0x8379ad9ae27fdfab)]
@@ -185,13 +183,16 @@ public sealed partial class EventCompiler
 
     private static readonly (int Flag, int Actor)[] Slot31Lamps = [(253, 131), (254, 132), (255, 133), (257, 134), (252, 135), (251, 136)];
 
-    /// <summary>task_toggle_cleared(id) clearing four record words: see <see cref="FieldOverlay.ToggleCleared"/>.</summary>
+    /// <summary>task_toggle_cleared(id) clearing four record words (slot 65, task 9): <see cref="FieldOverlay.ToggleSeeded"/> with +0x04..+0x0A = 0.</summary>
     [EventNative("task.toggle_clear4", 0x4669f92d7b49b6bd)]
-    private void TaskToggleClear4(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleCleared(a[0], 4));
+    private void TaskToggleClear4(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 0, 0, 0, 0));
 
-    /// <summary>task_toggle_cleared(id) clearing two record words: see <see cref="FieldOverlay.ToggleCleared"/>.</summary>
-    [EventNative("task.toggle_clear2", 0x1cdb05dcac22addc)]
-    private void TaskToggleClear2(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleCleared(a[0], 2));
+    /// <summary>
+    /// task_toggle_cleared(id) clearing two record words (slots 26 and 45; and slot 115's toggle, 5 sites, the same
+    /// behaviour coded separately): <see cref="FieldOverlay.ToggleSeeded"/> with +0x04 = +0x06 = 0.
+    /// </summary>
+    [EventNative("task.toggle_clear2", 0x1cdb05dcac22addc, 0x928cc66b4a67caaa)]
+    private void TaskToggleClear2(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 0, 0));
 
     /// <summary>task_start_armed(id, value): see <see cref="FieldOverlay.StartArmed"/>.</summary>
     [EventNative("task.start_armed", 0x019dd1e95c0c6cfe)]

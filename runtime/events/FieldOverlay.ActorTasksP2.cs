@@ -16,7 +16,7 @@ public sealed partial class FieldOverlay
     /// until its model's frame byte (<see cref="FieldActor.AnimationByte21"/>) equals its frame count less one
     /// (<see cref="FieldActor.AnimationByte22"/>), compared as bytes against an int; then var[63] = 0 and the task ends.
     /// So a script that sets var[63] and starts the task can wait for the animation's last frame. Its launcher is
-    /// task_start_arg (<see cref="StartWithArgument"/>), which every slot calls from one subroutine that sets var[63] and
+    /// task_start_arg (<see cref="StartSeeded"/> with the argument), which every slot calls from one subroutine that sets var[63] and
     /// waits while it is set.
     /// </summary>
     [FieldTaskHandler("actor.animation_end", 0xd60433e40f7e558bul)]

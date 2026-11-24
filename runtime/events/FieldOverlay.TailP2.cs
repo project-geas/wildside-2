@@ -24,44 +24,19 @@ public sealed record OverlayQuad(OverlayVertex A, OverlayVertex B, OverlayVertex
 /// </summary>
 public sealed partial class FieldOverlay
 {
-    // ---- record words --------------------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// task_toggle_clear(id): stops the record running <paramref name="id"/>, otherwise starts it in the first free
-    /// record with record +0x04 = 0.
-    /// </summary>
-    public void ToggleTaskClearing(int id)
-    {
-        if (ToggleTask(id) is var record and >= 0) RecordWords[record, 2] = 0;
-    }
-
-    /// <summary>
-    /// task_start_param(id, parameter): starts <paramref name="id"/> in the first free record with
-    /// +0x04 = parameter and +0x06 = 0 (<see cref="RecordWords"/>) (a running copy does not stop it; a second
-    /// record starts). With no free record the retail routine writes the two halfwords through a null pointer; here
-    /// nothing happens. Returns the record, or -1.
-    /// </summary>
-    public int StartTaskWithParameter(int id, int parameter)
-    {
-        int record = StartTask(id);
-        if (record < 0) return -1;
-        RecordWords[record, 2] = (short)parameter; RecordWords[record, 3] = 0;
-        return record;
-    }
-
     // ---- actor turn (slot 26, slot 118) --------------------------------------------------------------------------------
 
     /// <summary>The actor id the turn task turns (an overlay halfword).</summary>
     public short TurnActor;
 
     /// <summary>
-    /// actor_turn_start(task, actor, direction): <see cref="StartTaskWithParameter"/>(task, direction) and stores the
+    /// actor_turn_start(task, actor, direction): <see cref="StartSeeded"/>(task, direction, 0) and stores the
     /// actor for <see cref="TurnHandler"/>, whether or not a record was free. 28 sites in slots 26 and 118, every one
     /// with direction 1.
     /// </summary>
     public void StartTurn(int task, int actor, int direction)
     {
-        StartTaskWithParameter(task, direction);
+        StartSeeded(task, (short)direction, 0);
         TurnActor = (short)actor;
     }
 

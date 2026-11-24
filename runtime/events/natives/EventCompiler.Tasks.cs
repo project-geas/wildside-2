@@ -54,7 +54,11 @@ public sealed partial class EventCompiler
         NativeEffect(call, 6, (world, a) => world.Overlay.ArcMove(world, slot, a[0], a[1], a[2], a[3], a[4], a[5]));
     }
 
-    /// <summary>C0102 task_start_inline(task): starts the task in the first free record (none: nothing); see <see cref="FieldOverlay.StartTask"/>.</summary>
-    [EventNative("task_start_inline", 0x5e1f0925e05e2308)]
+    /// <summary>
+    /// C0102 task_start_inline(task) and slot 10's C0258: start the task in the first free record without looking for a
+    /// running one (none: nothing); see <see cref="FieldOverlay.StartTask"/>. The two are codings of the same behaviour.
+    /// </summary>
+    [EventNative("task_start_inline", 0x5e1f0925e05e2308, 0x1b2711b8d3ee3014)]
     private void TaskStartInline(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartTask(a[0]));
+
 }

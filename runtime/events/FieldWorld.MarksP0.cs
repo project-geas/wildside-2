@@ -82,13 +82,6 @@ public sealed partial class FieldOverlay
         Slot40Counter = 0;
     }
 
-    /// <summary>The slot 33 start: the first free record starts the task (none: nothing) with +4 cleared.</summary>
-    public void StartSlot33Task(int task)
-    {
-        int record = StartTask(task);
-        if (record >= 0) RecordWords[record, 2] = 0;
-    }
-
     /// <summary>The slot 46 start: when the task is not running and a record is free it starts, with <see cref="Slot46Word"/> = 24 and <see cref="Slot46Byte"/> = 0.</summary>
     public void StartSlot46Task(int task)
     {

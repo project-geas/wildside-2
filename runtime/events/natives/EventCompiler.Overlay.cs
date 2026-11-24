@@ -22,10 +22,11 @@ public sealed partial class EventCompiler
     private void OverlayBitTest(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.Overlay.Bit(a[0]));
 
     /// <summary>
-    /// C0033 task_toggle(id) and C0029 task_toggle_inline(id): two codings of the same behaviour (one through the
-    /// find and allocate helpers, one with the searches inline); see <see cref="FieldOverlay.ToggleTask"/>.
+    /// task_toggle(id): <see cref="FieldOverlay.ToggleTask"/>. Four codings of the same behaviour: C0033 through the find
+    /// and allocate helpers, C0029 with both searches inline, slot 14's with 16-bit loop counters and slot 25's C0215
+    /// written inline (each one's code read as the user's allowed last resort).
     /// </summary>
-    [EventNative("task_toggle", 0xbae35743bfd36a91, 0xcc193a8aa7badffa)]
+    [EventNative("task_toggle", 0xbae35743bfd36a91, 0xcc193a8aa7badffa, 0x84e12ab8489d6e77, 0x77deedf8db7b4ac5)]
     private void TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTask(a[0]));
 
     /// <summary>C0037 task_stop(id): see <see cref="FieldOverlay.StopTask"/>.</summary>

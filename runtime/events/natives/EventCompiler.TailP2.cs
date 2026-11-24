@@ -31,13 +31,19 @@ public sealed partial class EventCompiler
     [EventNative("actor_push_position", 0x04bcfb2fa01403bd)]
     private void ActorPushPosition(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.PushPosition(world.Actor(a[0])));
 
-    /// <summary>C0095 task_toggle_clear(id): see <see cref="FieldOverlay.ToggleTaskClearing"/>. 23 sites in 4 slots.</summary>
-    [EventNative("task_toggle_clear", 0x1f0c037adbe3df5f)]
-    private void TaskToggleClearing(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTaskClearing(a[0]));
+    /// <summary>
+    /// task_toggle_clear(id): <see cref="FieldOverlay.ToggleSeeded"/> with record +0x04 = 0. Four codings of it: C0095
+    /// (23 sites in 4 slots), C0373, slot 53's C0207 (8 sites) and slot 109's inline toggle (2 sites).
+    /// </summary>
+    [EventNative("task_toggle_clear", 0x1f0c037adbe3df5f, 0xe811990b821f82bd, 0xe4e854a45421580b, 0xf0bdf922c2c4ad0a)]
+    private void TaskToggleClearing(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 0));
 
-    /// <summary>C0105 task_start_param(id, parameter): see <see cref="FieldOverlay.StartTaskWithParameter"/>. 18 sites in 9 slots.</summary>
+    /// <summary>
+    /// C0105 task_start_param(id, parameter), 18 sites in 9 slots: <see cref="FieldOverlay.StartSeeded"/> with +0x04 =
+    /// parameter and +0x06 = 0 (a running copy does not stop it; a second record starts).
+    /// </summary>
     [EventNative("task_start_param", 0xcfa631cd7d1d1820)]
-    private void TaskStartParameter(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartTaskWithParameter(a[0], a[1]));
+    private void TaskStartParameter(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSeeded(a[0], (short)a[1], 0));
 
     /// <summary>C0075 actor_turn_start(task, actor, direction): see <see cref="FieldOverlay.StartTurn"/>. 28 sites in 2 slots.</summary>
     [EventNative("actor_turn_start", 0xbfc1cd4efa3bcb67)]

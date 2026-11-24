@@ -131,6 +131,38 @@ public sealed partial class FieldOverlay
         return record;
     }
 
+    /// <summary>
+    /// The start most launchers code with a seed for the task's own record: starts <paramref name="id"/> in the first
+    /// free record (no check that it already runs) and, when one was free, writes <paramref name="seed"/> into its
+    /// halfwords from +0x04 on, in order (<see cref="RecordWords"/>). Returns the record, or -1 when none was free;
+    /// some retail copies then still write the seed through a null record pointer, which is not modelled.
+    /// </summary>
+    /// <remarks>Each launcher that is this routine with its own constants or arguments (read in its code, the user's
+    /// allowed last resort) is bound to it with its seed; the binding's doc names the launcher.</remarks>
+    public int StartSeeded(int id, params ReadOnlySpan<short> seed)
+    {
+        int record = StartTask(id);
+        if (record >= 0) Seed(record, seed);
+        return record;
+    }
+
+    /// <summary>
+    /// <see cref="ToggleTask"/> with a seed: stops the record running <paramref name="id"/> if there is one; otherwise
+    /// starts it in the first free record and writes <paramref name="seed"/> into its halfwords from +0x04 on. Returns
+    /// the record started, or -1.
+    /// </summary>
+    public int ToggleSeeded(int id, params ReadOnlySpan<short> seed)
+    {
+        int record = ToggleTask(id);
+        if (record >= 0) Seed(record, seed);
+        return record;
+    }
+
+    private void Seed(int record, ReadOnlySpan<short> seed)
+    {
+        for (int i = 0; i < seed.Length; i++) RecordWords[record, 2 + i] = seed[i];
+    }
+
     // ---- cam_track_actor ----------------------------------------------------------------------------------------------
 
     /// <summary>The actor and offsets (script units, 16 bits each) cam_track_actor stores for its task.</summary>

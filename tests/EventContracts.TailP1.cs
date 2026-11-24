@@ -19,11 +19,11 @@ public partial class EventContracts
         // task_start_arg / toggle_arg / start_value / toggle_value / stop_unlatch.
         var world = TailWorld(0);
         var overlay = world.Overlay;
-        overlay.StartWithArgument(26, 97);
-        overlay.StartWithArgument(26, 5);
+        overlay.StartSeeded(26, 97);
+        overlay.StartSeeded(26, 5);
         Expect(overlay.Tasks[0] == 26 && overlay.Tasks[1] == 26 && overlay.RecordWords[0, 2] == 97 && overlay.RecordWords[1, 2] == 5,
             "task_start_arg starts a second copy and writes each record's +0x04");
-        overlay.ToggleWithArgument(26, 1);
+        overlay.ToggleSeeded(26, 1);
         Expect(overlay.Tasks[0] == 0 && overlay.Tasks[1] == 26, "task_toggle_arg stops the first record running the id");
         overlay.StartWithValue(2, 180);
         Expect(overlay.TaskValue[2] == 180 && overlay.TaskCount2[2] == 0, "task_start_value stores the value and clears the counter");
@@ -99,7 +99,7 @@ public partial class EventContracts
 
         // Latched and record-word launchers.
         world = TailWorld(0); overlay = world.Overlay;
-        overlay.StartWithWord6(9, 1);
+        overlay.StartSeeded(9, 0, 1);
         Expect(overlay.Tasks[0] == 9 && overlay.RecordWords[0, 3] == 1 && overlay.RecordWords[0, 2] == 0, "task_start_word6 writes +0x06 and clears +0x04");
         overlay.StartLatched(2, 99, 100, 1);
         overlay.StartLatched(2, 5, 6, 7);
@@ -112,10 +112,10 @@ public partial class EventContracts
 
         // Cleared-word toggles and the armed start.
         world = TailWorld(0); overlay = world.Overlay;
-        overlay.StartWithArgument(5, 9); overlay.Tasks[0] = 0;
-        overlay.ToggleCleared(9, 2);
+        overlay.StartSeeded(5, 9); overlay.Tasks[0] = 0;
+        overlay.ToggleSeeded(9, 0, 0);
         Expect(overlay.Tasks[0] == 9 && overlay.RecordWords[0, 2] == 0, "task_toggle_cleared starts the task with cleared record words");
-        overlay.ToggleCleared(9, 2);
+        overlay.ToggleSeeded(9, 0, 0);
         Expect(overlay.FindTask(9) < 0, "and stops it on the next call");
         overlay.StartArmed(6, 178);
         Expect(overlay.TaskValue[6] == 178 && overlay.TaskValue2[6] == 1 && overlay.TaskCount2[6] == 0, "task_start_armed stores the value and arms the task");
