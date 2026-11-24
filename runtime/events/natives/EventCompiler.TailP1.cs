@@ -157,4 +157,35 @@ public sealed partial class EventCompiler
             return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.FillVram(fill));
         }));
     }
+
+    /// <summary>task_start_counted(id): see <see cref="FieldOverlay.StartCounted"/>.</summary>
+    [EventNative("task.start_counted", 0x1d3326f2503e25b1)]
+    private void TaskStartCounted(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartCounted(a[0]));
+
+    /// <summary>task_toggle_values(id, a, b): see <see cref="FieldOverlay.ToggleWithValues"/>.</summary>
+    [EventNative("task.toggle_values", 0xc39d567f03be85a0)]
+    private void TaskToggleValues(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.ToggleWithValues(a[0], a[1], a[2]));
+
+    /// <summary>slot66_add(task, actor, value): see <see cref="FieldOverlay.AddSlot66Actor"/>.</summary>
+    [EventNative("slot66.add_actor", 0x618bf649eed26543)]
+    private void Slot66AddActor(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.AddSlot66Actor(a[0], a[1], a[2]));
+
+    /// <summary>
+    /// slot31_dim_unlit(): for each (story flag, actor) of (253, 131), (254, 132), (255, 133), (257, 134), (252, 135) and
+    /// (251, 136) whose flag is clear, the actor's <see cref="FieldActor.ShadeCode"/> gains bit 0x20 and its shade colour
+    /// becomes 64, 64, 64. Six sites in slot 31.
+    /// </summary>
+    [EventNative("slot31.dim_unlit", 0x203c8c37b969eb59)]
+    private void Slot31DimUnlit(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        foreach (var (flag, id) in Slot31Lamps)
+        {
+            if (world.Flags[flag] != 0) continue;
+            var actor = world.Actor(id);
+            actor.ShadeCode |= 0x20;
+            actor.ShadeRed = actor.ShadeGreen = actor.ShadeBlue = 64;
+        }
+    });
+
+    private static readonly (int Flag, int Actor)[] Slot31Lamps = [(253, 131), (254, 132), (255, 133), (257, 134), (252, 135), (251, 136)];
 }

@@ -462,4 +462,44 @@ public sealed partial class FieldOverlay
         if (record < 0) return;
         for (int word = 2; word <= 5; word++) RecordWords[record, word] = 0;
     }
+
+    /// <summary>
+    /// task_start_counted(id) (0x1d3326f2503e25b1, six launchers in slot 114 for tasks 2, 3, 8, 11, 12 and 14): starts
+    /// the id in the first free record (no check that it runs) and, when one was free, clears the task's counter word.
+    /// </summary>
+    public void StartCounted(int id)
+    {
+        if (StartTask(id) >= 0) TaskCount2[IdIndex(id)] = 0;
+    }
+
+    /// <summary>
+    /// task_toggle_values(id, a, b) (0xc39d567f03be85a0, slot 88, task 7): stops the id if it runs; otherwise starts it
+    /// and, when a record was free, stores a and b as the task's value words. Script context: a is a script address
+    /// (expression 0x15) and b is 0 or 1.
+    /// </summary>
+    public void ToggleWithValues(int id, int a, int b)
+    {
+        int running = FindTask(id);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(id) < 0) return;
+        TaskValue[IdIndex(id)] = a; TaskValue2[IdIndex(id)] = b;
+    }
+
+    // ---- slot 66's actor entries (0x618bf649eed26543) ------------------------------------------------------------------
+
+    /// <summary>Slot 66's three entries (8 bytes: actor id, a halfword and a value) read by its task 15's handler.</summary>
+    public readonly short[] Slot66Actors = new short[3], Slot66Word2 = new short[3], Slot66Values = new short[3];
+
+    /// <summary>
+    /// slot66_add(task, actor, value) (0x618bf649eed26543): starts the task unless it runs (clearing the three entries'
+    /// actors when a record was free), then puts the actor in the first free entry with +2 = 0 and the value (none free:
+    /// nothing). Script context: task 15 with actors var[0..2] and values ±32 and ±64.
+    /// </summary>
+    public void AddSlot66Actor(int task, int actor, int value)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0) Array.Clear(Slot66Actors);
+        int entry = Array.IndexOf(Slot66Actors, (short)0);
+        if (entry < 0) return;
+        Slot66Actors[entry] = (short)actor; Slot66Word2[entry] = 0; Slot66Values[entry] = (short)value;
+    }
 }
