@@ -1,0 +1,300 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Buffers.Binary;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// Partition R4 task launchers, the overlay state they fill and the handlers that read it. Each was established by
+/// reading the routine's code (the user's allowed last resort) and is written independently; overlay globals are named
+/// by meaning where their handler shows it and otherwise by their address in the slot, for cross-reference.
+/// </summary>
+public sealed partial class FieldOverlay
+{
+    // ---- slot 65: room-model effect (C0073) ----------------------------------------------------------------------------
+
+    /// <summary>One of the 352 grains of slot 65's room-model effect (6 bytes at 0x80156CF8): two values and a third halfword.</summary>
+    public sealed class ModelGrain
+    {
+        public short A, B, C;
+    }
+
+    /// <summary>
+    /// The parameters of slot 65's room-model effect, which its handler (fingerprint 0x76d0554ff7187070) draws: the
+    /// actor (0x80157538), the room model (resource 217 entry, 0x80157548), the origin (0x8015754C..0x80157554: the
+    /// actor's position plus its box offset, field units), the model's vertical extent (0x80157568: its highest y less
+    /// 32, its lowest y, and the difference, from the model's vertices), a point read from the script
+    /// (0x80156CC8..0x80156CCC), 352 grains, a halfword the handler sets to 1 on its first frame (0x801568BC, when it
+    /// copies the actor's rotation) and a word cleared at start (0x80156AB0).
+    /// </summary>
+    public sealed class ModelEffect
+    {
+        public short Actor, Started;
+        public int Model, OriginX, OriginY, OriginZ, Word6AB0;
+        public short Top, Bottom, Height, PointX, PointY, PointZ;
+        public readonly ModelGrain[] Grains = MakeGrains();
+
+        private static ModelGrain[] MakeGrains()
+        {
+            var grains = new ModelGrain[ModelGrainCount];
+            for (int i = 0; i < grains.Length; i++) grains[i] = new ModelGrain();
+            return grains;
+        }
+    }
+
+    public const int ModelGrainCount = 352;
+    public readonly ModelEffect Slot65Model = new();
+
+    /// <summary>
+    /// C0073(task, actor, model, point) (slot 65, 31 sites, every one (16, var[1], 31, a script address)): starts the
+    /// task in a free record without checking whether it runs (none free: no record, the rest still happens). It
+    /// clears <see cref="ModelEffect.Started"/>, stores the actor and the model of <see cref="FieldWorld.RoomModels"/>,
+    /// sets the origin to the actor's position plus its box offset (<see cref="FieldActor.BoxOffsetX"/>…, shifted left by
+    /// 8), takes the model's vertical extent (the y of its first vertex compared with each later one: top = highest
+    /// less 32, bottom = lowest, height = their difference; y negative is up, so "highest" is the least y), reads three
+    /// halfwords at the script address, and gives each of the 352 grains <c>rand % 80 + 16</c>,
+    /// <c>rand % 32 + 12</c> and 0 (the game's generator, which is not reproduced: <see cref="FieldWorld.NextRandom"/>
+    /// stands in). The word at 0x80156AB0 is cleared last.
+    /// </summary>
+    public void StartModelEffect(FieldWorld world, int task, int actor, int model, short pointX, short pointY, short pointZ)
+    {
+        var models = world.RoomModels ?? throw new InvalidOperationException("C0073 reads resource 217 (the room's models), but no room is loaded");
+        var body = world.Actor(actor);
+        StartTask(task);
+        var effect = Slot65Model;
+        effect.Started = 0;
+        effect.Actor = (short)actor;
+        var vertices = models.Vertices(model);
+        if (vertices.Length == 0) throw new InvalidOperationException($"C0073: room model {model} has no vertices");
+        effect.Model = model;
+        effect.OriginX = body.Position.X + (body.BoxOffsetX << 8);
+        effect.OriginY = body.Position.Y + (body.BoxOffsetY << 8);
+        effect.OriginZ = body.Position.Z + (body.BoxOffsetZ << 8);
+        short lowest = vertices[0].Y, highest = vertices[0].Y;
+        for (int i = 1; i < vertices.Length; i++)
+        {
+            if (lowest < vertices[i].Y) lowest = vertices[i].Y;
+            if (vertices[i].Y < highest) highest = vertices[i].Y;
+        }
+        effect.Top = (short)(highest - 32); effect.Bottom = lowest; effect.Height = (short)(lowest - highest);
+        effect.PointX = pointX; effect.PointY = pointY; effect.PointZ = pointZ;
+        foreach (var grain in effect.Grains)
+        {
+            grain.A = (short)(world.NextRandom(32768) % 80 + 16);
+            grain.B = (short)(world.NextRandom(32768) % 32 + 12);
+            grain.C = 0;
+        }
+        effect.Word6AB0 = 0;
+    }
+
+    // ---- slot 35: scenario room setup (C0081) and its light task ------------------------------------------------------
+
+    /// <summary>
+    /// The two points (8 halfwords: x, y, z, pad twice, map units) slot 35's light task draws between (0x80153B08), and
+    /// two words its launcher sets to -1 (0x80153B18, 0x80153B1C). Its handler is
+    /// <see cref="Slot35LightHandler"/>.
+    /// </summary>
+    public readonly short[] Slot35LightPoints = new short[8];
+    public int Slot35LightWord10, Slot35LightWord14;
+
+    /// <summary>
+    /// The launcher of slot 35's light task (fingerprint 0x5e0283ac0af0b84a, which scripts also call): stops the task
+    /// when it runs. Otherwise starts it in a free record with its halfword +0x04 cleared and, whether or not a record
+    /// was free, copies 16 bytes of points into <see cref="Slot35LightPoints"/> and sets both words to -1.
+    /// </summary>
+    public void StartSlot35Light(int task, ReadOnlySpan<short> points)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record >= 0) RecordWords[record, 2] = 0;
+        points[..8].CopyTo(Slot35LightPoints);
+        Slot35LightWord10 = Slot35LightWord14 = -1;
+    }
+
+    // ---- slot 28: burst (C0177) ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 28's burst: 24 particles of the same layout as slot 35's (<see cref="BurstParticle"/>, here one group of
+    /// 60-byte particles at 0x80151FE0), its started halfword (0x80151B64) and four shake halfwords (0x80152A30..).
+    /// </summary>
+    public readonly BurstParticle[] Slot28Burst = MakeSlot28Burst();
+    public short Slot28BurstStarted;
+    public readonly short[] Slot28BurstShake = new short[4];
+
+    private static BurstParticle[] MakeSlot28Burst()
+    {
+        var particles = new BurstParticle[BurstParticles];
+        for (int i = 0; i < particles.Length; i++) particles[i] = new BurstParticle();
+        return particles;
+    }
+
+    /// <summary>
+    /// C0177(task, actor) (slot 28, 9 sites: task 5, actors 41..49): unless started, starts the task in a free record
+    /// and marks it started, clearing the record's halfwords +0x04, +0x06 and +0x08 (no free record: nothing started).
+    /// Then, whatever happened, the 24 particles restart at the actor's position (whole script units, in 1/64ths) with
+    /// colour 128, radius 0, a radius step of <c>128 + rand % 256</c> and a climb of <c>-(64 + rand % 128)</c> (the
+    /// game's generator is not reproduced; <see cref="FieldWorld.NextRandom"/> stands in); each is an instance of object
+    /// resource 501 (<see cref="Slot35BurstResource"/>, service-table entry 0x50). The shake halfwords become -2, 2, -2,
+    /// 2. Slot 35's <see cref="StartBurst"/> differs: three groups, and its particles start 16 units higher. When the
+    /// burst was already started the retail routine clears three halfwords through a stale register; that write is not
+    /// modelled.
+    /// </summary>
+    public void StartSlot28Burst(FieldWorld world, int task, int actor)
+    {
+        var at = world.Actor((short)actor).Position;
+        if (Slot28BurstStarted == 0 && StartTask(task) is var record and >= 0)
+        {
+            Slot28BurstStarted = 1;
+            RecordWords[record, 2] = RecordWords[record, 3] = RecordWords[record, 4] = 0;
+        }
+        foreach (var particle in Slot28Burst)
+        {
+            particle.Red = particle.Green = particle.Blue = 128;
+            particle.X = at.X / 256 << 6; particle.Y = at.Y / 256 << 6; particle.Z = at.Z / 256 << 6;
+            particle.RadiusStep = (short)(world.NextRandom(32768) % 256 + 128);
+            particle.Climb = (short)-(world.NextRandom(32768) % 128 + 64);
+            particle.Radius = 0;
+        }
+        Slot28BurstShake[0] = -2; Slot28BurstShake[1] = 2; Slot28BurstShake[2] = -2; Slot28BurstShake[3] = 2;
+    }
+
+    // ---- slot 52: actor turn (C0362) -----------------------------------------------------------------------------------
+
+    /// <summary>The actor and direction slot 52's turn task reads (0x80150BB0, 0x80150BB4).</summary>
+    public int Slot52TurnActor, Slot52TurnDirection;
+
+    /// <summary>
+    /// C0362(task, actor, direction) (slot 52, 3 sites: (2, 47, 0), (2, 66, 0), (2, 68, 1)): starts the task in a free
+    /// record without checking whether it runs; when one was free, stores the actor and direction and clears the
+    /// record's frame count (+0x0A). None free: nothing.
+    /// </summary>
+    public void StartSlot52Turn(int task, int actor, int direction)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        Slot52TurnActor = actor; Slot52TurnDirection = direction;
+        RecordWords[record, 5] = 0;
+    }
+
+    /// <summary>
+    /// Its handler: for 8 frames the actor's <see cref="FieldActor.RotationX"/> gains 64 when the direction is non-zero,
+    /// otherwise loses 64 (an eighth of a turn in all), counting frames in the record (+0x0A); on the ninth frame the
+    /// task ends and var[0] becomes 0.
+    /// </summary>
+    [FieldTaskHandler("slot52.turn", 0xf583879697e9038dul)]
+    internal bool Slot52TurnHandler(FieldWorld world, int record)
+    {
+        var actor = world.Actor(Slot52TurnActor);
+        if (RecordWords[record, 5] < 8)
+        {
+            actor.RotationX = (short)(actor.RotationX + (Slot52TurnDirection != 0 ? 64 : -64));
+            RecordWords[record, 5]++;
+            return true;
+        }
+        Tasks[record] = 0;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    // ---- slot 19: entry reset (C0571), slot 24: start (C0556) --------------------------------------------------------
+
+    /// <summary>The first halfwords of slot 19's twenty 12-byte entries (0x80153E18), which C0571 frees; read by its task's handler (0x2ac46c97844f6cd6).</summary>
+    public readonly short[] Slot19Entries12 = new short[20];
+
+    /// <summary>
+    /// C0571(task) (slot 19, 2 sites, task 15): stops the task when it runs. Otherwise starts it in a free record, frees
+    /// the twenty entries and clears the record's halfwords +0x04..+0x0E. With no free record the entries are still
+    /// freed (the retail routine then writes the record's halfwords through a null pointer, which is not modelled).
+    /// </summary>
+    public void StartSlot19Entries(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Array.Clear(Slot19Entries12);
+        if (record < 0) return;
+        for (int word = 2; word < 8; word++) RecordWords[record, word] = 0;
+    }
+
+    /// <summary>
+    /// C0556(task) (slot 24, 2 sites, task 18): starts the task in a free record without checking whether it runs,
+    /// with its halfword +0x02 set to 1 and +0x0A cleared. None free: nothing.
+    /// </summary>
+    public void StartSlot24Task(int task)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        RecordWords[record, 1] = 1; RecordWords[record, 5] = 0;
+    }
+
+    /// <summary>
+    /// The handler of slot 35's light task (task 11, started by <see cref="StartSlot35Light"/>). Every frame it draws,
+    /// between the two points P0 and P1 of <see cref="Slot35LightPoints"/>: a white line (255, 255, 255 at both ends),
+    /// then a glow of four quads, two on each side (x + 4s and x + 8s for s = +1, then -1, map units): the inner quad
+    /// (P0 + 4s, P1 + 4s, P0, P1) fades from colour <c>a</c> on its outer edge to <c>b</c> on the line, the outer quad
+    /// (P0 + 8s, P1 + 8s, P0 + 4s, P1 + 4s) from black to <c>a</c>. With <c>t</c> the sine of the record's phase
+    /// (+0x04, 4096ths), <c>a</c> and <c>b</c> blend two pairs of colours of the slot's data by the GTE's interpolation
+    /// (<c>((4096 - t)·c₀ &gt;&gt; 12) + (t·c₁ &gt;&gt; 12)</c> per channel); then the phase advances by 64 modulo 2048, so
+    /// the glow pulses every 32 frames. The task runs until it is stopped.
+    /// </summary>
+    /// <remarks>Read from the handler's code (the user's allowed last resort). Each quad is a semi-transparent gouraud
+    /// quad preceded by a draw-mode primitive selecting additive blending (tpage 0x220); the line is a semi-transparent
+    /// gouraud line with no draw mode of its own, so it takes the mode in force when it is drawn, which the neighbouring
+    /// quads set: additive is assumed, which is not established. The four colours are read from the running slot at the
+    /// addresses the handler builds with lui/addiu pairs (offsets +0x150, +0x180, +0x1CC and +0x1FC of its code).</remarks>
+    [FieldTaskHandler("slot35.light", 0xb6bf127fdced82b3ul)]
+    internal bool Slot35LightHandler(FieldWorld world, int record)
+    {
+        var slot = RunningSlot ?? throw new InvalidOperationException("the slot 35 light handler runs outside RunTasks");
+        uint handler = slot.TaskHandler(Tasks[record]) ?? throw new InvalidOperationException("the slot 35 light handler has no address");
+        int t = Sine(RecordWords[record, 2]);
+        ScreenColor a = Blend(Colour(0x150), Colour(0x180)), b = Blend(Colour(0x1CC), Colour(0x1FC));
+        var points = Slot35LightPoints;
+        var white = new ScreenColor(255, 255, 255);
+        Draws.Add(new FieldPolygon([new(points[0], points[1], points[2], white), new(points[4], points[5], points[6], white)], ScreenBlend.Add));
+        RecordWords[record, 2] = (short)((RecordWords[record, 2] + 64) & 0x7FF);
+        var black = new ScreenColor(0, 0, 0);
+        foreach (int side in (ReadOnlySpan<int>)[1, -1])
+        {
+            short near0 = points[0], near1 = points[4];
+            for (int ring = 0; ring < 2; ring++)
+            {
+                short far0 = (short)(near0 + 4 * side), far1 = (short)(near1 + 4 * side);
+                ScreenColor outer = ring == 0 ? a : black, inner = ring == 0 ? b : a;
+                Draws.Add(new FieldPolygon([new(far0, points[1], points[2], outer), new(far1, points[5], points[6], outer),
+                    new(near0, points[1], points[2], inner), new(near1, points[5], points[6], inner)], ScreenBlend.Add));
+                near0 = far0; near1 = far1;
+            }
+        }
+        return true;
+
+        ScreenColor Blend(ScreenColor from, ScreenColor to) => new(Mix(from.Red, to.Red), Mix(from.Green, to.Green), Mix(from.Blue, to.Blue));
+
+        byte Mix(byte from, byte to) => (byte)(((4096 - t) * from >> 12) + (t * to >> 12));
+
+        ScreenColor Colour(int at)
+        {
+            var image = slot.Image.Span;
+            int code = (int)(handler - EventSlot.Base) + at;
+            uint lui = BinaryPrimitives.ReadUInt32LittleEndian(image[code..]);
+            uint addiu = BinaryPrimitives.ReadUInt32LittleEndian(image[(code + 4)..]);
+            if (lui >> 26 != 15 || addiu >> 26 != 9) throw new InvalidOperationException($"the slot 35 light handler at {handler:X8} does not build a colour address at +0x{at:X}");
+            int offset = (int)(unchecked((lui << 16) + (uint)(short)addiu) - EventSlot.Base);
+            if (offset < EventSlot.ScriptStart || offset + 3 > EventSlot.Size) throw new InvalidOperationException("a slot 35 light colour lies outside the slot's image");
+            return new ScreenColor(image[offset], image[offset + 1], image[offset + 2]);
+        }
+    }
+}
+
+/// <summary>
+/// One vertex of a <see cref="FieldPolygon"/>: a point in map units, in the frame the field camera's GTE transform
+/// projects, and its colour.
+/// </summary>
+public readonly record struct FieldVertex(short X, short Y, short Z, ScreenColor Colour);
+
+/// <summary>
+/// A gouraud-shaded line (two vertices) or quad (four, in the PS1's order: the second and third share the diagonal) a
+/// task handler builds in map units; the field scene projects it with its camera (the retail handlers use the GTE's
+/// perspective transform with the field's matrix, and place a quad in the ordering table by the average depth of its
+/// four vertices) and draws it semi-transparent with <paramref name="Blend"/> (null: opaque).
+/// </summary>
+public sealed record FieldPolygon(FieldVertex[] Vertices, ScreenBlend? Blend) : TaskDraw;

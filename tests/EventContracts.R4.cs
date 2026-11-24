@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Buffers.Binary;
+using System.Linq;
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Formats;
+
+namespace Wol.Games.Wild2.Tests;
+
+/// <summary>Synthetic checks of the partition R4 natives, task handlers and the room-model decoder, with test values written here, no disc bytes.</summary>
+public partial class EventContracts
+{
+    private static FieldWorld R4World()
+    {
+        var world = new FieldWorld();
+        world.Actors.Add(new FieldActor { Id = 0 });
+        var actor = new FieldActor { Id = 7, BoxOffsetX = 1, BoxOffsetY = -2, BoxOffsetZ = 3 };
+        actor.Position.Set(10 * 256, -3 * 256, 700);
+        world.Actors.Add(actor);
+        return world;
+    }
+
+    /// <summary>A model section of two models: the first with vertex y values -40, 10, -72, 0; the second with none.</summary>
+    private static byte[] R4ModelSection()
+    {
+        var section = new byte[8 + 2 * 24 + 4 * 8];
+        BinaryPrimitives.WriteInt32LittleEndian(section, 8);
+        BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(4), 32);
+        // Model 0 at 8: one object, vertices 48 bytes after its header (8 + 4 + 48 = 60 is past model 1), 4 of them.
+        BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(8), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(12), 44);
+        BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(16), 4);
+        BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(32), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(36), 0);
+        BinaryPrimitives.WriteInt32LittleEndian(section.AsSpan(40), 0);
+        short[] ys = [-40, 10, -72, 0];
+        for (int i = 0; i < 4; i++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(section.AsSpan(56 + 8 * i), (short)(i * 3));
+            BinaryPrimitives.WriteInt16LittleEndian(section.AsSpan(58 + 8 * i), ys[i]);
+        }
+        return section;
+    }
+
+    private void R4Checks()
+    {
+        // The room-model decoder: the table, a model's vertices and the room's section table.
+        var models = new RoomModels(R4ModelSection());
+        var vertices = models.Vertices(0);
+        Expect(models.Count == 2 && vertices.Length == 4 && vertices[2] == new RoomModelVertex(6, -72, 0, 0) && models.Vertices(1).Length == 0,
+            "the room models decode their table and vertices");
+        var room = new byte[4 * 24 + R4ModelSection().Length];
+        for (int section = 0; section < 24; section++)
+            BinaryPrimitives.WriteUInt32LittleEndian(room.AsSpan(4 * section), RoomModels.RoomBase + (uint)(section <= 17 ? 96 : 96 + R4ModelSection().Length));
+        R4ModelSection().CopyTo(room, 96);
+        Expect(RoomModels.FromRoom(room).Vertices(0)[3].Y == 0, "a room's models are section 17 of its table");
+
+        // C0073: needs the room's models; takes the vertical extent and the actor's boxed origin.
+        var world = R4World(); var overlay = world.Overlay;
+        bool faulted = false;
+        try { overlay.StartModelEffect(world, 16, 7, 0, 1, 2, 3); } catch (InvalidOperationException) { faulted = true; }
+        Expect(faulted, "the model effect faults without the room's models");
+        world.RoomModels = models;
+        overlay.StartModelEffect(world, 16, 7, 0, 1, 2, 3);
+        Expect(overlay.Tasks[0] == 16 && overlay.Slot65Model is { Actor: 7, Top: -104, Bottom: 10, Height: 82, PointZ: 3, OriginX: 11 * 256, OriginY: -5 * 256 }
+            && overlay.Slot65Model.Grains.All(grain => grain.A is >= 16 and < 96 && grain.B is >= 12 and < 44 && grain.C == 0),
+            "the model effect takes the extent, the origin and its grains");
+        overlay.StartModelEffect(world, 16, 7, 0, 1, 2, 3);
+        Expect(overlay.Tasks[1] == 16, "and starts again without looking for a running record");
+
+        // C0396: the order reset clears only byte 7 of the order.
+        world = R4World(); world.RecordOrder(3); world.Order[7] = 9;
+        world.ResetOrder();
+        Expect(world.OrderMask == 0 && world.OrderCount == 0 && world.Order[7] == 0 && world.Order[0] == 3, "the order reset keeps bytes 0..6");
+
+        // The slot 35 light: toggled, its points copied even with no record free.
+        world = R4World(); overlay = world.Overlay;
+        overlay.StartSlot35Light(11, [176, -48, 48, 0, 176, -48, 112, 0]);
+        Expect(overlay.Tasks[0] == 11 && overlay.Slot35LightPoints[6] == 112 && overlay.Slot35LightWord14 == -1, "the light starts with its points");
+        overlay.StartSlot35Light(11, [1, 1, 1, 1, 1, 1, 1, 1]);
+        Expect(overlay.Tasks[0] == 0 && overlay.Slot35LightPoints[0] == 176, "a second call stops it and keeps the points");
+
+        // C0177: one start, the particles at the actor in 1/64 units.
+        world = R4World(); overlay = world.Overlay;
+        overlay.StartSlot28Burst(world, 5, 7);
+        overlay.StartSlot28Burst(world, 5, 7);
+        Expect(overlay.Tasks[0] == 5 && overlay.Tasks[1] == 0 && overlay.Slot28BurstStarted == 1
+            && overlay.Slot28Burst.All(p => p is { X: 10 << 6, Y: -3 << 6, Z: 2 << 6, Red: 128, Radius: 0, RadiusStep: >= 128 and < 384, Climb: <= -64 and > -192 })
+            && overlay.Slot28BurstShake.SequenceEqual(new short[] { -2, 2, -2, 2 }), "the slot 28 burst starts once and places its particles");
+
+        // The slot 52 turn: eight steps of 64, then the task ends and var[0] is cleared.
+        world = R4World(); overlay = world.Overlay; world.Variables[0] = 4;
+        overlay.StartSlot52Turn(2, 7, 1);
+        int frames = 0;
+        while (overlay.Slot52TurnHandler(world, 0)) frames++;
+        Expect(frames == 8 && world.Actor(7).RotationX == 512 && overlay.Tasks[0] == 0 && world.Variables[0] == 0, "the slot 52 turn runs eight frames");
+
+        // C0571 and C0556.
+        world = R4World(); overlay = world.Overlay;
+        overlay.Slot19Entries12[5] = 3;
+        overlay.StartSlot19Entries(15);
+        Expect(overlay.Tasks[0] == 15 && overlay.Slot19Entries12[5] == 0, "the slot 19 task frees its entries");
+        overlay.StartSlot24Task(18);
+        Expect(overlay.Tasks[1] == 18 && overlay.RecordWords[1, 1] == 1, "the slot 24 task marks its record");
+    }
+}
