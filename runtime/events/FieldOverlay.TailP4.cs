@@ -11,11 +11,6 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class FieldOverlay
 {
-    /// <summary>
-    /// The halfwords of each 16-byte task record after its id, as the partition-4 launchers fill them for their handlers:
-    /// <c>TaskWords[record, n]</c> is record +2n (n = 1..7). Which launcher wrote a record is the record's id.
-    /// </summary>
-    public readonly short[,] TaskWords = new short[TaskCount, 8];
     // ---- actor.ring_task (C0016) ---------------------------------------------------------------------------------------
 
     /// <summary>
@@ -73,7 +68,7 @@ public sealed partial class FieldOverlay
         int record = StartTask(task);
         if (record < 0) return -1;
         world.Variables[0] = 0;
-        TaskWords[record, 2] = (short)a; TaskWords[record, 3] = (short)row; TaskWords[record, 4] = 0;
+        RecordWords[record, 2] = (short)a; RecordWords[record, 3] = (short)row; RecordWords[record, 4] = 0;
         ClutTaskWord = 0;
         return record;
     }
@@ -94,7 +89,7 @@ public sealed partial class FieldOverlay
         int record = StartTask(task);
         ValueTaskValue = (short)value;
         if (record < 0) return;
-        TaskWords[record, 2] = 0; TaskWords[record, 3] = 0;
+        RecordWords[record, 2] = 0; RecordWords[record, 3] = 0;
     }
 
     // ---- slot 92: effect reset (C0063) ---------------------------------------------------------------------------------
@@ -279,7 +274,7 @@ public sealed partial class FieldOverlay
     {
         int record = ToggleHorizontalShake(world, task);
         if (record < 0) return;
-        TaskWords[record, 5] = (short)amplitude;
+        RecordWords[record, 5] = (short)amplitude;
     }
 
     /// <summary>
@@ -437,7 +432,7 @@ public sealed partial class FieldOverlay
     {
         if (FindTask(task) < 0 && StartTask(task) is var record and >= 0)
         {
-            TaskWords[record, 5] = 0;
+            RecordWords[record, 5] = 0;
             foreach (var entry in Markers) entry.Active = 0;
         }
         if (actor < 0)
@@ -541,7 +536,7 @@ public sealed partial class FieldOverlay
     public void ToggleSlot53Task(int task)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) is var record and >= 0) TaskWords[record, 2] = 0;
+        if (StartTask(task) is var record and >= 0) RecordWords[record, 2] = 0;
     }
 
     /// <summary>The second overlay word and the 512 8-byte entries (first halfwords) C0201 clears besides the CLUT task's state.</summary>
@@ -616,7 +611,7 @@ public sealed partial class FieldOverlay
         {
             Slot40Started = 1;
             foreach (var entry in Slot40Entries) entry.InUse = 0;
-            TaskWords[record, 2] = 0;
+            RecordWords[record, 2] = 0;
         }
         var free = Array.Find(Slot40Entries, entry => entry.InUse == 0);
         if (free is null) return;
@@ -692,11 +687,11 @@ public sealed partial class FieldOverlay
     {
         int record = StartTask(task);
         if (record < 0) return;
-        TaskWords[record, 6] = (short)(world.NextRandom(2) + 1);
-        TaskWords[record, 5] = -180;
-        TaskWords[record, 2] = (short)value;
-        TaskWords[record, 3] = (short)(world.NextRandom(32) << 7);
-        TaskWords[record, 4] = 0;
+        RecordWords[record, 6] = (short)(world.NextRandom(2) + 1);
+        RecordWords[record, 5] = -180;
+        RecordWords[record, 2] = (short)value;
+        RecordWords[record, 3] = (short)(world.NextRandom(32) << 7);
+        RecordWords[record, 4] = 0;
     }
     // ---- slot 34 (C0330), slot 40 (C0331), slot 47 (C0297), slot 39 (C0341) ------------------------------------------
 
@@ -716,7 +711,7 @@ public sealed partial class FieldOverlay
     public void ToggleSlot40Task(int task)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) is var record and >= 0) { TaskWords[record, 2] = 30; TaskWords[record, 3] = 2; }
+        if (StartTask(task) is var record and >= 0) { RecordWords[record, 2] = 30; RecordWords[record, 3] = 2; }
     }
 
     /// <summary>One of the fifteen 20-byte entries of C0297: the actor (0 = free), a value, a level from four story flags and fixed start values.</summary>
@@ -734,7 +729,7 @@ public sealed partial class FieldOverlay
     /// C0297(task, actor, value) (slot 47, 4 sites, actors 43..46): starts the task unless it runs, freeing the fifteen
     /// entries and clearing <see cref="Slot47Word"/>. The first free entry takes the actor and value, a level of -15
     /// when story flag 1693 is set (else -20) plus 5 for each of flags 1694, 1695 and 1696 that is set, and 0, 6, 0, 0,
-    /// 1; then the looked-up actor's <see cref="FieldActor.Entry4A"/> becomes 5 and <see cref="FieldActor.Entry49"/> 0.
+    /// 1; then the looked-up actor's <see cref="FieldActor.Word4A"/> becomes 5 and <see cref="FieldActor.Byte49"/> 0.
     /// None free: nothing.
     /// </summary>
     public void StartSlot47Entry(FieldWorld world, int task, int actor, int value)
@@ -751,7 +746,7 @@ public sealed partial class FieldOverlay
         for (int flag = 1694; flag <= 1696; flag++) if (world.Flags[flag] != 0) level += 5;
         free.Level = (short)level; free.Word8 = 6; free.Word10 = 0; free.Word12 = 0; free.Word14 = 1;
         var body = world.Actor(actor);
-        body.Entry4A = 5; body.Entry49 = 0;
+        body.Word4A = 5; body.Byte49 = 0;
     }
 
     /// <summary>The overlay byte C0341 saves the character byte in.</summary>
@@ -791,15 +786,8 @@ public sealed partial class FieldOverlay
         Slot124Word0 = 0; Slot124Word2 = 0; Slot124A = (short)a; Slot124B = (short)b;
         world.Flags[1845] = 0;
     }
-    // ---- slot 110 (C0309), slot 16 (C0352), slot 32 (C0386) -----------------------------------------------------------
 
-
-    /// <summary>C0309(task) (slot 110, 4 sites): stops the task when it runs; otherwise starts it in the first free record with +0x04 = 159 (none free: nothing).</summary>
-    public void ToggleSlot110Task(int task)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) is var record and >= 0) TaskWords[record, 2] = 159;
-    }
+    // ---- slot 16 (C0352), slot 32 (C0386) ------------------------------------------------------------------------------
 
     /// <summary>The actor C0352 stores for its task.</summary>
     public int Slot16Actor;
@@ -838,7 +826,7 @@ public sealed partial class FieldOverlay
     public void ToggleTaskWithWord4(int task, int word4)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) is var record and >= 0) TaskWords[record, 2] = (short)word4;
+        if (StartTask(task) is var record and >= 0) RecordWords[record, 2] = (short)word4;
     }
 
     /// <summary>One of the ten 14-byte entries C0377 resets in mode 1.</summary>
@@ -866,10 +854,10 @@ public sealed partial class FieldOverlay
         if (record < 0) throw new InvalidOperationException("C0377 found no free task record; the retail routine writes past the table");
         Slot94Mode = mode;
         if (mode is < 0 or > 2) return;
-        TaskWords[record, 2] = 0; TaskWords[record, 3] = 0;
-        if (mode == 0) { TaskWords[record, 4] = (short)(world.Variables[17] << 8); return; }
-        if (mode == 2) { TaskWords[record, 4] = (short)((ushort)world.Variables[18] << 8); return; }
-        TaskWords[record, 4] = 20;
+        RecordWords[record, 2] = 0; RecordWords[record, 3] = 0;
+        if (mode == 0) { RecordWords[record, 4] = (short)(world.Variables[17] << 8); return; }
+        if (mode == 2) { RecordWords[record, 4] = (short)((ushort)world.Variables[18] << 8); return; }
+        RecordWords[record, 4] = 20;
         foreach (var entry in Slot94Entries)
         {
             entry.Byte0 = 0; entry.Word4 = 24; entry.Word12 = 100; entry.Word2 = 112; entry.Word6 = 0; entry.Word10 = 10;
@@ -937,6 +925,6 @@ public sealed partial class FieldOverlay
             actor.OffsetY = actor.OffsetZ = 32;
             (actor.TintGreen, actor.TintBlue) = (actor.TintBlue, actor.TintGreen);
         }
-        if (record >= 0) TaskWords[record, 3] = 0;
+        if (record >= 0) RecordWords[record, 3] = 0;
     }
 }

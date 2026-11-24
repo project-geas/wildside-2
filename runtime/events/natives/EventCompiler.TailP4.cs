@@ -366,10 +366,6 @@ public sealed partial class EventCompiler
         actor.RotationY = (short)(FieldWorld.Atan2(-dz, dx) - 1024);
     });
 
-    /// <summary>C0309(task) (slot 110, 4 sites): see <see cref="FieldOverlay.ToggleSlot110Task"/>.</summary>
-    [EventNative("slot110.task_toggle", 0xe274342611a1b3aa)]
-    private void Slot110TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot110Task(a[0]));
-
     /// <summary>C0352(task, actor) (slot 16, 3 sites): see <see cref="FieldOverlay.StartSlot16Task"/>.</summary>
     [EventNative("slot16.task", 0xfd62c08b0416e3ef)]
     private void Slot16Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot16Task(world, a[0], a[1]));
@@ -416,4 +412,40 @@ public sealed partial class EventCompiler
         var actor = world.Actor((short)a[0]);
         actor.ScaleX = (short)a[1]; actor.ScaleY = (short)a[2]; actor.ScaleZ = (short)a[3];
     });
+    /// <summary>C0309(task) (slot 110, 4 sites): <see cref="FieldOverlay.ToggleTaskWithWord4"/> with 159.</summary>
+    [EventNative("slot110.task_toggle", 0xe274342611a1b3aa)]
+    private void Slot110TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTaskWithWord4(a[0], 159));
+
+    /// <summary>C0407(task) (slot 89, 3 sites): <see cref="FieldOverlay.ToggleTaskWithWord4"/> with 512.</summary>
+    [EventNative("slot89.task_toggle", 0xc1327e7535b946b4)]
+    private void Slot89TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTaskWithWord4(a[0], 512));
+
+    /// <summary>C0391(task) (slot 117, 3 sites): <see cref="FieldOverlay.ToggleTaskWithWord4"/> with var[2] (read as 16 bits).</summary>
+    [EventNative("slot117.task_toggle", 0x13ddb2aefc83b508)]
+    private void Slot117TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTaskWithWord4(a[0], (short)world.Variables[2]));
+
+    /// <summary>C0377(task, mode) (slot 94, 3 sites): see <see cref="FieldOverlay.StartSlot94Task"/>.</summary>
+    [EventNative("slot94.task", 0x82678ba96b950d1d)]
+    private void Slot94Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot94Task(world, a[0], a[1]));
+
+    /// <summary>C0484(task, actor, dx, dy, dz, value) (slot 15, 2 sites): see <see cref="FieldOverlay.StartSlot15Effect"/>.</summary>
+    [EventNative("slot15.effect_task", 0xe38dde7703397305)]
+    private void Slot15EffectTask(EventNativeCall call) =>
+        NativeEffect(call, 6, (world, a) => world.Overlay.StartSlot15Effect(world, a[0], a[1], a[2], a[3], a[4], a[5]));
+
+    /// <summary>C0513(task) (slot 19, 2 sites): see <see cref="FieldOverlay.StartSlot19Task"/>.</summary>
+    [EventNative("slot19.task", 0xe1d589590dd6b89a)]
+    private void Slot19Task(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot19Task(world, a[0]));
+
+    /// <summary>
+    /// C0500(x, y) (slot 15, 2 sites, (0, 486) and (0, 488)): clears the semi-transparency bit of the 256 colours at
+    /// VRAM (x, y); see <see cref="ClutEdit"/>.
+    /// </summary>
+    [EventNative("vram.clut_opaque", 0xb5858e02351777a6)]
+    private void ClutOpaque(EventNativeCall call) => Emit(new Instruction(world =>
+    {
+        var a = call.Evaluate(world, 2);
+        var edit = new ClutEdit((short)a[0], (short)a[1], SemiTransparent: false);
+        return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EditClut(edit));
+    }));
 }

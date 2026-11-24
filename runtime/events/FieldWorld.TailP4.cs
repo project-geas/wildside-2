@@ -40,14 +40,6 @@ public sealed partial class FieldWorld
         return 0;
     }
 
-    /// <summary>
-    /// Service-table entry 0x04: the sine of a 4096-to-the-turn angle in 4096ths (1.0 = 4096). Computed exactly and
-    /// rounded; the retail table's own rounding is not reproduced.
-    /// </summary>
-    public static int Sine(int angle) => (int)Math.Round(Math.Sin((angle & 4095) * Math.PI / 2048) * 4096);
-
-    /// <summary>Service-table entry 0x08: the cosine counterpart of <see cref="Sine"/>.</summary>
-    public static int Cosine(int angle) => (int)Math.Round(Math.Cos((angle & 4095) * Math.PI / 2048) * 4096);
 
     /// <summary>
     /// The PS1 C division the routines compile to (<c>x / 4096</c> as an arithmetic shift after adding 4095 to a negative
@@ -90,12 +82,12 @@ public sealed partial class FieldWorld
         int x = RenderAnchorX[model], z = RenderAnchorZ[model];
         RenderMode = 2; RenderByte17D = 0; RenderByte17E = 0;
         if (model >= 8) { angle1 += 2048; angle2 += 2048; }
-        RenderPointBX = (short)(x + Fixed((long)radius2 * Sine(angle2)));
+        RenderPointBX = (short)(x + Fixed((long)radius2 * FieldOverlay.Sine(angle2)));
         RenderPointBY = (short)y2;
-        RenderPointBZ = (short)(z + Fixed((long)radius2 * Cosine(angle2)));
-        RenderPointAX = (short)(x + Fixed((long)radius1 * Sine(angle1)));
+        RenderPointBZ = (short)(z + Fixed((long)radius2 * FieldOverlay.Cosine(angle2)));
+        RenderPointAX = (short)(x + Fixed((long)radius1 * FieldOverlay.Sine(angle1)));
         RenderPointAY = (short)y1;
-        int az = z + Fixed((long)radius1 * Cosine(angle1));
+        int az = z + Fixed((long)radius1 * FieldOverlay.Cosine(angle1));
         RenderPointAZ = (short)az;
         return az;
     }
@@ -117,17 +109,17 @@ public sealed partial class FieldWorld
     }
 
     /// <summary>
-    /// Field state (G+0x818) halfwords +0x5E, +0x64, +0x66, +0x68, +0x6A and byte +0x6C, written by C0151. Their meaning
-    /// is not established; the values (1, a copy of +0x5E, 4096, 8, 0) look like a mode, a start value, a 1.0 scale and a
+    /// Field state (G+0x818) halfwords +0x64, +0x66, +0x68, +0x6A and byte +0x6C, written by C0151. Their meaning
+    /// is not established; the values (1, a copy of +0x5E (<see cref="FieldWord5E"/>), 4096, 8, 0) look like a mode, a start value, a 1.0 scale and a
     /// step.
     /// </summary>
-    public short FieldState5E, FieldState64, FieldState66, FieldState68 = 0, FieldState6A;
+    public short FieldState64, FieldState66, FieldState68, FieldState6A;
     public byte FieldState6C;
 
     /// <summary>C0151() (slot 3, 12 sites): +0x64 = 1, +0x66 = +0x5E, +0x68 = 4096, +0x6A = 8, +0x6C = 0. Established from the routine's code.</summary>
     public void StartFieldState64()
     {
-        FieldState64 = 1; FieldState66 = FieldState5E; FieldState68 = 4096; FieldState6A = 8; FieldState6C = 0;
+        FieldState64 = 1; FieldState66 = FieldWord5E; FieldState68 = 4096; FieldState6A = 8; FieldState6C = 0;
     }
     /// <summary>Field state (G+0x818) byte +0x00, which C0208 copies into an actor's bytes +0x20 and +0x21. Meaning not established.</summary>
     public byte FieldState00;
@@ -142,9 +134,6 @@ public sealed partial class FieldActor
     /// the actor's position (shifted left by 8) as the origin of its effect. Meaning beyond that not established.
     /// </summary>
     public sbyte OffsetX, OffsetY, OffsetZ;
-    /// <summary>Entry +0x4A (s16) and byte +0x49: set to 5 and 0 by C0297 of slot 47. Meaning not established.</summary>
-    public short Entry4A;
-    public byte Entry49;
 }
 
 public sealed partial class FieldWorld
