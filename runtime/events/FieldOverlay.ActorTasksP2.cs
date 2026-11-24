@@ -12,16 +12,17 @@ public sealed partial class FieldOverlay
     // ---- animation end (39 slots) --------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The animation-end handler: the actor whose id is the record's parameter (<see cref="RecordWord4"/>) is watched
+    /// The animation-end handler: the actor whose id is the record's parameter (+0x04, <see cref="RecordWords"/>) is watched
     /// until its model's frame byte (<see cref="FieldActor.AnimationByte21"/>) equals its frame count less one
     /// (<see cref="FieldActor.AnimationByte22"/>), compared as bytes against an int; then var[63] = 0 and the task ends.
-    /// So a script that sets var[63] and starts the task can wait for the animation's last frame. The launcher that
-    /// fills the parameter has not been found among the script-called natives (no call passes its id as a constant).
+    /// So a script that sets var[63] and starts the task can wait for the animation's last frame. Its launcher is
+    /// task_start_arg (<see cref="StartWithArgument"/>), which every slot calls from one subroutine that sets var[63] and
+    /// waits while it is set.
     /// </summary>
     [FieldTaskHandler("actor.animation_end", 0xd60433e40f7e558bul)]
     internal bool AnimationEndHandler(FieldWorld world, int record)
     {
-        var actor = world.Actor(RecordWord4[record]);
+        var actor = world.Actor(RecordWords[record, 2]);
         if (actor.AnimationByte21 != actor.AnimationByte22 - 1) return true;
         world.Variables[63] = 0;
         Tasks[record] = 0;
@@ -32,21 +33,21 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// The fade handler, started by task_start_param(id, actor) (slot 20 +0x707A and seventeen more sites): the record's
-    /// <see cref="RecordWord6"/> grows by 91 a frame; at 4096 or more it is held at 4096, the task ends and the actor's
+    /// +0x06 grows by 91 a frame; at 4096 or more it is held at 4096, the task ends and the actor's
     /// <see cref="FieldActor.Word1E"/> is cleared. Every frame, the end frame included, the actor's three
-    /// <see cref="FieldActor.FadeRed"/> bytes become (4096 - progress) * 255 / 4096 (toward zero) and bits 0x21 are set
-    /// in <see cref="FieldActor.FadeFlags"/>. So the actor fades from 255 to 0 over 46 frames.
+    /// <see cref="FieldActor.ShadeRed"/> bytes become (4096 - progress) * 255 / 4096 (toward zero) and bits 0x21 are set
+    /// in <see cref="FieldActor.ShadeCode"/>. So the actor fades from 255 to 0 over 46 frames.
     /// </summary>
     [FieldTaskHandler("actor.fade", 0xcbb0663ce75a148cul)]
-    internal bool FadeHandler(FieldWorld world, int record)
+    internal bool ActorFadeHandler(FieldWorld world, int record)
     {
-        var actor = world.Actor(RecordWord4[record]);
-        RecordWord6[record] = (short)(RecordWord6[record] + 91);
-        bool done = RecordWord6[record] >= 4096;
-        if (done) { Tasks[record] = 0; actor.Word1E = 0; RecordWord6[record] = 4096; }
-        byte level = (byte)((4096 - RecordWord6[record]) * 255 / 4096);
-        actor.FadeRed = actor.FadeGreen = actor.FadeBlue = level;
-        actor.FadeFlags |= 0x21;
+        var actor = world.Actor(RecordWords[record, 2]);
+        RecordWords[record, 3] = (short)(RecordWords[record, 3] + 91);
+        bool done = RecordWords[record, 3] >= 4096;
+        if (done) { Tasks[record] = 0; actor.Word1E = 0; RecordWords[record, 3] = 4096; }
+        byte level = (byte)((4096 - RecordWords[record, 3]) * 255 / 4096);
+        actor.ShadeRed = actor.ShadeGreen = actor.ShadeBlue = level;
+        actor.ShadeCode |= 0x21;
         return !done;
     }
 
@@ -83,8 +84,7 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// The hop handler. For each active entry: while its angle is below 2048 (no bit of 0xF800 set) the actor's y is
-    /// base + (amplitude * sin(angle)) &gt;&gt; 12, with sin of a 4096-unit turn scaled by 4096 (computed exactly and
-    /// rounded), and the angle grows by the step; once the angle has passed half a turn the count falls by one, and
+    /// base + (amplitude * sin(angle)) &gt;&gt; 12, with <see cref="Sine"/>, and the angle grows by the step; once the angle has passed half a turn the count falls by one, and
     /// either the angle restarts at 0 for another hop, or (count 0) the entry is freed, the actor's flag 0x200 is
     /// toggled and its y returns to the base. When a frame finds no hop still going, the task ends with var[0] = 0.
     /// </summary>
@@ -106,7 +106,7 @@ public sealed partial class FieldOverlay
                 continue;
             }
             going++;
-            int sine = (int)Math.Round(Math.Sin(hop.Angle * Math.PI / 2048) * 4096);
+            int sine = Sine(hop.Angle);
             body.Position.Y = hop.BaseY + ((hop.Amplitude * sine) >> 12);
             hop.Angle = (short)(hop.Angle + hop.Step);
         }

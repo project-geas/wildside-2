@@ -51,7 +51,7 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0118 actor_restore_colour(actor), slot 57 (17 sites, ids 64..80): the model colour the fade lowers
-    /// (<see cref="FieldActor.FadeRed"/>…) back to 128 each with its flags cleared, and entry bytes +0x59 and +0x4A
+    /// (<see cref="FieldActor.ShadeRed"/>…) back to 128 each with its flags cleared, and entry bytes +0x59 and +0x4A
     /// cleared.
     /// </summary>
     [EventNative("actor_restore_colour", 0x66e8afb94cb8eeaa)]
@@ -59,7 +59,7 @@ public sealed partial class EventCompiler
     {
         var actor = world.Actor(a[0]);
         actor.Byte59 = 0; actor.Word4A = 0;
-        actor.FadeRed = actor.FadeGreen = actor.FadeBlue = 128; actor.FadeFlags = 0;
+        actor.ShadeRed = actor.ShadeGreen = actor.ShadeBlue = 128; actor.ShadeCode = 0;
     });
 
     /// <summary>C0138 actor_set_48(actor), slot 65 (14 sites): entry byte +0x48 = 84.</summary>

@@ -46,11 +46,11 @@ public partial class EventContracts
 
         // Parameter launchers.
         overlay.Tasks[0] = 3;
-        Expect(overlay.StartTaskWithParameter(3, 75) == 1 && overlay.RecordWord4[1] == 75 && overlay.RecordWord6[1] == 0,
+        Expect(overlay.StartTaskWithParameter(3, 75) == 1 && overlay.RecordWords[1, 2] == 75 && overlay.RecordWords[1, 3] == 0,
             "task_start_param starts a second record even when the id runs");
-        overlay.RecordWord4[2] = 9;
+        overlay.RecordWords[2, 2] = 9;
         overlay.ToggleTaskClearing(8);
-        Expect(overlay.Tasks[2] == 8 && overlay.RecordWord4[2] == 0, "task_toggle_clear starts with a cleared parameter");
+        Expect(overlay.Tasks[2] == 8 && overlay.RecordWords[2, 2] == 0, "task_toggle_clear starts with a cleared parameter");
         overlay.ToggleTaskClearing(8);
         Expect(overlay.Tasks[2] == 0, "task_toggle_clear stops a running task");
 
@@ -120,11 +120,11 @@ public partial class EventContracts
 
         dancer.Word1E = 5;
         int fading = world.Overlay.StartTaskWithParameter(4, 24);
-        world.Overlay.FadeHandler(world, fading);
-        Expect(dancer.FadeRed == (4096 - 91) * 255 / 4096 && dancer.FadeFlags == 0x21, "a fade lowers the colour by 91/4096 a frame");
+        world.Overlay.ActorFadeHandler(world, fading);
+        Expect(dancer.ShadeRed == (4096 - 91) * 255 / 4096 && dancer.ShadeCode == 0x21, "a fade lowers the colour by 91/4096 a frame");
         int fadeFrames = 1;
-        while (world.Overlay.FadeHandler(world, fading)) fadeFrames++;
-        Expect(fadeFrames + 1 == 46 && dancer is { FadeRed: 0, FadeBlue: 0, Word1E: 0 } && world.Overlay.Tasks[fading] == 0, $"a fade takes 46 frames ({fadeFrames + 1})");
+        while (world.Overlay.ActorFadeHandler(world, fading)) fadeFrames++;
+        Expect(fadeFrames + 1 == 46 && dancer is { ShadeRed: 0, ShadeBlue: 0, Word1E: 0 } && world.Overlay.Tasks[fading] == 0, $"a fade takes 46 frames ({fadeFrames + 1})");
 
         dancer.Position.Set(0, 1000, 0);
         world.Overlay.StartHop(world, 24, 24, 10, 2, 4);

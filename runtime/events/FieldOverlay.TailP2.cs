@@ -35,24 +35,17 @@ public sealed partial class FieldOverlay
     // ---- record words --------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Halfwords +0x04 and +0x06 of each task record as the parameter launchers write them (task_start_param and the
-    /// toggle that clears its parameter). The pattern shake's <see cref="ShakeX"/>/<see cref="ShakeY"/> are its own
-    /// reading of the same two halfwords.
-    /// </summary>
-    public readonly short[] RecordWord4 = new short[TaskCount], RecordWord6 = new short[TaskCount];
-
-    /// <summary>
     /// task_toggle_clear(id): stops the record running <paramref name="id"/>, otherwise starts it in the first free
-    /// record with <see cref="RecordWord4"/> = 0.
+    /// record with record +0x04 = 0.
     /// </summary>
     public void ToggleTaskClearing(int id)
     {
-        if (ToggleTask(id) is var record and >= 0) RecordWord4[record] = 0;
+        if (ToggleTask(id) is var record and >= 0) RecordWords[record, 2] = 0;
     }
 
     /// <summary>
     /// task_start_param(id, parameter): starts <paramref name="id"/> in the first free record with
-    /// <see cref="RecordWord4"/> = parameter and <see cref="RecordWord6"/> = 0 (a running copy does not stop it; a second
+    /// +0x04 = parameter and +0x06 = 0 (<see cref="RecordWords"/>) (a running copy does not stop it; a second
     /// record starts). With no free record the retail routine writes the two halfwords through a null pointer; here
     /// nothing happens. Returns the record, or -1.
     /// </summary>
@@ -60,7 +53,7 @@ public sealed partial class FieldOverlay
     {
         int record = StartTask(id);
         if (record < 0) return -1;
-        RecordWord4[record] = (short)parameter; RecordWord6[record] = 0;
+        RecordWords[record, 2] = (short)parameter; RecordWords[record, 3] = 0;
         return record;
     }
 
@@ -81,8 +74,8 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The turn handler: while the record's count (<see cref="RecordWord6"/>) is below 9, the actor's
-    /// <see cref="FieldActor.RotationY"/> moves by 128 (direction 0) or -128 (direction 1) and the count grows; at 9 the
+    /// The turn handler: while the record's count (+0x06) is below 9, the actor's
+    /// <see cref="FieldActor.RotationY"/> moves by 128 (direction 0 in +0x04) or -128 (direction 1) and the count grows; at 9 the
     /// task ends and the actor's <see cref="FieldActor.Word1E"/> is cleared. So a turn is 9 frames of an eighth of a
     /// turn's 128/4096 steps, 1,152 in all. Another direction reads stale stack in retail and is rejected.
     /// </summary>
@@ -90,15 +83,15 @@ public sealed partial class FieldOverlay
     internal bool TurnHandler(FieldWorld world, int record)
     {
         var actor = world.Actor(TurnActor);
-        if (RecordWord6[record] >= 9) { actor.Word1E = 0; Tasks[record] = 0; return false; }
-        int step = RecordWord4[record] switch
+        if (RecordWords[record, 3] >= 9) { actor.Word1E = 0; Tasks[record] = 0; return false; }
+        int step = RecordWords[record, 2] switch
         {
             0 => 1,
             1 => -1,
             var other => throw new InvalidOperationException($"the turn task's direction {other} is not 0 or 1"),
         };
         actor.RotationY = (short)(actor.RotationY + step * 128);
-        RecordWord6[record]++;
+        RecordWords[record, 3]++;
         return true;
     }
 

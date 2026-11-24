@@ -66,25 +66,12 @@ public sealed partial class FieldWorld
 public sealed partial class FieldActor
 {
     /// <summary>
-    /// Entry +0x1E (s16). The turn task (<see cref="FieldOverlay.TurnHandler"/>) clears it when it ends; its meaning is
-    /// not established.
-    /// </summary>
-    public short Word1E;
-
-    /// <summary>
     /// Model +0x22: compared with <see cref="AnimationByte21"/> by the animation-end task
     /// (<see cref="FieldOverlay.AnimationEndHandler"/>), which ends when byte 0x21 equals this less one; so 0x21 reads as
     /// the current frame and 0x22 as the frame count. Not otherwise established.
     /// </summary>
     public byte AnimationByte22;
 
-    /// <summary>
-    /// Model +0x04, +0x05, +0x06: three colour bytes the fade task (<see cref="FieldOverlay.FadeHandler"/>) lowers from
-    /// 255 to 0, and model +0x07, in which it sets bits 0x21. What the renderer does with them is not established.
-    /// </summary>
-    public byte FadeRed, FadeGreen, FadeBlue, FadeFlags;
-
-    /// <summary>Entry +0x48, +0x49 and +0x59 (bytes) and +0x4A (s16), which the slot 57 and 65 actor routines write; meanings not established.</summary>
-    public byte Byte48, Byte49, Byte59;
-    public short Word4A;
+    /// <summary>Entry +0x48 and +0x59 (bytes), which the slot 57 and 65 actor routines write; meanings not established.</summary>
+    public byte Byte48, Byte59;
 }
