@@ -74,6 +74,7 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void RunTasks(FieldWorld world, EventSlot slot)
     {
+        RunningSlot = slot;
         for (int record = 0; record < TaskCount; record++)
         {
             short id = Tasks[record];

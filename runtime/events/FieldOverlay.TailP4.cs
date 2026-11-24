@@ -962,4 +962,72 @@ public sealed partial class FieldOverlay
         if (Slot72Word8 == Slot72Word4) Slot72Word4 = 0;
         return true;
     }
+    /// <summary>The slot whose tasks <see cref="RunTasks"/> is running: handlers that read the slot's data use its image.</summary>
+    public EventSlot? RunningSlot { get; private set; }
+
+    private const int MaximumSequenceControls = 0x10000;
+
+    /// <summary>
+    /// The handler of actor_sequence (fingerprint 0xbdf6350e425fd797, 13 slots), over partition 2's
+    /// <see cref="Sequences"/>. For each entry in order: an entry with an actor runs its three channels, which move the
+    /// actor's x, y and z. A channel with a start reads bytes of the slot's data from its cursor until one is a value
+    /// (any byte but 124..127), which is added to the axis shifted left by 8 (map units); 124 sets cursor and mark to the
+    /// start; 125 n repeats from the mark until the counter equals n, then clears the counter, steps over both bytes and
+    /// marks the next; 126 ends the channel (start 0) and sets var[0] to 0; 127 goes back to the start and counts. An
+    /// entry whose three channels have ended is freed. Whenever no entry with an actor has been seen yet in the walk, the
+    /// task ends and var[0] becomes 0 (so a free first entry ends the task even when a later one still runs, as in
+    /// retail). Established from the handler's code (the user's allowed last resort); the control bytes are those of the
+    /// pattern shake (<see cref="ShakePatternHandler"/>). A sequence that never reaches a value faults after 65,536
+    /// control bytes.
+    /// </summary>
+    [FieldTaskHandler("actor.sequence", 0xbdf6350e425fd797ul)]
+    internal bool ActorSequenceHandler(FieldWorld world, int record)
+    {
+        var slot = RunningSlot ?? throw new InvalidOperationException("the actor sequence handler runs outside RunTasks");
+        var bytes = slot.Image.Span[..slot.ValidLength];
+        int active = 0;
+        foreach (var entry in Sequences)
+        {
+            if (entry.Actor != 0)
+            {
+                active++;
+                var position = world.Actor(entry.Actor).Position;
+                if (Step(entry.Channels[0], bytes) is { } dx) position.X += dx << 8;
+                if (Step(entry.Channels[1], bytes) is { } dy) position.Y += dy << 8;
+                if (Step(entry.Channels[2], bytes) is { } dz) position.Z += dz << 8;
+                if (Array.TrueForAll(entry.Channels, channel => channel.Start == 0)) entry.Actor = 0;
+            }
+            if (active == 0) { Tasks[record] = 0; world.Variables[0] = 0; }
+        }
+        return Tasks[record] != 0;
+
+        sbyte? Step(SequenceChannel channel, ReadOnlySpan<byte> data)
+        {
+            for (int control = 0; control < MaximumSequenceControls; control++)
+            {
+                if (channel.Start == 0) return null;
+                sbyte value = (sbyte)data[Offset(channel.Cursor, data.Length)];
+                switch (value)
+                {
+                    case 124: channel.Cursor = channel.Mark = channel.Start; continue;
+                    case 125:
+                        if ((sbyte)data[Offset(channel.Cursor, data.Length) + 1] == (sbyte)channel.Counter) { channel.Counter = 0; channel.Cursor += 2; channel.Mark = channel.Cursor; }
+                        else { channel.Counter++; channel.Cursor = channel.Mark; }
+                        continue;
+                    case 126: channel.Start = 0; world.Variables[0] = 0; return null;
+                    case 127: channel.Cursor = channel.Start; channel.Counter++; continue;
+                    default: channel.Cursor++; return value;
+                }
+            }
+            throw new InvalidOperationException($"the actor sequence at {channel.Start:X4} reaches no value");
+
+            int Offset(int address, int length)
+            {
+                int offset = EventSlot.OffsetOf((ushort)address);
+                if (offset < EventSlot.ScriptStart || offset >= length)
+                    throw new InvalidOperationException($"an actor sequence byte at {address:X4} lies outside slot {slot.Index}'s valid image");
+                return offset;
+            }
+        }
+    }
 }
