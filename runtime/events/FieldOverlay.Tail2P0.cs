@@ -11,6 +11,133 @@ public sealed partial class FieldOverlay
 {
     // Task record halfwords are RecordWords[record, n] (FieldOverlay.TailP1.cs), the one owner.
 
+    /// <summary>
+    /// An inline toggle whose start sets one record halfword (slot 112: +4 = 384; slot 109: +4 = 0): a running task
+    /// stops; otherwise the first free record starts it with halfword +2n = value (none free: the slot 109 copy writes
+    /// past the task table, not modelled).
+    /// </summary>
+    public void ToggleWithRecordHalf(int task, int n, short value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record >= 0) RecordWords[record, n] = value;
+    }
+
+    /// <summary>Slot 93's global word, stored by its toggle.</summary>
+    public int Slot93Value;
+
+    /// <summary>
+    /// The slot 93 toggle(task, value), 2 sites: a running task stops; otherwise the first free record starts it with
+    /// +4 = 0 and the value stored, and a value of 0 also sets var[18] = 180. None free: nothing.
+    /// </summary>
+    public void ToggleSlot93Task(FieldWorld world, int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record < 0) return;
+        Slot93Value = value;
+        RecordWords[record, 2] = 0;
+        if (value == 0) world.Variables[18] = 180;
+    }
+
+    /// <summary>
+    /// The slot 97 toggle(task, a, frames), 2 sites: a running task stops; otherwise the first free record starts it
+    /// with +4 = a, +6 = 4096 / frames and +8..+14 cleared. Frames 0 divides by zero and is rejected; with no free
+    /// record the retail code writes past the task table, not modelled.
+    /// </summary>
+    public void ToggleSlot97Task(int task, int a, int frames)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if ((short)frames == 0) throw new InvalidOperationException("the slot 97 toggle over 0 frames divides by zero");
+        int record = StartTask(task);
+        if (record < 0) return;
+        RecordWords[record, 2] = (short)a; RecordWords[record, 3] = (short)(4096 / (short)frames);
+        for (int n = 4; n < 8; n++) RecordWords[record, n] = 0;
+    }
+
+    /// <summary>Slot 39's three global words: two cleared and one set to -256 when its task starts.</summary>
+    public int Slot39A, Slot39B, Slot39C;
+
+    /// <summary>The slot 39 start(task): the first free record starts the task (none: nothing) and the globals become 0, 0, -256.</summary>
+    public void StartSlot39Task(int task)
+    {
+        if (StartTask(task) < 0) return;
+        Slot39A = 0; Slot39B = 0; Slot39C = -256;
+    }
+
+    /// <summary>
+    /// The slot 51 start(task, value): the first free record starts the task with +4 = value and +6, +10, +12, +14
+    /// cleared (none free: the retail code writes those halfwords at address 4, not modelled).
+    /// </summary>
+    public void StartSlot51Task(int task, int value)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        RecordWords[record, 2] = (short)value; RecordWords[record, 3] = 0;
+        RecordWords[record, 5] = 0; RecordWords[record, 6] = 0; RecordWords[record, 7] = 0;
+    }
+
+    /// <summary>Slot 88's three global words.</summary>
+    public int Slot88A, Slot88B, Slot88C;
+
+    /// <summary>The slot 88 toggle(task, a, b): a running task stops; otherwise, when a record is free, it starts with the words a, b, 0.</summary>
+    public void ToggleSlot88Task(int task, int a, int b)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot88A = a; Slot88B = b; Slot88C = 0;
+    }
+
+    /// <summary>Slot 58's two global words that its area test reads (written by other slot 58 code; the values at load are not established).</summary>
+    public int Slot58A, Slot58B;
+
+    /// <summary>The slot 58 area test: 1 when <see cref="Slot58A"/> is in 544..640 and <see cref="Slot58B"/> in 368..464 (unsigned range checks), otherwise 0.</summary>
+    public int InSlot58Area() => (uint)(Slot58A - 544) < 97 && (uint)(Slot58B - 368) < 97 ? 1 : 0;
+
+    /// <summary>Slot 57's second global word, cleared by its stop routine.</summary>
+    public int Slot57Word2;
+
+    /// <summary>The slot 57 stop(task): the first record running the task is freed and <see cref="Slot57Word2"/> cleared; none: nothing.</summary>
+    public void StopSlot57Task(int task)
+    {
+        int record = FindTask((short)task);
+        if (record < 0) return;
+        Tasks[record] = 0;
+        Slot57Word2 = 0;
+    }
+
+    /// <summary>The slot 43 routine: every running record is freed.</summary>
+    public void StopAllTasks() => Array.Clear(Tasks);
+
+    /// <summary>Slot 24's global word, stored by its start routine.</summary>
+    public int Slot24Value;
+
+    /// <summary>The slot 24 start(task, value): the first free record starts the task and the value is stored; no free record: neither.</summary>
+    public void StartSlot24Task(int task, int value)
+    {
+        if (StartTask(task) >= 0) Slot24Value = value;
+    }
+
+    /// <summary>
+    /// The globals of the common flag-1017 task (17 slots, handler fingerprint 0x5d5b1e1019f17ccf in 76 table entries):
+    /// the value (8 bytes before the block), and the block's six halfwords +0..+10.
+    /// </summary>
+    public short Flag1017Value;
+    public readonly short[] Flag1017Block = new short[6];
+
+    /// <summary>
+    /// The flag-1017 launcher(task, value), one site in each of 17 slots: unless story flag 1017 is set or the task
+    /// runs, the first free record starts it (none: nothing), the block becomes 0, 0, 0, 1, 88, 32 and the value is
+    /// stored. The routine's 17 copies differ only in their link addresses.
+    /// </summary>
+    public void StartFlag1017Task(FieldWorld world, int task, int value)
+    {
+        if (world.Flags[1017] != 0 || FindTask(task) >= 0 || StartTask(task) < 0) return;
+        Flag1017Block[0] = 0; Flag1017Block[1] = 0; Flag1017Block[2] = 0;
+        Flag1017Block[3] = 1; Flag1017Block[4] = 88; Flag1017Block[5] = 32;
+        Flag1017Value = (short)value;
+    }
+
     /// <summary>Slot 46's globals: a word set to 24 and a byte cleared when its routine starts the task.</summary>
     public int Slot46Word;
     public byte Slot46Byte;

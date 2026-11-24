@@ -44,6 +44,20 @@ public sealed partial class FieldWorld
     /// </summary>
     public short Block9C0A = 128, Block9C0E = 128;
 
+    /// <summary>Byte +119 of the engine block at service-table entry 0xAC, which the slot 77 routine clears; its meaning is not established.</summary>
+    public byte BlockAC77;
+
+    /// <summary>The engine block at service-table entry 0x98: byte +0 (an armed flag), byte +1 and halfword +2. Their meaning is not established.</summary>
+    public byte Block98Armed, Block98Byte1;
+    public short Block98Half2;
+
+    /// <summary>The slot 39 routine: unless the 0x98 block is armed, it arms it, clears byte +1 and sets +2 to 10.</summary>
+    public void ArmBlock98()
+    {
+        if (Block98Armed != 0) return;
+        Block98Armed = 1; Block98Byte1 = 0; Block98Half2 = 10;
+    }
+
     /// <summary>
     /// The halfword at +0x27D4 of the block the G+0x818 block points to at +0x78. The slot 36 routine copies whether it
     /// is non-zero into a variable; its meaning is not established.
