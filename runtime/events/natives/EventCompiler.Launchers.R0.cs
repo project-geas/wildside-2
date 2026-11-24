@@ -61,18 +61,14 @@ public sealed partial class EventCompiler
     /// Slot 80's order check 0x77ccf2763d46a9ed (1 site): var[0] = 0; when slot 80's effect list is full (its count,
     /// <see cref="FieldOverlay.EffectCount"/>, is 6), var[0] = 1 at the first entry whose actor
     /// (<see cref="FieldOverlay.EffectActors"/>) differs from the slot's table of six halfwords and 2 when all match. The
-    /// table's address is built by the routine's fourth and fifth instructions (lui, addiu) and it is read from the
+    /// table's address is built by the routine's fourth and fifth instructions (lui, addiu; <see cref="EventSlot.BuiltAddress"/>) and it is read from the
     /// installed slot when the call is compiled.
     /// </summary>
     [EventNative("slot80.order_check", 0x77ccf2763d46a9ed)]
     private void Slot80OrderCheck(EventNativeCall call)
     {
         var image = Slot.Image.Span;
-        uint lui = BinaryPrimitives.ReadUInt32LittleEndian(image[(int)(call.Address + 0x0C - EventSlot.Base)..]);
-        uint addiu = BinaryPrimitives.ReadUInt32LittleEndian(image[(int)(call.Address + 0x10 - EventSlot.Base)..]);
-        if (lui >> 26 != 15 || addiu >> 26 != 9) throw Fail(EventFault.BadOperand, $"slot80.order_check at {call.Address:X8} does not build its table address");
-        int table = (int)(unchecked((lui << 16) + (uint)(short)addiu) - EventSlot.Base);
-        if (table < EventSlot.ScriptStart || table + 12 > Slot.ValidLength) throw Fail(EventFault.BadOperand, "slot80.order_check's table lies outside the slot's valid image");
+        int table = Slot.BuiltAddress(call.Address + 0x0C, call.Address + 0x10, 12);
         var order = new short[6];
         for (int i = 0; i < order.Length; i++) order[i] = BinaryPrimitives.ReadInt16LittleEndian(image[(table + 2 * i)..]);
         NativeEffect(call, 0, (world, _) =>

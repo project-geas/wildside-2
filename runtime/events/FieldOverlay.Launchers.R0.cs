@@ -672,9 +672,7 @@ public sealed partial class FieldOverlay
 
 public sealed partial class FieldWorld
 {
-    /// <summary>Field state (G+0x818) byte +0x01 and halfword +0x02, written with +0x00 by slot 76's leader restore. Meaning not established.</summary>
-    public byte FieldState01;
-    /// <inheritdoc cref="FieldState01"/>
+    /// <summary>Field state (G+0x818) halfword +0x02, written with +0x00 (<see cref="FieldState00"/>, <see cref="FieldState01"/>) by slot 76's leader restore. Meaning not established.</summary>
     public short FieldState02;
 
     /// <summary>
