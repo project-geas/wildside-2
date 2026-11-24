@@ -38,6 +38,8 @@ public partial class RetailContent : Node
         _title = null;
         _menuSkin = null;
         _menuText = null;
+        _characterSelect = null;
+        _prologues = null;
     }
 
     private TitleArt? _title;
@@ -56,6 +58,17 @@ public partial class RetailContent : Node
     /// <summary>The start menu's words, read from the installed WILDARM2.EXE on first use.</summary>
     public MenuText MenuText => _menuText ??= MenuText.Decode(System.IO.File.ReadAllBytes(
         System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), MenuText.File)));
+
+    private CharacterSelectArt? _characterSelect;
+    private IReadOnlyList<PrologueStart>? _prologues;
+
+    /// <summary>The CHARACTER SELECT pictures, decoded from the installed UTIL.OVR on first use.</summary>
+    public CharacterSelectArt CharacterSelect => _characterSelect ??= CharacterSelectArt.Decode(System.IO.File.ReadAllBytes(
+        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), CharacterSelectArt.File)));
+
+    /// <summary>The three prologue starts, read from the installed WILDARM2.EXE on first use.</summary>
+    public IReadOnlyList<PrologueStart> Prologues => _prologues ??= PrologueStart.Decode(System.IO.File.ReadAllBytes(
+        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), PrologueStart.File)));
 
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>

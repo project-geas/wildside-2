@@ -14,12 +14,15 @@ converted first (`chdman extractcd -i disc.chd -o disc.cue`).
 Disc verification and installation are done. Both discs report the volume `WILDARMS2`; they are told apart by their
 boot lines (`SCUS_944.84`, `SCUS_944.98`). Each disc's 40 files (21 data files, 16 IXA streams and 3 STR movies)
 are verified and kept in `disc1/` and `disc2/`. A disc chosen in the wrong place is named as such. Once installed, the
-game plays the opening movie from disc 1 (Start skips it) through wol-engine's native STR player, which reads the
-installed raw sectors directly. The title screen follows: its 640 by 480 picture, the blinking PUSH START BUTTON
-sprite and the menu's letters are decoded from disc 1's OPENING.EXE (LZSS-compressed pictures with their palette).
-Start opens the menu: NEW GAME, CONTINUE and an added SETTINGS, which opens the shared engine's display and graphics
-panel and a master volume. NEW GAME and CONTINUE go no further yet. PUSH START BUTTON's place and blink rate and the
-menu's place, size and colours have not been compared with the retail game yet.
+game shows the title screen: its 640 by 480 picture, the blinking PUSH START BUTTON sprite and the menu's letters are
+decoded from disc 1's OPENING.EXE (LZSS-compressed pictures with their palette). Start opens the menu: Load, New Game,
+MEMORY CARD Management and an added Settings, which opens the shared engine's display and graphics panel and a master
+volume. New Game asks its question, then plays the opening movie from disc 1 through wol-engine's native STR player,
+which reads the installed raw sectors directly (Start skips it), then CHARACTER SELECT: the cards of Ashley, Brad and
+Lilka on a turning ring over its background, all decoded from UTIL.OVR's picture pack (a palette and an LZSS 8-bit
+picture each). The chosen character's prologue start (event slot 70, 24 or 1, with its scenario words, read from
+WILDARM2.EXE) is the title sequence's result, which the field starts. Load goes no further yet. The title, menu and
+character select match retail footage.
 
 ## Build
 
@@ -50,7 +53,8 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 ```
 
 ```sh
-# The title driven with pad input: movie skip, blinking PUSH START BUTTON, menu movement, settings and return.
+# The title driven with pad input: blinking PUSH START BUTTON, menu movement, settings and return, the new game
+# question, the movie and its skip, and CHARACTER SELECT: ring turns and the choice of each character's prologue.
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/title_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-title
 ```
 
