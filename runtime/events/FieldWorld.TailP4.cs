@@ -151,4 +151,13 @@ public sealed partial class FieldWorld
     /// retail approximation is not reproduced.
     /// </summary>
     public static int Atan2(int y, int x) => (int)Math.Round(Math.Atan2(y, x) * 2048 / Math.PI);
+    /// <summary>
+    /// The word at service-table entry 0x14 that the overlay's entry dispatcher passes to every task handler as its third
+    /// argument. The slot 38 shake handler uses it as an index into {-1, 1}, so it is 0 or 1 during the field; that it
+    /// alternates every frame is suggested by that use but not established. The field scene sets it.
+    /// </summary>
+    public int HandlerPhase;
+
+    /// <summary>Byte 0 of the block service-table entry 0x7C points to, which slot 72's periodic task writes. Meaning not established.</summary>
+    public byte SignalByte7C;
 }

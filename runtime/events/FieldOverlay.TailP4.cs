@@ -927,4 +927,39 @@ public sealed partial class FieldOverlay
         }
         if (record >= 0) RecordWords[record, 3] = 0;
     }
+    // ---- handlers --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The handler of C0101's task (slot 38): adds the record's amplitude (+0x0A) times -1 when
+    /// <see cref="FieldWorld.HandlerPhase"/> is 0, or +1 when it is 1, to the display's x offset (a byte, wrapping); the
+    /// task runs until C0101 stops it. Established from the handler's code (the user's allowed last resort): it indexes
+    /// a two-entry table {-1, 1} on its stack with the dispatcher's third argument; any other value reads past the table
+    /// and is rejected here.
+    /// </summary>
+    [FieldTaskHandler("display.shake_x", 0xa288b0321934044aul)]
+    internal bool HorizontalShakeHandler(FieldWorld world, int record)
+    {
+        int sign = world.HandlerPhase switch
+        {
+            0 => -1,
+            1 => 1,
+            _ => throw new InvalidOperationException($"the slot 38 shake handler indexes {{-1, 1}} with {world.HandlerPhase}"),
+        };
+        world.DisplayX = (sbyte)(world.DisplayX + sign * RecordWords[record, 5]);
+        return true;
+    }
+
+    /// <summary>
+    /// The handler of C0166's task (slot 72): on each frame where the counter (+0x04, starting at C0166's c) is 0 the
+    /// low byte of a (+0x00) is written to <see cref="FieldWorld.SignalByte7C"/>; then the counter goes up by one and
+    /// wraps to 0 when it reaches b (+0x08). So the byte is written every b frames. The task runs until it is stopped.
+    /// </summary>
+    [FieldTaskHandler("slot72.periodic_signal", 0xa74e6d338ad85b3bul)]
+    internal bool Slot72Handler(FieldWorld world, int record)
+    {
+        if (Slot72Word4 == 0) world.SignalByte7C = (byte)Slot72Word0;
+        Slot72Word4++;
+        if (Slot72Word8 == Slot72Word4) Slot72Word4 = 0;
+        return true;
+    }
 }

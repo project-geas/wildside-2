@@ -448,4 +448,40 @@ public sealed partial class EventCompiler
         var edit = new ClutEdit((short)a[0], (short)a[1], SemiTransparent: false);
         return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EditClut(edit));
     }));
+    /// <summary>
+    /// C0107(step) (slot 28, 18 sites, steps 1..8): a room-state routine. Step 2 sets story flag 51, 4 sets 53, 7 sets
+    /// 56 and 8 sets 55. Step 3 sets flag 52; then, when flag 53 is set, clears <see cref="FieldActor.Word1E"/> of
+    /// actors 43, 44, 45, 31, 34 and 35, and of actors 30, 32 and 33 when flags 57, 58 and 59 are set; when flag 53 is
+    /// clear it clears flags 57, 58 and 59 instead. Step 5 moves actor 50 to x 0x11000, z 0xD000 when flag 62 is set,
+    /// actor 53 to 0xF000, 0x5000 when flag 63 is, and actor 56 to 0x17000, 0x5000 when flag 64 is. Other steps do
+    /// nothing. Established from the routine's code (the user's allowed last resort); actors 31, 34 and 35 come from a
+    /// three-halfword table in the slot's data.
+    /// </summary>
+    [EventNative("slot28.room_step", 0x7cd79a2072b864f1)]
+    private void Slot28RoomStep(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        switch ((short)(a[0] - 2))
+        {
+            case 0: world.Flags[51] = 1; break;
+            case 1:
+                world.Flags[52] = 1;
+                if (world.Flags[53] != 0)
+                {
+                    foreach (int id in (ReadOnlySpan<int>)[43, 31, 44, 34, 45, 35]) world.Actor(id).Word1E = 0;
+                    if (world.Flags[57] != 0) world.Actor(30).Word1E = 0;
+                    if (world.Flags[58] != 0) world.Actor(32).Word1E = 0;
+                    if (world.Flags[59] != 0) world.Actor(33).Word1E = 0;
+                }
+                else world.Flags[57] = world.Flags[58] = world.Flags[59] = 0;
+                break;
+            case 2: world.Flags[53] = 1; break;
+            case 3:
+                if (world.Flags[62] != 0) { var p = world.Actor(50).Position; p.X = 0x11000; p.Z = 0xD000; }
+                if (world.Flags[63] != 0) { var p = world.Actor(53).Position; p.X = 0xF000; p.Z = 0x5000; }
+                if (world.Flags[64] != 0) { var p = world.Actor(56).Position; p.X = 0x17000; p.Z = 0x5000; }
+                break;
+            case 5: world.Flags[56] = 1; break;
+            case 6: world.Flags[55] = 1; break;
+        }
+    });
 }
