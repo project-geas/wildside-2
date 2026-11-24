@@ -319,6 +319,7 @@ public partial class EventContracts : Node
         MessageChecks();
         TailP2Checks();
         TailP4Checks();
+        R1Checks();
         return _checks;
     }
 
