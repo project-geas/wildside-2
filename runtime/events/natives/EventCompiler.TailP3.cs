@@ -184,4 +184,36 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("name_card", 0x6fcc76795a40639c)]
     private void NameCardLauncher(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
+
+    /// <summary>C0024 leader_touched_word(): see <see cref="FieldWorld.LeaderTouchedWord"/>; the value goes to the result register.</summary>
+    [EventNative("leader.touched_word", 0x9b69d3e6875016c8)]
+    private void LeaderTouchedWord(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.LeaderTouchedWord());
+
+    /// <summary>C0259 leader_byte_15_to_var0(): var[0] = partition 2's <see cref="FieldWorld.LeaderByte15"/> (signed).</summary>
+    [EventNative("leader.byte15_to_var0", 0x8202c180f4cacf3e)]
+    private void LeaderByte15ToVar0(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Variables[0] = world.LeaderByte15);
+
+    /// <summary>C0263 game_word_0_clear(): <see cref="FieldWorld.GameWord00"/> = 0.</summary>
+    [EventNative("game.word0_clear", 0x9c73775733c5b5e8)]
+    private void GameWord0Clear(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.GameWord00 = 0);
+
+    /// <summary>
+    /// C0326 party_set_first(member): the byte G+0x20 + 6 × scenario, the first place of the current scenario's party
+    /// (<see cref="FieldWorld.PartyMembers"/>), becomes the member (8 bits). The routine writes nothing else (no reload request). Slot 32 passes 0, 9 and 10.
+    /// </summary>
+    [EventNative("party.set_first", 0xcdad08e9adfa0786)]
+    private void PartySetFirst(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.PartyMembers[world.Scenario * FieldWorld.PartySize] = (sbyte)a[0]);
+
+    /// <summary>C0373 task_toggle_clear(task): toggles the task; starting clears record word +0x04 (<see cref="FieldOverlay.RecordWords"/>).</summary>
+    [EventNative("task.toggle_clear", 0xe811990b821f82bd)]
+    private void TaskToggleClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        int record = world.Overlay.ToggleTask(a[0]);
+        if (record >= 0) world.Overlay.RecordWords[record, 2] = 0;
+    });
+
+    /// <summary>C0405 actor_clear_49(actor): partition 1's <see cref="FieldActor.Byte49"/> = 0; the actor id is taken as 16 bits.</summary>
+    [EventNative("actor.clear_49", 0x30063cbf797d4873)]
+    private void ActorClearByte49(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor((short)a[0]).Byte49 = 0);
 }

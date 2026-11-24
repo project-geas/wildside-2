@@ -815,6 +815,35 @@ public sealed partial class FieldWorld
     public readonly List<TaskObject> TaskObjects = new();
 }
 
+public sealed partial class FieldWorld
+{
+    /// <summary>
+    /// Half-word +0x20 of the leader's record (the block G+0x810 points to): when positive, the 1-based table index of an
+    /// actor that leader_touched_word reads. Its meaning (an actor the leader is in contact with is likely) is not established.
+    /// </summary>
+    public short LeaderWord20;
+
+    /// <summary>G+0x00 (32 bits), which game_word_0_clear clears. Its meaning is not established.</summary>
+    public int GameWord00;
+
+    /// <summary>
+    /// leader_touched_word(): when <see cref="LeaderWord20"/> n is positive, <see cref="FieldActor.ObjectWord0C"/> of table
+    /// entry n - 1 (sign-extended); otherwise 0.
+    /// </summary>
+    public int LeaderTouchedWord()
+    {
+        if (LeaderWord20 <= 0) return 0;
+        if (LeaderWord20 > Actors.Count) throw new InvalidOperationException($"the leader's +0x20 names entry {LeaderWord20} of {Actors.Count}");
+        return Actors[LeaderWord20 - 1].ObjectWord0C;
+    }
+}
+
+public sealed partial class FieldActor
+{
+    /// <summary>Half-word +0x0C of the object the entry points to at +0x00 (next to <see cref="Id"/> at +0x0A). Its meaning is not established.</summary>
+    public short ObjectWord0C;
+}
+
 /// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
 public enum TaskPrimitiveKind : byte
 {

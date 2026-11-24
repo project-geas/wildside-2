@@ -154,5 +154,11 @@ public partial class EventContracts
         int burstFrames = 1;
         while (overlay.Slot35BurstHandler(world, 0)) burstFrames++;
         Expect(burstFrames == 19 && world.DisplayX == 0 && overlay.BurstStarted == 0, "11 shaking frames, a turn, 6 more and a reset, then the task ends: " + burstFrames);
+        // The leader's touched entry.
+        world = new FieldWorld();
+        world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 2, ObjectWord0C = -7 }]);
+        Expect(world.LeaderTouchedWord() == 0, "no touched entry reads 0");
+        world.LeaderWord20 = 2;
+        Expect(world.LeaderTouchedWord() == -7, "a touched entry reads its object's +0x0C");
     }
 }
