@@ -44,4 +44,41 @@ public sealed partial class EventCompiler
     /// <summary>Slot 52 toggle(task, a, b, c, d), 8 sites: see <see cref="FieldOverlay.ToggleSlot52"/>.</summary>
     [EventNative("slot52.toggle", 0x6aef71ccff7a3568)]
     private void Slot52Toggle(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.ToggleSlot52(a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>swirl_toggle(task, x, y, z), 6 sites in slots 15 and 33: see <see cref="FieldOverlay.ToggleSwirl"/>.</summary>
+    [EventNative("swirl.toggle", 0x33b4a07b639303da)]
+    private void SwirlToggle(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.ToggleSwirl(world, a[0], a[1], a[2], a[3]));
+
+    /// <summary>tint_toggle(task, a, b, red, green, blue), 5 sites in slots 55 and 77: see <see cref="FieldOverlay.ToggleTint"/>.</summary>
+    [EventNative("tint.toggle", 0x15d37444aba41d2e)]
+    private void TintToggle(EventNativeCall call) => NativeEffect(call, 6, (world, a) => world.Overlay.ToggleTint(a[0], a[1], a[2], a[3], a[4], a[5]));
+
+    /// <summary>Slot 113 actor_task(task, actor, value), 5 sites: see <see cref="FieldOverlay.StartSlot113Task"/>.</summary>
+    [EventNative("slot113.actor_task", 0x45f1062b06866187)]
+    private void Slot113ActorTask(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartSlot113Task(world, a[0], a[1], a[2]));
+
+    /// <summary>Slot 5 flags_inverted(actor, clear, low, high, word50), 5 sites: see <see cref="FieldActor.ChangeFlagsInverted"/> (the actor by id, 16 bits).</summary>
+    [EventNative("slot5.flags_inverted", 0xa71ca5d4c9677fad)]
+    private void Slot5FlagsInverted(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Actor((short)a[0]).ChangeFlagsInverted(a[1], a[2], a[3], a[4]));
+
+    /// <summary>set_party(a, b, c, d, e, f), 5 sites in slots 7, 39, 40 and 69: see <see cref="FieldWorld.SetScenarioParty"/>.</summary>
+    [EventNative("party.set_scenario", 0x68bf5afb88869f65)]
+    private void SetScenarioParty(EventNativeCall call) => NativeEffect(call, 6, (world, a) => world.SetScenarioParty(a));
+
+    /// <summary>Slot 14 room_setup(), 6 sites: see <see cref="FieldWorld.Slot14RoomSetup"/>.</summary>
+    [EventNative("slot14.room_setup", 0x230a2b89c7810319)]
+    private void Slot14RoomSetup(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Slot14RoomSetup());
+
+    /// <summary>Slot 92 take_pair(), 1 site: see <see cref="FieldWorld.TakeGamePair"/>.</summary>
+    [EventNative("slot92.take_pair", 0x90b27202f5fdc6d4)]
+    private void Slot92TakePair(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.TakeGamePair());
+
+    /// <summary>A copy of task_toggle (stop the record running the id, else start it in the first free one), 4 sites in slot 69: <see cref="FieldOverlay.ToggleTask"/>.</summary>
+    [EventNative("task.toggle_r1", 0x956f6168b8b5b24d)]
+    private void TaskToggleR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTask(a[0]));
+
+    /// <summary>A copy of task_stop (free the first record running the id), 3 sites in slot 31: <see cref="FieldOverlay.StopTask"/>.</summary>
+    [EventNative("task.stop_r1", 0xc553000739b465ab)]
+    private void TaskStopR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopTask(a[0]));
 }

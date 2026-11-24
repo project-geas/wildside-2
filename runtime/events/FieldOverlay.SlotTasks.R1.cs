@@ -294,6 +294,62 @@ public sealed partial class FieldOverlay
         if (StartTask(task) < 0) return;
         Slot52Phase = 0; Slot52Values[0] = a; Slot52Values[1] = b; Slot52Values[2] = c; Slot52Values[3] = d; Slot52Step = 4;
     }
+
+    // ---- slots 15 and 33: swirl (0x33b4a07b639303da) -------------------------------------------------------------------
+
+    /// <summary>The swirl's overlay globals: a counter (+0), the centre (+4..+8), a word (+12), a radius-like 2048 (+16), eight angles (+20..) and eight spins (+52..).</summary>
+    public int SwirlCounter, SwirlWord12, SwirlSize;
+    public short SwirlX, SwirlY, SwirlZ;
+    public readonly int[] SwirlAngles = new int[8], SwirlSpins = new int[8];
+
+    /// <summary>
+    /// swirl_toggle(task, x, y, z) (0x33b4a07b639303da), 6 sites in slots 15 and 33: a running task stops; otherwise the
+    /// first free record starts it (none free: nothing) with the counter 0, the centre, +12 = 0, +16 = 2048, eight angles
+    /// a, a + 512, … from a = random(4096), and spins of 32 and -32 alternately (even entries 32).
+    /// </summary>
+    public void ToggleSwirl(FieldWorld world, int task, int x, int y, int z)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        SwirlCounter = 0; SwirlX = (short)x; SwirlY = (short)y; SwirlZ = (short)z; SwirlWord12 = 0; SwirlSize = 2048;
+        int angle = world.NextRandom(4096);
+        for (int i = 0; i < 8; i++) { SwirlAngles[i] = angle + 512 * i; SwirlSpins[i] = (i & 1) != 0 ? -32 : 32; }
+    }
+
+    // ---- slots 55 and 77: tint (0x15d37444aba41d2e) --------------------------------------------------------------------
+
+    /// <summary>The tint's overlay globals: three colour bytes (+0..+2) and two halfwords (+4, +6).</summary>
+    public byte TintRed, TintGreen, TintBlue;
+    public short TintWord4, TintWord6;
+
+    /// <summary>
+    /// tint_toggle(task, a, b, red, green, blue) (0x15d37444aba41d2e), 5 sites in slots 55 and 77: a running task stops;
+    /// otherwise the first free record starts it (none free: nothing) with the colour and the two halfwords a and b.
+    /// </summary>
+    public void ToggleTint(int task, int a, int b, int red, int green, int blue)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        TintRed = (byte)red; TintGreen = (byte)green; TintBlue = (byte)blue; TintWord4 = (short)a; TintWord6 = (short)b;
+    }
+
+    // ---- slot 113: actor task (0x45f1062b06866187) ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 113 actor_task(task, actor, value) (0x45f1062b06866187), 5 sites: the first free record starts the task (no
+    /// check that it runs; none free: nothing) with the actor (+4), the value (+6), 0 (+8), the actor's x and z divided by
+    /// 256 toward zero (+10, +14; the actor looked up by |actor|) and random(2) + 1 (+12).
+    /// </summary>
+    public void StartSlot113Task(FieldWorld world, int task, int actor, int value)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        var position = world.Actor(Math.Abs(actor)).Position;
+        RecordWords[record, 5] = (short)(position.X / 256);
+        RecordWords[record, 7] = (short)(position.Z / 256);
+        RecordWords[record, 6] = (short)(world.NextRandom(2) + 1);
+        RecordWords[record, 2] = (short)actor; RecordWords[record, 3] = (short)value; RecordWords[record, 4] = 0;
+    }
 }
 
 /// <summary>Partition-R1 members of the actor table entries' blocks.</summary>
@@ -301,10 +357,80 @@ public sealed partial class FieldActor
 {
     /// <summary>Motion player +0x20 and +0x22 (s16): the level slot 117's motion blend moves between 0 and 8192, and the word it holds at 8192. Their effect is in the executable and is not established.</summary>
     public short MotionWord20, MotionWord22;
+
+    /// <summary>
+    /// Slot 5 flags_inverted(actor, clear, low, high, word50) (0xa71ca5d4c9677fad): sets bit 8 of <see cref="Flags50"/>;
+    /// then when the low 16 bits of <paramref name="clear"/> are non-zero, clears <c>(int)(short)high | low &lt;&lt; 16</c>
+    /// from <see cref="Flags"/> and <paramref name="word50"/> from <see cref="Flags50"/>; otherwise sets
+    /// <c>high &lt;&lt; 16 | (int)(short)low</c> in <see cref="Flags"/> and <paramref name="word50"/> in
+    /// <see cref="Flags50"/>. (Unlike <see cref="ChangeFlags"/>, a non-zero second argument clears, and the clearing mask
+    /// takes the halves the other way round.)
+    /// </summary>
+    public void ChangeFlagsInverted(int clear, int low, int high, int word50)
+    {
+        Flags50 |= 8;
+        if ((short)clear != 0)
+        {
+            Flags &= ~((uint)(int)(short)high | (uint)low << 16);
+            Flags50 = (ushort)(Flags50 & ~word50);
+        }
+        else
+        {
+            Flags |= (uint)high << 16 | (uint)(int)(short)low;
+            Flags50 = (ushort)(Flags50 | word50);
+        }
+    }
 }
 
 public sealed partial class FieldWorld
 {
     /// <summary>Byte +1 of the request block <see cref="ServiceByte7C"/> is byte +0 of: slot 85's lightning writes 46 (thunder, by its moment) into it.</summary>
     public byte ServiceByte7C1;
+
+    /// <summary>
+    /// G+0x380 and G+0x386 (s16): two game-state halfwords slot 92's take_pair hands to var[0] and var[1] and then sets to
+    /// -1. What writes them is in the executable and is not established; their value at a new game is taken as 0.
+    /// </summary>
+    public short GameWord380, GameWord386;
+
+    /// <summary>Slot 92 take_pair() (0x90b27202f5fdc6d4): var[0] = <see cref="GameWord380"/>, var[1] = <see cref="GameWord386"/>, then both become -1.</summary>
+    public void TakeGamePair()
+    {
+        Variables[0] = GameWord380; Variables[1] = GameWord386;
+        GameWord380 = -1; GameWord386 = -1;
+    }
+
+    /// <summary>
+    /// Slot 7 set_party(a, b, c, d, e, f) (0x68bf5afb88869f65), 5 sites in slots 7, 39, 40 and 69: the six places of the
+    /// current scenario's member list (<see cref="PartyMembers"/>) take the low bytes of the six arguments (-1 empty).
+    /// </summary>
+    public void SetScenarioParty(int[] members)
+    {
+        if (Scenario < 0 || Scenario >= Scenarios) throw new IndexOutOfRangeException($"scenario {Scenario} is outside 0..{Scenarios - 1}.");
+        for (int i = 0; i < PartySize; i++) PartyMembers[Scenario * PartySize + i] = (sbyte)members[i];
+    }
+
+    /// <summary>
+    /// Slot 14 room_setup() (0x230a2b89c7810319), 6 sites: by the current scenario's second progress half-word
+    /// (<see cref="ScenarioProgress"/>, signed): at 530, when flag 250 is set, actors 47 and 57 get entry +0x1E = 0; at
+    /// 532, when flag 244 is set, actors 53 and 54 lose their box size (<see cref="FieldActor.BoxSizeX"/>…), and then
+    /// either way actors 45 and 46 move by -8 script units in z.
+    /// </summary>
+    public void Slot14RoomSetup()
+    {
+        if (Scenario < 0 || Scenario >= ScenarioProgress.Length) throw new IndexOutOfRangeException($"scenario {Scenario} is outside 0..{ScenarioProgress.Length - 1}.");
+        switch ((short)ScenarioProgress[Scenario].Second)
+        {
+            case 530:
+                if (Flags[250] == 0) return;
+                Actor(47).Word1E = 0; Actor(57).Word1E = 0;
+                break;
+            case 532:
+                if (Flags[244] != 0)
+                    foreach (int id in (ReadOnlySpan<int>)[53, 54]) { var actor = Actor(id); actor.BoxSizeY = 0; actor.BoxSizeX = 0; actor.BoxSizeZ = 0; }
+                Actor(45).Position.Z += -8 << 8;
+                Actor(46).Position.Z += -8 << 8;
+                break;
+        }
+    }
 }

@@ -76,6 +76,40 @@ public sealed partial class FieldOverlay
         mesh.Red = red; mesh.Green = green; mesh.Blue = blue;
     }
 
+    /// <summary>
+    /// effect_move(index, x, y, z, frames, absolute) (0x5997a8afd482ea52), 4 sites in slots 100, 102 and 104: record
+    /// <paramref name="index"/>'s move ends at (x, y, z)·256 when <paramref name="absolute"/> (16 bits) is non-zero, else
+    /// at its position plus (x, y, z)·256 with the fourth end word 0; the frames (16 bits) are set, the counter cleared and
+    /// flag bit 4 set.
+    /// </summary>
+    public void MoveEffectMesh(int index, int x, int y, int z, int frames, int absolute)
+    {
+        var mesh = EffectMeshes[index];
+        if ((short)absolute != 0) { mesh.ToX = x << 8; mesh.ToY = y << 8; mesh.ToZ = z << 8; }
+        else { mesh.ToW = 0; mesh.ToX = mesh.X + (x << 8); mesh.ToY = mesh.Y + (y << 8); mesh.ToZ = mesh.Z + (z << 8); }
+        mesh.MoveFrames = (short)frames; mesh.MoveCounter = 0;
+        EffectRecordState[index] |= 0x10;
+    }
+
+    /// <summary>
+    /// effect_ramp(index, red, green, blue, frames) (0xf0047f25766463ce), 2 sites in slot 94: record
+    /// <paramref name="index"/>'s colour ramp starts from its current colour, with each step
+    /// (target·64 - colour·64) / frames (targets 16 bits, the division toward zero), the frames (16 bits), the counter
+    /// 0, and flag bit 3 set.
+    /// </summary>
+    public void RampEffectMesh(int index, int red, int green, int blue, int frames)
+    {
+        var mesh = EffectMeshes[index];
+        if ((short)frames == 0) throw new InvalidOperationException("an effect ramp of 0 frames divides by zero");
+        mesh.RampRed = (short)((((short)red << 6) - (mesh.Red << 6)) / (short)frames);
+        mesh.RampGreen = (short)((((short)green << 6) - (mesh.Green << 6)) / (short)frames);
+        mesh.RampBlue = (short)((((short)blue << 6) - (mesh.Blue << 6)) / (short)frames);
+        mesh.RampCounter = 0;
+        mesh.BaseRed = mesh.Red; mesh.BaseGreen = mesh.Green; mesh.BaseBlue = mesh.Blue;
+        mesh.RampFrames = (short)frames;
+        EffectRecordState[index] |= 0x08;
+    }
+
     /// <summary>The highest vertex index of the wave buffer (the retail buffer is a slot global; a quad that indexes past
     /// the rows the wave wrote would read stale entries, which faults here instead).</summary>
     private const int EffectWaveBufferLimit = 4096;

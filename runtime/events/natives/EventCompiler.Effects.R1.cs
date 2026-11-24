@@ -95,6 +95,16 @@ public sealed partial class EventCompiler
         });
     }
 
+    /// <summary>effect_move(index, x, y, z, frames, absolute), 4 sites in slots 100, 102 and 104: see <see cref="FieldOverlay.MoveEffectMesh"/>.</summary>
+    [EventNative("effect.move", 0x5997a8afd482ea52)]
+    private void EffectMove(EventNativeCall call) =>
+        NativeEffect(call, 6, (world, a) => world.Overlay.MoveEffectMesh(a[0], a[1], a[2], a[3], a[4], a[5]));
+
+    /// <summary>effect_ramp(index, red, green, blue, frames), 2 sites in slot 94: see <see cref="FieldOverlay.RampEffectMesh"/>.</summary>
+    [EventNative("effect.ramp", 0xf0047f25766463ce)]
+    private void EffectRamp(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Overlay.RampEffectMesh(a[0], a[1], a[2], a[3], a[4]));
+
     /// <summary>
     /// Slot 100 effect_scene(n), 2 sites (n compared as 16 bits): 0 and 1 clear var[17] and var[18], reset the effects
     /// and load record 0 with six quads, at y -54784 for 0 and 0 for 1.

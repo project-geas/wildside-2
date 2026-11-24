@@ -104,5 +104,30 @@ public partial class EventContracts
         world.Actor(5).Position.Set(-300, 600, 256);
         overlay.MarkSlot61(world, 24, 5, 3);
         Expect(overlay.Slot61Marks[0] is { Actor: 5, Value: 3, X: -1, Y: 2, Z: 1 }, "a mark keeps the actor's position in whole units, toward zero");
+
+        // Slot 5's inverted flags, the scenario party and slot 14's room setup.
+        var body = new FieldActor { Flags = 0xFFFF_FFFF, Flags50 = 0x00F0 };
+        body.ChangeFlagsInverted(1, 1, 2, 0x10);
+        Expect(body.Flags == ~0x0001_0002u && body.Flags50 == 0x00E8, "a non-zero second argument clears high | low << 16 and the word, after setting bit 8");
+        body.ChangeFlagsInverted(0, 64, 0, 0);
+        Expect((body.Flags & 64) != 0, "a zero second argument sets the flags");
+        world = TailWorld(0, 45, 46, 53, 54); overlay = world.Overlay;
+        world.Scenario = 1;
+        world.SetScenarioParty([0, 1, 2, -1, -1, -1]);
+        Expect(world.PartyMembers[6] == 0 && world.PartyMembers[8] == 2 && world.PartyMembers[9] == -1 && world.PartyMembers[0] == -1, "set_party fills the current scenario's list");
+        world.ScenarioProgress[1].Second = 532; world.Flags[244] = 1; world.Actor(53).BoxSizeX = 4;
+        world.Slot14RoomSetup();
+        Expect(world.Actor(53).BoxSizeX == 0 && world.Actor(45).Position.Z == -2048 && world.Actor(46).Position.Z == -2048, "room 532 clears boxes and moves actors 45 and 46");
+
+        // Effect move and ramp.
+        world = TailWorld(0); overlay = world.Overlay;
+        overlay.RunningSlot = DataSlot(0, 0, 0, 0, 0, 0, 0, 0);
+        overlay.LoadEffectMesh(0, 1, 0, data, data, data, 0x100, 0, 0, 100, 0, 0);
+        overlay.MoveEffectMesh(0, 4, 0, 0, 2, 0);
+        overlay.RampEffectMesh(0, 0, 0, 0, 4);
+        Expect(overlay.EffectRecordState[0] == 0x19 && overlay.EffectMeshes[0] is { ToX: 0x500, RampRed: -1600, RampFrames: 4 }, "the move and the ramp set their fields and flags");
+        for (int frame = 0; frame < 4; frame++) overlay.EffectMeshHandler(world, 0);
+        Expect(overlay.EffectMeshes[0] is { MoveCounter: 0, X: 0x500, Red: 25 } && (overlay.EffectRecordState[0] & 0x10) == 0,
+            "past its frames the move lands on its end; the ramp darkens by 25 a frame");
     }
 }
