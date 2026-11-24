@@ -588,36 +588,48 @@ public sealed partial class FieldOverlay
         return values;
     }
 
-    /// <summary>One of the three 36-byte entries of C0236: two 4-halfword blocks copied from slot data, then 1, 12, in use, 0x8000 and a value.</summary>
+    /// <summary>
+    /// One of slot 40's three 36-byte entries (base 0x80154D30 in slot 40): two 4-halfword blocks copied from slot data,
+    /// then 1, 12, the state (+24: 0 free, 1 in use, 2 released), 0x8000 and the key (+32). C0236 fills them and the
+    /// release routine (<see cref="ReleaseSlot40"/>) marks them; both routines index the same table, read in each one's
+    /// code (the user's allowed last resort).
+    /// </summary>
     public sealed class Slot40Entry
     {
         public readonly short[] From = new short[4], To = new short[4];
-        public int Word16, Word20, InUse, Word28, Value;
+        public int Word16, Word20, State, Word28, Key;
     }
 
     public readonly Slot40Entry[] Slot40Entries = [new(), new(), new()];
-    /// <summary>The overlay halfword C0236 sets once it has started its task, and record halfword +0x04 it clears.</summary>
-    public short Slot40Started;
 
     /// <summary>
-    /// C0236(task, value, from, to) (slot 40, 6 sites): unless <see cref="Slot40Started"/> is set, starts the task in a
-    /// free record (clearing its +0x04), sets it and frees the three entries. The first free entry copies four halfwords
-    /// from each script address and takes 1, 12, in use, 0x8000 and the value; none free: nothing. (When the task was
-    /// already started the retail routine clears +0x04 of an uninitialised pointer; that write is not reproduced.)
+    /// C0236(task, key, from, to) (slot 40, 6 sites, task 11): unless the task's latch (<see cref="TaskLatch"/>, the
+    /// slot 40 halfword task_stop_unlatch(11) clears) is set, starts the task in a free record (clearing its +0x04),
+    /// sets the latch and frees the three entries. The first free entry copies four halfwords from each script address
+    /// and takes 1, 12, state 1, 0x8000 and the key; none free: nothing. (When the task was already started the retail
+    /// routine clears +0x04 of an uninitialised pointer; that write is not reproduced.)
     /// </summary>
-    public void StartSlot40Entry(EventSlot slot, int task, int value, int from, int to)
+    public void StartSlot40Entry(EventSlot slot, int task, int key, int from, int to)
     {
-        if (Slot40Started == 0 && StartTask(task) is var record and >= 0)
+        int latch = IdIndex(task);
+        if (TaskLatch[latch] == 0 && StartTask(task) is var record and >= 0)
         {
-            Slot40Started = 1;
-            foreach (var entry in Slot40Entries) entry.InUse = 0;
+            TaskLatch[latch] = 1;
+            foreach (var entry in Slot40Entries) entry.State = 0;
             RecordWords[record, 2] = 0;
         }
-        var free = Array.Find(Slot40Entries, entry => entry.InUse == 0);
+        var free = Array.Find(Slot40Entries, entry => entry.State == 0);
         if (free is null) return;
         SlotHalfwords(slot, from, 4, "C0236").CopyTo(free.From, 0);
         SlotHalfwords(slot, to, 4, "C0236").CopyTo(free.To, 0);
-        free.Word16 = 1; free.Word20 = 12; free.InUse = 1; free.Word28 = 0x8000; free.Value = value;
+        free.Word16 = 1; free.Word20 = 12; free.State = 1; free.Word28 = 0x8000; free.Key = key;
+    }
+
+    /// <summary>The slot 40 release(key): every entry of <see cref="Slot40Entries"/> whose key equals <paramref name="key"/> gets state 2.</summary>
+    public void ReleaseSlot40(int key)
+    {
+        foreach (var entry in Slot40Entries)
+            if (entry.Key == key) entry.State = 2;
     }
 
     /// <summary>One of the three 44-byte entries of C0235: a point from slot data, in use, 4096, 3840, 256, two zero words, two grey colours (0x80808080) and a zero word.</summary>

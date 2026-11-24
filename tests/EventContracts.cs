@@ -314,6 +314,7 @@ public partial class EventContracts : Node
         TaskChecks();
         TailP1Checks();
         TailP3Checks();
+        TailP0Checks();
         RegistryChecks();
         MessageChecks();
         TailP2Checks();
