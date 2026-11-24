@@ -188,4 +188,20 @@ public sealed partial class EventCompiler
     });
 
     private static readonly (int Flag, int Actor)[] Slot31Lamps = [(253, 131), (254, 132), (255, 133), (257, 134), (252, 135), (251, 136)];
+
+    /// <summary>task_toggle_cleared(id) clearing four record words: see <see cref="FieldOverlay.ToggleCleared"/>.</summary>
+    [EventNative("task.toggle_clear4", 0x4669f92d7b49b6bd)]
+    private void TaskToggleClear4(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleCleared(a[0], 4));
+
+    /// <summary>task_toggle_cleared(id) clearing two record words: see <see cref="FieldOverlay.ToggleCleared"/>.</summary>
+    [EventNative("task.toggle_clear2", 0x1cdb05dcac22addc)]
+    private void TaskToggleClear2(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleCleared(a[0], 2));
+
+    /// <summary>task_start_armed(id, value): see <see cref="FieldOverlay.StartArmed"/>.</summary>
+    [EventNative("task.start_armed", 0x019dd1e95c0c6cfe)]
+    private void TaskStartArmed(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartArmed(a[0], a[1]));
+
+    /// <summary>slot73_toggle(task, mode): see <see cref="FieldOverlay.ToggleSlot73"/>.</summary>
+    [EventNative("slot73.toggle", 0x8c5e1898bb7aeae4)]
+    private void Slot73Toggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot73(a[0], a[1]));
 }

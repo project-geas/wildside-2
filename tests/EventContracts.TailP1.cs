@@ -106,5 +106,15 @@ public partial class EventContracts
         world.Variables[9] = 3;
         overlay.StartLatchedClear(world, 4);
         Expect(overlay.TaskLatch[4] == 1 && world.Variables[9] == 0 && overlay.FindTask(4) == 2, "task_start_latched_clear latches and clears var[9]");
+
+        // Cleared-word toggles and the armed start.
+        world = TailWorld(0); overlay = world.Overlay;
+        overlay.StartWithArgument(5, 9); overlay.Tasks[0] = 0;
+        overlay.ToggleCleared(9, 2);
+        Expect(overlay.Tasks[0] == 9 && overlay.RecordWords[0, 2] == 0, "task_toggle_cleared starts the task with cleared record words");
+        overlay.ToggleCleared(9, 2);
+        Expect(overlay.FindTask(9) < 0, "and stops it on the next call");
+        overlay.StartArmed(6, 178);
+        Expect(overlay.TaskValue[6] == 178 && overlay.TaskValue2[6] == 1 && overlay.TaskCount2[6] == 0, "task_start_armed stores the value and arms the task");
     }
 }

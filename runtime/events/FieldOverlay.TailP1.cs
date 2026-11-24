@@ -502,4 +502,48 @@ public sealed partial class FieldOverlay
         if (entry < 0) return;
         Slot66Actors[entry] = (short)actor; Slot66Word2[entry] = 0; Slot66Values[entry] = (short)value;
     }
+
+    /// <summary>
+    /// task_toggle_cleared(id, words) (0x4669f92d7b49b6bd with 4 words, slot 65 task 9; 0x1cdb05dcac22addc with 2
+    /// words, slots 26 and 45): stops the id if it runs; otherwise starts it in the first free record and clears that
+    /// many record halfwords from +0x04. With no free record the retail routines still clear them through a null
+    /// record pointer; here nothing happens.
+    /// </summary>
+    public void ToggleCleared(int id, int words)
+    {
+        int running = FindTask(id);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(id);
+        if (record < 0) return;
+        for (int word = 2; word < 2 + words; word++) RecordWords[record, word] = 0;
+    }
+
+    /// <summary>
+    /// task_start_armed(id, value) (0x019dd1e95c0c6cfe, slot 50 task 6 with actors 178..182): starts the id in the first
+    /// free record (no check that it runs) and, when one was free, stores the value, clears the counter and sets the
+    /// second value word to 1.
+    /// </summary>
+    public void StartArmed(int id, int value)
+    {
+        if (StartTask(id) < 0) return;
+        int index = IdIndex(id);
+        TaskValue[index] = value; TaskCount2[index] = 0; TaskValue2[index] = 1;
+    }
+
+    /// <summary>Slot 73's 96 effect entries (12 bytes each); the launcher clears each entry's first halfword (its active word).</summary>
+    public readonly short[] Slot73Active = new short[96];
+
+    /// <summary>
+    /// slot73_toggle(task, mode) (0x8c5e1898bb7aeae4, task 4 with mode 0 or 1): stops the task if it runs; otherwise,
+    /// when a record is free, starts it, clears the 96 entries' active words and stores the mode as the task's value.
+    /// Its handler is fingerprint 0xbb29b793a5ba5d18.
+    /// </summary>
+    public void ToggleSlot73(int task, int mode)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Array.Clear(Slot73Active);
+        TaskValue[IdIndex(task)] = mode;
+    }
 }
