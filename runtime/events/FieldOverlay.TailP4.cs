@@ -27,6 +27,8 @@ public sealed partial class FieldOverlay
         public readonly int[] Phase = new int[2];
         public int ScaleX, ScaleY, ScaleZ, Radius;
         public short Word2E;
+        /// <summary>+0x2C: the curtain's wave angle, which the handler (<see cref="RingHandler"/>) lowers by 110 a frame; the launcher leaves it.</summary>
+        public short Word2C;
     }
 
     public readonly ActorRing Ring = new();
@@ -716,6 +718,8 @@ public sealed partial class FieldOverlay
     public sealed class Slot47Entry
     {
         public short Actor, Value, Word4, Level, Word8, Word10, Word12, Word14;
+        /// <summary>+0x10 (32 bits): cleared by the second launcher over these entries (0x93eca425699f4f2e); C0297 leaves it.</summary>
+        public int Word16;
     }
 
     public readonly Slot47Entry[] Slot47Entries = CreateSlot47Entries();

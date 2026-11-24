@@ -248,7 +248,7 @@ public sealed partial class EventCompiler
 
     /// <summary>C0470(x, y, z) (slot 112, 2 sites): see <see cref="FieldWorld.PlaceRenderPointA"/>; its value goes to the result register.</summary>
     [EventNative("render.place_point_a", 0x1cde806356e737dc)]
-    private void RenderPlacePointA(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointA(a[0], a[1], a[2]));
+    private void RenderPlacePointA(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointA(a[0], a[1], a[2], 0, -200));
 
     /// <summary>C0588() (slot 0, 1 site): <see cref="FieldWorld.GameByte96C"/> = 99.</summary>
     [EventNative("game.byte_96c_99", 0x81d1423f436f9c7b)]
@@ -278,9 +278,9 @@ public sealed partial class EventCompiler
     [EventNative("slot57.start", 0x4bd639333f8f9d86)]
     private void Slot57Start(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.StartSlot57());
 
-    /// <summary>C0514() (slot 35, 2 sites): see <see cref="FieldWorld.StartFieldState54"/>.</summary>
+    /// <summary>C0514() (slot 35, 2 sites): <see cref="FieldWorld.LatchFieldState54"/> with the value 8 built in; the routine's v0 is not kept.</summary>
     [EventNative("field.state_54_start", 0xe9e69e39e7c11353)]
-    private void FieldState54Start(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.StartFieldState54());
+    private void FieldState54Start(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.LatchFieldState54(8));
 
     /// <summary>C0587(task) (slot 97, 1 site): see <see cref="FieldOverlay.StartSlot97Fade"/>.</summary>
     [EventNative("slot97.fade_task", 0x458b5cc5079ce2a8)]

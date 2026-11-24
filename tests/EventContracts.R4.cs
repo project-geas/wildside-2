@@ -125,8 +125,8 @@ public partial class EventContracts
         world.Leader.Position.X = 210 * 256; world.ShiftLeaderX(); world.ShiftLeaderX();
         Expect(world.Leader.Position.X == 202 * 256, "the leader moves 8 units once it is past x 208");
         world.RenderAnchorX[0] = 50; world.RenderAnchorZ[0] = 300;
-        Expect(world.PlaceRenderPointA(0, -300, 700) == -1 && world is { RenderPointAZ: 700, Render15136: 2 }
-            && world.PlaceRenderPointA(-1, 7, 0) == 100 && world is { RenderPointAX: 50, RenderPointAY: 7, RenderPointAZ: 100 }, "point A is given or follows anchor 0");
+        Expect(world.PlaceRenderPointA(0, -300, 700, 0, -200) == -1 && world is { RenderPointAZ: 700, Render15136: 2 }
+            && world.PlaceRenderPointA(-1, 7, 0, 0, -200) == 100 && world is { RenderPointAX: 50, RenderPointAY: 7, RenderPointAZ: 100 }, "point A is given or follows anchor 0");
         overlay = world.Overlay;
         var boxed = world.Actors[1]; boxed.Id = 42; boxed.BoxSizeX = 5; boxed.BoxSizeZ = 6;
         overlay.SaveSlot33Box(world);
@@ -153,7 +153,7 @@ public partial class EventContracts
         overlay.SetSlot30Glide(76, 0, 0, 0, 0, 3);
         Expect(overlay.Slot30GlideSpeed == 256, "a glide speed below 257 becomes 256");
         world = R4World(); world.Leader.Position.Y = -40 * 256 - 3;
-        world.StartFieldState54(); world.FieldState56 = 1; world.StartFieldState54();
+        world.LatchFieldState54(8); world.FieldState56 = 1; world.LatchFieldState54(8);
         Expect(world is { FieldState54: 1, FieldState56: 1, FieldState58: -3072, FieldState5A: -40 }, "the +0x54 block is filled once");
 
         // The particle field launchers: slot 39's copy negates a running id, slot 61's stops it.

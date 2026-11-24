@@ -322,6 +322,7 @@ public partial class EventContracts : Node
         R0Checks();
         R1Checks();
         R2Checks();
+        R3Checks();
         R4Checks();
         return _checks;
     }
