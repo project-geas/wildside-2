@@ -2,32 +2,6 @@
 
 namespace Wol.Games.Wild2.Events;
 
-/// <summary>A point of a task draw in map units (field units / 256), which the field scene projects with its camera.</summary>
-public readonly record struct TaskPoint(short X, short Y, short Z);
-
-/// <summary>
-/// A dotted closed loop a task handler draws this frame. The scene projects every point with the field camera (as the
-/// retail RotTransPers does: screen x, y and the depth SZ), then for each segment <c>i</c> from point i to point
-/// <c>(i + 1) mod n</c> draws <see cref="DotsPerSegment"/> dots: dot <c>s</c> (0..7) lies at <c>(t × P[i + 1] + u × P[i]) / 4096</c>
-/// in screen pixels and depth, with <c>u = 512 s</c> and <c>t = 4096 - u</c> (so the first dot is on point i + 1 and the
-/// loop's points themselves only as the next segment's first dot). Each dot is a 2 × 2 flat rectangle whose top left
-/// is one pixel up and left of that place, in the segment's colour, semi-transparent with <see cref="Blend"/> and
-/// dithered, linked into ordering-table entry depth / 4 (rounded towards zero).
-/// </summary>
-public sealed record TaskDottedLoop(TaskPoint[] Points, ScreenColor[] SegmentColours, ScreenBlend Blend) : TaskDraw
-{
-    public const int DotsPerSegment = 8;
-}
-
-/// <summary>
-/// A gouraud-shaded quadrilateral a task handler draws this frame at four field points (vertex order 0, 1, 2, 3 as the
-/// GPU takes them: 0-1 one edge, 2-3 the opposite one), each with its colour, semi-transparent with
-/// <see cref="Blend"/> and dithered. The scene projects the points with the field camera; the retail routine links it
-/// into ordering-table entry <c>SZ(vertex 3) / 4 + DepthBias</c> (the shift rounds down).
-/// </summary>
-public sealed record TaskFieldQuad(TaskPoint V0, TaskPoint V1, TaskPoint V2, TaskPoint V3, ScreenColor C0, ScreenColor C1, ScreenColor C2,
-    ScreenColor C3, ScreenBlend Blend, int DepthBias) : TaskDraw;
-
 /// <summary>
 /// Partition R3: the actor ring effect's handler over partition 4's <see cref="Ring"/> block. Established by reading the
 /// handler and the executable's matrix services it calls (the user's allowed last resort) and written independently.
@@ -122,7 +96,8 @@ public sealed partial class FieldOverlay
         for (int i = 0; i < 12; i++)
         {
             int j = i == 11 ? 0 : i + 1;
-            Draws.Add(new TaskFieldQuad(tops[i], tops[j], feet[i], feet[j], black, black, footA, footB, ScreenBlend.Add, -16));
+            Draws.Add(new TaskFieldQuad(new(tops[i], black), new(tops[j], black), new(feet[i], footA), new(feet[j], footB), ScreenBlend.Add,
+                TaskQuadDepth.LastVertex, -16));
         }
         return true;
     }

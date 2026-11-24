@@ -472,7 +472,7 @@ public sealed partial class FieldOverlay
         ScreenColor a = Blend(Colour(0x150), Colour(0x180)), b = Blend(Colour(0x1CC), Colour(0x1FC));
         var points = Slot35LightPoints;
         var white = new ScreenColor(255, 255, 255);
-        Draws.Add(new FieldPolygon([new(points[0], points[1], points[2], white), new(points[4], points[5], points[6], white)], ScreenBlend.Add));
+        Draws.Add(new TaskWorldLine(new(new(points[0], points[1], points[2]), white), new(new(points[4], points[5], points[6]), white), ScreenBlend.Add));
         RecordWords[record, 2] = (short)((RecordWords[record, 2] + 64) & 0x7FF);
         var black = new ScreenColor(0, 0, 0);
         foreach (int side in (ReadOnlySpan<int>)[1, -1])
@@ -482,8 +482,8 @@ public sealed partial class FieldOverlay
             {
                 short far0 = (short)(near0 + 4 * side), far1 = (short)(near1 + 4 * side);
                 ScreenColor outer = ring == 0 ? a : black, inner = ring == 0 ? b : a;
-                Draws.Add(new FieldPolygon([new(far0, points[1], points[2], outer), new(far1, points[5], points[6], outer),
-                    new(near0, points[1], points[2], inner), new(near1, points[5], points[6], inner)], ScreenBlend.Add));
+                Draws.Add(new TaskFieldQuad(new(new(far0, points[1], points[2]), outer), new(new(far1, points[5], points[6]), outer),
+                    new(new(near0, points[1], points[2]), inner), new(new(near1, points[5], points[6]), inner), ScreenBlend.Add, TaskQuadDepth.Average, 0));
                 near0 = far0; near1 = far1;
             }
         }
@@ -501,17 +501,3 @@ public sealed partial class FieldOverlay
         }
     }
 }
-
-/// <summary>
-/// One vertex of a <see cref="FieldPolygon"/>: a point in map units, in the frame the field camera's GTE transform
-/// projects, and its colour.
-/// </summary>
-public readonly record struct FieldVertex(short X, short Y, short Z, ScreenColor Colour);
-
-/// <summary>
-/// A gouraud-shaded line (two vertices) or quad (four, in the PS1's order: the second and third share the diagonal) a
-/// task handler builds in map units; the field scene projects it with its camera (the retail handlers use the GTE's
-/// perspective transform with the field's matrix, and place a quad in the ordering table by the average depth of its
-/// four vertices) and draws it semi-transparent with <paramref name="Blend"/> (null: opaque).
-/// </summary>
-public sealed record FieldPolygon(FieldVertex[] Vertices, ScreenBlend? Blend) : TaskDraw;

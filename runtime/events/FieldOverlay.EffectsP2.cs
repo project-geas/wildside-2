@@ -5,17 +5,6 @@ using System.Collections.Generic;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// A glowing disc a slot's task handler draws at a point of the field (whole field units, before projection). The
-/// retail handler projects the point with the camera's transform and, when the projected point (sx, sy) lies within
-/// -64..384 by -64..288, draws with additive blending (draw mode 0xE1000220) twelve sectors of 30° from angle 0
-/// counter-clockwise on screen: an inner gouraud quad from the centre (255, 255, 0) to dark red (128, 0, 0) at radius
-/// r = (24576 / depth) * 3 / 4, and an outer one from dark red at r to black at R = 24576 / depth (integer divisions
-/// toward zero; each corner at (sx + cos(a) * radius / 4096, sy - sin(a) * radius / 4096) with a = sector * 4096 / 12),
-/// all in the ordering-table entry depth / 4. The field scene owns the projection, so it draws this from the point.
-/// </summary>
-public sealed record FieldGlow(int X, int Y, int Z) : TaskDraw;
-
-/// <summary>
 /// The fireballs of slot 56. Established by reading the launcher and the handler (the user's allowed last resort) and
 /// written independently.
 /// </summary>

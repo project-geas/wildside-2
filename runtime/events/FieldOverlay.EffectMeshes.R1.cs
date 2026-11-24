@@ -4,24 +4,6 @@ using System.Buffers.Binary;
 
 namespace Wol.Games.Wild2.Events;
 
-/// <summary>One corner of an <see cref="EffectMeshQuad"/>: a point in the effect's model space and its texture coordinates.</summary>
-public readonly record struct EffectMeshCorner(short X, short Y, short Z, byte U, byte V);
-
-/// <summary>
-/// A textured quad of one of the five effect meshes a slot's task handler draws (handler 0x3e38d37db5d0bde0). The
-/// retail handler loads the GTE with the effect's own rotation and translation (<paramref name="Rotation"/>, nine 4096ths
-/// row by row, and <paramref name="Translation"/>: <see cref="FieldOverlay.EffectRotation"/> and
-/// <see cref="FieldOverlay.EffectTranslation"/> as they were that frame), projects the four corners (RTPT on A, B, C and
-/// RTPS on D) with the field's projection, adds <paramref name="OffsetX"/>, <paramref name="OffsetY"/> to each projected
-/// screen point (16-bit) and draws a flat-shaded textured quad (POLY_FT4) with the colour, the GPU's raw texture page and
-/// palette attributes, semi-transparency (the blend rule is bits 5–6 of the page) and raw texture (no colour
-/// modulation) as given. It is linked at the head of ordering-table entry <paramref name="OrderingEntry"/>, so within an
-/// entry the quad drawn last this frame lies under the earlier ones. The field scene owns the projection.
-/// </summary>
-public sealed record EffectMeshQuad(EffectMeshCorner A, EffectMeshCorner B, EffectMeshCorner C, EffectMeshCorner D,
-    short[] Rotation, int[] Translation, short OffsetX, short OffsetY, ScreenColor Colour, ushort TexturePage, ushort Clut,
-    bool SemiTransparent, bool RawTexture, int OrderingEntry) : TaskDraw;
-
 /// <summary>
 /// The effect meshes of the effect slots (92 to 117): five 80-byte records of overlay globals, their loaders and their
 /// renderer. Established by reading the routines' code in the installed slots (the user's allowed last resort) and

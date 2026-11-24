@@ -615,28 +615,6 @@ public sealed partial class FieldOverlay
     }
 }
 
-/// <summary>
-/// One sprite of a chain (a 28-byte descriptor in the slot's data): its offset from the anchor and size in screen
-/// pixels (+4..+0x0A), the texture page and CLUT VRAM coordinates (+0x0C..+0x12) and the texture rectangle (the low
-/// bytes of +0x14..+0x1A). The routine draws it as a flat textured quad (GP0 0x2C) with the page bits and CLUT word below.
-/// </summary>
-public readonly record struct SpritePart(short X, short Y, short Width, short Height, short PageX, short PageY, short ClutX, short ClutY,
-    byte U, byte V, byte UWidth, byte VHeight)
-{
-    /// <summary>The draw-mode bits: 8-bit CLUT, blend rule 1, page x <c>(PageX &gt;&gt; 6) &amp; 15</c> and page y bit <c>(PageY &gt;&gt; 4) &amp; 0x10</c>.</summary>
-    public ushort TexturePage => (ushort)(((ushort)PageY >> 4 & 0x10) | ((ushort)PageX >> 6 & 0xF) | 0xA0);
-    /// <summary>The CLUT word: <c>(ClutX &gt;&gt; 4) | ClutY &lt;&lt; 6</c> (ClutX taken as signed 16 bits).</summary>
-    public ushort Clut => (ushort)((ClutX >> 4) | (ClutY << 6));
-}
-
-/// <summary>
-/// A chain of sprites a task handler draws at a point of the field this frame: the anchor in script units (the scene
-/// projects it with the field camera), the ordering-table layer (the routine links into entry 2045 - layer), the
-/// colour the textures are modulated by, and the parts in chain order. Each part is put at the head of the layer's
-/// list, so within a layer the last linked draws first.
-/// </summary>
-public sealed record TaskActorSprite(int X, int Y, int Z, int Layer, ScreenColor Colour, SpritePart[] Parts) : TaskDraw;
-
 public sealed partial class FieldWorld
 {
     /// <summary>
@@ -789,12 +767,6 @@ public sealed partial class FieldOverlay
     }
 }
 
-/// <summary>
-/// An object a task handler draws this frame: an instance of object resource <paramref name="Resource"/> (service-table
-/// entry 0x50 creates it, entry 0x54 draws it with the field camera) at a point in script units, with its colour.
-/// </summary>
-public sealed record TaskObject(int Resource, short X, short Y, short Z, ScreenColor Colour) : TaskDraw;
-
 public sealed partial class FieldWorld
 {
     /// <summary>
@@ -823,21 +795,6 @@ public sealed partial class FieldActor
     /// <summary>Half-word +0x0C of the object the entry points to at +0x00 (next to <see cref="Id"/> at +0x0A). Its meaning is not established.</summary>
     public short ObjectWord0C;
 }
-
-/// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
-public enum TaskPrimitiveKind : byte
-{
-    /// <summary>A flat rectangle at (X0, Y0) of size X1 × Y1.</summary>
-    Rectangle,
-    /// <summary>A flat one-pixel line from (X0, Y0) to (X1, Y1).</summary>
-    Line,
-}
-
-/// <summary>
-/// One flat 2D primitive a task handler draws over the field this frame, in screen pixels of the 320 × 224 field
-/// picture, with its colour and semi-transparency rule (null: opaque).
-/// </summary>
-public sealed record TaskPrimitive(TaskPrimitiveKind Kind, short X0, short Y0, short X1, short Y1, ScreenColor Colour, ScreenBlend? Blend) : TaskDraw;
 
 public sealed partial class FieldActor
 {

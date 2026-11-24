@@ -6,23 +6,6 @@ using System.Collections.Generic;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// A flat dot a task handler draws at a point of the field (whole field units, before projection). The retail handler
-/// projects the point with the camera's transform (one RTPS) and draws a flat semi-transparent four-cornered primitive
-/// (GP0 0x2A) with corners (sx, sy), (sx + 2, sy), (sx, sy + 2) and (sx + 2, sy + 2) in <paramref name="Colour"/>,
-/// after a draw-mode word of 0xE1000220 (blend rule 1, the picture plus the dot: <see cref="ScreenBlend.Add"/>,
-/// dithered), linked into the ordering table at entry 2 · (sz / 8). The field scene owns the projection.
-/// </summary>
-public sealed record FieldDot(short X, short Y, short Z, ScreenColor Colour) : TaskDraw;
-
-/// <summary>
-/// A flat line a task handler draws between two points of the field (whole field units, before projection): the
-/// retail handler projects both (one RTPT) and draws a flat semi-transparent line (GP0 0x42) in
-/// <paramref name="Colour"/>, after a draw-mode word of 0xE1000220 (<see cref="ScreenBlend.Add"/>, dithered), linked
-/// into the ordering table at entry 2 · ((sz0 + sz1) / 16). The field scene owns the projection.
-/// </summary>
-public sealed record FieldLine(short X0, short Y0, short Z0, short X1, short Y1, short Z1, ScreenColor Colour) : TaskDraw;
-
-/// <summary>
 /// The spark fountain of slots 3, 4 and 41 (task 13): sparks that leap from four points of the slot's data and rings
 /// that spread from the same points. Established from the launcher, the handler and its three subroutines (the user's
 /// allowed last resort), written independently.
@@ -126,12 +109,12 @@ public sealed partial class FieldOverlay
     /// a new draw, in that order; divisions toward zero), a level of 80 and a fade of 1024 / its angle: a division by
     /// zero, whose quotient on the hardware is -1, so the fade byte is 255.</item>
     /// <item>Each spark in use whose angle is above 2048 is freed; any other moves by its steps, its angle grows by its
-    /// step, and it is drawn as a <see cref="FieldDot"/> at (x &gt;&gt; 7, (-height · sin(angle) &gt;&gt; 12) - 32,
+    /// step, and it is drawn as a <see cref="TaskFieldDot"/> at (x &gt;&gt; 7, (-height · sin(angle) &gt;&gt; 12) - 32,
     /// z &gt;&gt; 7) in (level - 32, level - 32, level); then the level loses the fade.</item>
     /// <item>Each ring source whose timer is above 0 counts down; otherwise the first free ring of the three starts with
     /// radius 512 and level 48 and the timer becomes 10 (none free: the timer stays).</item>
     /// <item>Each ring in use whose radius is above 4096 is freed; any other grows by 128 and its level falls by 1, and
-    /// it is drawn as eight <see cref="FieldLine"/>s in (level, level, level) joining corner i to corner i + 1 (mod 8)
+    /// it is drawn as eight <see cref="TaskWorldLine"/>s in (level, level, level) joining corner i to corner i + 1 (mod 8)
     /// of the circle: corner i is the source plus (cos · r / 4096, -32, sin · r / 4096) of <see cref="SparkCircle"/>
     /// entry i, with r the radius's high byte (signed).</item>
     /// </list>
@@ -177,7 +160,7 @@ public sealed partial class FieldOverlay
             spark.Angle = (short)(spark.Angle + spark.Step);
             short y = (short)((-spark.Height * Sine(spark.Angle) >> 12) - 32);
             byte level = spark.Level;
-            Draws.Add(new FieldDot((short)(spark.X >> 7), y, (short)(spark.Z >> 7), new ScreenColor((byte)(level - 32), (byte)(level - 32), level)));
+            Draws.Add(new TaskFieldDot(new((short)(spark.X >> 7), y, (short)(spark.Z >> 7)), new ScreenColor((byte)(level - 32), (byte)(level - 32), level)));
             spark.Level = (byte)(spark.Level - spark.Fade);
         }
 
@@ -203,8 +186,8 @@ public sealed partial class FieldOverlay
                 for (int i = 0; i < 8; i++)
                 {
                     var a = SparkCircle[i]; var b = SparkCircle[(i + 1) & 7];
-                    Draws.Add(new FieldLine((short)(sources[g].X + (a.X * r >> 12)), -32, (short)(sources[g].Z + (a.Z * r >> 12)),
-                        (short)(sources[g].X + (b.X * r >> 12)), -32, (short)(sources[g].Z + (b.Z * r >> 12)), colour));
+                    Draws.Add(new TaskWorldLine(new(new((short)(sources[g].X + (a.X * r >> 12)), -32, (short)(sources[g].Z + (a.Z * r >> 12))), colour),
+                        new(new((short)(sources[g].X + (b.X * r >> 12)), -32, (short)(sources[g].Z + (b.Z * r >> 12))), colour), ScreenBlend.Add));
                 }
             }
         }

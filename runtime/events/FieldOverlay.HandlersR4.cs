@@ -78,25 +78,3 @@ public sealed partial class FieldOverlay
         return true;
     }
 }
-
-/// <summary>
-/// The displayed field picture copied into video memory: the 320 × 224 rectangle at VRAM (0, <paramref name="SourceY"/>)
-/// (the frame buffer on show) moves to (<paramref name="ToX"/>, <paramref name="ToY"/>), and the handler waits for the
-/// GPU, so the copy is complete before anything of this frame is drawn. The retail handler calls the executable's
-/// image move (service-table entry 0xA4) and then its draw sync (entry 0x40).
-/// </summary>
-public sealed record PictureCopy(short SourceY, short ToX, short ToY) : TaskDraw;
-
-/// <summary>
-/// A picture held in video memory at (<paramref name="VramX"/>, <paramref name="VramY"/>) drawn back over the field
-/// line by line: line n (0..223) is two opaque quads with raw texels of 15-bit direct colour, one 256 pixels wide from
-/// texture page x <c>(VramX &gt;&gt; 6 &amp; 15) × 64</c> and one 64 wide from page <c>((VramX + 256) &gt;&gt; 6 &amp; 15) × 64</c>,
-/// both at page y <c>VramY &amp; 256</c> and texel row n, placed at x <c>Offsets[n]</c> and <c>Offsets[n] + 256</c> and
-/// y n of the picture. Under them (linked after them into the same ordering-table entry 1, so drawn first) is a black
-/// opaque 320 × 224 rectangle. The retail handler adds the draw environment's offset (the block at service-table entry
-/// 0x68, +0x08 and +0x0A) to every position; here positions are in picture pixels.
-/// </summary>
-public sealed record ShiftedPicture(short VramX, short VramY, sbyte[] Offsets) : TaskDraw
-{
-    public const int Lines = 224;
-}

@@ -4,15 +4,6 @@ using System;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// A flat line a task handler draws between two points of the field this frame, in script units (the field scene
-/// projects both with its camera, as the retail routine does with the GTE): its colour and semi-transparency rule (null:
-/// opaque). The retail handlers that draw these build a GP0 0x42 line (mono, semi-transparent) preceded by a draw-mode
-/// primitive 0xE1000220 (blend rule 1, the picture plus the line, dithered), both linked at the head of ordering-table
-/// entry <c>((z0 + z1) / 16) * 2</c> of the two projected depths, so lines in one entry draw last-linked first.
-/// </summary>
-public sealed record TaskWorldLine(short X0, short Y0, short Z0, short X1, short Y1, short Z1, ScreenColor Colour, ScreenBlend? Blend) : TaskDraw;
-
-/// <summary>
 /// Partition-0 effects: task handlers that draw, with their launchers' state. Each was established by reading the
 /// launcher's and the handler's code (the user's allowed last resort) and is written independently.
 /// </summary>
@@ -128,7 +119,8 @@ public sealed partial class FieldOverlay
         short x1 = (short)(emitter.X + ((drip.X + ((drip.VelocityX + emitter.WindX) << 1)) >> 6));
         short y1 = (short)(emitter.Y + ((drip.Y + (drip.VelocityY << 1)) >> 6));
         short z1 = (short)(emitter.Z + ((drip.Z + ((drip.VelocityZ + emitter.WindZ) << 1)) >> 6));
-        Draws.Add(new TaskWorldLine(x0, y0, z0, x1, y1, z1, new ScreenColor(0x40, 0x40, 0x80), ScreenBlend.Add));
+        var blue = new ScreenColor(0x40, 0x40, 0x80);
+        Draws.Add(new TaskWorldLine(new(new(x0, y0, z0), blue), new(new(x1, y1, z1), blue), ScreenBlend.Add));
         drip.X = (short)(drip.X + drip.VelocityX + emitter.WindX);
         drip.Y = (short)(drip.Y + drip.VelocityY);
         drip.VelocityY = (short)(drip.VelocityY + drip.Gravity);
@@ -147,7 +139,8 @@ public sealed partial class FieldOverlay
         {
             int angle = (k & 7) * 512;
             int nx = radius * Sine(angle) >> 12, nz = radius * Cosine(angle) >> 12;
-            Draws.Add(new TaskWorldLine((short)(cx + dx), -40, (short)(cz + dz), (short)(cx + nx), -40, (short)(cz + nz), colour, ScreenBlend.Add));
+            Draws.Add(new TaskWorldLine(new(new((short)(cx + dx), -40, (short)(cz + dz)), colour),
+                new(new((short)(cx + nx), -40, (short)(cz + nz)), colour), ScreenBlend.Add));
             dx = nx; dz = nz;
         }
         drip.Gravity = (short)(drip.Gravity + 32);
@@ -155,17 +148,6 @@ public sealed partial class FieldOverlay
         if (drip.Gravity >> 6 >= 10) drip.State = 0;
     }
 }
-
-/// <summary>
-/// A flat ring a task handler draws around a point of the field this frame: the point in script units, which the field
-/// scene projects with its camera; the radii in screen pixels (they do not scale with depth); and the inner and outer
-/// colours. The retail handler builds it as 16 gouraud-shaded semi-transparent quads (GP0 0x3A), sector k joining
-/// angles k × 256 and (k + 1) × 256 (in 4096ths of a turn; x offset <c>(cos · r) &gt;&gt; 12</c>, y offset
-/// <c>(sin · r) &gt;&gt; 12</c>, so positive angles turn down the screen), inner corners first, each preceded by a draw
-/// mode primitive 0xE1000220 (the picture plus the ring, dithered), all linked at the head of ordering-table entry
-/// <c>depth / 16 + 1</c> of the projected point's depth.
-/// </summary>
-public sealed record TaskScreenRing(short X, short Y, short Z, short InnerRadius, short OuterRadius, ScreenColor Inner, ScreenColor Outer) : TaskDraw;
 
 public sealed partial class FieldOverlay
 {

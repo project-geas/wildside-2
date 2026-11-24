@@ -120,14 +120,14 @@ public partial class EventContracts
         var sides = overlay.Draws.OfType<TaskFieldQuad>().ToArray();
         Expect(loops.Length == 2 && sides.Length == 12 && overlay.Ring.Spin[0] == 32 && overlay.Ring.Phase[0] >> 16 == -128
             && overlay.Ring.Word2C == -110, "the ring handler draws two loops and twelve sides and advances its angles");
-        Expect(sides[0].V2 == new TaskPoint(10 + 32, 0, 20) && sides[0].V0 == new TaskPoint(10 + 32, -20, 20) && sides[11].V3 == sides[0].V2
-            && sides[0].C2 == new ScreenColor(79, 30, 0) && sides[0].Blend == ScreenBlend.Add,
+        Expect(sides[0].V2.Point == new TaskPoint(10 + 32, 0, 20) && sides[0].V0.Point == new TaskPoint(10 + 32, -20, 20)
+            && sides[11].V3.Point == sides[0].V2.Point && sides[0].V2.Colour == new ScreenColor(79, 30, 0) && sides[0].Blend == ScreenBlend.Add,
             "the curtain stands 32 map units out and 20 high, its feet lit from the wave angle");
         Expect(loops[0].Points[0].Y == -24 && loops[0].SegmentColours[0] == new ScreenColor(128, 96, 0) && loops[0].SegmentColours[8] == new ScreenColor(0, 0, 0),
             "the ring's points are 24 above the actor and its segments fade from orange");
         world = R3World(); world.Actors[1].Position.Set(-(50 << 8), 0, 0); overlay = world.Overlay;
         overlay.StartRing(world, 3, 7); overlay.RingHandler(world, 0);
-        Expect(overlay.Draws.OfType<TaskFieldQuad>().First().V2.Y == -1, "a point with a negative x packs y as -1, as the retail word does");
+        Expect(overlay.Draws.OfType<TaskFieldQuad>().First().V2.Point.Y == -1, "a point with a negative x packs y as -1, as the retail word does");
 
         // The move handler interpolates, frees an entry at the end and ends the task when none moves.
         world = R3World(); overlay = world.Overlay;

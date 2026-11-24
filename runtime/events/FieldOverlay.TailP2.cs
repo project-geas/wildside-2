@@ -4,19 +4,6 @@ using System.Collections.Generic;
 
 namespace Wol.Games.Wild2.Events;
 
-/// <summary>One corner of an <see cref="OverlayQuad"/>: screen position, texture coordinate and colour (0x80 neutral).</summary>
-public readonly record struct OverlayVertex(short X, short Y, byte U, byte V, byte Red, byte Green, byte Blue);
-
-/// <summary>
-/// A textured four-cornered primitive a slot's task handler draws over the field: corners in the GPU's order (top
-/// left, top right, bottom left, bottom right), <paramref name="TexturePage"/> and <paramref name="Clut"/> as the GPU's
-/// raw 16-bit attributes (page x in 64-pixel units in bits 0–3, page y in bit 4, blend rule in bits 5–6, colour depth
-/// in bits 7–8; palette x / 16 in bits 0–5 and y in bits 6–14), always semi-transparent. <paramref name="Gouraud"/>
-/// is false when one colour (corner A's) modulates the whole primitive. The retail handlers link these into entry 1 of
-/// the frame's ordering table, so they lie over the field.
-/// </summary>
-public sealed record OverlayQuad(OverlayVertex A, OverlayVertex B, OverlayVertex C, OverlayVertex D, ushort TexturePage, ushort Clut, bool Gouraud) : TaskDraw;
-
 /// <summary>
 /// Partition-2 overlay state and task handlers. Each behaviour was established by reading the launcher's and the
 /// handler's code (the user's allowed last resort) and is written independently; offsets are the overlay's own, for

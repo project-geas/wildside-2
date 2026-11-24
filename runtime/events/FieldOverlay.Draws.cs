@@ -4,10 +4,8 @@ using System.Collections.Generic;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// One thing a task handler drew this frame: <see cref="OverlayQuad"/> and <see cref="TaskPrimitive"/> in screen pixels
-/// over the field; <see cref="FieldGlow"/>, <see cref="TaskActorSprite"/> and <see cref="TaskObject"/> anchored at field
-/// points that the field scene projects with its camera. Each kind's documentation says where the retail routine puts
-/// it in the frame's ordering table.
+/// One thing a task handler drew this frame. Every kind is declared in this file, the one model of what the handlers
+/// draw; see <see cref="FieldOverlay.Draws"/> for the frame order and the projection contract.
 /// </summary>
 public abstract record TaskDraw;
 
@@ -24,6 +22,23 @@ public abstract record TaskDraw;
 /// <see cref="FieldWorld.DisplayY"/>) the scripts and handlers left, and this frame's <see cref="Draws"/> in their
 /// ordering-table places. Whether retail steps the scripts before or after the tasks within a frame is not
 /// established; this order keeps a task's draws from the same frame's state.</para>
+/// <para><b>The projection contract.</b> A draw is placed in one of three ways:
+/// <list type="bullet">
+/// <item><b>Field points</b> (<see cref="TaskPoint"/>, and the X, Y, Z of <see cref="FieldGlow"/>,
+/// <see cref="TaskActorSprite"/>, <see cref="TaskObject"/> and <see cref="TaskScreenRing"/>): whole field units, the
+/// actors' positions shifted right by 8, which the scripts call script units and some routines map units. The field
+/// scene projects every one of them with the same transform, the field camera's: the retail routines load the GTE with
+/// the field's rotation, translation and projection plane and use RTPS/RTPT, giving a screen point (sx, sy) and a depth
+/// SZ. Each record's documentation then says only what primitive retail builds from the projected points and which
+/// ordering-table entry (a function of SZ) it is linked into; the records carry no screen coordinates of their
+/// own.</item>
+/// <item><b>Model points</b> (<see cref="EffectMeshCorner"/>): the effect meshes load their own rotation and
+/// translation into the GTE (carried in the <see cref="EffectMeshQuad"/>) before the same perspective projection.</item>
+/// <item><b>Screen pixels</b> of the 320 × 224 field picture (<see cref="OverlayQuad"/>, <see cref="TaskPrimitive"/>,
+/// <see cref="ShiftedPicture"/>) and VRAM coordinates (<see cref="PictureCopy"/>): not projected.</item>
+/// </list>
+/// Lines and quads at field points are one record each, whichever handler draws them: <see cref="TaskWorldLine"/> and
+/// <see cref="TaskFieldQuad"/>.</para>
 /// </remarks>
 public sealed partial class FieldOverlay
 {
@@ -32,4 +47,184 @@ public sealed partial class FieldOverlay
     /// the first record runs, so after it returns the list holds exactly that frame's draws.
     /// </summary>
     public readonly List<TaskDraw> Draws = new();
+}
+
+// ---- field points ----------------------------------------------------------------------------------------------------
+
+/// <summary>A field point of a task draw in whole field units (see the projection contract on <see cref="FieldOverlay.Draws"/>).</summary>
+public readonly record struct TaskPoint(short X, short Y, short Z);
+
+/// <summary>A <see cref="TaskPoint"/> with the colour the primitive has there.</summary>
+public readonly record struct TaskVertex(TaskPoint Point, ScreenColor Colour);
+
+/// <summary>
+/// A flat dot a task handler draws at a field point. The retail handler projects the point (one RTPS) and draws a flat
+/// semi-transparent four-cornered primitive (GP0 0x2A) with corners (sx, sy), (sx + 2, sy), (sx, sy + 2) and
+/// (sx + 2, sy + 2) in <paramref name="Colour"/>, after a draw-mode word of 0xE1000220 (blend rule 1, the picture plus
+/// the dot: <see cref="ScreenBlend.Add"/>, dithered), linked into the ordering table at entry 2 · (sz / 8).
+/// </summary>
+public sealed record TaskFieldDot(TaskPoint At, ScreenColor Colour) : TaskDraw;
+
+/// <summary>
+/// A line a task handler draws between two field points, with the colour at each end and its semi-transparency rule
+/// (null: opaque). Where both colours are equal retail builds a flat line (GP0 0x42, mono, semi-transparent) preceded
+/// by a draw-mode primitive 0xE1000220 (blend rule 1, the picture plus the line, dithered), both linked at the head of
+/// ordering-table entry <c>2 · ((sz0 + sz1) / 16)</c> of the two projected depths, so lines in one entry draw
+/// last-linked first: slot 43's drips and splashes and the spark fountain's rings. Slot 35's light line is a gouraud
+/// line (GP0 0x52) with no draw mode of its own; it takes the mode in force (additive is assumed) and its entry is not
+/// established.
+/// </summary>
+public sealed record TaskWorldLine(TaskVertex From, TaskVertex To, ScreenBlend? Blend) : TaskDraw;
+
+/// <summary>Where a <see cref="TaskFieldQuad"/> is linked into the ordering table.</summary>
+public enum TaskQuadDepth : byte
+{
+    /// <summary>Entry <c>SZ(vertex 3) / 4 + DepthBias</c> (the shift rounds down): the actor ring's curtain.</summary>
+    LastVertex,
+    /// <summary>By the average depth of the four vertices: slot 35's light glow.</summary>
+    Average,
+}
+
+/// <summary>
+/// A gouraud-shaded quadrilateral a task handler draws at four field points (vertex order 0, 1, 2, 3 as the GPU takes
+/// them: 0-1 one edge, 2-3 the opposite one, so 1 and 2 share the diagonal), each with its colour, semi-transparent with
+/// <paramref name="Blend"/> (null: opaque) and dithered, after a draw-mode primitive selecting the blend. It is linked
+/// into the ordering table by <paramref name="Depth"/>, with <paramref name="DepthBias"/> for
+/// <see cref="TaskQuadDepth.LastVertex"/>.
+/// </summary>
+public sealed record TaskFieldQuad(TaskVertex V0, TaskVertex V1, TaskVertex V2, TaskVertex V3, ScreenBlend? Blend, TaskQuadDepth Depth, int DepthBias) : TaskDraw;
+
+/// <summary>
+/// A dotted closed loop a task handler draws this frame at field points. The scene projects every point, then for each segment <c>i</c> from point i to point
+/// <c>(i + 1) mod n</c> draws <see cref="DotsPerSegment"/> dots: dot <c>s</c> (0..7) lies at <c>(t × P[i + 1] + u × P[i]) / 4096</c>
+/// in screen pixels and depth, with <c>u = 512 s</c> and <c>t = 4096 - u</c> (so the first dot is on point i + 1 and the
+/// loop's points themselves only as the next segment's first dot). Each dot is a 2 × 2 flat rectangle whose top left
+/// is one pixel up and left of that place, in the segment's colour, semi-transparent with <see cref="Blend"/> and
+/// dithered, linked into ordering-table entry depth / 4 (rounded towards zero).
+/// </summary>
+public sealed record TaskDottedLoop(TaskPoint[] Points, ScreenColor[] SegmentColours, ScreenBlend Blend) : TaskDraw
+{
+    public const int DotsPerSegment = 8;
+}
+
+/// <summary>
+/// A flat ring a task handler draws around a point of the field this frame: the point in script units, which the field
+/// scene projects with its camera; the radii in screen pixels (they do not scale with depth); and the inner and outer
+/// colours. The retail handler builds it as 16 gouraud-shaded semi-transparent quads (GP0 0x3A), sector k joining
+/// angles k × 256 and (k + 1) × 256 (in 4096ths of a turn; x offset <c>(cos · r) &gt;&gt; 12</c>, y offset
+/// <c>(sin · r) &gt;&gt; 12</c>, so positive angles turn down the screen), inner corners first, each preceded by a draw
+/// mode primitive 0xE1000220 (the picture plus the ring, dithered), all linked at the head of ordering-table entry
+/// <c>depth / 16 + 1</c> of the projected point's depth.
+/// </summary>
+public sealed record TaskScreenRing(short X, short Y, short Z, short InnerRadius, short OuterRadius, ScreenColor Inner, ScreenColor Outer) : TaskDraw;
+
+/// <summary>
+/// A glowing disc a slot's task handler draws at a point of the field (whole field units, before projection). The
+/// retail handler projects the point with the camera's transform and, when the projected point (sx, sy) lies within
+/// -64..384 by -64..288, draws with additive blending (draw mode 0xE1000220) twelve sectors of 30° from angle 0
+/// counter-clockwise on screen: an inner gouraud quad from the centre (255, 255, 0) to dark red (128, 0, 0) at radius
+/// r = (24576 / depth) * 3 / 4, and an outer one from dark red at r to black at R = 24576 / depth (integer divisions
+/// toward zero; each corner at (sx + cos(a) * radius / 4096, sy - sin(a) * radius / 4096) with a = sector * 4096 / 12),
+/// all in the ordering-table entry depth / 4. The field scene owns the projection, so it draws this from the point.
+/// </summary>
+public sealed record FieldGlow(int X, int Y, int Z) : TaskDraw;
+
+/// <summary>
+/// A chain of sprites a task handler draws at a point of the field this frame: the anchor in script units (the scene
+/// projects it with the field camera), the ordering-table layer (the routine links into entry 2045 - layer), the
+/// colour the textures are modulated by, and the parts in chain order. Each part is put at the head of the layer's
+/// list, so within a layer the last linked draws first.
+/// </summary>
+public sealed record TaskActorSprite(int X, int Y, int Z, int Layer, ScreenColor Colour, SpritePart[] Parts) : TaskDraw;
+
+/// <summary>
+/// One sprite of a chain (a 28-byte descriptor in the slot's data): its offset from the anchor and size in screen
+/// pixels (+4..+0x0A), the texture page and CLUT VRAM coordinates (+0x0C..+0x12) and the texture rectangle (the low
+/// bytes of +0x14..+0x1A). The routine draws it as a flat textured quad (GP0 0x2C) with the page bits and CLUT word below.
+/// </summary>
+public readonly record struct SpritePart(short X, short Y, short Width, short Height, short PageX, short PageY, short ClutX, short ClutY,
+    byte U, byte V, byte UWidth, byte VHeight)
+{
+    /// <summary>The draw-mode bits: 8-bit CLUT, blend rule 1, page x <c>(PageX &gt;&gt; 6) &amp; 15</c> and page y bit <c>(PageY &gt;&gt; 4) &amp; 0x10</c>.</summary>
+    public ushort TexturePage => (ushort)(((ushort)PageY >> 4 & 0x10) | ((ushort)PageX >> 6 & 0xF) | 0xA0);
+    /// <summary>The CLUT word: <c>(ClutX &gt;&gt; 4) | ClutY &lt;&lt; 6</c> (ClutX taken as signed 16 bits).</summary>
+    public ushort Clut => (ushort)((ClutX >> 4) | (ClutY << 6));
+}
+
+/// <summary>
+/// An object a task handler draws this frame: an instance of object resource <paramref name="Resource"/> (service-table
+/// entry 0x50 creates it, entry 0x54 draws it with the field camera) at a point in script units, with its colour.
+/// </summary>
+public sealed record TaskObject(int Resource, short X, short Y, short Z, ScreenColor Colour) : TaskDraw;
+
+// ---- model points ----------------------------------------------------------------------------------------------------
+
+/// <summary>One corner of an <see cref="EffectMeshQuad"/>: a point in the effect's model space and its texture coordinates.</summary>
+public readonly record struct EffectMeshCorner(short X, short Y, short Z, byte U, byte V);
+
+/// <summary>
+/// A textured quad of one of the five effect meshes a slot's task handler draws (handler 0x3e38d37db5d0bde0). The
+/// retail handler loads the GTE with the effect's own rotation and translation (<paramref name="Rotation"/>, nine 4096ths
+/// row by row, and <paramref name="Translation"/>: <see cref="FieldOverlay.EffectRotation"/> and
+/// <see cref="FieldOverlay.EffectTranslation"/> as they were that frame), projects the four corners (RTPT on A, B, C and
+/// RTPS on D) with the field's projection, adds <paramref name="OffsetX"/>, <paramref name="OffsetY"/> to each projected
+/// screen point (16-bit) and draws a flat-shaded textured quad (POLY_FT4) with the colour, the GPU's raw texture page and
+/// palette attributes, semi-transparency (the blend rule is bits 5–6 of the page) and raw texture (no colour
+/// modulation) as given. It is linked at the head of ordering-table entry <paramref name="OrderingEntry"/>, so within an
+/// entry the quad drawn last this frame lies under the earlier ones. The field scene owns the projection.
+/// </summary>
+public sealed record EffectMeshQuad(EffectMeshCorner A, EffectMeshCorner B, EffectMeshCorner C, EffectMeshCorner D,
+    short[] Rotation, int[] Translation, short OffsetX, short OffsetY, ScreenColor Colour, ushort TexturePage, ushort Clut,
+    bool SemiTransparent, bool RawTexture, int OrderingEntry) : TaskDraw;
+
+// ---- screen pixels and video memory ----------------------------------------------------------------------------------
+
+/// <summary>One corner of an <see cref="OverlayQuad"/>: screen position, texture coordinate and colour (0x80 neutral).</summary>
+public readonly record struct OverlayVertex(short X, short Y, byte U, byte V, byte Red, byte Green, byte Blue);
+
+/// <summary>
+/// A textured four-cornered primitive a slot's task handler draws over the field: corners in the GPU's order (top
+/// left, top right, bottom left, bottom right), <paramref name="TexturePage"/> and <paramref name="Clut"/> as the GPU's
+/// raw 16-bit attributes (page x in 64-pixel units in bits 0–3, page y in bit 4, blend rule in bits 5–6, colour depth
+/// in bits 7–8; palette x / 16 in bits 0–5 and y in bits 6–14), always semi-transparent. <paramref name="Gouraud"/>
+/// is false when one colour (corner A's) modulates the whole primitive. The retail handlers link these into entry 1 of
+/// the frame's ordering table, so they lie over the field.
+/// </summary>
+public sealed record OverlayQuad(OverlayVertex A, OverlayVertex B, OverlayVertex C, OverlayVertex D, ushort TexturePage, ushort Clut, bool Gouraud) : TaskDraw;
+
+/// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
+public enum TaskPrimitiveKind : byte
+{
+    /// <summary>A flat rectangle at (X0, Y0) of size X1 × Y1.</summary>
+    Rectangle,
+    /// <summary>A flat one-pixel line from (X0, Y0) to (X1, Y1).</summary>
+    Line,
+}
+
+/// <summary>
+/// One flat 2D primitive a task handler draws over the field this frame, in screen pixels of the 320 × 224 field
+/// picture, with its colour and semi-transparency rule (null: opaque).
+/// </summary>
+public sealed record TaskPrimitive(TaskPrimitiveKind Kind, short X0, short Y0, short X1, short Y1, ScreenColor Colour, ScreenBlend? Blend) : TaskDraw;
+
+/// <summary>
+/// The displayed field picture copied into video memory: the 320 × 224 rectangle at VRAM (0, <paramref name="SourceY"/>)
+/// (the frame buffer on show) moves to (<paramref name="ToX"/>, <paramref name="ToY"/>), and the handler waits for the
+/// GPU, so the copy is complete before anything of this frame is drawn. The retail handler calls the executable's
+/// image move (service-table entry 0xA4) and then its draw sync (entry 0x40).
+/// </summary>
+public sealed record PictureCopy(short SourceY, short ToX, short ToY) : TaskDraw;
+
+/// <summary>
+/// A picture held in video memory at (<paramref name="VramX"/>, <paramref name="VramY"/>) drawn back over the field
+/// line by line: line n (0..223) is two opaque quads with raw texels of 15-bit direct colour, one 256 pixels wide from
+/// texture page x <c>(VramX &gt;&gt; 6 &amp; 15) × 64</c> and one 64 wide from page <c>((VramX + 256) &gt;&gt; 6 &amp; 15) × 64</c>,
+/// both at page y <c>VramY &amp; 256</c> and texel row n, placed at x <c>Offsets[n]</c> and <c>Offsets[n] + 256</c> and
+/// y n of the picture. Under them (linked after them into the same ordering-table entry 1, so drawn first) is a black
+/// opaque 320 × 224 rectangle. The retail handler adds the draw environment's offset (the block at service-table entry
+/// 0x68, +0x08 and +0x0A) to every position; here positions are in picture pixels.
+/// </summary>
+public sealed record ShiftedPicture(short VramX, short VramY, sbyte[] Offsets) : TaskDraw
+{
+    public const int Lines = 224;
 }

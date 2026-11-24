@@ -76,12 +76,12 @@ public partial class EventContracts
         world.Overlay.StartSparks(13);
         var slot = R2Slot(4, 0x801590C8, 100, 200, -100, 200, 100, -200, -100, -200);
         world.Overlay.RunSparks(world, slot);
-        var dots = world.Overlay.Draws.OfType<FieldDot>().ToArray();
-        var lines = world.Overlay.Draws.OfType<FieldLine>().ToArray();
+        var dots = world.Overlay.Draws.OfType<TaskFieldDot>().ToArray();
+        var lines = world.Overlay.Draws.OfType<TaskWorldLine>().ToArray();
         Expect(world.Overlay.Tasks[0] == 13 && dots.Length == 3 && lines.Length == 32, $"the fountain spawns three sparks and four rings ({dots.Length} dots, {lines.Length} lines)");
         Expect(world.Overlay.Sparks[0] is { Level: 81, Fade: 255 } && dots[0].Colour == new ScreenColor(48, 48, 80),
             "a spark is drawn at level 80 and its level then gains 1 (the fade byte of a division by zero)");
-        Expect(lines[0] is { X0: 102, Y0: -32, Z0: 200, Y1: -32 } && world.Overlay.SparkRingSources[0].Rings[0] is { Radius: 640, Level: 47 },
+        Expect(lines[0] is { From.Point: { X: 102, Y: -32, Z: 200 }, To.Point.Y: -32 } && world.Overlay.SparkRingSources[0].Rings[0] is { Radius: 640, Level: 47 },
             "a ring grows to 640 and its first corner lies radius / 256 from its source");
         try { world.Overlay.RunSparks(world, R2Slot(5, 0x801590C8)); Expect(false, "a slot without a source table faults"); }
         catch (InvalidOperationException) { Expect(true, "a slot without a source table faults"); }

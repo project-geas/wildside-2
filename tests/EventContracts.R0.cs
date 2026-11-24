@@ -90,7 +90,7 @@ public partial class EventContracts
         Expect(drip.State == 2 && overlay.Draws.OfType<TaskWorldLine>().Count() == 2, "a drip at y -20 draws its line and splashes");
         overlay.Draws.Clear();
         overlay.DripHandler(world, 0);
-        Expect(overlay.Draws.OfType<TaskWorldLine>().Count(line => line.Y0 == -40) == 8 && drip.Gravity == 32, "the splash draws a ring of eight lines");
+        Expect(overlay.Draws.OfType<TaskWorldLine>().Count(line => line.From.Point.Y == -40) == 8 && drip.Gravity == 32, "the splash draws a ring of eight lines");
 
         // The camera path: three keys, quadratic through them, ends at the middle key's time.
         world = R0World(); overlay = world.Overlay;
