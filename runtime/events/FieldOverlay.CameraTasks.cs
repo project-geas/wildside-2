@@ -262,7 +262,7 @@ public sealed partial class FieldOverlay
         if (going)
         {
             int f = (short)(MoveStep * RecordWords[record, 2]);
-            if (MoveEased) f = (int)Math.Round(Math.Sin(f * Math.PI / 2048) * 4096);
+            if (MoveEased) f = Sine(f);
             int rest = 4096 - f;
             static int Blend(int start, int end, int rest, int f) => unchecked(start * rest + end * f) / 4096;
             camera.FocusTarget.Set(Blend(MoveStart.X, MoveEnd.X, rest, f), Blend(MoveStart.Y, MoveEnd.Y, rest, f), Blend(MoveStart.Z, MoveEnd.Z, rest, f));

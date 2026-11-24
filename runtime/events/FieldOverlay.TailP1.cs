@@ -43,7 +43,8 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// The PlayStation sine service (service-table entry 0x04) in 4096ths, for an angle in 4096ths of a turn. The
-    /// retail table's exact rounding is not reproduced: the sine is computed and rounded, as the camera tasks do.
+    /// retail table's exact rounding is not reproduced: the sine is computed and rounded. It is the one sine of the event
+    /// code: every handler, launcher and the camera's eased move use it (and <see cref="Cosine"/>).
     /// </summary>
     public static int Sine(int angle) => (int)Math.Round(Math.Sin((angle & 4095) * Math.PI / 2048) * 4096);
     /// <summary>The cosine service (entry 0x08); see <see cref="Sine"/>.</summary>
