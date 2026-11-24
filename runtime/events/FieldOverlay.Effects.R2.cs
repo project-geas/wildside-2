@@ -318,11 +318,6 @@ public sealed partial class FieldOverlay
     }
 }
 
-public sealed partial class FieldActor
-{
-    /// <summary>Motion player +0x22 (s16), next to <see cref="MotionWord20"/>; the flash handler drives both. Their meanings are not established.</summary>
-    public short MotionWord22;
-}
 
 public sealed partial class FieldWorld
 {

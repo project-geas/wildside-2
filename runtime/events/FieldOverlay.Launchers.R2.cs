@@ -306,20 +306,20 @@ public sealed partial class FieldOverlay
     // ---- slot 31's sixteen bars ------------------------------------------------------------------------------------------
 
     /// <summary>One of slot 31's 16 entries (12 bytes at 0x80157698): six halfwords the launcher fills by its mode.</summary>
-    public sealed class Slot31Entry
+    public sealed class Slot31Bar
     {
         public short Word0, Word2, Word4, Word6, Word8, WordA;
     }
 
-    public readonly Slot31Entry[] Slot31Entries = CreateSlot31Entries();
+    public readonly Slot31Bar[] Slot31Bars = CreateSlot31Bars();
 
     /// <summary>Slot 31's task 14 mode (0x80157A84) and the halfword after it (0x80157A86), which the launcher clears.</summary>
     public short Slot31Mode, Slot31Word;
 
-    private static Slot31Entry[] CreateSlot31Entries()
+    private static Slot31Bar[] CreateSlot31Bars()
     {
-        var entries = new Slot31Entry[16];
-        for (int i = 0; i < entries.Length; i++) entries[i] = new Slot31Entry();
+        var entries = new Slot31Bar[16];
+        for (int i = 0; i < entries.Length; i++) entries[i] = new Slot31Bar();
         return entries;
     }
 
@@ -342,9 +342,9 @@ public sealed partial class FieldOverlay
         switch (Slot31Mode)
         {
             case 0:
-                for (int i = 0; i < Slot31Entries.Length; i++)
+                for (int i = 0; i < Slot31Bars.Length; i++)
                 {
-                    var entry = Slot31Entries[i];
+                    var entry = Slot31Bars[i];
                     entry.Word0 = 255; entry.Word2 = (short)(i << 8); entry.Word4 = (short)(entry.Word0 / 15);
                     entry.Word6 = 0; entry.Word8 = 0; entry.WordA = 7;
                 }
@@ -352,9 +352,9 @@ public sealed partial class FieldOverlay
             case 1:
             case 2:
                 if (Slot31Mode == 1) world.ServiceByte7C = 51;
-                for (int i = 0; i < Slot31Entries.Length; i++)
+                for (int i = 0; i < Slot31Bars.Length; i++)
                 {
-                    var entry = Slot31Entries[i];
+                    var entry = Slot31Bars[i];
                     entry.Word0 = entry.Word2 = entry.Word4 = entry.Word6 = entry.Word8 = 0;
                     entry.WordA = (short)((i >> 3) + 9);
                 }
@@ -473,8 +473,6 @@ public sealed partial class FieldOverlay
 
     // ---- slot 43's table -----------------------------------------------------------------------------------------------
 
-    /// <summary>Slot 43's 20 entries (18 bytes each at 0x80156E88): the halfword at +0 of each, which its launcher clears.</summary>
-    public readonly short[] Slot43Entries = new short[20];
 
     /// <summary>
     /// The slot 43 launcher (0x75b01d00851a5060; 4 sites, task 12): stops the task when it runs. Otherwise, when a record
@@ -510,11 +508,6 @@ public sealed partial class FieldOverlay
     }
 }
 
-public sealed partial class FieldActor
-{
-    /// <summary>Motion player +0x20 (s16): slot 17's task 6 launcher clears it. Its meaning is not established.</summary>
-    public short MotionWord20;
-}
 
 public sealed partial class FieldWorld
 {

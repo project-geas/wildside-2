@@ -122,7 +122,11 @@ public sealed partial class FieldOverlay
 
     // ---- slot 84 (task 7) -----------------------------------------------------------------------------------------------
 
-    /// <summary>Slot 84's halfwords at 0x8014DE80, +2, +4 and 0x8014DED8.</summary>
+    /// <summary>
+    /// Slot 84's halfwords at 0x8014DE80, +2, +4 and 0x8014DED8, just past its task records (0x8014DC80): the one model
+    /// for both the start (<see cref="StartSlot84"/>) and the restart (<see cref="RestartSlot84"/>), which reset them to
+    /// 0, 64, 0 and 0.
+    /// </summary>
     public short Slot84Word0, Slot84Word2, Slot84Word4, Slot84Word58;
 
     /// <summary>
@@ -299,12 +303,11 @@ public sealed partial class FieldOverlay
         if (StartTask(task) >= 0) Slot39Actor = actor;
     }
 
-    /// <summary>Slot 31's actor word at 0x80157A90 (an entry pointer in retail; here the actor id it names).</summary>
-    public int Slot31ShadeActor;
 
     /// <summary>
     /// Slot 31's shade toggle (0x82a8523fc932bbc9; 2 sites, task 8): stops the task when it runs. Otherwise it starts it
-    /// in the first free record; then actor 118 is stored, its <see cref="FieldActor.ShadeCode"/> becomes 32, and the
+    /// in the first free record; then actor 118 is stored in <see cref="Slot31ScaledActor"/> (word 0x80157A90), its
+    /// <see cref="FieldActor.ShadeCode"/> becomes 32, and the
     /// record's +0x04, +0x06 and +0x08 take its shade red, green and blue and +0x0A 1024 (with no free record retail
     /// writes those past the table, which is not modelled).
     /// </summary>
@@ -314,7 +317,7 @@ public sealed partial class FieldOverlay
         if (record >= 0) { Tasks[record] = 0; return; }
         record = StartTask(task);
         var actor = world.Actor(118);
-        Slot31ShadeActor = 118;
+        Slot31ScaledActor = actor;
         actor.ShadeCode = 32;
         if (record < 0) return;
         RecordWords[record, 2] = actor.ShadeRed; RecordWords[record, 3] = actor.ShadeGreen; RecordWords[record, 4] = actor.ShadeBlue;

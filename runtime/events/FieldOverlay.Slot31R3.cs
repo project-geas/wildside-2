@@ -28,7 +28,8 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// Slot 31's toggle with a light (words 0x80157BDC..0x80157BE4, three colours the launcher of task 10 sets) and the
-    /// actor it scales (word 0x80157A90).
+    /// actor it scales (word 0x80157A90, an entry pointer). The same word is the actor slot 31's shade toggle (task 8,
+    /// <see cref="ToggleSlot31Shade"/>) stores, so it has this one owner.
     /// </summary>
     public int Slot31LightA, Slot31LightB, Slot31LightC;
     public FieldActor? Slot31ScaledActor;

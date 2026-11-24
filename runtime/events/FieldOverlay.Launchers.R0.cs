@@ -489,7 +489,10 @@ public sealed partial class FieldOverlay
 
     // ---- slot 43's task 16, slot 7's task 30, slot 18's task 2 -------------------------------------------------------
 
-    /// <summary>Slot 43's 20 entries of 18 bytes at 0x80156E88 (their first halfword) for task 16.</summary>
+    /// <summary>
+    /// Slot 43's 20 entries of 18 bytes at 0x80156E88 (their first halfword), the one model for both launchers that free
+    /// them: this one (task 16) and <see cref="ToggleSlot43"/> (task 12).
+    /// </summary>
     public readonly short[] Slot43Entries = new short[20];
 
     /// <summary>
@@ -537,7 +540,7 @@ public sealed partial class FieldOverlay
     // ---- slot 31's task 6 ------------------------------------------------------------------------------------------------
 
     /// <summary>Slot 31's 16 entries of 10 bytes at 0x801579E0 for task 6 (the four halfwords the launcher writes).</summary>
-    public readonly short[,] Slot31Entries = new short[16, 4];
+    public readonly short[,] Slot31Task6Entries = new short[16, 4];
     /// <summary>Slot 31's actor (word 0x80157A98, a pointer to its entry; here the id), halfwords 0x80157A80 and 0x80157A82 and byte 0x80157B12.</summary>
     public int Slot31Actor;
     public short Slot31Word80, Slot31Word82;
@@ -558,10 +561,10 @@ public sealed partial class FieldOverlay
         int record = StartTask(task);
         for (int i = 0; i < 16; i++)
         {
-            Slot31Entries[i, 0] = (short)(world.NextRandom(32768) % 1024 + 512);
-            Slot31Entries[i, 1] = (short)(i << 8);
-            Slot31Entries[i, 2] = (short)(world.NextRandom(32768) % 48 + 24);
-            Slot31Entries[i, 3] = (short)(((i & 1) == 0 ? 1 : -1) * (world.NextRandom(32768) % 24 + 16));
+            Slot31Task6Entries[i, 0] = (short)(world.NextRandom(32768) % 1024 + 512);
+            Slot31Task6Entries[i, 1] = (short)(i << 8);
+            Slot31Task6Entries[i, 2] = (short)(world.NextRandom(32768) % 48 + 24);
+            Slot31Task6Entries[i, 3] = (short)(((i & 1) == 0 ? 1 : -1) * (world.NextRandom(32768) % 24 + 16));
         }
         if (record >= 0)
         {

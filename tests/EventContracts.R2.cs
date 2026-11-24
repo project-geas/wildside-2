@@ -104,7 +104,7 @@ public partial class EventContracts
         // Slot 31 entries, slot 26 release, slot 59 test.
         overlay = new FieldOverlay();
         overlay.ToggleSlot31(new FieldWorld(), 14, 0);
-        Expect(overlay.Slot31Entries[3] is { Word0: 255, Word2: 768, Word4: 17, WordA: 7 }, "slot 31's mode 0 fills its entries");
+        Expect(overlay.Slot31Bars[3] is { Word0: 255, Word2: 768, Word4: 17, WordA: 7 }, "slot 31's mode 0 fills its entries");
         overlay.Slot26Groups[1].Value = 9; overlay.Slot26Groups[1].Marks[2] = 1;
         Expect(overlay.ReleaseSlot26Group(9) == 0 && overlay.Slot26Groups[1] is { Value: -1 } && overlay.Slot26Groups[1].Marks[2] == 0, "a slot 26 group is released");
         world = new FieldWorld { FieldBlock78Word00 = 1, FieldBlock78Word02 = 14 };

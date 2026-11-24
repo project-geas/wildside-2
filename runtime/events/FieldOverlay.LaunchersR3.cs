@@ -265,8 +265,6 @@ public sealed partial class FieldOverlay
 
     // ---- slot 84: the restart (0x087f2f12fc7c55c5) ------------------------------------------------------------------
 
-    /// <summary>Slot 84's globals that the restart resets: +0x00 = 0, +0x02 = 64, +0x04 = 0, and a halfword at +0x58.</summary>
-    public short Slot84Word0, Slot84Word2, Slot84Word4, Slot84Word58;
 
     /// <summary>Where slot 84's task records lie in its image; the restart returns a record's address.</summary>
     public const int Slot84Records = unchecked((int)0x8014DC80);

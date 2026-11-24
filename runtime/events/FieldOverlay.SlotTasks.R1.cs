@@ -636,7 +636,11 @@ public sealed partial class FieldOverlay
 /// <summary>Partition-R1 members of the actor table entries' blocks.</summary>
 public sealed partial class FieldActor
 {
-    /// <summary>Motion player +0x20 and +0x22 (s16): the level slot 117's motion blend moves between 0 and 8192, and the word it holds at 8192. Their effect is in the executable and is not established.</summary>
+    /// <summary>
+    /// Motion player +0x20 and +0x22 (s16), the one model of both halfwords: slot 117's motion blend moves +0x20 between 0
+    /// and 8192 and holds +0x22 at 8192, slot 17's task 6 launcher clears +0x20, and the flash handler drives both. Their
+    /// effect is in the executable and is not established.
+    /// </summary>
     public short MotionWord20, MotionWord22;
 
     /// <summary>
