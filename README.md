@@ -114,6 +114,25 @@ the behaviour was established (footage, script context, or the routine's code as
 godot-dotnet --headless --path . res://tests/event_contracts.tscn -- --install-root=/path/to/installation
 ```
 
+## Field host
+
+`scenes/field/FieldHost.cs` runs a slot's compiled programs on the engine's `FlowRuntime` and is the one
+`IFieldStage`. `Load(slot, world, art)` takes a slot and an initialised `FieldWorld` (for example after
+`FieldWorld.BeginPrologue`), runs the init script (P3) to its end and then starts entry 0, the field's own program.
+`Talk(record)` and `Touch(record)` start a P2 record's program (`EventSlot.Records`, `EventRecord.Trigger`). Each 60 Hz
+frame the message window advances; every second frame is a game frame and script tick (step lists, condition waits,
+`AdvanceTick`, `HandlerPhase`, `RunTasks`, fade and tint, actors). The room, actor sprites, camera rig and sound plug in
+through `IFieldRoom`, `IFieldActors`, `IFieldCamera` and `IFieldSound`; actor sprites go under `ActorLayer`, 3D room and
+camera nodes under `Stage`. `MessageWindow` presents 0x06 and 0x04 with the footage's timings; windows and the gothic
+font are drawn by `scenes/WindowArt.cs`, which the start menu shares.
+
+```sh
+# Slot 70 from its init through the truck briefing's first five windows on recording seams, timed against the
+# footage; --capture=DIR (on a rendering display) saves the first window's first page.
+godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
+```
+
 ## License
 
 AGPL-3.0-only. See [LICENSE](LICENSE). Wild Arms 2 is © Sony Interactive Entertainment; this project contains none

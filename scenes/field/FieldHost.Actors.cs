@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using Wol.Engine.Flow;
+using Wol.Games.Wild2.Events;
+
+namespace Wol.Games.Wild2.Scenes.Field;
+
+/// <summary>What a held condition wait waits for.</summary>
+public enum WaitKind : byte
+{
+    ActorMotion, ActorSteps, LeaderSteps, ScreenFade, GuidedMove, SoundSequence, SceneObject, SharedAnimations, SoundLoad,
+}
+
+/// <summary>A condition wait the host holds until its condition holds at a tick boundary.</summary>
+public readonly record struct FieldWait(PresentationReceipt Receipt, WaitKind Kind, EventActor Actor, int Id);
+
+/// <summary>
+/// A step list an actor is running (opcode 0x1B): the item it is at, the ticks left of a moving item, and whether a
+/// repeating list should stop at its end.
+/// </summary>
+public sealed class FieldStepRun(ActorStepList list)
+{
+    public readonly ActorStepList List = list;
+    public int Item;
+    public int TicksLeft;
+    public ActorMoveStep? Moving;
+    public bool StopAtEnd;
+}
+
+/// <summary>Actors: the table, step lists and the condition waits of opcode 0x0E.</summary>
+public partial class FieldHost
+{
+    private readonly List<FieldWait> _waits = new();
+    private readonly Dictionary<FieldActor, FieldStepRun> _stepRuns = new();
+
+    /// <summary>The condition waits held now, for the checks.</summary>
+    public IReadOnlyList<FieldWait> Waits => _waits;
+
+    /// <summary>True when the actor runs a step list.</summary>
+    public bool RunsSteps(FieldActor actor) => _stepRuns.ContainsKey(actor);
+
+    public void ShowActor(EventActor actor, bool shown)
+    {
+        if (actor.Kind == EventActorKind.Id && !World.Actors.Exists(entry => entry.Id == actor.Id))
+        {
+            var added = new FieldActor { Id = (byte)actor.Id };
+            World.Actors.Add(added);
+            _actors.Add(added, actor.Id < Slot.Records.Length ? Slot.Records[actor.Id] : null);
+        }
+        _actors.Show(World.Actor(actor), shown);
+    }
+
+    /// <summary>The world has applied the setup (<see cref="FieldWorld.SetUpActor"/>); the actor nodes follow it every frame.</summary>
+    public void SetUpActor(EventActor actor, in ActorSetup setup) { }
+
+    public void PlayActorMotion(EventActor actor, ActorMotion motion, int mode) => _actors.PlayMotion(World.Actor(actor), motion, mode);
+    public void RestartActorMotion(EventActor actor) => _actors.RestartMotion(World.Actor(actor));
+    public void ToggleActorMotionPause(EventActor actor) => _actors.ToggleMotionPause(World.Actor(actor));
+    public void StartGuidedMove(in GuidedMove move) => _actors.StartGuidedMove(move);
+    public void SetSceneObjectRate(in SceneObjectRate rate) => _actors.SetSceneObjectRate(rate);
+    public void PlaySceneObjectAnimation(in SceneObjectAnimation animation) => _actors.PlaySceneObjectAnimation(animation);
+    public void RequestSharedAnimations(int set) => _actors.RequestSharedAnimations(set);
+    public void PlaceWorldObject(in WorldObject placement) => _actors.PlaceWorldObject(placement);
+
+    public void RunActorSteps(EventActor actor, ActorStepList steps) => _stepRuns[World.Actor(actor)] = new FieldStepRun(steps);
+
+    public void EndActorStepLoop(EventActor actor)
+    {
+        if (_stepRuns.TryGetValue(World.Actor(actor), out var run)) run.StopAtEnd = true;
+    }
+
+    public void WaitForActorMotion(EventActor actor, in PresentationReceipt receipt) => Wait(receipt, WaitKind.ActorMotion, actor);
+    public void WaitForActorSteps(EventActor actor, in PresentationReceipt receipt) => Wait(receipt, WaitKind.ActorSteps, actor);
+    public void WaitForLeaderSteps(in PresentationReceipt receipt) => Wait(receipt, WaitKind.LeaderSteps);
+    public void WaitForScreenFade(in PresentationReceipt receipt) => Wait(receipt, WaitKind.ScreenFade);
+    public void WaitForGuidedMove(in PresentationReceipt receipt) => Wait(receipt, WaitKind.GuidedMove);
+    public void WaitForSceneObject(int id, in PresentationReceipt receipt) => Wait(receipt, WaitKind.SceneObject, default, id);
+    public void WaitForRequestedResource(in PresentationReceipt receipt) => Wait(receipt, WaitKind.SharedAnimations);
+
+    /// <summary>Completes the wait at once when its condition holds, otherwise holds it for <see cref="ResolveWaits"/>.</summary>
+    private void Wait(in PresentationReceipt receipt, WaitKind kind, EventActor actor = default, int id = 0)
+    {
+        var wait = new FieldWait(receipt, kind, actor, id);
+        if (Holds(wait)) Runtime.Complete(receipt);
+        else _waits.Add(wait);
+    }
+
+    /// <summary>At a tick boundary, before the runtime advances: completes every held wait whose condition now holds.</summary>
+    private void ResolveWaits()
+    {
+        for (int i = 0; i < _waits.Count; i++)
+        {
+            if (!Holds(_waits[i])) continue;
+            var receipt = _waits[i].Receipt;
+            _waits.RemoveAt(i--);
+            Runtime.Complete(receipt);
+        }
+    }
+
+    private bool Holds(in FieldWait wait) => wait.Kind switch
+    {
+        WaitKind.ActorMotion => _actors.MotionEnded(World.Actor(wait.Actor)),
+        WaitKind.ActorSteps => StepsEnded(wait.Actor),
+        WaitKind.LeaderSteps => !_stepRuns.ContainsKey(World.Leader),
+        WaitKind.ScreenFade => !FadeRunning,
+        WaitKind.GuidedMove => !_actors.GuidedMoveRunning,
+        WaitKind.SoundSequence => _sound is not { SequenceRunning: true },
+        WaitKind.SceneObject => _actors.SceneObjectDone(wait.Id),
+        WaitKind.SharedAnimations => _actors.SharedAnimationsLoaded,
+        WaitKind.SoundLoad => _sound is not { Loaded: false },
+        _ => throw new InvalidOperationException($"unknown wait {wait.Kind}"),
+    };
+
+    /// <summary>0x0E -13: the actor runs no step list, or, when no actor has the id, no actor runs one.</summary>
+    private bool StepsEnded(EventActor actor)
+    {
+        if (actor.Kind == EventActorKind.Id && !World.Actors.Exists(entry => entry.Id == actor.Id))
+        {
+            foreach (var running in _stepRuns.Keys) if (running != World.Leader) return false;
+            return true;
+        }
+        return !_stepRuns.ContainsKey(World.Actor(actor));
+    }
+
+    /// <summary>
+    /// One script tick of every running step list. Placing and posing items take no time; a moving item lasts its
+    /// <see cref="ActorMoveStep.Ticks"/> (0 counts as 1), facing its mask and, when it walks, moving the actor by its
+    /// speed each tick along its heading. A list ends after its last item, or starts again when it repeats and no
+    /// 0x0E -13 asked it to stop.
+    /// </summary>
+    /// <remarks>
+    /// The walk's direction convention is not established: a heading nibble is read as a facing mask
+    /// (<see cref="ActorFacing.FromMask"/>), direction d as d/16 of a turn, and the step as speed × sin on x and speed ×
+    /// cos on z. The ticks a list takes, which the scripts' waits depend on, follow the data.
+    /// </remarks>
+    private void StepActors()
+    {
+        var finished = new List<FieldActor>();
+        foreach (var (actor, run) in _stepRuns)
+            if (!Step(actor, run)) finished.Add(actor);
+        foreach (var actor in finished) _stepRuns.Remove(actor);
+    }
+
+    /// <summary>Advances one tick; false when the list has ended.</summary>
+    private bool Step(FieldActor actor, FieldStepRun run)
+    {
+        int instant = 0;
+        while (true)
+        {
+            if (run.Moving is { } moving)
+            {
+                Walk(actor, moving);
+                if (--run.TicksLeft <= 0) run.Moving = null;
+                return true;
+            }
+            if (run.Item >= run.List.Steps.Count)
+            {
+                if (!run.List.Repeats || run.StopAtEnd || instant > run.List.Steps.Count) return false;
+                run.Item = 0;
+            }
+            var step = run.List.Steps[run.Item++];
+            instant++;
+            switch (step)
+            {
+                case ActorPlaceStep place:
+                    actor.SetUp(new ActorSetup(place.X, place.Y, place.Z, ActorFacing.Keep, place.Speed, null), World.Leader.Position);
+                    break;
+                case ActorPoseStep pose:
+                    if (pose.Facing.Kind != ActorFacingKind.Keep) actor.Facing = pose.Facing;
+                    _actors.PlayMotion(actor, pose.Motion, 0);
+                    break;
+                case ActorMoveStep move:
+                    if (move.FacingMask == 0xF && move.Motion is { } motion)
+                        _actors.PlayMotion(actor, new ActorMotion(ActorMotionKind.Motion, motion.Bank * 1000 + motion.Sequence), motion.Mode);
+                    else if (move.FacingMask != 0) actor.Facing = ActorFacing.FromMask(move.FacingMask);
+                    run.Moving = move;
+                    run.TicksLeft = Math.Max(1, move.Ticks);
+                    break;
+            }
+        }
+    }
+
+    private static void Walk(FieldActor actor, ActorMoveStep step)
+    {
+        if (!step.Walks || ActorFacing.FromMask(step.Heading) is not { Kind: ActorFacingKind.Direction } heading) return;
+        double angle = heading.Direction * Math.PI / 8;
+        actor.Position.X += (int)Math.Round(actor.Speed * Math.Sin(angle));
+        actor.Position.Z += (int)Math.Round(actor.Speed * Math.Cos(angle));
+    }
+}

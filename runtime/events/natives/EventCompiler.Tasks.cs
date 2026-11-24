@@ -34,6 +34,10 @@ public sealed partial class EventCompiler
     private void CameraTrackActorSimple(EventNativeCall call) =>
         NativeEffect(call, 2, (world, a) => world.Overlay.TrackCameraSimply(a[0], a[1]));
 
+    /// <summary>Slot 70's effect.dust_trail(task, actor): see <see cref="FieldOverlay.ToggleDustTrail"/>.</summary>
+    [EventNative("effect.dust_trail", 0xf83fa9e431b7e472)]
+    private void DustTrail(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleDustTrail(a[0], a[1]));
+
     /// <summary>C0011 screen_shake(task, x, y): see <see cref="FieldOverlay.Shake"/>.</summary>
     [EventNative("screen_shake", 0x9dd55d4b867d3f37)]
     private void ScreenShake(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.Shake(world, a[0], a[1], a[2]));
