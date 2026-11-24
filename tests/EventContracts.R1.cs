@@ -129,5 +129,20 @@ public partial class EventContracts
         for (int frame = 0; frame < 4; frame++) overlay.EffectMeshHandler(world, 0);
         Expect(overlay.EffectMeshes[0] is { MoveCounter: 0, X: 0x500, Red: 25 } && (overlay.EffectRecordState[0] & 0x10) == 0,
             "past its frames the move lands on its end; the ramp darkens by 25 a frame");
+
+        // Slot 26's entries, slot 38's grow toggle and slot 28's start.
+        world = TailWorld(0, 91, 47); overlay = world.Overlay;
+        world.Actor(91).Position.Y = 777;
+        overlay.AddSlot26(world, 23, 91, 3, 48);
+        Expect(overlay.Tasks[0] == 23 && overlay.Slot26Task == 23 && overlay.Slot26Entries[0] is { Actor: 91, Word2: 48, Word4: 768, Y: 777 } && overlay.Slot26Entries[1].Actor == -1,
+            "slot 26's routine starts its task and fills the first entry");
+        overlay.AddSlot26(world, -2, 48, 8, 64);
+        Expect(overlay.Tasks[0] == 0 && overlay.Slot26Task == 23, "task -2 stops the stored task and keeps the id");
+        world.Variables[63] = 5;
+        overlay.ToggleSlot38Grow(world, 17, 47, 0);
+        Expect(overlay.Tasks[0] == 17 && world.Actor(47).ScaleY == 2048 && overlay.RecordWords[0, 2] == 22 && world.Variables[63] == 0, "mode 0 halves the model and seeds the record");
+        overlay.StartSlot28(12, 50);
+        Expect(overlay.Tasks[1] == 12 && overlay.RecordWords[1, 7] == 12 && overlay.Slot28Marks.All(mark => mark == -1) && overlay.Slot28Actor == 50,
+            "slot 28's start takes a record with the id at +0x0E and resets the marks");
     }
 }

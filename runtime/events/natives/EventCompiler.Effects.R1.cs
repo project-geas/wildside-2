@@ -32,7 +32,7 @@ public sealed partial class EventCompiler
     /// with its own quads (and n = 3 record 1 too); n = 5, 6 and 7 raise it by 30720, 57344 and 28672 (256ths).
     /// </summary>
     [EventNative("slot114.effect_scene", 0x7fd288c59a234e7c)]
-    private void Slot114EffectScene(EventNativeCall call) => EffectLoads(call, 114, false, n => (uint)n switch
+    private void Slot114EffectSceneR1(EventNativeCall call) => EffectLoads(call, 114, false, n => (uint)n switch
     {
         0 => [new(0, 1, 4, 0x8014DBB0, 0x8014DD38, 0x8014DB1C, 0, 0, 0)],
         1 => [new(0, 1, 2, 0x8014DBB0, 0x8014DD58, 0x8014DB38, 0, 0, 0)],
@@ -50,7 +50,7 @@ public sealed partial class EventCompiler
     /// (flags 0) at y 57600.
     /// </summary>
     [EventNative("slot117.effect_scene", 0x866fbc9184c65dc3)]
-    private void Slot117EffectScene(EventNativeCall call) => EffectLoads(call, 117, false, n => n switch
+    private void Slot117EffectSceneR1(EventNativeCall call) => EffectLoads(call, 117, false, n => n switch
     {
         0 => [new(0, 1, 5, 0x8014EC24, 0x8014ECCC, 0x8014EBE4, 0, 0, 0)],
         1 => [new(0, 1, 4, 0x8014EC24, 0x8014ECF4, 0x8014EC07, 0, 0, 0)],
@@ -61,7 +61,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 111 effect_scene(n), 2 sites: n 0 and 1 load record 0 with four or six quads.</summary>
     [EventNative("slot111.effect_scene", 0xe6fd4c311148c377)]
-    private void Slot111EffectScene(EventNativeCall call) => EffectLoads(call, 111, false, n => n switch
+    private void Slot111EffectSceneR1(EventNativeCall call) => EffectLoads(call, 111, false, n => n switch
     {
         0 => [new(0, 1, 4, 0x801495F8, 0x801496A0, 0x801495B0, 0, 0, 0)],
         1 => [new(0, 1, 6, 0x801495F8, 0x801496C0, 0x801495CC, 0, 0, 0)],
@@ -74,7 +74,7 @@ public sealed partial class EventCompiler
     /// records 2, 1 and 0 without a reset.
     /// </summary>
     [EventNative("slot102.effect_scene", 0x52c5c5ce47dae029)]
-    private void Slot102EffectScene(EventNativeCall call)
+    private void Slot102EffectSceneR1(EventNativeCall call)
     {
         if (call.Slot != 102) throw Fail(EventFault.BadOperand, $"native {call.Address:X8} ({NativeName(call.Fingerprint)}) was read in slot 102, not {call.Slot}");
         NativeEffect(call, 1, (world, a) =>
@@ -97,12 +97,12 @@ public sealed partial class EventCompiler
 
     /// <summary>effect_move(index, x, y, z, frames, absolute), 4 sites in slots 100, 102 and 104: see <see cref="FieldOverlay.MoveEffectMesh"/>.</summary>
     [EventNative("effect.move", 0x5997a8afd482ea52)]
-    private void EffectMove(EventNativeCall call) =>
+    private void EffectMoveR1(EventNativeCall call) =>
         NativeEffect(call, 6, (world, a) => world.Overlay.MoveEffectMesh(a[0], a[1], a[2], a[3], a[4], a[5]));
 
     /// <summary>effect_ramp(index, red, green, blue, frames), 2 sites in slot 94: see <see cref="FieldOverlay.RampEffectMesh"/>.</summary>
     [EventNative("effect.ramp", 0xf0047f25766463ce)]
-    private void EffectRamp(EventNativeCall call) =>
+    private void EffectRampR1(EventNativeCall call) =>
         NativeEffect(call, 5, (world, a) => world.Overlay.RampEffectMesh(a[0], a[1], a[2], a[3], a[4]));
 
     /// <summary>
@@ -110,7 +110,7 @@ public sealed partial class EventCompiler
     /// and load record 0 with six quads, at y -54784 for 0 and 0 for 1.
     /// </summary>
     [EventNative("slot100.effect_scene", 0xcb2d1cc86c4c5a15)]
-    private void Slot100EffectScene(EventNativeCall call) => EffectLoads(call, 100, true, n => (short)n switch
+    private void Slot100EffectSceneR1(EventNativeCall call) => EffectLoads(call, 100, true, n => (short)n switch
     {
         0 => [new(0, 1, 6, 0x8014AD94, 0x8014ADF4, 0x8014AD68, 0, -54784, 0)],
         1 => [new(0, 1, 6, 0x8014AD94, 0x8014ADF4, 0x8014AD68, 0, 0, 0)],

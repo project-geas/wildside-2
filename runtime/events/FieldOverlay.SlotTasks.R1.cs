@@ -350,6 +350,137 @@ public sealed partial class FieldOverlay
         RecordWords[record, 6] = (short)(world.NextRandom(2) + 1);
         RecordWords[record, 2] = (short)actor; RecordWords[record, 3] = (short)value; RecordWords[record, 4] = 0;
     }
+
+    // ---- small toggles -------------------------------------------------------------------------------------------------
+
+    /// <summary>Slot 32's copy of the leader's position (overlay globals, three words) its toggle takes when it starts.</summary>
+    public int Slot32LeaderX, Slot32LeaderY, Slot32LeaderZ;
+
+    /// <summary>
+    /// Slot 32 toggle(task) (0x982a448eedfe6c26), 4 sites: a running task stops; otherwise the first free record starts it
+    /// with +4..+10 cleared, and the leader's position is copied (none free: the retail routine clears halfwords past
+    /// the records, not modelled; the position is still copied).
+    /// </summary>
+    public void ToggleSlot32(FieldWorld world, int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record >= 0) for (int word = 2; word <= 5; word++) RecordWords[record, word] = 0;
+        var leader = world.Leader.Position;
+        Slot32LeaderX = leader.X; Slot32LeaderY = leader.Y; Slot32LeaderZ = leader.Z;
+    }
+
+    /// <summary>Four overlay words a clearing toggle clears for the handler of task |id| (slots 25 and 50).</summary>
+    public readonly int[,] TaskClearedWords = new int[TaskIdLimit, 4];
+
+    /// <summary>
+    /// toggle_clear4(task) (0x4ed35365e1720e55), 3 sites in slots 25 and 50: a running task stops; otherwise the first
+    /// free record starts it and its handler's four overlay words are cleared (none free: nothing).
+    /// </summary>
+    public void ToggleClearing(int task)
+    {
+        if (ToggleTask(task) < 0) return;
+        for (int i = 0; i < 4; i++) TaskClearedWords[IdIndex(task), i] = 0;
+    }
+
+    /// <summary>Slot 45's two overlay halfwords its toggle clears.</summary>
+    public short Slot45Word0, Slot45Word1;
+
+    /// <summary>Slot 45 toggle(task) (0x04fd4fa9f4b1501e), 3 sites: a running task stops; otherwise the task starts in the first free record (if any) and both halfwords are cleared.</summary>
+    public void ToggleSlot45(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        StartTask(task);
+        Slot45Word0 = 0; Slot45Word1 = 0;
+    }
+
+    /// <summary>Slot 65's three overlay bytes its toggle clears.</summary>
+    public readonly byte[] Slot65Bytes = new byte[3];
+
+    /// <summary>Slot 65 toggle(task) (0xabaebe7156b2e82a), 3 sites: a running task stops; otherwise the task starts in the first free record (if any) and the three bytes are cleared.</summary>
+    public void ToggleSlot65(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        StartTask(task);
+        Array.Clear(Slot65Bytes);
+    }
+
+    /// <summary>Slot 28's overlay globals: an actor halfword (+0) and eight marks (+10 + 8k).</summary>
+    public short Slot28Actor;
+    public readonly short[] Slot28Marks = new short[8];
+
+    /// <summary>
+    /// Slot 28 start(task, actor, unused) (0x4dd9e413c24f4756), 3 sites: the record running the task, or else the first
+    /// free one (which then takes the id at +0 and +14), gets +4..+12 cleared; the eight marks become -1 and the actor is
+    /// stored. With no record the retail routine clears halfwords at address 4, not modelled. Task -2 reads a register
+    /// the routine never set (no retail site passes it); it faults here.
+    /// </summary>
+    public void StartSlot28(int task, int actor)
+    {
+        if (task == -2) throw new InvalidOperationException("slot 28's start with task -2 reads an unset register");
+        int record = FindTask(task);
+        if (record < 0 && (record = StartTask(task)) >= 0) RecordWords[record, 7] = (short)task;
+        Array.Fill(Slot28Marks, (short)-1);
+        Slot28Actor = (short)actor;
+        if (record < 0) return;
+        for (int word = 2; word <= 6; word++) RecordWords[record, word] = 0;
+    }
+
+    /// <summary>Slot 38's overlay globals of its grow toggle: the actor (16 bits), the mode and a cleared halfword.</summary>
+    public short Slot38Actor, Slot38Mode, Slot38Word;
+
+    /// <summary>
+    /// Slot 38 grow_toggle(task, actor, mode) (0x41fbff3cad1cf97d), 4 sites: a running task stops. Otherwise the task
+    /// starts in the first free record (if any), the actor and mode are stored, the halfword cleared and the actor's
+    /// entry +0x4A (<see cref="FieldActor.Word4A"/>) cleared; for mode 0 (16 bits) its model scale becomes 2048 on each
+    /// axis and the record's +4, +6, +8 become 22, 0, 0. Then var[63] = 0.
+    /// </summary>
+    public void ToggleSlot38Grow(FieldWorld world, int task, int actor, int mode)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Slot38Actor = (short)actor; Slot38Mode = (short)mode;
+        var body = world.Actor((short)actor);
+        Slot38Word = 0;
+        body.Word4A = 0;
+        if ((short)mode == 0)
+        {
+            body.ScaleX = 2048; body.ScaleY = 2048; body.ScaleZ = 2048;
+            if (record >= 0) { RecordWords[record, 2] = 22; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0; }
+        }
+        world.Variables[63] = 0;
+    }
+
+    /// <summary>One of slot 26's two 12-byte entries: the actor (+0, -1 free), b (+2), a·256 (+4), 0 (+6) and the actor's y (+8).</summary>
+    public sealed class Slot26Entry
+    {
+        public short Actor, Word2, Word4, Word6;
+        public int Y;
+    }
+
+    public readonly Slot26Entry[] Slot26Entries = [new(), new()];
+    /// <summary>The task id slot 26's routine started (an overlay halfword; never cleared by it).</summary>
+    public short Slot26Task;
+
+    /// <summary>
+    /// Slot 26 add(task, actor, a, b) (0xe29386f35745521c), 3 sites. Task -2 stops the record running the stored id and
+    /// returns when there is one. Otherwise (and for -2 when none runs), when no id is stored the first free record
+    /// starts the task, the id is stored and both entries are freed (none free: neither); then the first free entry, if
+    /// any, takes the actor, b, a·256 (16 bits), 0 and the actor's y.
+    /// </summary>
+    public void AddSlot26(FieldWorld world, int task, int actor, int a, int b)
+    {
+        if (task == -2 && FindTask(Slot26Task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (Slot26Task == 0 && StartTask(task) >= 0)
+        {
+            Slot26Task = (short)task;
+            foreach (var free in Slot26Entries) free.Actor = -1;
+        }
+        var entry = Array.Find(Slot26Entries, candidate => candidate.Actor == -1);
+        if (entry is null) return;
+        entry.Actor = (short)actor; entry.Word2 = (short)b; entry.Word4 = (short)(a << 8); entry.Word6 = 0;
+        entry.Y = world.Actor((short)actor).Position.Y;
+    }
 }
 
 /// <summary>Partition-R1 members of the actor table entries' blocks.</summary>
