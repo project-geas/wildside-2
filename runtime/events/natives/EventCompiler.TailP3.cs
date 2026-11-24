@@ -62,4 +62,61 @@ public sealed partial class EventCompiler
         var actor = world.Actor(a[0]);
         actor.ModelOffsetX = (short)a[1]; actor.ModelOffsetY = (short)a[2]; actor.ModelOffsetZ = (short)a[3];
     });
+
+    /// <summary>C0100 cam_shift(task, dx, dy, dz, frames): see <see cref="FieldOverlay.ShiftCamera"/>.</summary>
+    [EventNative("camera.shift", 0x7121b75c4f03c50d)]
+    private void CameraShift(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Overlay.ShiftCamera(a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>C0089 actor_hop(task, actor, height, count, frames): see <see cref="FieldOverlay.HopActor"/>.</summary>
+    [EventNative("actor.hop", 0x7c03ad199a587c84)]
+    private void ActorHop(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Overlay.HopActor(world, a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>C0103 task_circle_tables(task): see <see cref="FieldOverlay.StartCircleTables"/>.</summary>
+    [EventNative("task.circle_tables", 0xe1861cf852aee2c4)]
+    private void TaskCircleTables(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartCircleTables(a[0]));
+
+    /// <summary>C0083 effect_ring(task, data): see <see cref="FieldOverlay.StartRing"/>.</summary>
+    [EventNative("effect.ring", 0xaa05dd50e3568ce0)]
+    private void EffectRing(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartRing(slot, a[0], a[1]));
+    }
+
+    /// <summary>
+    /// C0092 actor_entry_4a(actor, value): clears <see cref="FieldActor.Entry49"/> and sets <see cref="FieldActor.Entry4A"/>
+    /// (16 bits). Slot 34 calls it 24 times with pairs such as (64, 70) and (66, 40).
+    /// </summary>
+    [EventNative("actor.entry_4a", 0xa442dd95f95a279b)]
+    private void ActorEntry4A(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.Entry49 = 0; actor.Entry4A = (short)a[1];
+    });
+
+    /// <summary>
+    /// C0116 character_mark(n, b): sets bit 28 + b of <see cref="FieldWorld.CharacterMarks"/>[n] (17 reached sites in
+    /// 13 slots, n 0..5, b 1..3).
+    /// </summary>
+    [EventNative("character.mark", 0xb8565048c68472ca)]
+    private void CharacterMark(EventNativeCall call) =>
+        NativeEffect(call, 2, (world, a) => world.CharacterMarks[a[0]] |= 1u << ((a[1] + 28) & 31));
+
+    /// <summary>
+    /// C0113 engine_request_98(): when <see cref="FieldWorld.Request98Busy"/> is clear, sets it with -1 and 10 and
+    /// returns 10; otherwise returns 1 (the routine's v0, which the result register takes).
+    /// </summary>
+    [EventNative("engine.request_98", 0x343ea1fb79976590)]
+    private void EngineRequest98(EventNativeCall call) => NativeValue(call, 0, (world, _) =>
+    {
+        if (world.Request98Busy != 0) return 1;
+        world.Request98Busy = 1; world.Request98Value = -1; world.Request98Count = 10;
+        return 10;
+    });
+
+    /// <summary>C0120, slot 4's story routine (17 reached sites, no arguments): see <see cref="FieldWorld.ClearStoryEntry1E"/>.</summary>
+    [EventNative("story.slot4_clear_1e", 0x09ef22dee56f8e0c)]
+    private void StorySlot4Clear1E(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ClearStoryEntry1E());
 }

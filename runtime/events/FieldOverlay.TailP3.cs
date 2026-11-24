@@ -275,6 +275,148 @@ public sealed partial class FieldOverlay
     }
 }
 
+public sealed partial class FieldOverlay
+{
+    // ---- camera.shift -------------------------------------------------------------------------------------------------
+
+    /// <summary>The camera shift's per-frame step (overlay globals, field units) and, per task record, its frames (+0x0A) and frames done (+0x0C).</summary>
+    public readonly FieldPoint ShiftStep = new();
+    public readonly short[] ShiftFrames = new short[TaskCount], ShiftDone = new short[TaskCount];
+
+    /// <summary>
+    /// cam_shift(task, dx, dy, dz, frames), 20 reached sites in 5 slots: a running task is stopped; otherwise the task
+    /// starts in the first free record and the step becomes <c>(d &lt;&lt; 8) / frames</c> per axis (d taken as 16
+    /// bits), so the focus target moves by (dx, dy, dz) script units over the frames. The step is stored even when no
+    /// record is free (retail then also writes the record's fields over its globals, which is not reproduced).
+    /// </summary>
+    public void ShiftCamera(int task, int x, int y, int z, int frames)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if ((short)frames == 0) throw new InvalidOperationException("cam_shift with 0 frames divides by zero");
+        if (record >= 0) { ShiftFrames[record] = (short)frames; ShiftDone[record] = 0; }
+        ShiftStep.Set(((short)x << 8) / (short)frames, ((short)y << 8) / (short)frames, ((short)z << 8) / (short)frames);
+    }
+
+    /// <summary>
+    /// The cam_shift handler (two codings): while frames done are below the frames, the step is added to the focus
+    /// target and the count grows; on the frame after, the task ends with var[1] = 0.
+    /// </summary>
+    [FieldTaskHandler("camera.shift", 0x38fa61ad40bb2568ul, 0xb5e6ee0f369bb630ul)]
+    internal bool CameraShiftHandler(FieldWorld world, int record)
+    {
+        if (ShiftDone[record] < ShiftFrames[record])
+        {
+            var focus = world.Camera.FocusTarget;
+            focus.Set(focus.X + ShiftStep.X, focus.Y + ShiftStep.Y, focus.Z + ShiftStep.Z);
+            ShiftDone[record]++;
+            return true;
+        }
+        world.Variables[1] = 0;
+        return false;
+    }
+
+    // ---- actor.hop ----------------------------------------------------------------------------------------------------
+
+    /// <summary>One of the five 16-byte hop entries: in use (+0), actor (+2), count (+4), step (+6), phase (+8), speed (+10) and the actor's height at the start (+12).</summary>
+    public sealed class Hop
+    {
+        public bool Used;
+        public short Actor, Count, Step, Phase, Speed;
+        public int BaseY;
+    }
+
+    public const int HopCount = 5;
+    public readonly Hop[] Hops = [new(), new(), new(), new(), new()];
+
+    /// <summary>
+    /// actor_hop(task, actor, height, count, frames), 25 reached sites in 8 slots: starts the task unless it runs
+    /// (freeing the five hops when it starts), then the first free hop takes the actor: speed <c>-height &lt;&lt; 8</c>
+    /// (upward), step 2048 / frames, phase 0, and the actor's current y; the actor's arc mark (flags +0x50 bit 0x200) is
+    /// set. None free: nothing. Script context: slot 6 hops actor 42 by 12 or 16 with counts 1 to 3 over 8 or 10 frames.
+    /// The slot's handler moves the actor.
+    /// </summary>
+    public void HopActor(FieldWorld world, int task, int actor, int height, int count, int frames)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            foreach (var entry in Hops) entry.Used = false;
+        var hop = Array.Find(Hops, entry => !entry.Used);
+        if (hop is null) return;
+        if (frames == 0) throw new InvalidOperationException("actor_hop with 0 frames divides by zero");
+        var body = world.Actor(actor);
+        hop.Used = true; hop.Actor = (short)actor; hop.Count = (short)count; hop.Phase = 0;
+        hop.Speed = (short)(-height << 8); hop.BaseY = body.Position.Y; hop.Step = (short)(2048 / frames);
+        body.Flags50 |= 0x200;
+    }
+
+    // ---- task.circle_tables -------------------------------------------------------------------------------------------
+
+    /// <summary>The circle task's counter (an overlay global cleared at start) and its tables of sine and cosine at 33 steps of 128 (a quarter turn is 1024).</summary>
+    public int CircleCounter;
+    public readonly int[] CircleSines = new int[CircleSteps], CircleCosines = new int[CircleSteps];
+    public const int CircleSteps = 33;
+
+    /// <summary>
+    /// task_circle_tables(task), 19 reached sites in slot 17: toggles the task; starting clears the counter and fills the
+    /// tables with the sine and cosine of i × 128 for i 0..32 (a full turn of 4096). Sine and cosine are computed exactly
+    /// and rounded; the retail table is not reproduced. The slot's handler draws with them.
+    /// </summary>
+    public void StartCircleTables(int task)
+    {
+        if (ToggleTask(task) < 0) return;
+        CircleCounter = 0;
+        for (int i = 0; i < CircleSteps; i++)
+        {
+            CircleSines[i] = (int)Math.Round(Math.Sin(i * 128 * Math.PI / 2048) * 4096);
+            CircleCosines[i] = (int)Math.Round(Math.Cos(i * 128 * Math.PI / 2048) * 4096);
+        }
+    }
+
+    // ---- effect.ring --------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One of the six 32-byte ring entries: its state (+0, 0 free; the handler grows the ring in state 1 and fades it in
+    /// state 2), the four half-words the launcher copies from the script (+4..+0x0A; the handler grows the fourth), +0x0C
+    /// set to 16, +0x0E (grown to 128 in state 1) and +0x1C (grown to 4096 in state 2).
+    /// </summary>
+    public sealed class Ring
+    {
+        public int State;
+        public short X, Y, Z, Size, Spread, Alpha, Fade;
+    }
+
+    /// <summary>The ring task's started flag (an overlay global byte) and its entries.</summary>
+    public bool RingsStarted;
+    public readonly Ring[] Rings = [new(), new(), new(), new(), new(), new()];
+
+    /// <summary>
+    /// effect_ring(task, data), 26 reached sites in slot 54: unless the started flag is set, starts the task (when a record
+    /// is free: sets the flag and frees the six rings); then the first free ring takes state 1 and the four half-words
+    /// at <paramref name="data"/> (a script address, expression 0x15, in <paramref name="slot"/>). None free: nothing.
+    /// </summary>
+    public void StartRing(EventSlot slot, int task, int data)
+    {
+        if (!RingsStarted && StartTask(task) >= 0)
+        {
+            RingsStarted = true;
+            foreach (var entry in Rings) entry.State = 0;
+        }
+        var ring = Array.Find(Rings, entry => entry.State == 0);
+        if (ring is null) return;
+        int offset = EventSlot.OffsetOf((ushort)data);
+        if (offset < EventSlot.ScriptStart || offset + 8 > slot.ValidLength)
+            throw new InvalidOperationException($"ring data at {data:X4} lies outside slot {slot.Index}'s valid image");
+        var bytes = slot.Image.Span[offset..];
+        ring.State = 1;
+        ring.X = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes);
+        ring.Y = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes[2..]);
+        ring.Z = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes[4..]);
+        ring.Size = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes[6..]);
+        ring.Spread = 16; ring.Alpha = 0; ring.Fade = 0;
+    }
+}
+
 /// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
 public enum TaskPrimitiveKind : byte
 {
@@ -312,4 +454,52 @@ public sealed partial class FieldActor
     /// small signed values (-128..64) on one axis at a time, as for an offset.
     /// </summary>
     public short ModelOffsetX, ModelOffsetY, ModelOffsetZ;
+
+    /// <summary>Entry +0x1E (s16): cleared for one actor by the slot 4 story routine; its meaning is not established.</summary>
+    public short Entry1E;
+
+    /// <summary>Entry +0x49 (byte, cleared) and +0x4A (s16) as actor_entry_4a writes them; their meaning is not established.</summary>
+    public byte Entry49;
+    public short Entry4A;
+}
+
+public sealed partial class FieldWorld
+{
+    /// <summary>
+    /// The word at G+0xAC + 124 × n for n 0..5 (a 124-byte stride, as the character records): character_mark sets
+    /// bit 28 + b of it. Its meaning is not established.
+    /// </summary>
+    public readonly uint[] CharacterMarks = new uint[6];
+
+    /// <summary>
+    /// The engine block service-table entry 0x98 points to: a busy byte (+0), a signed byte (+1) and a half-word (+2),
+    /// which engine_request_98 sets to 1, -1 and 10 when the byte is clear. What the engine does with it is not
+    /// established.
+    /// </summary>
+    public byte Request98Busy;
+    public sbyte Request98Value;
+    public short Request98Count;
+
+    /// <summary>
+    /// Slot 4's story routine: when flag 110 is set it clears <see cref="FieldActor.Entry1E"/> of one actor: 85 when
+    /// flag 111 is set; otherwise by the current scenario's second mark (<see cref="ScenarioMark.Second"/>, as 16 bits):
+    /// 200 actor 60, 197 actor 86, 204 actor 63 when flag 598 is set; any other case clears nothing.
+    /// </summary>
+    public void ClearStoryEntry1E()
+    {
+        if (Flags[110] == 0) return;
+        int actor;
+        if (Flags[111] != 0) actor = 85;
+        else
+        {
+            switch ((short)ScenarioProgress[Scenario].Second)
+            {
+                case 200: actor = 60; break;
+                case 197: actor = 86; break;
+                case 204 when Flags[598] != 0: actor = 63; break;
+                default: return;
+            }
+        }
+        Actor(actor).Entry1E = 0;
+    }
 }

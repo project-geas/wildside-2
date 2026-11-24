@@ -59,5 +59,36 @@ public partial class EventContracts
         overlay.ScanlineTintHandler(world, 0);
         Expect(world.TaskPrimitives.Count == 113 && world.TaskPrimitives[0] is { Kind: TaskPrimitiveKind.Rectangle, Colour.Green: 128, Blend: ScreenBlend.Add }
             && world.TaskPrimitives[1] is { Kind: TaskPrimitiveKind.Line, Y0: 222, Colour.Green: 64, Blend: ScreenBlend.Subtract }, "the tint draws a rectangle and 112 lines");
+
+        // camera.shift: a relative move over frames, then var[1] = 0.
+        world = new FieldWorld(); overlay = world.Overlay;
+        world.Variables[1] = 4;
+        overlay.ShiftCamera(2, 4, 0, -2, 2);
+        overlay.CameraShiftHandler(world, 0); overlay.CameraShiftHandler(world, 0);
+        Expect(world.Camera.FocusTarget is { X: 1024, Z: -512 }, "a shift moves the focus target by its offset");
+        Expect(!overlay.CameraShiftHandler(world, 0) && world.Variables[1] == 0, "and ends with var[1] = 0");
+
+        // actor.hop, the circle tables and the rings.
+        world = new FieldWorld(); overlay = world.Overlay;
+        world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 42 }]);
+        world.Actors[1].Position.Set(0, 300, 0);
+        overlay.HopActor(world, 4, 42, 12, 3, 8);
+        Expect(overlay.Hops[0] is { Used: true, Actor: 42, Speed: -3072, Step: 256, BaseY: 300 } && world.Actors[1].Flags50 == 0x200, "a hop takes the actor");
+        overlay.StartCircleTables(5);
+        Expect(overlay.CircleSines[8] == 4096 && overlay.CircleCosines[16] == -4096, "the circle tables hold sine and cosine at steps of 128");
+        overlay.StartRing(DataSlot(1, 2, 3, 4), 6, 0x6000);
+        Expect(overlay.RingsStarted && overlay.Rings[0] is { State: 1, X: 1, Size: 4, Spread: 16 }, "a ring copies its four half-words");
+
+        // The plain setters.
+        world = new FieldWorld();
+        world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 60 }]);
+        world.Flags[110] = 1;
+        world.ScenarioProgress[world.Scenario].Second = 200;
+        world.Actors[1].Entry1E = 5;
+        world.ClearStoryEntry1E();
+        Expect(world.Actors[1].Entry1E == 0, "the slot 4 routine clears actor 60 for mark 200");
+        world.Flags[111] = 1; world.Actors[1].Entry1E = 5;
+        world.ClearStoryEntry1E();
+        Expect(world.Actors[1].Entry1E == 5 && world.Actors[0].Entry1E == 0, "flag 111 names actor 85 (here the first entry)");
     }
 }
