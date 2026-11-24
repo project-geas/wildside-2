@@ -167,4 +167,121 @@ public sealed partial class FieldOverlay
         if (record >= 0) ClutTaskWord4 = 0;
         return record;
     }
+
+    // ---- slot 65: the once task (0xa3b71a501b137413) ----------------------------------------------------------------
+
+    /// <summary>Slot 65's started halfword and the record it keeps for its handler (-1 for the null record pointer).</summary>
+    public short Slot65Started;
+    public int Slot65Record = -1;
+
+    /// <summary>
+    /// Slot 65's once_task(task) (5 sites, task 21): nothing while <see cref="Slot65Started"/> is set. Otherwise starts
+    /// the task in a free record and sets the halfword (none free: neither); then, either way, keeps the record (-1 for
+    /// none), sets var[9] to 0 and clears the record's halfwords +0x04..+0x0A (written through the null pointer when no
+    /// record was free, which is not modelled).
+    /// </summary>
+    public void StartSlot65Once(FieldWorld world, int task)
+    {
+        if (Slot65Started != 0) return;
+        int record = StartTask(task);
+        if (record >= 0) Slot65Started = 1;
+        Slot65Record = record;
+        world.Variables[9] = 0;
+        if (record >= 0) for (int word = 2; word < 6; word++) RecordWords[record, word] = 0;
+    }
+
+    // ---- slot 17: the value task (0xbc0762cc17718b4c) ---------------------------------------------------------------
+
+    /// <summary>Slot 17's value task globals (a block apart from <see cref="Slot17Value"/>'s): the value (+0x00) and two words cleared on start (+0x04, +0x08).</summary>
+    public int Slot17TaskValue, Slot17TaskWord4, Slot17TaskWord8;
+
+    /// <summary>
+    /// Slot 17's value_task(task, value) (4 sites, (5, 98)): a running task's record takes the id -task (its handler
+    /// runs on with |id|, and sees the sign). Otherwise, with a free record, starts the task, stores the value (32 bits)
+    /// and clears the two words.
+    /// </summary>
+    public void StartSlot17Value(int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = (short)-task; return; }
+        if (StartTask(task) < 0) return;
+        Slot17TaskValue = value; Slot17TaskWord4 = 0; Slot17TaskWord8 = 0;
+    }
+
+    // ---- slot 47: the actor entries task (0x93eca425699f4f2e) -------------------------------------------------------
+
+    /// <summary>
+    /// Slot 47's actor_entry(task, actor, a, b) (4 sites, task 10, actors 35..38), a second launcher over partition 4's
+    /// <see cref="Slot47Entries"/> (C0297's, the same overlay block): unless the task runs, starts it in a free record,
+    /// freeing the fifteen entries and clearing <see cref="Slot47Word"/> (none free: nothing). Then, either way, the
+    /// first free entry takes the actor, a as its value, a fixed level of -20, b at +0x08, +0x0E = 1, the word at +0x10
+    /// cleared (<see cref="Slot47Entry.Word16"/>, which C0297 leaves) and the rest 0, and the looked-up
+    /// actor's <see cref="FieldActor.Word4A"/> becomes 5 and <see cref="FieldActor.Byte49"/> 0. No free entry: nothing more.
+    /// </summary>
+    public void AddSlot47Entry(FieldWorld world, int task, int actor, int a, int b)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+        {
+            foreach (var free in Slot47Entries) free.Actor = 0;
+            Slot47Word = 0;
+        }
+        var entry = Array.Find(Slot47Entries, candidate => candidate.Actor == 0);
+        if (entry is null) return;
+        entry.Actor = (short)actor; entry.Level = -20; entry.Value = (short)a; entry.Word4 = 0; entry.Word8 = (short)b;
+        entry.Word10 = 0; entry.Word12 = 0; entry.Word14 = 1; entry.Word16 = 0;
+        var body = world.Actor((short)actor);
+        body.Word4A = 5; body.Byte49 = 0;
+    }
+
+    // ---- slot 51: the record task (0x2322636d07e097a9) --------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 51's record_task(task, a, b) (4 sites, (21, 121..124, -96)): starts the task in a free record without a
+    /// running test and fills the record: +0x04 = a, +0x08 = b, +0x06 and +0x0A..+0x0E cleared (written through the null
+    /// pointer when none is free, which is not modelled).
+    /// </summary>
+    public void StartSlot51Record(int task, int a, int b)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        RecordWords[record, 2] = (short)a; RecordWords[record, 3] = 0; RecordWords[record, 4] = (short)b;
+        RecordWords[record, 5] = 0; RecordWords[record, 6] = 0; RecordWords[record, 7] = 0;
+    }
+
+    // ---- slot 72: the four-word task (0xcef2d85497091de7) -----------------------------------------------------------
+
+    /// <summary>Slot 72's four overlay words for its handler (the first apart, the other three in a row).</summary>
+    public int Slot72A, Slot72B, Slot72C, Slot72D;
+
+    /// <summary>
+    /// Slot 72's word_task(task, a, b, c, d) (4 sites, for example (5, 6, 96, -32, 0)): stops the task when it runs;
+    /// otherwise, with a free record, starts it and stores the four words (32 bits each).
+    /// </summary>
+    public void StartSlot72Words(int task, int a, int b, int c, int d)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot72A = a; Slot72B = b; Slot72C = c; Slot72D = d;
+    }
+
+    // ---- slot 84: the restart (0x087f2f12fc7c55c5) ------------------------------------------------------------------
+
+    /// <summary>Slot 84's globals that the restart resets: +0x00 = 0, +0x02 = 64, +0x04 = 0, and a halfword at +0x58.</summary>
+    public short Slot84Word0, Slot84Word2, Slot84Word4, Slot84Word58;
+
+    /// <summary>Where slot 84's task records lie in its image; the restart returns a record's address.</summary>
+    public const int Slot84Records = unchecked((int)0x8014DC80);
+
+    /// <summary>
+    /// Slot 84's restart(task) (4 sites, task 7): when the task runs, clears its record's halfwords +0x04..+0x0E and sets
+    /// the globals to 0, 64, 0 and 0. Returns the running record's address, or 0 when it does not run (the routine's v0,
+    /// which goes to the result register).
+    /// </summary>
+    public int RestartSlot84(int task)
+    {
+        int record = FindTask(task);
+        if (record < 0) return 0;
+        for (int word = 2; word < 8; word++) RecordWords[record, word] = 0;
+        Slot84Word0 = 0; Slot84Word2 = 64; Slot84Word4 = 0; Slot84Word58 = 0;
+        return Slot84Records + 16 * record;
+    }
 }

@@ -84,4 +84,27 @@ public sealed partial class FieldWorld
         RenderPointAZ = (short)anchorZ;
         return anchorZ;
     }
+
+    /// <summary>
+    /// actor_flag_bit(actor, bit) (slot 49, 5 sites, actors 113 and 192..195, bit 2): sets bit <paramref name="bit"/>
+    /// (low 5 bits) of the looked-up actor's <see cref="FieldActor.Flags"/>; returns the bit's mask (the routine's v0).
+    /// </summary>
+    public int SetActorFlagBit(int actor, int bit)
+    {
+        uint mask = 1u << (bit & 31);
+        Actor(actor).Flags |= mask;
+        return (int)mask;
+    }
+
+    /// <summary>
+    /// Slot 22's clear_actor_21() (4 sites): <see cref="FieldActor.Word1E"/> = 0 on every actor with id 21 from the last
+    /// table index down to 1. Returns the routine's v0: the id of the actor at index 1 when the table has two or more,
+    /// else the count (the scripts call it with 0x12, so the result register takes it).
+    /// </summary>
+    public int ClearActor21()
+    {
+        for (int index = Actors.Count - 1; index >= 1; index--)
+            if (Actors[index].Id == 21) Actors[index].Word1E = 0;
+        return Actors.Count > 1 ? Actors[1].Id : Actors.Count;
+    }
 }

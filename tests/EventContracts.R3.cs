@@ -89,5 +89,23 @@ public partial class EventContracts
         world = R3World(); overlay = world.Overlay; overlay.ClutTaskWord = 3; overlay.ClutTaskWord4 = 4; world.Variables[0] = 1;
         Expect(overlay.StartClutTaskTwoWords(world, 15, 0, 4) == 0 && overlay is { ClutTaskWord: 0, ClutTaskWord4: 0 } && world.Variables[0] == 0,
             "the two-word CLUT task clears both words");
+
+        // Small slot routines: a flag bit, actor 21's word, the once task, the signed stop, the entry pool, the restart.
+        world = R3World();
+        Expect(world.SetActorFlagBit(7, 2) == 4 && world.Actor(7).Flags == 4, "the flag bit is set and its mask returned");
+        world.Actors.Add(new FieldActor { Id = 21, Word1E = 3 });
+        Expect(world.ClearActor21() == 7 && world.Actor(21).Word1E == 0, "actor 21's +0x1E is cleared and index 1's id returned");
+        overlay = world.Overlay;
+        overlay.StartSlot65Once(world, 21); overlay.StartSlot65Once(world, 21);
+        Expect(overlay.Tasks[0] == 21 && overlay.Tasks[1] == 0 && overlay.Slot65Record == 0, "the once task starts once");
+        overlay.StartSlot17Value(5, 98); overlay.StartSlot17Value(5, 98);
+        Expect(overlay.Tasks[1] == -5 && overlay.Slot17TaskValue == 98, "a running value task takes the negative id");
+        overlay.AddSlot47Entry(world, 10, 7, 3, 10); overlay.AddSlot47Entry(world, 10, 9, 1, 8);
+        Expect(overlay.Tasks[2] == 10 && overlay.Slot47Entries[1] is { Actor: 9, Value: 1, Level: -20, Word8: 8, Word14: 1 } && world.Actor(9).Word4A == 5,
+            "the entry launcher adds to the running task's entries");
+        Expect(overlay.RestartSlot84(99) == 0, "the restart answers 0 for a task that does not run");
+        overlay.StartSlot51Record(7, 121, -96);
+        Expect(overlay.RestartSlot84(7) == FieldOverlay.Slot84Records + 16 * 3 && overlay.RecordWords[3, 2] == 0 && overlay.Slot84Word2 == 64,
+            "and the running record's address otherwise, clearing it");
     }
 }

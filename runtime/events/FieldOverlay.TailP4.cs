@@ -716,6 +716,8 @@ public sealed partial class FieldOverlay
     public sealed class Slot47Entry
     {
         public short Actor, Value, Word4, Level, Word8, Word10, Word12, Word14;
+        /// <summary>+0x10 (32 bits): cleared by the second launcher over these entries (0x93eca425699f4f2e); C0297 leaves it.</summary>
+        public int Word16;
     }
 
     public readonly Slot47Entry[] Slot47Entries = CreateSlot47Entries();

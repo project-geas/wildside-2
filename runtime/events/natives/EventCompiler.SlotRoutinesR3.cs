@@ -83,4 +83,40 @@ public sealed partial class EventCompiler
             if (started) stage.EditClut(edit);
         });
     }));
+
+    /// <summary>Slot 49's actor_flag_bit(actor, bit): see <see cref="FieldWorld.SetActorFlagBit"/>; its value goes to the result register.</summary>
+    [EventNative("slot49.actor_flag_bit", 0x352061bca734badf)]
+    private void ActorFlagBit(EventNativeCall call) => NativeValue(call, 2, (world, a) => world.SetActorFlagBit(a[0], a[1]));
+
+    /// <summary>Slot 22's clear_actor_21(): see <see cref="FieldWorld.ClearActor21"/>; its value goes to the result register.</summary>
+    [EventNative("slot22.clear_actor_21", 0xb7f9b129cd642141)]
+    private void Slot22ClearActor21(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.ClearActor21());
+
+    /// <summary>Slot 65's once_task(task): see <see cref="FieldOverlay.StartSlot65Once"/>.</summary>
+    [EventNative("slot65.once_task", 0xa3b71a501b137413)]
+    private void Slot65OnceTask(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot65Once(world, a[0]));
+
+    /// <summary>Slot 17's value_task(task, value): see <see cref="FieldOverlay.StartSlot17Value"/>.</summary>
+    [EventNative("slot17.value_task", 0xbc0762cc17718b4c)]
+    private void Slot17ValueTask(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot17Value(a[0], a[1]));
+
+    /// <summary>Slot 47's actor_entry(task, actor, a, b): see <see cref="FieldOverlay.AddSlot47Entry"/>.</summary>
+    [EventNative("slot47.actor_entry", 0x93eca425699f4f2e)]
+    private void Slot47ActorEntry(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.AddSlot47Entry(world, a[0], a[1], a[2], a[3]));
+
+    /// <summary>Slot 51's record_task(task, a, b): see <see cref="FieldOverlay.StartSlot51Record"/>.</summary>
+    [EventNative("slot51.record_task", 0x2322636d07e097a9)]
+    private void Slot51RecordTask(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartSlot51Record(a[0], a[1], a[2]));
+
+    /// <summary>Slot 72's word_task(task, a, b, c, d): see <see cref="FieldOverlay.StartSlot72Words"/>.</summary>
+    [EventNative("slot72.word_task", 0xcef2d85497091de7)]
+    private void Slot72WordTask(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartSlot72Words(a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>Slot 84's restart(task): see <see cref="FieldOverlay.RestartSlot84"/>; its value goes to the result register.</summary>
+    [EventNative("slot84.restart", 0x087f2f12fc7c55c5)]
+    private void Slot84Restart(EventNativeCall call)
+    {
+        if (Slot.Index != 84) throw Fail(EventFault.BadOperand, $"the restart routine returns slot 84's record addresses, not slot {Slot.Index}'s");
+        NativeValue(call, 1, (world, a) => world.Overlay.RestartSlot84(a[0]));
+    }
 }
