@@ -97,7 +97,7 @@ public sealed class StageMap : IDisposable
     }
 
     /// <summary>Decodes field room <paramref name="field"/>.</summary>
-    public FieldRoom Room(int field) => FieldRoom.Decode(Read(field));
+    public FieldRoom Room(int field) => FieldRoom.Decode(field, Read(field));
 
     public void Dispose() => _file.Dispose();
 }

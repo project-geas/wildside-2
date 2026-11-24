@@ -7,42 +7,76 @@ using Wol.Games.Wild2.Formats;
 namespace Wol.Games.Wild2.Field;
 
 /// <summary>
-/// One field room of STGMAP.BIN (see <see cref="StageMap"/>). A room is a memory image loaded at
-/// <see cref="LoadAddress"/>: it starts with a table of 32-bit section addresses, ended by the first 0, and section 0
-/// starts at +0x100. Each section runs to the next one; the last runs to the end of the field's span (bytes after the
-/// last texture's compressed stream are unused). The meaning of each section, as far as it is established:
+/// One field room of STGMAP.BIN (see <see cref="StageMap"/>), the one reader of rooms. A room is a memory image
+/// loaded at <see cref="LoadAddress"/>: it starts with a table of 32-bit section addresses, ended by the first 0, and
+/// section 0 starts at +0x100. Each section runs to the next one; the last runs to the end of the field's span (bytes
+/// after the last texture's compressed stream are unused). The meaning of each section, as far as it is established:
 /// <list type="table">
 /// <item><term>0</term><description>the room header, <see cref="FieldRoomHeader"/>.</description></item>
-/// <item><term>1</term><description>the VRAM uploads, <see cref="Uploads"/>.</description></item>
+/// <item><term>1</term><description>8 bytes (not established), then the 18 video memory slots, <see cref="VramSlots"/>.</description></item>
+/// <item><term>4–8</term><description>motion banks 0–4 (<see cref="MotionBanks"/>): a <see cref="SpriteSet"/> or a
+/// single 0 word. The executable's resource lookup (its code, the user's allowed last resort) returns, for resource
+/// ids 400–499, the word at index id − 396 of the section table, so resource 400 + bank is section 4 + bank.</description></item>
+/// <item><term>9–13</term><description>another format (resources 405–409) holding no sprite sets; not established.</description></item>
 /// <item><term>19</term><description>the room's mesh, compressed (<see cref="RoomMesh"/>).</description></item>
-/// <item><term>20</term><description>the colour tables: rows of 256 colours loaded at VRAM (0, 480).</description></item>
-/// <item><term>21 on</term><description>the texture pages, one compressed stream each, in upload order.</description></item>
-/// <item><term>2–18</term><description>not established; see the field-format findings. Sections 6–8 and 10–15 are
-/// often a single zero word.</description></item>
+/// <item><term>20</term><description>256-colour rows, 512 bytes each, one for each loaded slot in slot order, put at
+/// the slot's colour row (<see cref="Vram"/>).</description></item>
+/// <item><term>21 on</term><description>the loaded slots' texture pages, LZSS streams in slot order.</description></item>
+/// <item><term>2, 3, 14–18</term><description>not established; see the field-format findings.</description></item>
 /// </list>
-/// Everything here was learned from the data alone (and checked over all 1,179 rooms).
+/// Everything here was learned from the data (checked over all 1,179 rooms) except where a comment says otherwise.
 /// </summary>
 public sealed class FieldRoom
 {
     public const uint LoadAddress = 0x8015B000;
-    public const int HeaderSection = 0, UploadSection = 1, MeshSection = 19, ColourSection = 20, FirstTextureSection = 21;
-    public const int VramWidth = 1024, VramHeight = 512, ColourRowY = 480, ColourRowWidth = 256;
+    public const int HeaderSection = 0, SlotSection = 1, FirstBank = 4, Banks = 5, MeshSection = 19, ColourSection = 20,
+        FirstTextureSection = 21, Slots = 18;
 
+    /// <summary>The field number the room was read as (see <see cref="StageMap"/>).</summary>
+    public int Index { get; }
     /// <summary>The room's sections, raw.</summary>
     public IReadOnlyList<byte[]> Sections { get; }
     public FieldRoomHeader Header { get; }
-    /// <summary>Section 1: the VRAM rectangles the room loads, in order.</summary>
-    public IReadOnlyList<VramUpload> Uploads { get; }
+    /// <summary>Section 1: the room's 18 video memory slots.</summary>
+    public IReadOnlyList<VramUpload> VramSlots { get; }
+    /// <summary>Motion banks 0–4; null where the room's bank is empty.</summary>
+    public IReadOnlyList<SpriteSet?> MotionBanks { get; }
     /// <summary>The room's mesh; null for the three rooms whose mesh section is a single zero word.</summary>
     public RoomMesh? Mesh { get; }
+    /// <summary>
+    /// The loaded slots the room holds no page for (set by <see cref="Vram"/>): 0 in most rooms; field 140 marks seven
+    /// slots loaded and stores six pages. What the game shows there (presumably what an earlier room left in video
+    /// memory) is not established; here those slots stay 0.
+    /// </summary>
+    public int UnfilledSlots { get; private set; }
 
-    private FieldRoom(byte[][] sections)
+    private FieldVram? _vram;
+
+    private FieldRoom(int index, byte[][] sections)
     {
+        Index = index;
         Sections = sections;
-        if (sections.Length <= ColourSection) throw new InvalidDataException($"A field room has only {sections.Length} sections.");
+        if (sections.Length <= FirstTextureSection) throw new InvalidDataException($"Field room {index} has only {sections.Length} sections.");
         Header = new FieldRoomHeader(sections[HeaderSection]);
-        Uploads = ReadUploads(sections[UploadSection]);
-        if (sections[ColourSection].Length % (ColourRowWidth * 2) != 0) throw new InvalidDataException("A room's colour tables are not whole rows.");
+        var slots = new VramUpload[Slots];
+        byte[] slotSection = sections[SlotSection];
+        if (8 + 16 * Slots > slotSection.Length) throw new InvalidDataException($"Field room {index} has fewer than {Slots} slots.");
+        for (int i = 0; i < Slots; i++)
+        {
+            int at = 8 + 16 * i;
+            ushort Word(int k) => BitConverter.ToUInt16(slotSection, at + 2 * k);
+            slots[i] = new VramUpload(Word(0) == 0, Word(1), Word(4), Word(5), Word(6), Word(7));
+        }
+        VramSlots = slots;
+        var banks = new SpriteSet?[Banks];
+        for (int bank = 0; bank < Banks; bank++)
+        {
+            byte[] section = sections[FirstBank + bank];
+            banks[bank] = SpriteSet.IsSet(section, 0, section.Length) ? SpriteSet.Decode(section, 0, section.Length) : null;
+            if (banks[bank] is null && section.Length > 4) throw new InvalidDataException($"Field room {index} bank {bank} is not a sprite set.");
+        }
+        MotionBanks = banks;
+        if (sections[ColourSection].Length % 512 != 0) throw new InvalidDataException($"Field room {index}'s colour rows are not whole rows.");
         Mesh = sections[MeshSection].Length > 4 ? RoomMesh.Decode(Lzss.Decode(sections[MeshSection], 0)) : null;
     }
 
@@ -51,10 +85,10 @@ public sealed class FieldRoom
         head.Length >= 8 && BitConverter.ToUInt32(head[..4]) == LoadAddress + 0x100
         && BitConverter.ToUInt32(head.Slice(4, 4)) is LoadAddress + 0x120 or LoadAddress + 0x124;
 
-    /// <summary>Splits a field room into its sections and decodes its header, uploads and mesh.</summary>
-    public static FieldRoom Decode(byte[] room)
+    /// <summary>Splits field <paramref name="index"/>'s bytes into sections and decodes its header, slots, motion banks and mesh.</summary>
+    public static FieldRoom Decode(int index, byte[] room)
     {
-        if (!HasMarker(room)) throw new InvalidDataException("The field is not a room.");
+        if (!HasMarker(room)) throw new InvalidDataException($"Field {index} is not a room.");
         var starts = new List<int>();
         for (int at = 0; at < 0x100; at += 4)
         {
@@ -62,74 +96,58 @@ public sealed class FieldRoom
             if (address == 0) break;
             long start = address - (long)LoadAddress;
             if (start < 0x100 || start > room.Length || (starts.Count > 0 && start < starts[^1]))
-                throw new InvalidDataException($"A room's section {starts.Count} lies outside it.");
+                throw new InvalidDataException($"Field room {index}'s section {starts.Count} lies outside it.");
             starts.Add((int)start);
         }
         var sections = new byte[starts.Count][];
         for (int i = 0; i < starts.Count; i++) sections[i] = room[starts[i]..(i + 1 < starts.Count ? starts[i + 1] : room.Length)];
-        return new FieldRoom(sections);
-    }
-
-    private static List<VramUpload> ReadUploads(byte[] section)
-    {
-        // An 8-byte head (its meaning is not established), then 16-byte records.
-        var uploads = new List<VramUpload>();
-        for (int at = 8; at + 16 <= section.Length; at += 16)
-        {
-            short S(int k) => BitConverter.ToInt16(section, at + 2 * k);
-            uploads.Add(new VramUpload(S(0) == 0, S(1), S(4), S(5), S(6), S(7)));
-        }
-        return uploads;
+        return new FieldRoom(index, sections);
     }
 
     /// <summary>
-    /// The texture pages the room loads: the uploads that are <see cref="VramUpload.Loaded"/> and at least 64
-    /// halfwords wide, paired in order with the compressed streams of sections 21 on. Upload records past the last
-    /// stream (256 by 1 colour rows in some rooms) carry no data of their own. In six rooms (fields 422, 492, 582, 597,
-    /// 1004 and 1244) the records stop matching the streams' sizes part way; pairing stops there, which keeps every page
-    /// their meshes draw.
+    /// The room's video memory: each loaded slot's page and colour row (the rest of video memory is 0), decoded on
+    /// first use. Colour rows go to the loaded slots in order, each at its slot's colour row (nine rooms have one or two
+    /// rows more or fewer than loaded slots; they are given out as far as they go). Pages are the LZSS streams of
+    /// sections 21 on, one or more to a section, one to each loaded slot of nonzero width in order, put at the slot's
+    /// place at the stream's own width (a 128-halfword stream in a slot marked 64 wide also covers the page beside it).
+    /// The mesh draws only from the first rows and pages, so its texturing does not depend on the irregular rooms.
     /// </summary>
-    public IEnumerable<(VramUpload Upload, int Section)> Pages()
-    {
-        int section = FirstTextureSection;
-        foreach (var upload in Uploads)
-        {
-            if (!upload.Loaded || upload.Width < 64) continue;
-            if (section >= Sections.Count || Sections[section].Length < 4
-                || BitConverter.ToInt32(Sections[section], 0) != upload.Width * upload.Height * 2) yield break;
-            yield return (upload, section++);
-        }
-    }
+    public FieldVram Vram => _vram ??= LoadVram();
 
-    /// <summary>
-    /// The room's VRAM as 1024 by 512 halfwords: every texture page at its rectangle and the colour rows at
-    /// (0, 480). Halfwords the room does not load are 0.
-    /// </summary>
-    public ushort[] BuildVram()
+    private FieldVram LoadVram()
     {
-        var vram = new ushort[VramWidth * VramHeight];
-        foreach (var (upload, section) in Pages())
-        {
-            byte[] page = Lzss.Decode(Sections[section], 0);
-            if (page.Length != upload.Width * upload.Height * 2) throw new InvalidDataException($"Texture section {section} does not fill its {upload.Width}x{upload.Height} page.");
-            if (upload.X < 0 || upload.Y < 0 || upload.X + upload.Width > VramWidth || upload.Y + upload.Height > VramHeight)
-                throw new InvalidDataException($"Texture section {section} lies outside VRAM.");
-            for (int y = 0; y < upload.Height; y++)
-                Buffer.BlockCopy(page, y * upload.Width * 2, vram, ((upload.Y + y) * VramWidth + upload.X) * 2, upload.Width * 2);
-        }
+        var loaded = new List<VramUpload>();
+        foreach (var slot in VramSlots) if (slot.Loaded) loaded.Add(slot);
         byte[] colours = Sections[ColourSection];
-        int rows = Math.Min(colours.Length / (ColourRowWidth * 2), VramHeight - ColourRowY);
-        for (int row = 0; row < rows; row++)
-            Buffer.BlockCopy(colours, row * ColourRowWidth * 2, vram, (ColourRowY + row) * VramWidth * 2, ColourRowWidth * 2);
+        var vram = new FieldVram();
+        for (int i = 0; i < Math.Min(colours.Length / 512, loaded.Count); i++) vram.Upload(0, loaded[i].ColourRow, 256, 1, colours.AsSpan(512 * i, 512));
+        int section = FirstTextureSection, at = 0, slotIndex = 0;
+        while (slotIndex < loaded.Count)
+        {
+            // A loaded slot of width 0 has a colour row and no page.
+            if (loaded[slotIndex].Width == 0) { slotIndex++; continue; }
+            byte[] data = Sections[section];
+            if (at + 4 > data.Length || BitConverter.ToInt32(data, at) is not (0x8000 or 0x10000))
+            {
+                if (++section >= Sections.Count) { UnfilledSlots = loaded.Count - slotIndex; break; }
+                at = 0;
+                continue;
+            }
+            byte[] page = Lzss.Decode(data, at, out int consumed);
+            at = (at + consumed + 3) & ~3;
+            var slot = loaded[slotIndex++];
+            int width = page.Length / 2 / slot.Height;
+            if (width * slot.Height * 2 != page.Length) throw new InvalidDataException($"Field room {Index}: a {page.Length}-byte page does not fit a slot {slot.Height} high.");
+            vram.Upload(slot.X, slot.Y, width, slot.Height, page);
+        }
         return vram;
     }
 }
 
 /// <summary>
-/// A section 1 record: (flag, colour row y, 256, 1, x, y, width, height). <see cref="Loaded"/> is flag 0 (-1 marks an
-/// unused place); the rectangle is in VRAM halfwords. <see cref="ColourRow"/> is the colour row the record names (480
-/// plus its index for the 18 standard records); textures do not depend on it, since every primitive names its colour
-/// table itself.
+/// A section 1 slot: (flag, colour row y, 256, 1, x, y, width, height). <see cref="Loaded"/> is flag 0 (-1 marks an
+/// unused place); the page rectangle is in video memory halfwords; <see cref="ColourRow"/> is the y of the slot's
+/// 256-colour row (480 plus its index).
 /// </summary>
 public readonly record struct VramUpload(bool Loaded, int ColourRow, int X, int Y, int Width, int Height);
 
@@ -145,9 +163,12 @@ public sealed class FieldRoomHeader
     /// scripts enter it, (784, 0, 368); for the Withered Ruins entrance it is (280, -16, 120), beside the scripted (288, -16, 96).
     /// </summary>
     public (short X, short Y, short Z) StartPoint { get; }
-    /// <summary>+0x10: the camera's distance (512 in 1,087 rooms; also 455, 398, 480 and 704), the field camera's distance in field units.</summary>
+    /// <summary>+0x10: the field camera's distance in field units (512 in 1,087 rooms; also 455, 398, 480 and 704).</summary>
     public short CameraDistance { get; }
-    /// <summary>+0x12: the camera's yaw in 4096ths of a turn (0, 2048, 1024, -1024 or -512).</summary>
+    /// <summary>
+    /// +0x12: the room's camera heading in 4096ths of a turn (0, 2048, 1024, -1024 or -512). See
+    /// <c>FieldCameraRig</c> for how it relates to the camera's yaw.
+    /// </summary>
     public short CameraYaw { get; }
     /// <summary>+0x14: 0, or 200 in 74 rooms; not established.</summary>
     public short Unknown14 { get; }

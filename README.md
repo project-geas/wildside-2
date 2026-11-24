@@ -125,9 +125,9 @@ character and its pose. The decoders are in `gameplay/field/`; how each fact was
   four signed corner offsets from the foot point; mirrored poses are stored mirrored). Keys switch whole frames.
 - `CharacterRecord`: `SYS/CH0.BIN`, nine records of 0x21000 bytes loaded at 0x801D8000: seven shared sets, the
   party's palettes, the cels and the character's own set. Records 0, 1 and 2 are Ashley, Brad and Lilka.
-- `StageMapRoom`: an `STG/STGMAP.BIN` room's video memory slots, colour rows (section 20) and LZSS pages (21 on),
-  drawn into `FieldVram`, and its motion banks 0–4 (sections 4–8), which hold the room's NPCs (room 2's bank 1: the
-  ruins' kidnappers, Tony and the Musketeers, sequences 99–103 the Musketeer standing; room 57's bank 1: the T'Bok
+- `FieldRoom` (see "Field rooms"): an `STG/STGMAP.BIN` room's video memory slots, colour rows (section 20) and LZSS
+  pages (21 on), drawn into `FieldVram`, and its motion banks 0–4 (sections 4–8), which hold the room's NPCs (field 7's bank 1: the
+  ruins' kidnappers, Tony and the Musketeers, sequences 99–103 the Musketeer standing; field 77's bank 1: the T'Bok
   villagers, Merrill and the dog, as a puppy and grown; its bank 4: Brad, Ashley, Lilka and Tim as NPCs).
 - `ActorMotionBanks` resolves a motion: banks 0–4 the room's, 10–16 the character record's shared sets, 19 the
   leader's own set. `SpriteMotionClock` plays a sequence.

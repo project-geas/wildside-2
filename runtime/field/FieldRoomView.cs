@@ -32,7 +32,7 @@ public partial class FieldRoomView : Node3D
         _instance = null;
         Room = room;
         if (room.Mesh is not { } mesh) return;
-        var vram = VramTexture(room.BuildVram());
+        var vram = VramTexture(room.Vram);
         // Surface 0 is opaque; surfaces 1..4 hold the semi-transparent texels of blend modes 0..3.
         var surfaces = new Surface[5];
         for (int i = 0; i < surfaces.Length; i++) surfaces[i] = new Surface();
@@ -53,12 +53,9 @@ public partial class FieldRoomView : Node3D
         AddChild(_instance);
     }
 
-    private static ImageTexture VramTexture(ushort[] vram)
-    {
-        var bytes = new byte[vram.Length * 2];
-        System.Buffer.BlockCopy(vram, 0, bytes, 0, bytes.Length);
-        return ImageTexture.CreateFromImage(Image.CreateFromData(FieldRoom.VramWidth, FieldRoom.VramHeight, false, Image.Format.Rg8, bytes));
-    }
+    /// <summary>The room's video memory as a texture: one texel a halfword, low byte in red and high byte in green.</summary>
+    private static ImageTexture VramTexture(FieldVram vram) =>
+        ImageTexture.CreateFromImage(Image.CreateFromData(FieldVram.Width, FieldVram.Height, false, Image.Format.Rg8, vram.ToBytes()));
 
     /// <summary>The material of the opaque pass (<paramref name="blend"/> -1) or of one PlayStation blend mode.</summary>
     private static ShaderMaterial Material(Texture2D vram, int blend)

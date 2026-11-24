@@ -67,19 +67,21 @@ public partial class FieldContracts : Node
             try { room = map.Room(field); }
             catch (Exception exception) { throw new InvalidOperationException($"field {field}: {exception.Message}", exception); }
             rooms++;
-            ushort[] vram = room.BuildVram();
+            var vram = room.Vram;
             if (room.Mesh is not { } mesh) continue;
             meshes++;
             primitives += mesh.Primitives.Count;
             vertices += mesh.Vertices.Count;
-            var loaded = new HashSet<(int, int)>();
-            foreach (var (upload, _) in room.Pages())
-                for (int x = upload.X; x < upload.X + upload.Width; x += 64) loaded.Add((x, upload.Y));
+            var pages = new Dictionary<(int, int), bool>();
             bool missing = false;
             foreach (var primitive in mesh.Primitives)
-                if (primitive.Textured && !loaded.Contains((primitive.PageX, primitive.PageY))) missing = true;
+            {
+                if (!primitive.Textured) continue;
+                var page = (primitive.PageX, primitive.PageY);
+                if (!pages.TryGetValue(page, out bool held)) pages[page] = held = vram.PageHolds(page.Item1, page.Item2);
+                if (!held) missing = true;
+            }
             if (missing) { unloaded++; unloadedRooms.Add(field); }
-            Expect(vram.Length == FieldRoom.VramWidth * FieldRoom.VramHeight, "the VRAM image is 1024 by 512");
         }
         GD.Print($"fields {map.Count}, rooms {rooms}, meshes {meshes}, primitives {primitives}, vertices {vertices}; " +
             $"rooms drawing a page they do not load: {unloaded} ({string.Join(", ", unloadedRooms)}); {clock.ElapsedMilliseconds} ms");
