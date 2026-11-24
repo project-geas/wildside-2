@@ -27,7 +27,7 @@ public sealed partial class EventCompiler
     /// <summary>
     /// C0004 cam_track_actor(task, actor, dx, dy, dz): toggles a task and stores what it follows; see
     /// <see cref="FieldOverlay.TrackCamera"/>. The task's per-frame handler is <see cref="FieldOverlay.TrackStep"/> (in
-    /// 680 of 696 sites the id selects that handler code); running task handlers every frame is not implemented yet.
+    /// 680 of 696 sites the id selects that handler code); <see cref="FieldOverlay.RunTasks"/> runs it every frame.
     /// </summary>
     [EventNative("cam_track_actor", 0x749f994412ede94b)]
     private void CameraTrackActor(EventNativeCall call) =>

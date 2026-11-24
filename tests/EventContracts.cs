@@ -270,6 +270,7 @@ public partial class EventContracts : Node
         Rejects(into, EventFault.BadTarget, Code.Start + 10, 0x0C, "a jump into a loop body from outside");
         ActorChecks();
         ScreenSoundSceneChecks();
+        TaskChecks();
         RegistryChecks();
         MessageChecks();
         return _checks;
@@ -498,6 +499,7 @@ public partial class EventContracts : Node
                 (site.Fingerprint is { } bound ? EventCompiler.NativeName(bound) ?? "-" : "-"));
             System.IO.File.WriteAllLines(dump["--native-sites=".Length..], lines.Prepend("slot\toffset\taddress\tfingerprint\tbehaviour"));
         }
+        TaskGate(installation, resolved);
         foreach (var failure in failures.Take(20)) GD.PrintErr("  " + failure);
         if (slots != 120) throw new InvalidOperationException($"STGEVT.BIN has {slots} slots, not 120");
         if (failures.Count != 0) throw new InvalidOperationException($"{failures.Count} entries do not compile");

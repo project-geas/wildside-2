@@ -73,6 +73,11 @@ The compiler lives in `runtime/events/` because the flow types ship in the Godot
   with the slot's link addresses normalised away. The same code gives the same 64-bit fingerprint in every slot; only
   these hashes are committed.
 - `natives/EventCompiler.<Group>.cs`: one file per group of native behaviours.
+- Tasks: each slot has 32 task records (`FieldOverlay.Tasks`); a running id selects a per-frame handler through the
+  slot's handler table (`EventSlot.Tasks.cs`). `FieldOverlay.RunTasks`, which the field scene calls once per frame,
+  runs each record's handler, identified by the fingerprint of its code and bound with `[FieldTaskHandler]` on a
+  `FieldOverlay` method in `FieldOverlay.<Group>Tasks.cs`, next to its launcher. A running handler with no behaviour
+  is a fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints.
 - `FieldWorld.cs` holds the typed state the programs use; `EventCommand.cs` is the presentation payload and the
   `IFieldStage` boundary.
 - `pending/EventCompiler.PendingXX.cs`: one decode-only handler per opcode whose behaviour is not implemented yet. It
