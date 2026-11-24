@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
-using System.Buffers.Binary;
 
 namespace Wol.Games.Wild2.Events;
 
@@ -274,12 +273,7 @@ public sealed partial class FieldOverlay
         ScreenColor Colour(int at)
         {
             var image = slot.Image.Span;
-            int code = (int)(handler - EventSlot.Base) + at;
-            uint lui = BinaryPrimitives.ReadUInt32LittleEndian(image[code..]);
-            uint addiu = BinaryPrimitives.ReadUInt32LittleEndian(image[(code + 4)..]);
-            if (lui >> 26 != 15 || addiu >> 26 != 9) throw new InvalidOperationException($"the slot 35 light handler at {handler:X8} does not build a colour address at +0x{at:X}");
-            int offset = (int)(unchecked((lui << 16) + (uint)(short)addiu) - EventSlot.Base);
-            if (offset < EventSlot.ScriptStart || offset + 3 > EventSlot.Size) throw new InvalidOperationException("a slot 35 light colour lies outside the slot's image");
+            int offset = slot.BuiltAddress(handler + (uint)at, handler + (uint)at + 4, 3);
             return new ScreenColor(image[offset], image[offset + 1], image[offset + 2]);
         }
     }

@@ -93,18 +93,105 @@ public sealed partial class EventCompiler
 
         static void Place(FieldWorld world, int actor, int x, int y, int z) => world.Actor(actor).Position.Set(x << 8, y << 8, z << 8);
 
-        short[] LightPoints(int lui, int addiu)
+        short[] LightPoints(uint lui, uint addiu)
         {
-            var image = Slot.Image.Span;
-            uint high = BinaryPrimitives.ReadUInt32LittleEndian(image[(int)(call.Address + lui - EventSlot.Base)..]);
-            uint low = BinaryPrimitives.ReadUInt32LittleEndian(image[(int)(call.Address + addiu - EventSlot.Base)..]);
-            if (high >> 26 != 15 || low >> 26 != 9) throw Fail(EventFault.BadOperand, $"slot35.scenario_room at {call.Address:X8} does not build a point table address");
-            int table = (int)(unchecked((high << 16) + (uint)(short)low) - EventSlot.Base);
-            if (table < EventSlot.ScriptStart || table + 16 > EventSlot.Size) throw Fail(EventFault.BadOperand, "slot35.scenario_room's point table lies outside the slot's image");
+            int table = Slot.BuiltAddress(call.Address + lui, call.Address + addiu, 16);
             var points = new short[8];
-            for (int i = 0; i < 8; i++) points[i] = BinaryPrimitives.ReadInt16LittleEndian(image[(table + 2 * i)..]);
+            for (int i = 0; i < 8; i++) points[i] = BinaryPrimitives.ReadInt16LittleEndian(Slot.Image.Span[(table + 2 * i)..]);
             return points;
         }
+    }
+
+    /// <summary>
+    /// C0172(actor) (slot 28, 9 sites, actors 41..49, opcode 0x12): the block routine of slot 28's room. It returns 1
+    /// when the actor's push reached a target this call, otherwise 0. By the current scenario's second progress
+    /// halfword (<see cref="ScenarioMark.Second"/>), with "meets" meaning the actor's box meets the target's with a
+    /// margin of 8 (<see cref="FieldActor.Touches"/>) and "fires" meaning slot 28's emitter (task 4,
+    /// <see cref="FieldOverlay.StartSlot28Emitter"/>) starts pattern 0 at the target:
+    /// <list type="bullet">
+    /// <item>174 / 177 / 179: when the actor meets actor 28 / 29 / 36, it fires there and the target's
+    /// <see cref="FieldActor.Word1E"/> is cleared (179 also sets flag 54).</item>
+    /// <item>178: for each of actors 30..35 the actor meets whose <see cref="FieldActor.Word1E"/> is not 0, it fires and
+    /// clears it; actors 30, 32 and 33 also set flags 57, 58 and 59.</item>
+    /// <item>181: as 178 for actors 37 and 38, with no flags.</item>
+    /// <item>183: for actors 39 and 40 the actor meets, the target's word is cleared, and the first time (flags 60 and
+    /// 61) it fires and sets the flag.</item>
+    /// </list>
+    /// Then, in every case, the emitter starts pattern 1 at the actor itself and the actor's
+    /// <see cref="FieldActor.Word1E"/> is cleared. The emitter's two patterns are read from the installed slot: the
+    /// routine calls the emitter at +0x3D0, whose lui/addiu pairs at +0x28 and +0x150 build the pattern table and the
+    /// offset table.
+    /// </summary>
+    [EventNative("slot28.block_push", 0x6fcb84eb8de93213)]
+    private void Slot28BlockPush(EventNativeCall call)
+    {
+        uint emitter = Slot.CallTarget(call.Address + 0x3D0);
+        var patterns = new FieldOverlay.EmitterPattern[2];
+        for (int kind = 0; kind < patterns.Length; kind++)
+        {
+            var image = Slot.Image.Span;
+            int entry = Slot.BuiltAddress(emitter + 0x28, emitter + 0x2C, 12 * (kind + 1)) + 12 * kind;
+            short count = BinaryPrimitives.ReadInt16LittleEndian(image[entry..]);
+            int first = Slot.BuiltAddress(emitter + 0x150, emitter + 0x154, 0) + BinaryPrimitives.ReadInt16LittleEndian(image[(entry + 8)..]);
+            int length = 3 * Math.Max((int)count, 0);
+            if (first < EventSlot.ScriptStart || first + length > EventSlot.Size) throw Fail(EventFault.BadOperand, $"slot28.block_push: pattern {kind}'s offsets lie outside the image");
+            var offsets = new sbyte[length];
+            for (int i = 0; i < length; i++) offsets[i] = (sbyte)image[first + i];
+            patterns[kind] = new FieldOverlay.EmitterPattern(count, offsets);
+        }
+        NativeValue(call, 1, (world, a) =>
+        {
+            var overlay = world.Overlay;
+            var pusher = world.Actor(a[0]);
+            int reached = 0;
+            switch ((short)world.ScenarioProgress[world.Scenario].Second)
+            {
+                case 174: Single(28, 0); break;
+                case 177: Single(29, 0); break;
+                case 179: Single(36, 54); break;
+                case 178:
+                    for (int i = 0; i < 6; i++)
+                        if (Guarded(30 + i)) { int flag = i switch { 0 => 57, 2 => 58, 3 => 59, _ => 0 }; if (flag != 0) world.Flags[flag] = 1; }
+                    break;
+                case 181: Guarded(37); Guarded(38); break;
+                case 183:
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var target = world.Actor(39 + i);
+                        if (!pusher.Touches(target, 8)) continue;
+                        target.Word1E = 0; reached = 1;
+                        if (world.Flags[60 + i] != 0) continue;
+                        world.Flags[60 + i] = 1;
+                        Fire(39 + i, 0);
+                    }
+                    break;
+            }
+            Fire(a[0], 1);
+            pusher.Word1E = 0;
+            return reached;
+
+            void Fire(int actor, int pattern) => overlay.StartSlot28Emitter(world, 4, actor, pattern, patterns[pattern]);
+
+            void Single(int actor, int flag)
+            {
+                var target = world.Actor(actor);
+                if (!pusher.Touches(target, 8)) return;
+                Fire(actor, 0);
+                target.Word1E = 0;
+                if (flag != 0) world.Flags[flag] = 1;
+                reached = 1;
+            }
+
+            bool Guarded(int actor)
+            {
+                var target = world.Actor(actor);
+                if (!pusher.Touches(target, 8) || target.Word1E == 0) return false;
+                Fire(actor, 0);
+                target.Word1E = 0;
+                reached = 1;
+                return true;
+            }
+        });
     }
 
     /// <summary>C0177(task, actor) (slot 28, 9 sites): see <see cref="FieldOverlay.StartSlot28Burst"/>.</summary>

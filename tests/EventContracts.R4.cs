@@ -102,5 +102,18 @@ public partial class EventContracts
         Expect(overlay.Tasks[0] == 15 && overlay.Slot19Entries12[5] == 0, "the slot 19 task frees its entries");
         overlay.StartSlot24Task(18);
         Expect(overlay.Tasks[1] == 18 && overlay.RecordWords[1, 1] == 1, "the slot 24 task marks its record");
+
+        // Slot 28's emitter: one start, entries from the pool while it has room; the box contact test.
+        world = R4World(); overlay = world.Overlay;
+        var pattern = new FieldOverlay.EmitterPattern(20, Enumerable.Range(0, 60).Select(i => (sbyte)(i % 3 - 1)).ToArray());
+        overlay.StartSlot28Emitter(world, 4, 7, 0, pattern);
+        overlay.StartSlot28Emitter(world, 4, 7, 0, pattern);
+        overlay.StartSlot28Emitter(world, 4, 7, 0, pattern);
+        Expect(overlay.Tasks[0] == 4 && overlay.Tasks[1] == 0 && overlay.Slot28PoolUsed == 40 && overlay.EntryBytes12.SequenceEqual(new byte[] { 1, 1, 0 })
+            && overlay.Slot28Particles[20] is { X: 9, Y: -3, Z: 3, Word8: 20, Byte16: 128 } && overlay.Slot28Emitters[1].First == 20,
+            "the emitter hands out pool particles until the pool of 50 has no room");
+        var near = new FieldActor { BoxSizeX = 16, BoxSizeZ = 16 }; near.Position.Set(12 * 256, 0, 0);
+        var far = new FieldActor { BoxSizeX = 16, BoxSizeZ = 16 }; far.Position.Set(0, 0, 20 * 256 + 255);
+        Expect(near.Touches(new FieldActor(), 8) && !far.Touches(new FieldActor(), 8), "boxes meet within half their sizes plus the margin");
     }
 }
