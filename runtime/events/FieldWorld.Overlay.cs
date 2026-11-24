@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// The state an STGEVT slot keeps in its own image while it is loaded: each slot is an overlay with its own copy of
+/// these variables, initialised by the slot's data when it is loaded. Loading a slot replaces
+/// <see cref="FieldWorld.Overlay"/> with a new instance.
+/// </summary>
+/// <remarks>
+/// Established from the native routines' code (the user's allowed last resort). The initial values (11 and 3) are the
+/// slot data's own: the same in every slot that has the routine (117 and 28 slots).
+/// </remarks>
+public sealed class FieldOverlay
+{
+    // ---- var_push / var_pop -------------------------------------------------------------------------------------------
+
+    /// <summary>The free count of the value stack: 11 when empty, 0 when full.</summary>
+    public short ValueStackFree = ValueStackDepth;
+    /// <summary>The value stack; entries 1..11 are used, the top at <see cref="ValueStackFree"/> + 1.</summary>
+    public readonly short[] ValueStack = new short[ValueStackDepth + 1];
+    public const short ValueStackDepth = 11;
+
+    /// <summary>var_push(i): unless the stack is full, stores the low 16 bits of <paramref name="value"/> (var[i]) on it.</summary>
+    public void Push(int value)
+    {
+        if (ValueStackFree == 0) return;
+        ValueStack[ValueStackFree] = (short)value;
+        ValueStackFree--;
+    }
+
+    /// <summary>
+    /// var_pop(): the top value, sign-extended from 16 bits. On an empty stack the routine returns its free count, 11,
+    /// and changes nothing.
+    /// </summary>
+    public int Pop()
+    {
+        if (ValueStackFree == ValueStackDepth) return ValueStackDepth;
+        ValueStackFree++;
+        return ValueStack[ValueStackFree];
+    }
+
+    // ---- cam_push_angles / cam_pop_angles -----------------------------------------------------------------------------
+
+    /// <summary>The free count of the camera angle stack: 3 when empty, 0 when full.</summary>
+    public short AngleStackFree = AngleStackDepth;
+    public const short AngleStackDepth = 3;
+    /// <summary>Saved pitch, yaw (rounded to an eighth of a turn) and distance targets; entries 1..3 are used.</summary>
+    public readonly short[] SavedPitch = new short[AngleStackDepth + 1], SavedYaw = new short[AngleStackDepth + 1], SavedDistance = new short[AngleStackDepth + 1];
+
+    /// <summary>
+    /// cam_push_angles(): unless the stack is full, saves the camera's pitch target, its yaw target rounded toward zero
+    /// to an eighth of a turn, and its distance target.
+    /// </summary>
+    public void PushAngles(FieldCamera camera)
+    {
+        if (AngleStackFree == 0) return;
+        SavedPitch[AngleStackFree] = camera.PitchTarget;
+        SavedYaw[AngleStackFree] = (short)FieldCamera.EighthTurn(camera.YawTarget);
+        SavedDistance[AngleStackFree] = camera.DistanceTarget;
+        AngleStackFree--;
+    }
+
+    /// <summary>
+    /// cam_pop_angles(flags): unless the stack is empty, restores the saved pitch, yaw and distance as the camera's
+    /// targets, and as its applied values too unless <paramref name="flags"/> has <see cref="FieldCamera.TargetOnly"/>.
+    /// </summary>
+    public void PopAngles(FieldCamera camera, int flags)
+    {
+        if (AngleStackFree == AngleStackDepth) return;
+        AngleStackFree++;
+        camera.PitchTarget = SavedPitch[AngleStackFree];
+        camera.YawTarget = SavedYaw[AngleStackFree];
+        camera.DistanceTarget = SavedDistance[AngleStackFree];
+        if ((flags & FieldCamera.TargetOnly) != 0) return;
+        camera.PitchApplied = SavedPitch[AngleStackFree];
+        camera.YawApplied = SavedYaw[AngleStackFree];
+        camera.DistanceApplied = SavedDistance[AngleStackFree];
+    }
+
+    // ---- overlay bits -------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A 32-bit word of completion bits. Scripts wait on bits 0 and 1 (slot 2 +0x0112F: <c>while !bit(0) wait</c>), and
+    /// camera task routines set them (cam_rotate_speed uses the setter helper). The value at load is not established:
+    /// the word lies past the slot's valid data, so it is taken as 0.
+    /// </summary>
+    public uint Bits;
+
+    /// <summary>overlay_bit_test(n): 1 when bit n (mod 32) of <see cref="Bits"/> is set, otherwise 0.</summary>
+    public int Bit(int index) => (Bits & (1u << (index & 31))) != 0 ? 1 : 0;
+
+    // ---- tasks --------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The ids of the slot's 32 task records (16 bytes each, id at +0; 0 is free). Every frame each running record runs
+    /// the slot's task handler its id selects; those handlers are not implemented here.
+    /// </summary>
+    public readonly short[] Tasks = new short[TaskCount];
+    public const int TaskCount = 32;
+
+    /// <summary>The first record whose id equals <paramref name="id"/> (compared as 32-bit after sign extension), or -1.</summary>
+    public int FindTask(int id) => Array.FindIndex(Tasks, task => task == id);
+
+    /// <summary>task_stop(id): frees the record running <paramref name="id"/>, if any. A 0 id finds and "frees" a free record.</summary>
+    public void StopTask(int id)
+    {
+        int record = FindTask(id);
+        if (record >= 0) Tasks[record] = 0;
+    }
+
+    /// <summary>
+    /// task_toggle(id): stops the record running <paramref name="id"/> if there is one; otherwise starts it in the first
+    /// free record (none free: nothing). Returns the record started, or -1.
+    /// </summary>
+    public int ToggleTask(int id)
+    {
+        int record = FindTask(id);
+        if (record >= 0) { Tasks[record] = 0; return -1; }
+        record = FindTask(0);
+        if (record >= 0) Tasks[record] = (short)id;
+        return record;
+    }
+
+    // ---- cam_track_actor ----------------------------------------------------------------------------------------------
+
+    /// <summary>The actor and offsets (script units, 16 bits each) cam_track_actor stores for its task.</summary>
+    public short TrackActor, TrackX, TrackY, TrackZ;
+
+    /// <summary>
+    /// cam_track_actor(task, actor, dx, dy, dz): toggles the task; when it starts, stores the actor and offsets the
+    /// task's handler follows. Stopping leaves them.
+    /// </summary>
+    public void TrackCamera(int task, int actor, int x, int y, int z)
+    {
+        if (ToggleTask(task) < 0) return;
+        TrackActor = (short)actor; TrackX = (short)x; TrackY = (short)y; TrackZ = (short)z;
+    }
+}
+
+public sealed partial class FieldWorld
+{
+    /// <summary>The loaded slot's own state. Loading a slot replaces it with a new instance.</summary>
+    public FieldOverlay Overlay = new();
+}

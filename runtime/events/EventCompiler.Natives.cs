@@ -8,7 +8,20 @@ namespace Wol.Games.Wild2.Events;
 /// address and <see cref="EventSlot.NativeFingerprint"/>, its compiled argument expressions in byte order, and the
 /// opcode (0x12 <see cref="ReturnsResult"/>, 0x13 not).
 /// </summary>
-public sealed record EventNativeCall(int Slot, int Offset, uint Address, ulong Fingerprint, Func<FieldWorld, int>[] Arguments, bool ReturnsResult);
+public sealed record EventNativeCall(int Slot, int Offset, uint Address, ulong Fingerprint, Func<FieldWorld, int>[] Arguments, bool ReturnsResult)
+{
+    /// <summary>
+    /// Evaluates every argument in byte order, as the retail call does before entering the routine, and returns at least
+    /// <paramref name="count"/> values. A routine that reads more arguments than the call passed reads uninitialised
+    /// stack in the retail game (the handler's local int[16]); that value is not established and reads as 0 here.
+    /// </summary>
+    public int[] Evaluate(FieldWorld world, int count)
+    {
+        var values = new int[Math.Max(count, Arguments.Length)];
+        for (int i = 0; i < Arguments.Length; i++) values[i] = Arguments[i](world);
+        return values;
+    }
+}
 
 /// <summary>
 /// Native calls. A slot's image carries native routines after its script; opcodes 0x12 and 0x13 call one by its
@@ -58,12 +71,23 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
-    /// Rejects a call whose argument count is not <paramref name="count"/>: a binding's routine reads a fixed number of
-    /// C arguments, so another count means the fingerprint is bound to the wrong behaviour.
+    /// Rejects a call whose argument count is not <paramref name="count"/>, for a binding whose routine must receive
+    /// exactly that many (the retail scripts do pass fewer or more to some routines; see <see cref="EventNativeCall.Evaluate"/>).
     /// </summary>
     private void NativeArguments(EventNativeCall call, int count)
     {
         if (call.Arguments.Length != count)
             throw Fail(EventFault.BadOperand, $"native {call.Address:X8} ({NativeName(call.Fingerprint)}) takes {count} arguments, not {call.Arguments.Length}");
     }
+
+    /// <summary>
+    /// Compiles a call to a routine that reads <paramref name="count"/> arguments and runs <paramref name="routine"/>
+    /// on them; its value, if it returns one, goes to the result register whatever the opcode.
+    /// </summary>
+    private void NativeEffect(EventNativeCall call, int count, Action<FieldWorld, int[]> routine) =>
+        Effect(world => routine(world, call.Evaluate(world, count)));
+
+    /// <inheritdoc cref="NativeEffect"/>
+    private void NativeValue(EventNativeCall call, int count, Func<FieldWorld, int[], int> routine) =>
+        Effect(world => world.Result = routine(world, call.Evaluate(world, count)));
 }

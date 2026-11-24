@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// One entry of the field's actor table (the retail table of 92-byte entries the overlays reach through service-table
+/// entry 0x4C, counted by entry 0x48), with the members the native actor routines read and write. Offsets are the
+/// entry's own (or, for the model members, those of the model block the entry points to at +0x08).
+/// </summary>
+/// <remarks>Established from the native routines' code (the user's allowed last resort): the actor lookup helper,
+/// actor_set_tint, actor_set_motion, actor_set_rotation, actor_set_anim, actor_copy_position, actor_change_flags and
+/// cam_focus_actor.</remarks>
+public sealed class FieldActor
+{
+    /// <summary>The script id of the actor: the byte at +0x0A of the object the entry points to at +0x00.</summary>
+    public byte Id;
+    /// <summary>+0x0C..+0x14: the actor's position in field units.</summary>
+    public readonly FieldPoint Position = new();
+    /// <summary>+0x27, +0x28, +0x29: the tint actor_set_tint writes.</summary>
+    public byte TintRed, TintGreen, TintBlue;
+    /// <summary>Model +0x00 (s16): what actor_set_motion writes.</summary>
+    public short Motion;
+    /// <summary>Model +0x02 (s16): what actor_set_anim writes.</summary>
+    public short Animation;
+    /// <summary>Model +0x21: cleared by actor_set_anim; its meaning is not established.</summary>
+    public byte AnimationByte21;
+    /// <summary>Model +0x08, +0x0A, +0x0C (s16): the rotation actor_set_rotation writes, in 4096ths of a turn.</summary>
+    public short RotationX, RotationY, RotationZ;
+    /// <summary>+0x4C: the 32-bit flag word actor_change_flags edits; the bits' meanings are not established.</summary>
+    public uint Flags;
+    /// <summary>+0x50: the 16-bit flag word actor_change_flags edits.</summary>
+    public ushort Flags50;
+
+    /// <summary>
+    /// actor_set_rotation(actor, x, y, z): the routine stores x and y with one 32-bit write of <c>y &lt;&lt; 16 | x</c>,
+    /// so a negative x (sign-extended) also sets every bit of y; then z.
+    /// </summary>
+    public void SetRotation(int x, int y, int z)
+    {
+        uint packed = (uint)(y << 16) | (uint)x;
+        RotationX = (short)packed; RotationY = (short)(packed >> 16); RotationZ = (short)z;
+    }
+
+    /// <summary>actor_set_anim(actor, anim): stores the animation and clears <see cref="AnimationByte21"/>.</summary>
+    public void SetAnimation(int animation) { Animation = (short)animation; AnimationByte21 = 0; }
+
+    /// <summary>
+    /// actor_change_flags(actor, set, low, high, word50): the mask <c>high &lt;&lt; 16 | low</c> (low sign-extended from
+    /// 16 bits, so a negative low covers the high half too) is set in or cleared from <see cref="Flags"/>, and
+    /// <paramref name="word50"/> in or from <see cref="Flags50"/>; the low 16 bits of <paramref name="set"/> choose.
+    /// </summary>
+    public void ChangeFlags(int set, int low, int high, int word50)
+    {
+        uint mask = (uint)(high << 16) | (uint)(int)(short)low;
+        if ((short)set != 0) { Flags |= mask; Flags50 = (ushort)(Flags50 | word50); }
+        else { Flags &= ~mask; Flags50 = (ushort)(Flags50 & ~word50); }
+    }
+}
+
+public sealed partial class FieldWorld
+{
+    /// <summary>The field's actor table, in table order. The field scene fills it when it loads a map.</summary>
+    public readonly List<FieldActor> Actors = new();
+
+    /// <summary>
+    /// The player's position, which the routines reach through a pointer in the game state (G+0x810) for actor 0 or -1.
+    /// The field scene points it at the player actor's <see cref="FieldActor.Position"/>.
+    /// </summary>
+    public FieldPoint Player = new();
+
+    /// <summary>
+    /// The actor lookup every native actor routine uses: the highest table index from count-1 down to 1 whose
+    /// <see cref="FieldActor.Id"/> equals <paramref name="id"/>, otherwise index 0. So an unknown id, or a negative
+    /// one, names the first entry.
+    /// </summary>
+    public FieldActor Actor(int id)
+    {
+        if (Actors.Count == 0) throw new InvalidOperationException($"actor {id} is looked up in an empty actor table.");
+        for (int index = Actors.Count - 1; index > 0; index--)
+            if (Actors[index].Id == id) return Actors[index];
+        return Actors[0];
+    }
+
+    /// <summary>The position actor_copy_position names: <see cref="Player"/> for -1 (compared as 16 bits), otherwise the looked-up actor's.</summary>
+    public FieldPoint PositionOf(int actor) => (short)actor == -1 ? Player : Actor((short)actor).Position;
+}
