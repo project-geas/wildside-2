@@ -247,7 +247,7 @@ public sealed partial class EventCompiler
     private void Slot53PartyWords(EventNativeCall call)
     {
         var slot = Slot;
-        NativeValue(call, 1, (world, a) => world.Slot53PartyWords(ScriptData(slot, a[0], 4)));
+        NativeValue(call, 1, (world, a) => world.Slot53PartyWords(slot.ScriptData(a[0], 4, halfwords: false, "slot53.party_words")));
     }
 
     /// <summary>slot68.start(task, data) (1 site, a script data address): see <see cref="FieldOverlay.StartSlot68"/>.</summary>
@@ -255,16 +255,7 @@ public sealed partial class EventCompiler
     private void Slot68Start(EventNativeCall call)
     {
         var slot = Slot;
-        NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot68(a[0], ScriptData(slot, a[1], 8)));
-    }
-
-    /// <summary>The slot data a script data address (expression 0x15) names, from there to the end of the valid image; fewer than <paramref name="least"/> bytes fault.</summary>
-    private static System.ReadOnlySpan<byte> ScriptData(EventSlot slot, int address, int least)
-    {
-        int offset = EventSlot.OffsetOf((ushort)address);
-        if (offset < EventSlot.ScriptStart || offset + least > slot.ValidLength)
-            throw new System.InvalidOperationException($"script data at {address:X4} lies outside slot {slot.Index}'s valid image");
-        return slot.Image.Span[offset..slot.ValidLength];
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot68(a[0], slot.ScriptData(a[1], 8, halfwords: false, "slot68.start")));
     }
 
     /// <summary>slot39.actor_toggle(task, actor): see <see cref="FieldOverlay.ToggleSlot39Actor"/>. 2 sites.</summary>

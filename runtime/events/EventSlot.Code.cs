@@ -7,8 +7,8 @@ namespace Wol.Games.Wild2.Events;
 
 /// <summary>
 /// Addresses a slot's native code builds, for bindings that read a routine's data tables from the installed slot
-/// rather than committing them: the slot data a <c>lui</c>/<c>addiu</c> pair points at, and the routine a <c>jal</c>
-/// calls.
+/// rather than committing them: the slot data a <c>lui</c>/<c>addiu</c> pair points at, the routine a <c>jal</c>
+/// calls, and the slot data a script passes a routine as a pointer.
 /// </summary>
 public sealed partial class EventSlot
 {
@@ -34,6 +34,20 @@ public sealed partial class EventSlot
         uint target = (at & 0xF0000000) | (word & 0x03FFFFFF) << 2;
         if (!Contains(target)) throw new InvalidDataException($"STGEVT slot {Index}: the call at {at:X8} leaves the image.");
         return target;
+    }
+
+    /// <summary>
+    /// The slot data at a script data address that a native routine is passed as a pointer (an expression 0x15 value),
+    /// from there to the end of the valid image. Fewer than <paramref name="least"/> bytes there, an address before the
+    /// script, or an odd address when the routine loads halfwords (<paramref name="halfwords"/>) fault, naming
+    /// <paramref name="routine"/>.
+    /// </summary>
+    public ReadOnlySpan<byte> ScriptData(int address, int least, bool halfwords, string routine)
+    {
+        int offset = OffsetOf((ushort)address);
+        if (offset < ScriptStart || offset + least > ValidLength || (halfwords && (offset & 1) != 0))
+            throw new InvalidOperationException($"{routine}: {least} bytes at {address:X4} lie outside slot {Index}'s valid image or are unaligned");
+        return Image.Span[offset..ValidLength];
     }
 
     private uint CodeWord(uint at)

@@ -92,8 +92,8 @@ public sealed partial class EventCompiler
         var slot = Slot;
         NativeEffect(call, 3, (world, a) =>
         {
-            var position = ScriptData(slot, a[1], 6, "slot43.drip_emitter_add");
-            var wind = ScriptData(slot, a[2], 4, "slot43.drip_emitter_add");
+            var position = slot.ScriptData(a[1], 6, halfwords: true, "slot43.drip_emitter_add");
+            var wind = slot.ScriptData(a[2], 4, halfwords: true, "slot43.drip_emitter_add");
             world.Overlay.AddDripEmitter(world, a[0], BinaryPrimitives.ReadInt16LittleEndian(position), BinaryPrimitives.ReadInt16LittleEndian(position[2..]),
                 BinaryPrimitives.ReadInt16LittleEndian(position[4..]), BinaryPrimitives.ReadInt16LittleEndian(wind), BinaryPrimitives.ReadInt16LittleEndian(wind[2..]));
         });
@@ -121,7 +121,7 @@ public sealed partial class EventCompiler
     private void Slot102Toggle(EventNativeCall call)
     {
         var slot = Slot;
-        NativeEffect(call, 5, (world, a) => world.Overlay.ToggleSlot102Task(a[0], ScriptData(slot, a[1], 4, "slot102.task3_toggle"), a[2], a[4]));
+        NativeEffect(call, 5, (world, a) => world.Overlay.ToggleSlot102Task(a[0], slot.ScriptData(a[1], 4, halfwords: true, "slot102.task3_toggle"), a[2], a[4]));
     }
 
     /// <summary>
@@ -136,25 +136,12 @@ public sealed partial class EventCompiler
         NativeEffect(call, 2, (world, a) =>
         {
             if (world.Overlay.FindTask(a[0]) >= 0) return;
-            int count = Math.Clamp((int)BinaryPrimitives.ReadInt16LittleEndian(ScriptData(slot, a[1], 2, "camera.path_start")), 0, FieldOverlay.CameraPathCapacity);
-            var bytes = ScriptData(slot, a[1], 2 * (2 + 6 * count), "camera.path_start");
+            int count = Math.Clamp((int)BinaryPrimitives.ReadInt16LittleEndian(slot.ScriptData(a[1], 2, halfwords: true, "camera.path_start")), 0, FieldOverlay.CameraPathCapacity);
+            var bytes = slot.ScriptData(a[1], 2 * (2 + 6 * count), halfwords: true, "camera.path_start");
             var path = new short[2 + 6 * count];
             for (int i = 0; i < path.Length; i++) path[i] = BinaryPrimitives.ReadInt16LittleEndian(bytes[(2 * i)..]);
             world.Overlay.StartCameraPath(a[0], path);
         });
-    }
-
-    /// <summary>
-    /// The bytes at a script address a native routine reads (an expression 0x15 value passed as a pointer), from the
-    /// installed slot's image; an address outside the slot's valid image, or an odd one (the routines load halfwords),
-    /// faults.
-    /// </summary>
-    private static ReadOnlySpan<byte> ScriptData(EventSlot slot, int address, int length, string routine)
-    {
-        int offset = EventSlot.OffsetOf((ushort)address);
-        if (offset < EventSlot.ScriptStart || offset + length > slot.ValidLength || (offset & 1) != 0)
-            throw new InvalidOperationException($"{routine}: {length} bytes at {address:X4} lie outside slot {slot.Index}'s valid image or are unaligned");
-        return slot.Image.Span.Slice(offset, length);
     }
 
     /// <summary>Slot 4's task 1 toggle (2 sites): see <see cref="FieldOverlay.ToggleSlot4Points"/>.</summary>
@@ -224,7 +211,7 @@ public sealed partial class EventCompiler
         var slot = Slot;
         NativeEffect(call, 2, (world, a) =>
         {
-            var bytes = ScriptData(slot, a[1], 28 * 8, "slot74.points_toggle");
+            var bytes = slot.ScriptData(a[1], 28 * 8, halfwords: true, "slot74.points_toggle");
             var points = new short[28 * 4];
             for (int i = 0; i < points.Length; i++) points[i] = BinaryPrimitives.ReadInt16LittleEndian(bytes[(2 * i)..]);
             world.Overlay.ToggleSlot74Points(world, a[0], points);

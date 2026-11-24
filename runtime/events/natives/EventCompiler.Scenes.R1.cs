@@ -79,7 +79,7 @@ public sealed partial class EventCompiler
     private void Slot32ToggleR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot32(world, a[0]));
 
     /// <summary>toggle_clear4(task), 3 sites in slots 25 and 50: see <see cref="FieldOverlay.ToggleClearing"/>.</summary>
-    [EventNative("task.toggle_clear4", 0x4ed35365e1720e55)]
+    [EventNative("task.toggle_clear_words", 0x4ed35365e1720e55)]
     private void ToggleClear4R1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleClearing(a[0]));
 
     /// <summary>

@@ -119,7 +119,7 @@ public sealed partial class FieldOverlay
     /// companion actor's (<see cref="FieldActor.CompanionId"/>) model colour (<see cref="FieldActor.ModelRed"/>…) the
     /// same: both fade from 128 to 0 over 16 frames. When no entry was still active, var[0] = 0 and the task ends.
     /// </summary>
-    [FieldTaskHandler("actor.fade", 0xcb665ad2c3f70decul)]
+    [FieldTaskHandler("actor.fade_list", 0xcb665ad2c3f70decul)]
     internal bool FadeHandler(FieldWorld world, int record)
     {
         int running = 0;
