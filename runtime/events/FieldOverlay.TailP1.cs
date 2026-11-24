@@ -16,20 +16,25 @@ namespace Wol.Games.Wild2.Events;
 /// (<see cref="TaskValue"/>, <see cref="TaskCount2"/>, <see cref="TaskLatch"/>). Where two launchers of one slot share
 /// a word (slot 17's tasks 18 and 19 both write one value word), keeping it per id differs from retail only while both
 /// tasks run at once.</para>
-/// <para><b>Record words.</b> A record is 16 bytes: the id at +0x00 and parameters after it. <see cref="TaskArgument"/>
-/// is the halfword at +0x04, which the <c>task_start_arg</c> launchers write for handlers that read their own record.
-/// It is the same memory as <see cref="ShakeX"/> (the shake handler's view of +0x04).</para>
+/// <para><b>Record words.</b> A record is 16 bytes: the id at +0x00 and seven halfwords after it, which launchers fill
+/// for handlers that read their own record (<see cref="RecordWords"/>). The shake handler's <see cref="ShakeX"/> and
+/// <see cref="ShakeY"/> are its own view of halfwords +0x04 and +0x06 of the same records.</para>
 /// </remarks>
 public sealed partial class FieldOverlay
 {
     /// <summary>The largest task id a handler table holds (the retail tables have at most 45 entries).</summary>
     public const int TaskIdLimit = 64;
 
-    /// <summary>Record halfword +0x04 of each record, as the <c>task_start_arg</c> launchers write it.</summary>
-    public readonly short[] TaskArgument = new short[TaskCount];
+    /// <summary>
+    /// The halfwords of each record after its id: <c>RecordWords[record, n]</c> is the halfword at +2·n (n = 1..7; index 0
+    /// is unused because the id lives in <see cref="Tasks"/>).
+    /// </summary>
+    public readonly short[,] RecordWords = new short[TaskCount, 8];
 
     /// <summary>The value word a value launcher stores for the handler of task |id|.</summary>
     public readonly int[] TaskValue = new int[TaskIdLimit];
+    /// <summary>A second value word a launcher stores for the handler of task |id|.</summary>
+    public readonly int[] TaskValue2 = new int[TaskIdLimit];
     /// <summary>The frame counter word a value launcher clears for the handler of task |id|.</summary>
     public readonly int[] TaskCount2 = new int[TaskIdLimit];
     /// <summary>The "started" word a latching launcher sets for task |id| and the unlatching stop clears.</summary>
@@ -62,7 +67,7 @@ public sealed partial class FieldOverlay
     public void StartWithArgument(int id, int argument)
     {
         int record = StartTask(id);
-        if (record >= 0) TaskArgument[record] = (short)argument;
+        if (record >= 0) RecordWords[record, 2] = (short)argument;
     }
 
     /// <summary>
@@ -392,7 +397,7 @@ public sealed partial class FieldOverlay
         {
             world.Variables[0] = 0; world.Variables[1] = 0;
             actor.Byte49 = 0; actor.Word4A = 0;
-            TaskArgument[record] = 0; ShakeY[record] = 0;
+            RecordWords[record, 2] = 0; RecordWords[record, 3] = 0;
         }
         return true;
     }
@@ -410,4 +415,51 @@ public sealed partial class FieldOverlay
     /// leader's position rounded toward zero, and leader_restore_mark (0xedcec58e105a631d) puts the leader back there.
     /// </summary>
     public short LeaderMarkX, LeaderMarkY, LeaderMarkZ;
+
+    // ---- more record and latch launchers -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// task_start_word6(id, value) (0xa520028090b41edc, slots 3 and 4): starts the id in the first free record with
+    /// halfword +0x06 = <paramref name="value"/> and +0x04 = 0; none free: nothing. Script context: task 9 with 0 or 1.
+    /// </summary>
+    public void StartWithWord6(int id, int value)
+    {
+        int record = StartTask(id);
+        if (record < 0) return;
+        RecordWords[record, 3] = (short)value;
+        RecordWords[record, 2] = 0;
+    }
+
+    /// <summary>
+    /// task_start_latched(id, a, b, c) (0x8379ad9ae27fdfab, slots 26, 80, 83 and 118): only while the task's latch is
+    /// clear: starts it in the first free record (and, if one was free, sets the latch); stores a and b (16 bits) as the
+    /// task's value words and, in the record, c at +0x04 and 0 at +0x06. Script context: (2, 99, 100, 1), (2, 32, 33, 1).
+    /// </summary>
+    public void StartLatched(int id, int a, int b, int c)
+    {
+        int index = IdIndex(id);
+        if (TaskLatch[index] != 0) return;
+        int record = StartTask(id);
+        if (record >= 0) TaskLatch[index] = 1;
+        TaskValue[index] = (short)a; TaskValue2[index] = (short)b;
+        if (record < 0) return;
+        RecordWords[record, 2] = (short)c; RecordWords[record, 3] = 0;
+    }
+
+    /// <summary>
+    /// task_start_latched_clear(id) (0xc4688c550ef369f4, slot 81, task 4): only while the task's latch is clear: starts
+    /// it in the first free record (if one was free, sets the latch), clears the task's counter word and var[9], and
+    /// clears record halfwords +0x04..+0x0A. The routine also keeps a pointer to the record for its handler.
+    /// </summary>
+    public void StartLatchedClear(FieldWorld world, int id)
+    {
+        int index = IdIndex(id);
+        if (TaskLatch[index] != 0) return;
+        int record = StartTask(id);
+        if (record >= 0) TaskLatch[index] = 1;
+        TaskCount2[index] = 0;
+        world.Variables[9] = 0;
+        if (record < 0) return;
+        for (int word = 2; word <= 5; word++) RecordWords[record, word] = 0;
+    }
 }

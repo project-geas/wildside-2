@@ -8,6 +8,9 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public readonly record struct PaletteRow(int X, int Y, int Width);
 
+/// <summary>A rectangle of VRAM (pixels) filled with one 16-bit colour.</summary>
+public readonly record struct VramFill(int X, int Y, int Width, int Height, ushort Colour);
+
 /// <summary>Stage members of the partition-1 native routines' GPU effects.</summary>
 public partial interface IFieldStage
 {
@@ -17,4 +20,10 @@ public partial interface IFieldStage
     /// Textures drawn through that palette with semi-transparency on then blend.
     /// </summary>
     void SetPaletteTranslucent(in PaletteRow palette);
+
+    /// <summary>
+    /// Fills a VRAM rectangle with one colour, as the palette-row clear routine does by loading a buffer of 256 copies of
+    /// the colour into each row (one transfer per row, waiting for the GPU after each).
+    /// </summary>
+    void FillVram(in VramFill fill);
 }

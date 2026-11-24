@@ -102,4 +102,59 @@ public sealed partial class EventCompiler
             if (world.Overlay.PaletteEditDue) stage.SetPaletteTranslucent(FieldOverlay.TranslucentPalette);
         })));
     }
+
+    /// <summary>task_start_word6(id, value): see <see cref="FieldOverlay.StartWithWord6"/>.</summary>
+    [EventNative("task.start_word6", 0xa520028090b41edc)]
+    private void TaskStartWord6(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartWithWord6(a[0], a[1]));
+
+    /// <summary>task_start_latched(id, a, b, c): see <see cref="FieldOverlay.StartLatched"/>.</summary>
+    [EventNative("task.start_latched", 0x8379ad9ae27fdfab)]
+    private void TaskStartLatched(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.StartLatched(a[0], a[1], a[2], a[3]));
+
+    /// <summary>task_start_latched_clear(id): see <see cref="FieldOverlay.StartLatchedClear"/>.</summary>
+    [EventNative("task.start_latched_clear", 0xc4688c550ef369f4)]
+    private void TaskStartLatchedClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartLatchedClear(world, a[0]));
+
+    /// <summary>
+    /// actor_shade_red(actor, red): the actor's <see cref="FieldActor.ShadeRed"/> (model +0x04). Script context: slot 33
+    /// steps actor 48 through 255, 224, 192 and 160.
+    /// </summary>
+    [EventNative("actor.shade_red", 0x3b2408d6e6ff714c)]
+    private void ActorShadeRed(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(a[0]).ShadeRed = (byte)a[1]);
+
+    /// <summary>
+    /// actor_index(id): the actor table index the shared lookup finds for the id (the highest index from count-1 down
+    /// to 1 with that id, otherwise 0), to the result register. Slot 59, ids 156..163.
+    /// </summary>
+    [EventNative("actor.index", 0xb1a8f67bc5749ea1)]
+    private void ActorIndex(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.Actors.IndexOf(world.Actor(a[0])));
+
+    /// <summary>
+    /// actor_clear_tint_green(actor): the actor's <see cref="FieldActor.TintGreen"/> (entry +0x28) becomes 0. Slot 3,
+    /// actors 20, 22, 63 and 64.
+    /// </summary>
+    [EventNative("actor.clear_tint_green", 0xb6e2ff5e205658ad)]
+    private void ActorClearTintGreen(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(a[0]).TintGreen = 0);
+
+    /// <summary>actor_set_byte49(actor, value): the actor's <see cref="FieldActor.Byte49"/>. Slot 62 sets it to 1 on actors 124..127.</summary>
+    [EventNative("actor.set_byte49", 0xedf336de05d0306d)]
+    private void ActorSetByte49(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(a[0]).Byte49 = (byte)a[1]);
+
+    /// <summary>field_word_5e(): <see cref="FieldWorld.FieldWord5E"/> (sign-extended) to the result register. Slots 23..25.</summary>
+    [EventNative("field.word_5e", 0x4d8dbf8664d265ca)]
+    private void FieldWord5E(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.FieldWord5E);
+
+    /// <summary>
+    /// clear_palette_rows(n): VRAM rows 480 + n and 481 + n, x 0..255, are filled with 0x8000 (black with the
+    /// semi-transparency bit); see <see cref="IFieldStage.FillVram"/>. Slots 19, 27, 66 and 78 call it with 0 or 1.
+    /// </summary>
+    [EventNative("vram.clear_palette_rows", 0x72e5b438d6e8273e)]
+    private void ClearPaletteRows(EventNativeCall call)
+    {
+        Emit(new Instruction(world =>
+        {
+            var fill = new VramFill(0, 480 + call.Evaluate(world, 1)[0], 256, 2, 0x8000);
+            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.FillVram(fill));
+        }));
+    }
 }

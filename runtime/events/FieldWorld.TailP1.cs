@@ -40,4 +40,11 @@ public sealed partial class FieldWorld
     /// its resting value. What it controls is not established.
     /// </summary>
     public short Level9C;
+
+    /// <summary>
+    /// Halfword +0x5E of the field-state block (G+0x818). field_word_5e returns it; slot 23 +0x03ED7 stores it in var[4]
+    /// and turns it into a yaw as (256·var[4]) mod 2048, so it reads as an eighth-of-a-turn direction. Nothing in the
+    /// event routines writes it; its owner is the field code, and its meaning is not established.
+    /// </summary>
+    public short FieldWord5E;
 }

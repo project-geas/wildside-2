@@ -21,7 +21,7 @@ public partial class EventContracts
         var overlay = world.Overlay;
         overlay.StartWithArgument(26, 97);
         overlay.StartWithArgument(26, 5);
-        Expect(overlay.Tasks[0] == 26 && overlay.Tasks[1] == 26 && overlay.TaskArgument[0] == 97 && overlay.TaskArgument[1] == 5,
+        Expect(overlay.Tasks[0] == 26 && overlay.Tasks[1] == 26 && overlay.RecordWords[0, 2] == 97 && overlay.RecordWords[1, 2] == 5,
             "task_start_arg starts a second copy and writes each record's +0x04");
         overlay.ToggleWithArgument(26, 1);
         Expect(overlay.Tasks[0] == 0 && overlay.Tasks[1] == 26, "task_toggle_arg stops the first record running the id");
@@ -94,5 +94,17 @@ public partial class EventContracts
         // drift toggle.
         overlay.ToggleDrift(6, 1, 20);
         Expect(overlay is { DriftRate: 512, DriftStep: -20, DriftPhase: 4096 } && overlay.DriftActors[2] == 24, "a fast drift starts at rate 512 with a negative step");
+
+        // Latched and record-word launchers.
+        world = TailWorld(0); overlay = world.Overlay;
+        overlay.StartWithWord6(9, 1);
+        Expect(overlay.Tasks[0] == 9 && overlay.RecordWords[0, 3] == 1 && overlay.RecordWords[0, 2] == 0, "task_start_word6 writes +0x06 and clears +0x04");
+        overlay.StartLatched(2, 99, 100, 1);
+        overlay.StartLatched(2, 5, 6, 7);
+        Expect(overlay.TaskLatch[2] == 1 && overlay.TaskValue[2] == 99 && overlay.TaskValue2[2] == 100 && overlay.RecordWords[1, 2] == 1
+            && overlay.Tasks.Count(task => task == 2) == 1, "task_start_latched starts once and ignores calls while latched");
+        world.Variables[9] = 3;
+        overlay.StartLatchedClear(world, 4);
+        Expect(overlay.TaskLatch[4] == 1 && world.Variables[9] == 0 && overlay.FindTask(4) == 2, "task_start_latched_clear latches and clears var[9]");
     }
 }
