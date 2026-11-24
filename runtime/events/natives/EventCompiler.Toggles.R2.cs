@@ -291,6 +291,14 @@ public sealed partial class EventCompiler
         return slot.Image.Span[offset..slot.ValidLength];
     }
 
+    /// <summary>slot39.actor_toggle(task, actor): see <see cref="FieldOverlay.ToggleSlot39Actor"/>. 2 sites.</summary>
+    [EventNative("slot39.actor_toggle", 0xc87533b2ae2d47d8)]
+    private void Slot39ActorToggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot39Actor(world, a[0], a[1]));
+
+    /// <summary>slot31.shade_toggle(task): see <see cref="FieldOverlay.ToggleSlot31Shade"/>. 2 sites.</summary>
+    [EventNative("slot31.shade_toggle", 0x82a8523fc932bbc9)]
+    private void Slot31ShadeToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot31Shade(world, a[0]));
+
     /// <summary>slot116.toggle(task): see <see cref="FieldOverlay.ToggleSlot116"/>. 2 sites.</summary>
     [EventNative("slot116.toggle", 0xc6a6d830c888bedf)]
     private void Slot116Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot116(a[0]));

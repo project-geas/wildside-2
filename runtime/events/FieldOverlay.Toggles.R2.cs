@@ -278,6 +278,49 @@ public sealed partial class FieldOverlay
     /// <summary>Slot 59's word at 0x80154370, cleared when 0x4a4e502412a71f3f starts its task.</summary>
     public int Slot59Word;
 
+    /// <summary>Slot 39's actor word at 0x80156C14, which its task 16 toggle stores.</summary>
+    public int Slot39Actor;
+
+    /// <summary>
+    /// Slot 39's toggle (0xc87533b2ae2d47d8; 2 sites, (16, 119)): when the task runs, bit 0 of the previously stored
+    /// actor's <see cref="FieldActor.Word1E"/> is set and the task stops; otherwise, when a record is free, it starts
+    /// and stores the actor.
+    /// </summary>
+    public void ToggleSlot39Actor(FieldWorld world, int task, int actor)
+    {
+        var previous = world.Actor(Slot39Actor);
+        int record = FindTask(task);
+        if (record >= 0)
+        {
+            previous.Word1E |= 1;
+            Tasks[record] = 0;
+            return;
+        }
+        if (StartTask(task) >= 0) Slot39Actor = actor;
+    }
+
+    /// <summary>Slot 31's actor word at 0x80157A90 (an entry pointer in retail; here the actor id it names).</summary>
+    public int Slot31ShadeActor;
+
+    /// <summary>
+    /// Slot 31's shade toggle (0x82a8523fc932bbc9; 2 sites, task 8): stops the task when it runs. Otherwise it starts it
+    /// in the first free record; then actor 118 is stored, its <see cref="FieldActor.ShadeCode"/> becomes 32, and the
+    /// record's +0x04, +0x06 and +0x08 take its shade red, green and blue and +0x0A 1024 (with no free record retail
+    /// writes those past the table, which is not modelled).
+    /// </summary>
+    public void ToggleSlot31Shade(FieldWorld world, int task)
+    {
+        int record = FindTask(task);
+        if (record >= 0) { Tasks[record] = 0; return; }
+        record = StartTask(task);
+        var actor = world.Actor(118);
+        Slot31ShadeActor = 118;
+        actor.ShadeCode = 32;
+        if (record < 0) return;
+        RecordWords[record, 2] = actor.ShadeRed; RecordWords[record, 3] = actor.ShadeGreen; RecordWords[record, 4] = actor.ShadeBlue;
+        RecordWords[record, 5] = 1024;
+    }
+
     /// <summary>Slot 53's table at 0x80154AC0: the party members routine 0x3760dbc10521cdd3 found, in order.</summary>
     public readonly int[] Slot53Members = new int[5];
 
