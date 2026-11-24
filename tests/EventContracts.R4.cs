@@ -176,5 +176,15 @@ public partial class EventContracts
         while (overlay.ScaledColourFadeHandler(world, 0)) frames2.Add(world.Actor(7).ModelRed);
         Expect(frames2.SequenceEqual(new byte[] { 0, 64 }) && world.Actor(7) is { ModelRed: 128, ModelGreen: 64 } && overlay.ScaledFadeStarted == 0,
             "the scaled colour fade steps from the start, lands on the target and ends");
+
+        // The waver: one copy of the shown picture, then every frame a shifted picture with a growing strength.
+        world = R4World(); overlay = world.Overlay; world.HandlerPhase = 1;
+        overlay.StartSlot124Task(world, 17, 320, 256);
+        overlay.WaverHandler(world, 0); overlay.WaverHandler(world, 0);
+        var copies = overlay.Draws.OfType<PictureCopy>().ToList();
+        var pictures = overlay.Draws.OfType<ShiftedPicture>().ToList();
+        Expect(copies.Count == 1 && copies[0] == new PictureCopy(224, 320, 256) && pictures.Count == 2 && overlay.Slot124Word2 == 192
+            && pictures[0].Offsets.All(offset => offset == 0) && pictures[1].Offsets.All(offset => offset == 0),
+            "the waver copies the picture once and shifts nothing while its width is 1");
     }
 }
