@@ -114,6 +114,31 @@ the behaviour was established (footage, script context, or the routine's code as
 godot-dotnet --headless --path . res://tests/event_contracts.tscn -- --install-root=/path/to/installation
 ```
 
+## Field rooms
+
+A field is chosen by number: opcode 0x0D (`field.enter`) names an event slot (-1 keeps the running one) and a field.
+`gameplay/field/StageMap.cs` reads the field table from the installed `EXE/WILDARM2.EXE` (16-bit offsets in 4 KiB units
+into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the Withered Ruins entrance, 51 Lilka's house,
+72 the T'Bok exterior and 77 its stable. How each fact was established is in the doc comments.
+
+- `FieldRoom` is the one reader of a room: its sections, header, video memory slots and `FieldVram` (colour rows and
+  LZSS pages), motion banks 0–4 (sections 4–8, see "Field actors"), models (section 17, `RoomModels`) and mesh.
+- `RoomMesh`: section 19, a grid of 128-unit cells of GPU polygon records (four vertex indices, colours, texture
+  coordinates with the colour table and texture page).
+- `runtime/field/FieldRoomView.cs` draws a room: one VRAM texture, a shader (`FieldRoom.gdshaderinc`) that samples it
+  as the GPU does (4- and 8-bit colour tables, 15-bit texels, colour 0 transparent, texture times colour / 128, the
+  four semi-transparency modes on texels with bit 15), back faces culled. Opaque untextured flat primitives are taken
+  for editing markers and not drawn.
+- `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
+  projection distance measured from footage (H = 560 on a 240-line screen).
+
+```sh
+# Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).
+godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
+# A room through the room view and camera rig, saved as a 640x480 picture.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --view=7 --focus=288,-16,160 --capture=/tmp/wa2-field7.png
+```
+
 ## Field actors
 
 Field characters are 2D sprites made of textured quads, not 3D models; an actor looks like whatever motion it plays,
