@@ -244,10 +244,10 @@ public sealed partial class EventCompiler
     private void Slot34TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot34Task(a[0]));
 
     /// <summary>
-    /// C0324(a, b) (slot 35, 4 sites): 1 when the zero-terminated byte strings at the two script addresses (expression
+    /// C0324(a, b) (slot 35, 4 sites) and its copy C0717 (slot 39, 1 site): 1 when the zero-terminated byte strings at the two script addresses (expression
     /// 0x15) have the same length and bytes, otherwise 0. A string that runs past the slot's valid image is rejected.
     /// </summary>
-    [EventNative("slot.strings_equal", 0x9b5be2b42869a651)]
+    [EventNative("slot.strings_equal", 0x9b5be2b42869a651, 0x10f0ba290610f6b2)]
     private void StringsEqual(EventNativeCall call)
     {
         var slot = Slot;

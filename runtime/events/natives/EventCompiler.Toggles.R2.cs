@@ -105,6 +105,30 @@ public sealed partial class EventCompiler
     [EventNative("slot114.start", 0x5513314c03833e1b)]
     private void Slot114Start(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot114(a[0]));
 
+    /// <summary>
+    /// The slot 35 light launcher called from scripts, (task, points) (3 sites, every one (11, 0)): see
+    /// <see cref="FieldOverlay.StartSlot35Light"/>. A running light stops before the points are read, which is what these
+    /// calls do after the room setup (C0081) started it. Otherwise the routine copies 16 bytes from the points address:
+    /// a script data address (expression 0x15) is read from the slot; address 0 would copy the first 16 bytes of the
+    /// console's RAM, which are not established, and faults.
+    /// </summary>
+    [EventNative("slot35.light", 0x5e0283ac0af0b84a)]
+    private void Slot35Light(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) =>
+        {
+            if (world.Overlay.FindTask(a[0]) >= 0) { world.Overlay.StartSlot35Light(a[0], default); return; }
+            if (a[1] == 0) throw new System.InvalidOperationException("the slot 35 light would copy its points from address 0");
+            int offset = EventSlot.OffsetOf((ushort)a[1]);
+            if (offset < EventSlot.ScriptStart || offset + 16 > slot.ValidLength)
+                throw new System.InvalidOperationException($"the slot 35 light's points at {a[1]:X4} lie outside slot {slot.Index}'s valid image");
+            var points = new short[8];
+            for (int i = 0; i < 8; i++) points[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[(offset + 2 * i)..]);
+            world.Overlay.StartSlot35Light(a[0], points);
+        });
+    }
+
     /// <summary>slot116.toggle(task): see <see cref="FieldOverlay.ToggleSlot116"/>. 2 sites.</summary>
     [EventNative("slot116.toggle", 0xc6a6d830c888bedf)]
     private void Slot116Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot116(a[0]));

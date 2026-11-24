@@ -443,13 +443,13 @@ public sealed partial class FieldOverlay
     /// <summary>Slot 28's three actor entries (84 bytes apart from 0x80151C84): the actor id (+0), a halfword (+2) and a byte (+6).</summary>
     public readonly (short Actor, short Word2, byte Byte6)[] Slot28Actors = new (short, short, byte)[3];
 
-    /// <summary>Slot 28's three emitter blocks (1,460 bytes apart from 0x80152B38): halfwords +0, +4, +6 and +8, bytes +0x0A and +0x0B.</summary>
-    public readonly (short Word0, short Word4, short Word6, short Word8, byte Byte10, byte Byte11)[] Slot28Emitters = new (short, short, short, short, byte, byte)[3];
+    /// <summary>Slot 28's three 1,460-byte blocks (1,460 bytes apart from 0x80152B38): halfwords +0, +4, +6 and +8, bytes +0x0A and +0x0B.</summary>
+    public readonly (short Word0, short Word4, short Word6, short Word8, byte Byte10, byte Byte11)[] Slot28Blocks = new (short, short, short, short, byte, byte)[3];
 
     /// <summary>
     /// The slot 28 launcher (0x46b18bf99ec6de4a; 4 sites, task 2): stops the task when it
     /// runs. Otherwise, when a record is free, it starts the task; the actor entries become actors 50, 53 and 56 with
-    /// +2 and +6 cleared, and the emitters (106, 122, 2), (423, 335, 64) and (435, 271, 16) as (+0, +4, n) with +6 = 10,
+    /// +2 and +6 cleared, and the blocks (106, 122, 2), (423, 335, 64) and (435, 271, 16) as (+0, +4, n) with +6 = 10,
     /// +8 = n, +0x0A = n and +0x0B = 0. With no free record nothing changes.
     /// </summary>
     public void ToggleSlot28(int task)
@@ -458,9 +458,9 @@ public sealed partial class FieldOverlay
         if (record >= 0) { Tasks[record] = 0; return; }
         if (StartTask(task) < 0) return;
         Slot28Actors[0] = (50, 0, 0); Slot28Actors[1] = (53, 0, 0); Slot28Actors[2] = (56, 0, 0);
-        Slot28Emitters[0] = (106, 122, 10, 2, 2, 0);
-        Slot28Emitters[1] = (423, 335, 10, 64, 64, 0);
-        Slot28Emitters[2] = (435, 271, 10, 16, 16, 0);
+        Slot28Blocks[0] = (106, 122, 10, 2, 2, 0);
+        Slot28Blocks[1] = (423, 335, 10, 64, 64, 0);
+        Slot28Blocks[2] = (435, 271, 10, 16, 16, 0);
     }
 
     // ---- slot 34's contact word ----------------------------------------------------------------------------------------
