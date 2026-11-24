@@ -92,12 +92,12 @@ public sealed partial class EventCompiler
     });
 
     /// <summary>
-    /// C0116 character_mark(n, b): sets bit 28 + b of <see cref="FieldWorld.CharacterMarks"/>[n] (17 reached sites in
+    /// C0116 character_mark(n, b): sets bit 28 + b of character n's <see cref="FieldCharacter.Mark"/> (17 reached sites in
     /// 13 slots, n 0..5, b 1..3).
     /// </summary>
     [EventNative("character.mark", 0xb8565048c68472ca)]
     private void CharacterMark(EventNativeCall call) =>
-        NativeEffect(call, 2, (world, a) => world.CharacterMarks[a[0]] |= 1u << ((a[1] + 28) & 31));
+        NativeEffect(call, 2, (world, a) => world.Characters[a[0]].Mark |= 1u << ((a[1] + 28) & 31));
 
     /// <summary>
     /// C0113 leader_hit_10() (slot 27, 18 reached sites): when partition 2's <see cref="FieldWorld.HitRequest"/> is
@@ -148,9 +148,9 @@ public sealed partial class EventCompiler
         actor.BoxOffsetX = (sbyte)a[1]; actor.BoxOffsetY = (sbyte)a[2]; actor.BoxOffsetZ = (sbyte)a[3];
     });
 
-    /// <summary>C0162 character_word(n, k): <see cref="FieldWorld.CharacterWords"/>[n, k], sign-extended, to the result register (slot 27, 10 reached sites).</summary>
+    /// <summary>C0162 character_word(n, k): character n's <see cref="FieldCharacter.Words"/>[k], sign-extended, to the result register (slot 27, 10 reached sites).</summary>
     [EventNative("character.word", 0x156746ff1e9738e8)]
-    private void CharacterWord(EventNativeCall call) => NativeValue(call, 2, (world, a) => world.CharacterWords[a[0], a[1]]);
+    private void CharacterWord(EventNativeCall call) => NativeValue(call, 2, (world, a) => world.Characters[a[0]].Words[a[1]]);
 
     /// <summary>C0121 actor_sprite(task, actor, layer, sprites): see <see cref="FieldOverlay.AttachSprite"/>.</summary>
     [EventNative("actor.sprite", 0x0de51c0917d92ce6)]
@@ -196,9 +196,9 @@ public sealed partial class EventCompiler
     [EventNative("leader.byte15_to_var0", 0x8202c180f4cacf3e)]
     private void LeaderByte15ToVar0(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Variables[0] = world.LeaderByte15);
 
-    /// <summary>C0263 game_word_0_clear(): <see cref="FieldWorld.GameWord00"/> = 0.</summary>
+    /// <summary>C0263 game_word_0_clear(): <see cref="FieldWorld.GameWord0"/> = 0.</summary>
     [EventNative("game.word0_clear", 0x9c73775733c5b5e8)]
-    private void GameWord0Clear(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.GameWord00 = 0);
+    private void GameWord0Clear(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.GameWord0 = 0);
 
     /// <summary>
     /// C0326 party_set_first(member): the byte G+0x20 + 6 × scenario, the first place of the current scenario's party

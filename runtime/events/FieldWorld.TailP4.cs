@@ -63,16 +63,10 @@ public sealed partial class FieldWorld
     /// </summary>
     public short RenderPointAX, RenderPointAY, RenderPointAZ, RenderPointBX, RenderPointBY, RenderPointBZ;
 
-    /// <summary>Render block +0x15136: set to 2 by <see cref="PlaceRenderPoints"/>. Meaning not established.</summary>
-    public byte RenderMode = 0;
-
-    /// <summary>Render block +0x17D and +0x17E: cleared by <see cref="PlaceRenderPoints"/>. Meaning not established.</summary>
-    public byte RenderByte17D, RenderByte17E;
-
     /// <summary>
     /// light_setup(model, y1, angle1, radius1, y2, angle2, radius2) (C0035, 77 sites): point A becomes the anchor plus
     /// (radius1 * sin(angle1), -, radius1 * cos(angle1)) / 4096 at height y1, point B the same with the second triple;
-    /// a model of 8 or more turns both angles by half a turn. Sets <see cref="RenderMode"/> to 2 and clears the two
+    /// a model of 8 or more turns both angles by half a turn. Sets <see cref="Render15136"/> to 2 and clears the two
     /// bytes. Returns point A's z before it is stored as 16 bits (the routine's v0), which goes to the result
     /// register. Established from the routine's code (the user's allowed last resort).
     /// </summary>
@@ -80,7 +74,7 @@ public sealed partial class FieldWorld
     {
         if (model < 0 || model >= RenderAnchors) throw new InvalidOperationException($"render model {model} is outside 0..{RenderAnchors - 1}");
         int x = RenderAnchorX[model], z = RenderAnchorZ[model];
-        RenderMode = 2; RenderByte17D = 0; RenderByte17E = 0;
+        Render15136 = 2; Render17D = 0; Render17E = 0;
         if (model >= 8) { angle1 += 2048; angle2 += 2048; }
         RenderPointBX = (short)(x + Fixed((long)radius2 * FieldOverlay.Sine(angle2)));
         RenderPointBY = (short)y2;
@@ -93,7 +87,8 @@ public sealed partial class FieldWorld
     }
     /// <summary>
     /// A halfword of the block the field state (G+0x818) points to at +0x78, at +0x27D4: a pending mark that
-    /// <see cref="TakePending"/> consumes. Who sets it is not established.
+    /// <see cref="TakePending"/> consumes and the slot 36 routine <c>slot36.pending_to_var</c> (0xfc4806840b845703)
+    /// tests. Who sets it is not established.
     /// </summary>
     public short FieldPending;
 
@@ -109,8 +104,8 @@ public sealed partial class FieldWorld
     }
 
     /// <summary>
-    /// Field state (G+0x818) halfwords +0x64, +0x66, +0x68, +0x6A and byte +0x6C, written by C0151. Their meaning
-    /// is not established; the values (1, a copy of +0x5E (<see cref="FieldWord5E"/>), 4096, 8, 0) look like a mode, a start value, a 1.0 scale and a
+    /// Field state (G+0x818) halfwords +0x64, +0x66, +0x68, +0x6A and byte +0x6C, written by C0151 and (+0x64, +0x66,
+    /// +0x6C) by the slot 32 field block routine (<see cref="SetSlot32FieldBlock"/>). Their meaning is not established; the values (1, a copy of +0x5E (<see cref="FieldWord5E"/>), 4096, 8, 0) look like a mode, a start value, a 1.0 scale and a
     /// step.
     /// </summary>
     public short FieldState64, FieldState66, FieldState68, FieldState6A;
@@ -141,11 +136,6 @@ public sealed partial class FieldActor
 
 public sealed partial class FieldWorld
 {
-    /// <summary>
-    /// G+0xA1 + 0x7C·i: one byte of each 124-byte record of the game-state block, which C0341 swaps (8 records with
-    /// headroom; the scripts pass 1 and 2). What the records are (character records seem likely) is not established.
-    /// </summary>
-    public readonly byte[] RecordByteA1 = new byte[8];
 
     /// <summary>The address of the game-state block G (service-table entry 0x18), which C0288 can return.</summary>
     public const int GameStateAddress = unchecked((int)0x8011A6F0);

@@ -806,9 +806,6 @@ public sealed partial class FieldWorld
     /// <summary>order_bit(n), slot 65: var[62] = bit n of partition 2's <see cref="OrderMask"/> (read as a signed half-word), 1 or 0.</summary>
     public void TestOrderBit(int bit) => Variables[62] = ((short)OrderMask >> (bit & 31)) & 1;
 
-    /// <summary>G+0x00 (32 bits), which game_word_0_clear clears. Its meaning is not established.</summary>
-    public int GameWord00;
-
     /// <summary>
     /// leader_touched_word(): when <see cref="LeaderWord20"/> n is positive, <see cref="FieldActor.ObjectWord0C"/> of table
     /// entry n - 1 (sign-extended); otherwise 0.
@@ -849,27 +846,10 @@ public sealed partial class FieldActor
     /// small signed values (-128..64) on one axis at a time, as for an offset.
     /// </summary>
     public short ModelOffsetX, ModelOffsetY, ModelOffsetZ;
-
-
-
 }
 
 public sealed partial class FieldWorld
 {
-    /// <summary>
-    /// The word at G+0xAC + 124 × n for n 0..5 (a 124-byte stride, as the character records): character_mark sets
-    /// bit 28 + b of it. Its meaning is not established.
-    /// </summary>
-    public readonly uint[] CharacterMarks = new uint[6];
-
-
-
-    /// <summary>
-    /// The half-words at G+0x96 + 124 × n + 2 × k (n 0..5, k 0..10: the character records' 124-byte stride, up to
-    /// <see cref="CharacterMarks"/>), which character_word reads. Their meaning is not established.
-    /// </summary>
-    public readonly short[,] CharacterWords = new short[6, 11];
-
     /// <summary>
     /// Slot 4's story routine: when flag 110 is set it clears <see cref="FieldActor.Word1E"/> of one actor: 85 when
     /// flag 111 is set; otherwise by the current scenario's second mark (<see cref="ScenarioMark.Second"/>, as 16 bits):

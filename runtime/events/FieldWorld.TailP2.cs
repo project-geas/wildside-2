@@ -20,7 +20,8 @@ public sealed partial class FieldWorld
 
     /// <summary>
     /// Three bytes of the render block (service-table entry 0x70) that <c>render_mode_set</c> writes: +0x17D = 5,
-    /// +0x17E = 1 and +0x15136 = 2. Their meaning is not established; the survey called the routine "light_mode5".
+    /// +0x17E = 1 and +0x15136 = 2; <see cref="PlaceRenderPoints"/> sets +0x15136 to 2 and clears the other two. Their
+    /// meaning is not established; the survey called the routine "light_mode5".
     /// 18 sites in 16 slots, each with three 0 arguments the routine does not read.
     /// </summary>
     public byte Render17D, Render17E, Render15136;

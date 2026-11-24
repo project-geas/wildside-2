@@ -35,7 +35,7 @@ public sealed partial class EventCompiler
     private void ActorHopCounted(EventNativeCall call) =>
         NativeEffect(call, 5, (world, a) => world.Overlay.StartCountedHop(world, a[0], a[1], a[2], a[3], a[4]));
 
-    /// <summary>Slot 40 toggle(task, value), 40 sites: see <see cref="FieldOverlay.ToggleWithValue"/>.</summary>
+    /// <summary>Slot 40 toggle(task, value), 40 sites: see <see cref="FieldOverlay.ToggleSlot40Value"/>.</summary>
     [EventNative("slot40.toggle_value", 0xaacc0b99298d8610)]
     private void ToggleValue(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot40Value(a[0], a[1]));
 
@@ -200,7 +200,7 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// Slot 32 routine(), 4 sites: in the G+0x818 block, +0x64 (s16) and +0x6C (u8) become 1 and +0x66 (s16) takes the
-    /// leader record's byte +0x15, sign-extended. See <see cref="FieldWorld.FieldBlock64"/>.
+    /// leader record's byte +0x15, sign-extended. See <see cref="FieldWorld.FieldState64"/>.
     /// </summary>
     [EventNative("slot32.field_block", 0x054c7472c16435b2)]
     private void Slot32FieldBlock(EventNativeCall call) =>
@@ -262,11 +262,11 @@ public sealed partial class EventCompiler
     private void Slot40Release(EventNativeCall call) =>
         NativeEffect(call, 1, (world, a) => world.Overlay.ReleaseSlot40(a[0]));
 
-    /// <summary>Slot 0 routine(mode), 2 sites: <see cref="FieldWorld.FieldBlockCC"/> = mode, <see cref="FieldWorld.FieldBlockCE"/> = 0.</summary>
+    /// <summary>Slot 0 routine(mode), 2 sites: <see cref="FieldWorld.FieldStateCC"/> = mode, <see cref="FieldWorld.FieldStateCE"/> = 0.</summary>
     [EventNative("slot0.field_mode", 0xe4baabeb656922dc)]
-    private void Slot0FieldMode(EventNativeCall call) => NativeEffect(call, 1, (world, a) => { world.FieldBlockCC = (short)a[0]; world.FieldBlockCE = 0; });
+    private void Slot0FieldMode(EventNativeCall call) => NativeEffect(call, 1, (world, a) => { world.FieldStateCC = (short)a[0]; world.FieldStateCE = 0; });
 
-    /// <summary>Slot 1 routine(x, y, z), 2 sites: <see cref="FieldWorld.FieldBlockCC"/> = 2 and the leader stands at (x, y, z) map units.</summary>
+    /// <summary>Slot 1 routine(x, y, z), 2 sites: <see cref="FieldWorld.FieldStateCC"/> = 2 and the leader stands at (x, y, z) map units.</summary>
     [EventNative("slot1.place_leader", 0xe07a77a323f42420)]
     private void Slot1PlaceLeader(EventNativeCall call) =>
         NativeEffect(call, 3, (world, a) => world.PlaceLeader(a[0], a[1], a[2]));
@@ -309,9 +309,9 @@ public sealed partial class EventCompiler
     [EventNative("leader.record15", 0x1ec347a661693ec2)]
     private void LeaderByte15(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.LeaderByte15);
 
-    /// <summary>Slot 36 routine(i), 2 sites: var[i] = 1 when <see cref="FieldWorld.FieldSubBlock27D4"/> is non-zero, otherwise 0.</summary>
-    [EventNative("slot36.sub_block_to_var", 0xfc4806840b845703)]
-    private void Slot36SubBlock(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.FieldSubBlock27D4 != 0 ? 1 : 0);
+    /// <summary>Slot 36 routine(i), 2 sites: var[i] = 1 when <see cref="FieldWorld.FieldPending"/> is non-zero, otherwise 0.</summary>
+    [EventNative("slot36.pending_to_var", 0xfc4806840b845703)]
+    private void Slot36PendingToVariable(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.FieldPending != 0 ? 1 : 0);
 
     /// <summary>Slot 46 start(task), 2 sites: when the task is not running and a record is free it starts, with <see cref="FieldOverlay.Slot46Word"/> = 24 and <see cref="FieldOverlay.Slot46Byte"/> = 0.</summary>
     [EventNative("slot46.start", 0x1b68cbe74c35317a)]
@@ -340,9 +340,9 @@ public sealed partial class EventCompiler
     [EventNative("slot77.block_ac_clear", 0x839907f5be66fc6e)]
     private void Slot77BlockClear(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.BlockAC77 = 0);
 
-    /// <summary>Slot 50 routine(mode), 1 site: <see cref="FieldWorld.FieldBlockCC"/> = mode.</summary>
+    /// <summary>Slot 50 routine(mode), 1 site: <see cref="FieldWorld.FieldStateCC"/> = mode.</summary>
     [EventNative("slot50.field_mode", 0xa00871c2b9ac3109)]
-    private void Slot50FieldMode(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.FieldBlockCC = (short)a[0]);
+    private void Slot50FieldMode(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.FieldStateCC = (short)a[0]);
 
     /// <summary>Slot 32 routine(), 1 site: the three service-0x9C halfwords go back to 128.</summary>
     [EventNative("slot32.block_9c_reset", 0xfc3d0e635d470d93)]

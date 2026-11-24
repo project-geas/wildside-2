@@ -299,14 +299,15 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
-    /// C0341(record, value) (slot 39, 4 sites): saves <see cref="FieldWorld.RecordByteA1"/>[record] in
+    /// C0341(character, value) (slot 39, 4 sites): saves the character's <see cref="FieldCharacter.ByteA1"/> in
     /// <see cref="FieldOverlay.SavedCharacterByte"/> and stores the low byte of the value there.
     /// </summary>
     [EventNative("game.swap_record_byte", 0x317e55d9efa1dd56)]
     private void SwapRecordByte(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
     {
-        world.Overlay.SavedCharacterByte = world.RecordByteA1[a[0]];
-        world.RecordByteA1[a[0]] = (byte)a[1];
+        var character = world.Characters[a[0]];
+        world.Overlay.SavedCharacterByte = character.ByteA1;
+        character.ByteA1 = (byte)a[1];
     });
 
     /// <summary>C0331(task) (slot 40, 4 sites): see <see cref="FieldOverlay.ToggleSlot40Task"/>.</summary>

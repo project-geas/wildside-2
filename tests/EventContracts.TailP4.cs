@@ -34,7 +34,7 @@ public partial class EventContracts
         world = TailP4World();
         world.RenderAnchorX[8] = 1000; world.RenderAnchorZ[8] = -500;
         int z = world.PlaceRenderPoints(8, -120, 0, 200, -50, 1024, 20);
-        Expect(world is { RenderPointAX: 1000, RenderPointAY: -120, RenderPointAZ: -700, RenderPointBX: 980, RenderPointBY: -50, RenderPointBZ: -500, RenderMode: 2 }
+        Expect(world is { RenderPointAX: 1000, RenderPointAY: -120, RenderPointAZ: -700, RenderPointBX: 980, RenderPointBY: -50, RenderPointBZ: -500, Render15136: 2 }
             && z == -700, "light_setup places both points and returns the first z");
 
         // The CLUT task: started once, var[0] cleared, arguments in the record.

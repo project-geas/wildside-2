@@ -133,14 +133,14 @@ public sealed partial class FieldWorld
     /// <summary>The slot 32 field block routine: +0x64 and +0x6C become 1 and +0x66 takes <see cref="LeaderByte15"/>.</summary>
     public void SetSlot32FieldBlock()
     {
-        FieldBlock64 = 1; FieldBlock6C = 1;
-        FieldBlock66 = LeaderByte15;
+        FieldState64 = 1; FieldState6C = 1;
+        FieldState66 = LeaderByte15;
     }
 
-    /// <summary>The slot 1 placement: <see cref="FieldBlockCC"/> = 2 and the leader stands at (x, y, z) map units.</summary>
+    /// <summary>The slot 1 placement: <see cref="FieldStateCC"/> = 2 and the leader stands at (x, y, z) map units.</summary>
     public void PlaceLeader(int x, int y, int z)
     {
-        FieldBlockCC = 2;
+        FieldStateCC = 2;
         Leader.Position.Set(x << 8, y << 8, z << 8);
     }
 }

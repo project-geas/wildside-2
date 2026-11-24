@@ -239,27 +239,48 @@ public sealed class ScenarioMark
 }
 
 /// <summary>
-/// One character record, as far as the field scripts touch it. Established from the rest routine's code (read as the
-/// user's allowed last resort): it copies <see cref="MaxHp"/> into <see cref="Hp"/>, clears <see cref="Status"/>, and
-/// rolls <see cref="RestLevel"/> again.
+/// One character record, as far as the field scripts touch it: the 124-byte record of character n in the game-state
+/// block, the one owner of every byte of it the routines name. Offsets below are G + 124·n + offset.
 /// </summary>
+/// <remarks>Established from the routines' code (read as the user's allowed last resort): the rest routine copies
+/// <see cref="MaxHp"/> (+0x40) into <see cref="Hp"/> (+0x3C), clears <see cref="Status"/> (+0x38) and rolls
+/// <see cref="RestLevel"/> (+0x8E) again unless <see cref="Keeper"/> (+0x98) holds; character_word reads
+/// <see cref="Words"/>, C0341 swaps <see cref="ByteA1"/> and character_mark sets bits of <see cref="Mark"/>. Those three
+/// routines were separate tables of the same records; their stride and base place them in these records.</remarks>
 public sealed class FieldCharacter
 {
-    /// <summary>Status word; a rest clears it.</summary>
+    /// <summary>+0x38: status word; a rest clears it.</summary>
     public int Status;
+    /// <summary>+0x3C and +0x40.</summary>
     public int Hp;
     public int MaxHp;
 
     /// <summary>
-    /// A level 0..4 that a rest rolls again from <see cref="RestTable"/>. What it means in play is not established.
+    /// +0x8E: a level 0..4 that a rest rolls again from <see cref="RestTable"/>. What it means in play is not established.
     /// </summary>
     public int RestLevel;
 
     /// <summary>
-    /// A half-word of the record that, when it is <see cref="RestKeeper"/>, stops a rest from lowering
-    /// <see cref="RestLevel"/>. What it is (an equipped item is likely) is not established.
+    /// The eleven half-words at +0x96 + 2·k (k 0..10) that character_word (C0162) reads. Word 1 is <see cref="Keeper"/>
+    /// and the high byte of word 5 is <see cref="ByteA1"/>; the others' meanings are not established.
     /// </summary>
-    public int Keeper;
+    public readonly short[] Words = new short[11];
+
+    /// <summary>
+    /// +0x98 (<see cref="Words"/>[1]): when it is <see cref="RestKeeper"/>, a rest does not lower <see cref="RestLevel"/>.
+    /// What it is (an equipped item is likely) is not established.
+    /// </summary>
+    public int Keeper { get => Words[1]; set => Words[1] = (short)value; }
+
+    /// <summary>+0xA1 (the high byte of <see cref="Words"/>[5]): the byte C0341 swaps. Its meaning is not established.</summary>
+    public byte ByteA1
+    {
+        get => (byte)(Words[5] >> 8);
+        set => Words[5] = (short)((Words[5] & 0xFF) | value << 8);
+    }
+
+    /// <summary>+0xAC (32 bits): character_mark (C0116) sets bit 28 + b of it. Its meaning is not established.</summary>
+    public uint Mark;
 
     /// <summary>The <see cref="Keeper"/> value that keeps <see cref="RestLevel"/> from falling.</summary>
     public const int RestKeeper = 98;
