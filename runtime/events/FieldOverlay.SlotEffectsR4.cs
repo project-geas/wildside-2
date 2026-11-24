@@ -399,8 +399,9 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// A particle field's launcher state, the same routine linked into two slots with different pool sizes: the first
-    /// halfword of each pool entry, a word and three halfwords. Slot 61 (C0508): 192
+    /// A particle field's launcher state, the same routine linked into two slots with different pool sizes, and C0084's
+    /// (<see cref="ParticleTaskField"/>, which stops a running task like slot 61's): the first halfword of each pool
+    /// entry, a word and three halfwords. Slot 61 (C0508): 192
     /// 16-byte entries at 0x801556F8, the word at 0x801556F0 and the halfwords at 0x801564F8. Slot 39
     /// (C0611): 48 12-byte entries at 0x801578A0, 0x80157898 and 0x80157AE8.
     /// </summary>

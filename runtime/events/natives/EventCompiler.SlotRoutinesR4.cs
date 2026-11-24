@@ -262,14 +262,6 @@ public sealed partial class EventCompiler
     [EventNative("field.colour_black", 0x670157c8f79ce213)]
     private void FieldColourBlack(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.FieldRed = world.FieldGreen = world.FieldBlue = 0);
 
-    /// <summary>C0649(n) (slot 47, 1 site): the routine is empty (it adjusts the stack and returns); the call does nothing.</summary>
-    [EventNative("slot47.nothing", 0x82e3d931ba8c98e4)]
-    private void Slot47Nothing(EventNativeCall call) => NativeEffect(call, 0, (_, _) => { });
-
-    /// <summary>C0647(task) (slot 14, 1 site): <see cref="FieldOverlay.StartSeeded"/> with +0x04 = 0.</summary>
-    [EventNative("slot14.task", 0x400d5cdf3e56a266)]
-    private void Slot14Task(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSeeded(a[0], 0));
-
     /// <summary>C0624() (slot 15, 1 site): actor 59's <see cref="FieldActor.ShadeCode"/> (model +0x07) becomes 0.</summary>
     [EventNative("slot15.actor59_shade_code", 0x656785f2a472a50c)]
     private void Slot15ShadeCode(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Actor(59).ShadeCode = 0);

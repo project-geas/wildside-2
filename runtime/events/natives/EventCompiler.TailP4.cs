@@ -99,9 +99,14 @@ public sealed partial class EventCompiler
         actor.ModelRed = (byte)a[1]; actor.ModelGreen = (byte)a[2]; actor.ModelBlue = (byte)a[3];
     });
 
-    /// <summary>C0084(task, source, x, y, z) (slot 29, 26 sites): see <see cref="FieldOverlay.StartParticles"/>.</summary>
+    /// <summary>
+    /// C0084(task, source, x, y, z) (12 slots, 26 sites): stops the task when it runs; otherwise, when a record is free,
+    /// starts it, frees the 48 entries and stores the parameters, as <see cref="FieldOverlay.StartParticleField"/> on
+    /// <see cref="FieldOverlay.ParticleTaskField"/>.
+    /// </summary>
     [EventNative("slot29.particle_task", 0xad2ae2d82a687e2d)]
-    private void ParticleTask(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartParticles(a[0], a[1], a[2], a[3], a[4]));
+    private void ParticleTask(EventNativeCall call) => NativeEffect(call, 5, (world, a) =>
+        world.Overlay.StartParticleField(world.Overlay.ParticleTaskField, negateRunning: false, a[0], a[1], a[2], a[3], a[4]));
 
     /// <summary>C0088(task, record, x, y, z) (slot 97, 25 sites): see <see cref="FieldOverlay.StartSprite"/>.</summary>
     [EventNative("slot97.sprite_task", 0xdca98f2af2b74dfd)]
@@ -335,7 +340,9 @@ public sealed partial class EventCompiler
     /// record and the four halfwords; the last three checked by partition R3 by listing both routines side by side).
     /// </summary>
     [EventNative("overlay.task_124", 0x30ae7126e110535c, 0xbe59d5820fd84f98, 0x96a18a811969894f,
-        0x6109b5b38311397f, 0x7df98b1e68165f09, 0x7ad2af473d9515d1)]
+        0x6109b5b38311397f, 0x7df98b1e68165f09, 0x7ad2af473d9515d1,
+        // slots 32 and 84 (partition R2), same code with their own link addresses
+        0xfde253a1cc4cdb5a, 0xb287e9c9e0979056)]
     private void Slot124Task(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartSlot124Task(world, a[0], a[1], a[2]));
     /// <summary>
     /// C0320(actor, target) (slot 31, 4 sites, actors 110..115 towards 117): turns the actor towards the target: with

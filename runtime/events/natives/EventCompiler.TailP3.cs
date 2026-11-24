@@ -190,7 +190,11 @@ public sealed partial class EventCompiler
         // partition R3; every one of those slots runs the name card handler as one of its tasks.
         0x247e6e9d01d5da07, 0x74bc378d153eada2, 0x72b495a0f4d5b9b7, 0x6324bae2344e64ec, 0x63b29460d3e090b7, 0x60e6fcf3b9a1e5e8,
         0x817b1eaa544ad965, 0x9837f00e5961d03a, 0x83c09b9ec825a22b, 0xdbb35633ca5c4b8b, 0x254c5cb5ff59e3c4, 0xaea7713154c21d8f,
-        0x71c8f57c17679e70, 0xdac6ec92c3239524, 0x1f65676392d32ae1, 0x6d6cc2e611dcdd0e, 0xee91ba9cd2d4e534, 0x81f46ce10f9a8023)]
+        0x71c8f57c17679e70, 0xdac6ec92c3239524, 0x1f65676392d32ae1, 0x6d6cc2e611dcdd0e, 0xee91ba9cd2d4e534, 0x81f46ce10f9a8023,
+        // 15 copies checked by partition R1 (the flag 1017 test, the start, the card block and the picture)
+        0x454b913dd85b00c7, 0xeab89b24deea26f3, 0x54a59c64bc1a91a7, 0x64e617a75891e87e, 0xcbe48649212e4d7a, 0x2b6f5beb4b2dfdad, 0xf6a9cfd1af1bc06f, 0x78dfea5bda75fcce, 0x60c507116ef425da, 0xba12787ee3ef861f, 0xe10aa906a8b9de6f, 0xa33f37616679a9b5, 0xb448a35c5e73d665, 0xe702b4a295519d4a, 0x54fad8a012ee62ca,
+        // 10 copies checked by partition R2 the same way
+        0xe097b34d7157d1d9, 0x9704072d3200b248, 0xb193126fede5a927, 0x1a2605d577ffa18c, 0xccf423b26fa235c8, 0x6644a1b1d49134e6, 0x1a0537ae9f1463b8, 0x28bbc2a438e4eb99, 0x440d6e93fd2f2340, 0x50f96e435f1c9a1d)]
     private void NameCardLauncher(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
 
     /// <summary>C0024 leader_touched_word(): see <see cref="FieldWorld.LeaderTouchedWord"/>; the value goes to the result register.</summary>

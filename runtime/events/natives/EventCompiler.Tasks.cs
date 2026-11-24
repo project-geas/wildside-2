@@ -60,5 +60,4 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("task_start_inline", 0x5e1f0925e05e2308, 0x1b2711b8d3ee3014)]
     private void TaskStartInline(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartTask(a[0]));
-
 }

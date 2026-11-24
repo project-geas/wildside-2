@@ -47,46 +47,27 @@ public sealed partial class FieldOverlay
     // ---- slot 47's actor movers ------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// One of slot 47's 15 mover entries (20 bytes each at 0x801563D0), as its launcher fills it: the actor id (+0x00,
-    /// 0 free), a direction 0..3 (+0x02), halfwords +0x04, +0x06 (a count that starts at -40), +0x08, +0x0A and +0x0C,
-    /// and +0x0E (1). The task 16 handler (another partition's) moves the actor's model by the direction.
-    /// </summary>
-    public sealed class Slot47Mover
-    {
-        public short Actor, Direction, Word04, Word06, Word08, Word0A, Word0C, Word0E;
-    }
-
-    public const int Slot47MoverCount = 15;
-    public readonly Slot47Mover[] Slot47Movers = CreateSlot47Movers();
-
-    /// <summary>The overlay word at 0x80156500, which the mover launcher clears when it starts its task.</summary>
-    public int Slot47MoverWord;
-
-    private static Slot47Mover[] CreateSlot47Movers()
-    {
-        var movers = new Slot47Mover[Slot47MoverCount];
-        for (int i = 0; i < movers.Length; i++) movers[i] = new Slot47Mover();
-        return movers;
-    }
-
-    /// <summary>
-    /// The slot 47 mover launcher (0x1b28b5d302e10871; 15 sites, task 16): unless the task runs it starts in the first
-    /// free record, and then (only then) every entry's actor clears and <see cref="Slot47MoverWord"/> = 0. The first
-    /// entry whose actor is 0 takes the actor, the direction and <paramref name="word08"/>, with +0x04, +0x0A and +0x0C
-    /// = 0, +0x06 = -40 and +0x0E = 1; the looked-up actor's <see cref="FieldActor.Word4A"/> becomes 5 and its
-    /// <see cref="FieldActor.Byte49"/> 0. No free entry: nothing more.
+    /// The slot 47 mover launcher (0x1b28b5d302e10871; 15 sites, task 16). Its 15 entries of 20 bytes at 0x801563D0 and
+    /// the word at 0x80156500 are the ones C0297 and the actor entry routine fill (<see cref="Slot47Entries"/>,
+    /// <see cref="Slot47Word"/>; a store/load scan of the three launchers), with the direction 0..3 at +0x02 (the
+    /// entry's <see cref="Slot47Entry.Value"/>) and a count of -40 at +0x06 (its <see cref="Slot47Entry.Level"/>). Unless
+    /// the task runs it starts in the first free record, and then (only then) every entry's actor clears and the word
+    /// = 0. The first entry whose actor is 0 takes the actor, the direction and <paramref name="word08"/>, with +0x04,
+    /// +0x0A and +0x0C = 0, +0x06 = -40 and +0x0E = 1; the looked-up actor's <see cref="FieldActor.Word4A"/> becomes 5
+    /// and its <see cref="FieldActor.Byte49"/> 0. No free entry: nothing more. The task 16 handler (not bound yet) moves
+    /// the actor's model by the direction.
     /// </summary>
     public void StartSlot47Mover(FieldWorld world, int task, int actor, int direction, int word08)
     {
         if (FindTask(task) < 0 && StartTask(task) >= 0)
         {
-            foreach (var mover in Slot47Movers) mover.Actor = 0;
-            Slot47MoverWord = 0;
+            foreach (var each in Slot47Entries) each.Actor = 0;
+            Slot47Word = 0;
         }
-        var free = Array.Find(Slot47Movers, mover => mover.Actor == 0);
+        var free = Array.Find(Slot47Entries, each => each.Actor == 0);
         if (free is null) return;
-        free.Actor = (short)actor; free.Direction = (short)direction; free.Word04 = 0; free.Word06 = -40;
-        free.Word08 = (short)word08; free.Word0A = 0; free.Word0C = 0; free.Word0E = 1;
+        free.Actor = (short)actor; free.Value = (short)direction; free.Word4 = 0; free.Level = -40;
+        free.Word8 = (short)word08; free.Word10 = 0; free.Word12 = 0; free.Word14 = 1;
         var entry = world.Actor(actor);
         entry.Word4A = 5;
         entry.Byte49 = 0;
@@ -443,7 +424,12 @@ public sealed partial class FieldOverlay
     /// <summary>Slot 28's three actor entries (84 bytes apart from 0x80151C84): the actor id (+0), a halfword (+2) and a byte (+6).</summary>
     public readonly (short Actor, short Word2, byte Byte6)[] Slot28Actors = new (short, short, byte)[3];
 
-    /// <summary>Slot 28's three 1,460-byte blocks (1,460 bytes apart from 0x80152B38): halfwords +0, +4, +6 and +8, bytes +0x0A and +0x0B.</summary>
+    /// <summary>
+    /// Slot 28's three 1,460-byte blocks (1,460 bytes apart from 0x80152B38, to 0x80153C54): halfwords +0, +4, +6 and
+    /// +8, bytes +0x0A and +0x0B. Not the same memory as the particle emitter's <see cref="Slot28Emitters"/> (three
+    /// 12-byte entries at 0x80151F38), its pool (0x80152580..0x80152A30) or <see cref="Slot28Burst"/>
+    /// (0x80151FE0..0x80152580); checked against the addresses each routine builds.
+    /// </summary>
     public readonly (short Word0, short Word4, short Word6, short Word8, byte Byte10, byte Byte11)[] Slot28Blocks = new (short, short, short, short, byte, byte)[3];
 
     /// <summary>

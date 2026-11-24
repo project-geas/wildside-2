@@ -11,6 +11,15 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class EventCompiler
 {
+    /// <summary>
+    /// spark_fountain(task) (2 sites, slots 3 and 4, task 13): see <see cref="FieldOverlay.StartSparks"/>; its handler
+    /// is the spark fountain (0x1c6d0963657955eb). The routine's code (the user's allowed last resort) starts the task
+    /// without a running check, frees the 36 sparks only when a record was free, then frees the ring sources and fills
+    /// the circle and order tables, as that method does.
+    /// </summary>
+    [EventNative("display.spark_fountain_start", 0x1d91348391dc27aa)]
+    private void SparkFountainStart(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSparks(a[0]));
+
     /// <summary>particles(task, ground, landing): see <see cref="FieldOverlay.StartParticles"/>. 24 sites in slots 2, 24 and 85.</summary>
     [EventNative("display.particles", 0x20feaa3cf58da5d7)]
     private void Particles(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartParticles(a[0], a[1], a[2]));
@@ -30,7 +39,9 @@ public sealed partial class EventCompiler
         NativeEffect(call, 4, (world, a) => world.Overlay.ToggleGlide(world, a[0], a[1], a[2], a[3]));
 
     /// <summary>slot3.ramp(task, rising, frames, hold): see <see cref="FieldOverlay.ToggleRamp"/>. 8 sites.</summary>
-    [EventNative("slot3.ramp", 0x7e313eb3fd6c696e)]
+    [EventNative("slot3.ramp", 0x7e313eb3fd6c696e,
+        // slot 41's copy (only link addresses differ)
+        0x65d379b856d8df5f)]
     private void Slot3Ramp(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.ToggleRamp(a[0], a[1], a[2], a[3]));
 
     /// <summary>anchor_toggle(task, actor, x, y, z): see <see cref="FieldOverlay.ToggleAnchor"/>. 8 sites in slots 17 and 61.</summary>

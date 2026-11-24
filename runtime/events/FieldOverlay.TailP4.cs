@@ -153,22 +153,12 @@ public sealed partial class FieldOverlay
 
     // ---- slot 29: particle task (C0084) --------------------------------------------------------------------------------
 
-    /// <summary>The 48 entries of C0084 (12 bytes each; only the first halfword, 0 = free, is set by the launcher) and its parameters.</summary>
-    public readonly short[] ParticleEntries = new short[48];
-    public int ParticleSource;
-    public short ParticleX, ParticleY, ParticleZ;
-
     /// <summary>
-    /// C0084(task, source, x, y, z) (slot 29, 26 sites): stops the task when it runs. Otherwise, when a record is free,
-    /// starts it, frees the 48 entries and stores the parameters.
+    /// C0084's particle field (slot 29 and eleven other slots; slot 29: 48 12-byte entries at 0x801512B8, the source word
+    /// at 0x801512B0 and x, y, z at 0x801514F8): the same launcher state as slots 61's and 39's particle fields
+    /// (<see cref="ParticleField"/>), at its own addresses (slot 61 links both, at 0x80156500.. and 0x801556F0..).
     /// </summary>
-    public void StartParticles(int task, int source, int x, int y, int z)
-    {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
-        if (StartTask(task) < 0) return;
-        Array.Clear(ParticleEntries);
-        ParticleSource = source; ParticleX = (short)x; ParticleY = (short)y; ParticleZ = (short)z;
-    }
+    public readonly ParticleField ParticleTaskField = new(48);
 
     // ---- slot 97: sprite pool (C0088) ----------------------------------------------------------------------------------
 
@@ -718,7 +708,11 @@ public sealed partial class FieldOverlay
     }
 
 
-    /// <summary>One of the fifteen 20-byte entries of C0297: the actor (0 = free), a value, a level from four story flags and fixed start values.</summary>
+    /// <summary>
+    /// One of slot 47's fifteen 20-byte entries (0x801563D0) that C0297, the actor entry routine and the mover launcher
+    /// fill: the actor (0 = free), a value (the mover's direction), a level from four story flags (the mover's count)
+    /// and fixed start values.
+    /// </summary>
     public sealed class Slot47Entry
     {
         public short Actor, Value, Word4, Level, Word8, Word10, Word12, Word14;
@@ -728,7 +722,7 @@ public sealed partial class FieldOverlay
 
     public readonly Slot47Entry[] Slot47Entries = CreateSlot47Entries();
     private static Slot47Entry[] CreateSlot47Entries() { var entries = new Slot47Entry[15]; for (int i = 0; i < entries.Length; i++) entries[i] = new(); return entries; }
-    /// <summary>The overlay word C0297 clears when it starts its task.</summary>
+    /// <summary>The overlay word (0x80156500) C0297 and the other two entry launchers clear when they start their task.</summary>
     public int Slot47Word;
 
     /// <summary>

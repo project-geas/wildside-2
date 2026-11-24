@@ -82,7 +82,9 @@ public sealed partial class EventCompiler
     private void SaveLeaderPosition(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.SaveLeaderPosition(world));
 
     /// <summary>A routine whose code is a bare return, 9 sites: nothing.</summary>
-    [EventNative("overlay.nothing", 0x4be1343fa7a2ff4c)]
+    [EventNative("overlay.nothing", 0x4be1343fa7a2ff4c,
+        // slot 47's C0649, also an empty routine (partition R4)
+        0x82e3d931ba8c98e4)]
     private void Nothing(EventNativeCall call) => NativeEffect(call, 0, (_, _) => { });
 
     /// <summary>game.word0(value), 5 sites in 2 slots: see <see cref="FieldWorld.GameWord0"/>.</summary>
@@ -249,7 +251,9 @@ public sealed partial class EventCompiler
     private void LeaderRecordToVariable(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.LeaderByte15);
 
     /// <summary>Slot 33 start(task), 3 sites: <see cref="FieldOverlay.StartSeeded"/> with +4 = 0.</summary>
-    [EventNative("slot33.start", 0xcb200f3022179bcd)]
+    [EventNative("slot33.start", 0xcb200f3022179bcd,
+        // slot 14's copy, C0647 (partition R4): the same start with +0x04 = 0
+        0x400d5cdf3e56a266)]
     private void Slot33Start(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSeeded(a[0], 0));
 
     /// <summary>Slot 40 release(key), 3 sites: every one of the three entries whose key word equals <c>key</c> gets state 2.</summary>
@@ -352,7 +356,9 @@ public sealed partial class EventCompiler
     private void CameraRotateStop(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopCameraRotation(a[0]));
 
     /// <summary>Slot 43 routine(), 1 site: see <see cref="FieldOverlay.StopAllTasks"/>.</summary>
-    [EventNative("overlay.stop_all", 0xf7a5975a3cf6dbf2)]
+    [EventNative("overlay.stop_all", 0xf7a5975a3cf6dbf2,
+        // slot 31's copy (partition R2)
+        0xdfbb97547cc57428)]
     private void StopAllTasks(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.StopAllTasks());
 
     /// <summary>Slot 24 start(task, value), 1 site: see <see cref="FieldOverlay.StartSlot24WordTask"/>.</summary>

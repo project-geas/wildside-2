@@ -9,22 +9,6 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class EventCompiler
 {
-    /// <summary>
-    /// Ten more copies of name_card(task, picture) (slots 11, 24, 31, 35, 37, 47, 56, 66, 79 and 82; 11 sites): the same
-    /// instructions and constants as the bound copies, with their own link addresses (the flag 1017 test, the start and
-    /// the globals phase 0, hold 0, columns 0..1, top 88, x 32 and the picture), so <see cref="FieldOverlay.StartNameCard"/>.
-    /// </summary>
-    [EventNative("name_card.copies", 0xe097b34d7157d1d9, 0x9704072d3200b248, 0xb193126fede5a927, 0x1a2605d577ffa18c, 0xccf423b26fa235c8,
-        0x6644a1b1d49134e6, 0x1a0537ae9f1463b8, 0x28bbc2a438e4eb99, 0x440d6e93fd2f2340, 0x50f96e435f1c9a1d)]
-    private void NameCardCopies(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
-
-    /// <summary>
-    /// Two more copies of C0124(task, a, b) (slots 32 and 84, 2 sites each, (task, 320, 256)): the same code with their
-    /// own link addresses, so <see cref="FieldOverlay.StartSlot124Task"/>; their handler is C0124's (0x5c933211b357f921).
-    /// </summary>
-    [EventNative("slot124.task_copies", 0xfde253a1cc4cdb5a, 0xb287e9c9e0979056)]
-    private void Slot124TaskCopies(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartSlot124Task(world, a[0], a[1], a[2]));
-
     /// <summary>slot25.start_unless_1015(task) (2 sites, task 24): unless flag 1015 is set, starts the task in the first free record (no check that it runs).</summary>
     [EventNative("slot25.start_unless_1015", 0xddb4b53fc64e33cd)]
     private void Slot25StartUnless1015(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
@@ -129,10 +113,6 @@ public sealed partial class EventCompiler
         });
     }
 
-    /// <summary>slot31.stop_all() (1 site): every task record's id clears, as <see cref="FieldOverlay.StopAllTasks"/>.</summary>
-    [EventNative("slot31.stop_all", 0xdfbb97547cc57428)]
-    private void Slot31StopAll(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.StopAllTasks());
-
     /// <summary>slot39.heal_character_1() (1 site): character 1's <see cref="FieldCharacter.Hp"/> = its <see cref="FieldCharacter.MaxHp"/> (G+0xB8 = G+0xBC).</summary>
     [EventNative("slot39.heal_character_1", 0xb4f57ba8ff000baa)]
     private void Slot39HealCharacter1(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Characters[1].Hp = world.Characters[1].MaxHp);
@@ -207,10 +187,6 @@ public sealed partial class EventCompiler
         var actor = world.Actor(a[0]);
         actor.BoxSizeX = 0; actor.BoxSizeY = 0; actor.BoxSizeZ = 0;
     });
-
-    /// <summary>slot41.ramp(task, rising, frames, hold) (1 site): slot 41's copy of slot 3's ramp launcher (only link addresses differ), so <see cref="FieldOverlay.ToggleRamp"/>.</summary>
-    [EventNative("slot41.ramp", 0x65d379b856d8df5f)]
-    private void Slot41Ramp(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.ToggleRamp(a[0], a[1], a[2], a[3]));
 
     /// <summary>slot3.box_61() (1 site): actor 61's box sizes become 16, 32, 16 and its box offset 0, 0, 0. Its value is an address and not meaningful.</summary>
     [EventNative("slot3.box_61", 0xc3535f375dfaf4bb)]
