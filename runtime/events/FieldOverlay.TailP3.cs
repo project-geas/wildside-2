@@ -727,6 +727,127 @@ public sealed partial class FieldOverlay
     }
 }
 
+public sealed partial class FieldOverlay
+{
+    // ---- slot 35's burst --------------------------------------------------------------------------------------------
+
+    /// <summary>One of the 24 particles of a burst group (60 bytes from group +0x0C): position in 1/64 script units (+0x24..+0x2C), colour (+0x1D..+0x1F), radius (+0x38), radius step (+0x34) and climb (+0x36).</summary>
+    public sealed class BurstParticle
+    {
+        public int X, Y, Z;
+        public byte Red, Green, Blue;
+        public short Radius, RadiusStep, Climb;
+    }
+
+    /// <summary>One of the three 1,452-byte burst groups: in use (+0), phase (+4), count (+6) and the particles.</summary>
+    public sealed class BurstGroup
+    {
+        public bool Used;
+        public short Phase, Count;
+        public readonly BurstParticle[] Particles = MakeParticles();
+
+        private static BurstParticle[] MakeParticles()
+        {
+            var particles = new BurstParticle[BurstParticles];
+            for (int i = 0; i < particles.Length; i++) particles[i] = new BurstParticle();
+            return particles;
+        }
+    }
+
+    public const int BurstParticles = 24, Slot35BurstResource = 501;
+    public readonly BurstGroup[] BurstGroups = [new(), new(), new()];
+    /// <summary>The burst's started flag (an overlay half-word) and the four shake half-words its handler takes the horizontal shake from.</summary>
+    public short BurstStarted;
+    public readonly short[] BurstShake = new short[4];
+
+    /// <summary>
+    /// actor_burst(task, actor), 27 reached sites in slot 35 (actors 117..127 with task 22): unless started, starts the
+    /// task when a record is free (marking it started and freeing the three groups). The first free group then takes
+    /// 24 particles of object resource 501 at the actor's position (whole script units, 16 above it), colour 128, radius
+    /// 0, a radius step of 128 + r % 256 and a climb of -(64 + r % 128) per frame (r two draws of the game's random
+    /// generator, which is not reproduced: <see cref="FieldWorld.NextRandom"/> stands in). Whatever happened, the shake
+    /// half-words become -2, 2, -2, 2.
+    /// </summary>
+    public void StartBurst(FieldWorld world, int task, int actor)
+    {
+        var at = world.Actor((short)actor).Position;
+        if (BurstStarted == 0 && StartTask(task) >= 0)
+        {
+            BurstStarted = 1;
+            foreach (var group in BurstGroups) group.Used = false;
+        }
+        var free = Array.Find(BurstGroups, group => !group.Used);
+        if (free is not null)
+        {
+            free.Used = true; free.Phase = 0; free.Count = 0;
+            foreach (var particle in free.Particles)
+            {
+                particle.Red = particle.Green = particle.Blue = 128;
+                particle.X = at.X / 256 << 6; particle.Y = (at.Y / 256 - 16) << 6; particle.Z = at.Z / 256 << 6;
+                particle.RadiusStep = (short)(world.NextRandom(32768) % 256 + 128);
+                particle.Climb = (short)-(world.NextRandom(32768) % 128 + 64);
+                particle.Radius = 0;
+            }
+        }
+        BurstShake[0] = -2; BurstShake[1] = 2; BurstShake[2] = -2; BurstShake[3] = 2;
+    }
+
+    /// <summary>
+    /// The actor_burst handler. For each group in use: in phase 0 the display's x offset gains the low byte of shake
+    /// half-word <c>count &amp; 1</c> (so -2 and +2 alternate) for 11 frames, then the phase turns to 1 with shake
+    /// half-words -1, 1, -1, 1; in phase 1 it shakes by ±1 for 6 frames, then the display offset goes back to 0, 0 and
+    /// the group is freed. Every particle of the group is drawn this frame as object resource 501 (a
+    /// <see cref="TaskObject"/>) on a circle: x and z gain <c>radius / 64</c> times the cosine and sine of 170 × its index
+    /// (4096ths of a turn); then its radius grows by its step and it climbs. On the first frame with no group in use the
+    /// task ends and the started flag clears.
+    /// </summary>
+    [FieldTaskHandler("slot35.burst", 0x6b10f8ba7eb95ec9ul)]
+    internal bool Slot35BurstHandler(FieldWorld world, int record)
+    {
+        bool any = false;
+        foreach (var group in BurstGroups)
+        {
+            if (!group.Used) continue;
+            any = true;
+            if (group.Phase is 0 or 1)
+            {
+                int length = group.Phase == 0 ? 11 : 6;
+                if (group.Count < length) { world.DisplayX = (sbyte)(world.DisplayX + (sbyte)BurstShake[group.Count & 1]); group.Count++; }
+                else if (group.Phase == 0)
+                {
+                    group.Phase = 1; group.Count = 0;
+                    BurstShake[0] = -1; BurstShake[1] = 1; BurstShake[2] = -1; BurstShake[3] = 1;
+                }
+                else { world.DisplayX = 0; world.DisplayY = 0; group.Used = false; }
+            }
+            for (int i = 0; i < BurstParticles; i++)
+            {
+                var particle = group.Particles[i];
+                int angle = i * 170, radius = particle.Radius >> 6;
+                world.TaskObjects.Add(new TaskObject(Slot35BurstResource, (short)((particle.X >> 6) + (radius * Cosine(angle) >> 12)), (short)(particle.Y >> 6),
+                    (short)((particle.Z >> 6) + (radius * Sine(angle) >> 12)), new ScreenColor(particle.Red, particle.Green, particle.Blue)));
+                particle.Radius = (short)(particle.Radius + particle.RadiusStep);
+                particle.Y += particle.Climb;
+            }
+        }
+        if (any) return true;
+        BurstStarted = 0;
+        return false;
+    }
+}
+
+/// <summary>
+/// An object a task handler draws this frame: an instance of object resource <paramref name="Resource"/> (service-table
+/// entry 0x50 creates it, entry 0x54 draws it with the field camera) at a point in script units, with its colour.
+/// </summary>
+public readonly record struct TaskObject(int Resource, short X, short Y, short Z, ScreenColor Colour);
+
+public sealed partial class FieldWorld
+{
+    /// <summary>The objects the task handlers drew this frame; the field scene clears it before <see cref="FieldOverlay.RunTasks"/> and draws it after.</summary>
+    public readonly List<TaskObject> TaskObjects = new();
+}
+
 /// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
 public enum TaskPrimitiveKind : byte
 {

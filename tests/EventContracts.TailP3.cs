@@ -145,5 +145,16 @@ public partial class EventContracts
             "a beat restarts the phase, steps the rate and moves the three actors");
         overlay.DriftHandler(world, 0);
         Expect(overlay.DriftPhase == 412 && world.Actors[3].Position.X == 512, "between beats the phase grows by the rate");
+        // Slot 35's burst: a shaking circle of 24 objects.
+        world = new FieldWorld(); overlay = world.Overlay;
+        world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 117 }]);
+        world.Actors[1].Position.Set(2560, 4096, 0);
+        overlay.StartBurst(world, 22, 117);
+        Expect(overlay.Tasks[0] == 22 && overlay.BurstStarted == 1 && overlay.BurstGroups[0].Particles[0] is { X: 640, Y: 0, Red: 128 }, "a burst takes the actor's point 16 above it");
+        overlay.Slot35BurstHandler(world, 0);
+        Expect(world.DisplayX == -2 && world.TaskObjects.Count == 24 && world.TaskObjects[0] is { Resource: 501, X: 10 }, "it shakes and draws 24 objects");
+        int burstFrames = 1;
+        while (overlay.Slot35BurstHandler(world, 0)) burstFrames++;
+        Expect(burstFrames == 19 && world.DisplayX == 0 && overlay.BurstStarted == 0, "11 shaking frames, a turn, 6 more and a reset, then the task ends: " + burstFrames);
     }
 }

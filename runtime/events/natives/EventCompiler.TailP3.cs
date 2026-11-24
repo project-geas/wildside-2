@@ -171,4 +171,8 @@ public sealed partial class EventCompiler
     /// <summary>C0203 leader_place_at_actor(actor, dx, dy, dz): see <see cref="FieldWorld.PlaceLeaderAt"/>.</summary>
     [EventNative("leader.place_at_actor", 0xb43b7c1f0c098ba9)]
     private void LeaderPlaceAtActor(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.PlaceLeaderAt(a[0], a[1], a[2], a[3]));
+
+    /// <summary>C0079 actor_burst(task, actor): see <see cref="FieldOverlay.StartBurst"/>.</summary>
+    [EventNative("slot35.burst", 0x5dd1c7ade2af4c25)]
+    private void ActorBurst(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartBurst(world, a[0], a[1]));
 }
