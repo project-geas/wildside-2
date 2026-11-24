@@ -11,6 +11,46 @@ public sealed partial class FieldOverlay
 {
     /// <summary>Task record halfwords +4, +6 and +8, which some launchers fill for their handler (one value per record).</summary>
     public readonly short[] RecordHalf4 = new short[TaskCount], RecordHalf6 = new short[TaskCount], RecordHalf8 = new short[TaskCount];
+    /// <summary>Task record halfwords +10, +12 and +14 (see <see cref="RecordHalf4"/>).</summary>
+    public readonly short[] RecordHalf10 = new short[TaskCount], RecordHalf12 = new short[TaskCount], RecordHalf14 = new short[TaskCount];
+
+    /// <summary>Slot 46's globals: a word set to 24 and a byte cleared when its routine starts the task.</summary>
+    public int Slot46Word;
+    public byte Slot46Byte;
+
+    /// <summary>Slot 47's global word and its 48 entries' first halfwords (16-byte entries), cleared when its toggle starts.</summary>
+    public int Slot47Value;
+    public readonly short[] Slot47Entries = new short[48];
+
+    /// <summary>The slot 47 toggle(task, value), 2 sites: a running task stops; otherwise, when a record is free, it starts with +10 cleared, the value stored and the 48 entries cleared.</summary>
+    public void ToggleSlot47Task(int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record < 0) return;
+        RecordHalf10[record] = 0;
+        Slot47Value = value;
+        Array.Clear(Slot47Entries);
+    }
+
+    /// <summary>
+    /// The slot 51 toggle(task), 2 sites: a running task stops and the service block's three channels (see
+    /// <see cref="FieldWorld.ServiceBlock9C"/>) go back to 128; otherwise the first free record starts it with +4..+14
+    /// cleared (none free: the retail code clears halfwords at address 4, not modelled).
+    /// </summary>
+    public void ToggleSlot51Shade(FieldWorld world, int task)
+    {
+        if (FindTask(task) is var running and >= 0)
+        {
+            Tasks[running] = 0;
+            world.ServiceBlock9C[0] = 128; world.ServiceBlock9C[1] = 128; world.ServiceBlock9C[2] = 128;
+            return;
+        }
+        int record = StartTask(task);
+        if (record < 0) return;
+        RecordHalf4[record] = 0; RecordHalf6[record] = 0; RecordHalf8[record] = 0;
+        RecordHalf10[record] = 0; RecordHalf12[record] = 0; RecordHalf14[record] = 0;
+    }
 
     /// <summary>
     /// Slot 32's global byte whose bit 0 blocks <c>slot32.actor_mark</c>. Its writer is another routine and its value
@@ -142,6 +182,70 @@ public sealed partial class FieldOverlay
 
     /// <summary>Slot 80's two global halfwords, which its stop routine clears.</summary>
     public short Slot80A, Slot80B;
+
+    /// <summary>
+    /// A toggle with two parameters (slot 113, 4 sites): a running task stops; otherwise the first free record starts
+    /// it with +4 = 0 and +6 = 256.
+    /// </summary>
+    public void ToggleSlot113Task(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record >= 0) { RecordHalf4[record] = 0; RecordHalf6[record] = 256; }
+    }
+
+    /// <summary>Slot 40's three 36-byte entries, as far as its release routine reads them: a key word (+32) and a state word (+24).</summary>
+    public readonly (int State, int Key)[] Slot40Entries = new (int, int)[3];
+
+    /// <summary>
+    /// Slot 36's effect globals: the actor (+0), two angles (+4, +6: 0 and 2048), two words (+8, +16: 0 and 1 &lt;&lt; 27)
+    /// with a cleared halfword after each (+12, +20), a scale per axis (+24..+32: 4096), a cleared word (+40) and 20 (+46).
+    /// </summary>
+    public int Slot36Actor, Slot36Word40;
+    public readonly short[] Slot36Angles = new short[2], Slot36Halves = new short[2];
+    public readonly int[] Slot36Words = new int[2];
+    public int Slot36ScaleX, Slot36ScaleY, Slot36ScaleZ;
+    public short Slot36Delay;
+
+    /// <summary>
+    /// The slot 36 effect launcher(task, actor), reached through the slot 36 routine: a running task stops; otherwise,
+    /// when a record is free and the actor is found in the table at an index above 0, the task starts and the globals
+    /// are set as listed on <see cref="Slot36Actor"/>.
+    /// </summary>
+    public void StartSlot36Effect(FieldWorld world, int task, int actor)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (FindTask(0) < 0) return;
+        int index = 0;
+        for (int i = world.Actors.Count - 1; i > 0; i--)
+            if (world.Actors[i].Id == actor) { index = i; break; }
+        if (index == 0) return;
+        StartTask(task);
+        Slot36Actor = actor;
+        Slot36ScaleX = Slot36ScaleY = Slot36ScaleZ = 4096;
+        Slot36Word40 = 0; Slot36Delay = 20;
+        for (int i = 0; i < 2; i++) { Slot36Words[i] = i << 27; Slot36Halves[i] = 0; Slot36Angles[i] = (short)(i << 11); }
+    }
+
+    /// <summary>Slot 19's started flag (a global halfword), a flag byte and the parameters +4..+10 its routine fills.</summary>
+    public short Slot19Started, Slot19Angle, Slot19Speed, Slot19Scale, Slot19Counter, Slot19Phase;
+    public byte Slot19Flag;
+
+    /// <summary>
+    /// The slot 19 routine(task, angle), 2 sites: the first call starts the task in the first free record (setting the
+    /// started flag; no free record: neither). Every call sets the flag byte, +4 = angle × 2048 (16 bits), +6 = 80,
+    /// +8 = 16384, +10 = 0 and +2 = 0, and returns 1 when the leader's z is below actor 83's, otherwise 0.
+    /// </summary>
+    public int StartSlot19Task(FieldWorld world, int task, int angle)
+    {
+        if (Slot19Started == 0 && StartTask(task) >= 0) Slot19Started = 1;
+        Slot19Flag = 1;
+        Slot19Angle = (short)(angle << 11); Slot19Speed = 80; Slot19Counter = 0; Slot19Scale = 16384; Slot19Phase = 0;
+        return world.Leader.Position.Z < world.Actor(EventActor.WithId(83)).Position.Z ? 1 : 0;
+    }
+
+    /// <summary>Slot 25's four global bytes, which its routine clears.</summary>
+    public readonly byte[] Slot25Bytes = new byte[4];
 
     /// <summary>Slot 81's global halfword, which its toggle clears when it starts the task.</summary>
     public short Slot81Counter;

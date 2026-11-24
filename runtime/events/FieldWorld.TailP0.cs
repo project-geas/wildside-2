@@ -39,6 +39,24 @@ public sealed partial class FieldWorld
     public short FieldBlock64, FieldBlock66;
     public byte FieldBlock6C;
 
+    /// <summary>
+    /// G+0x818 block +0xCC (s16) and +0xCE (s16). The slot 0 routine writes a mode (1 or 2) and clears the second; the
+    /// slot 1 routine writes 2 while it places the leader. Their meaning is not established.
+    /// </summary>
+    public short FieldBlockCC, FieldBlockCE;
+
+    /// <summary>
+    /// Three halfwords (+0x06, +0x0A, +0x0E) of the engine block reached through service-table entry 0x9C. The slot 51
+    /// toggle puts them back to 128 when it stops its task, which suggests three colour channels; not established.
+    /// </summary>
+    public readonly short[] ServiceBlock9C = [128, 128, 128];
+
+    /// <summary>
+    /// The halfword at +0x27D4 of the block the G+0x818 block points to at +0x78. The slot 36 routine copies whether it
+    /// is non-zero into a variable; its meaning is not established.
+    /// </summary>
+    public short FieldSubBlock27D4;
+
     /// <summary>The leader record's byte +0x15 (the G+0x810 record), signed; the slot 32 routine copies it. Its meaning is not established.</summary>
     public sbyte LeaderRecord15;
 
