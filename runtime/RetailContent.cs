@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Title;
 
@@ -38,6 +39,9 @@ public partial class RetailContent : Node
         _title = null;
         _menuSkin = null;
         _menuText = null;
+        _characters = null;
+        _roomStarts = null;
+        _rooms.Clear();
     }
 
     private TitleArt? _title;
@@ -56,6 +60,38 @@ public partial class RetailContent : Node
     /// <summary>The start menu's words, read from the installed WILDARM2.EXE on first use.</summary>
     public MenuText MenuText => _menuText ??= MenuText.Decode(System.IO.File.ReadAllBytes(
         System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), MenuText.File)));
+
+    private CharacterRecord?[]? _characters;
+    private int[]? _roomStarts;
+    private readonly Dictionary<int, StageMapRoom> _rooms = new();
+
+    private string DiscFile(string file) => System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), file);
+
+    /// <summary>Record <paramref name="index"/> of the installed CH0.BIN (a playable character's field sprites), decoded on first use.</summary>
+    public CharacterRecord Character(int index)
+    {
+        _characters ??= new CharacterRecord?[CharacterRecord.Count];
+        return _characters[index] ??= CharacterRecord.Decode(System.IO.File.ReadAllBytes(DiscFile(CharacterRecord.File)), index);
+    }
+
+    /// <summary>Room <paramref name="index"/> of the installed STGMAP.BIN, read on first use.</summary>
+    public StageMapRoom Room(int index)
+    {
+        if (_rooms.TryGetValue(index, out var room)) return room;
+        using var file = System.IO.File.OpenRead(DiscFile(StageMapRoom.File));
+        _roomStarts ??= StageMapRoom.Starts(file);
+        return _rooms[index] = StageMapRoom.Read(file, _roomStarts, index);
+    }
+
+    /// <summary>The number of rooms in the installed STGMAP.BIN (1,159 on the retail disc).</summary>
+    public int RoomCount
+    {
+        get
+        {
+            if (_roomStarts is null) { using var file = System.IO.File.OpenRead(DiscFile(StageMapRoom.File)); _roomStarts = StageMapRoom.Starts(file); }
+            return _roomStarts.Length;
+        }
+    }
 
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>

@@ -114,6 +114,33 @@ the behaviour was established (footage, script context, or the routine's code as
 godot-dotnet --headless --path . res://tests/event_contracts.tscn -- --install-root=/path/to/installation
 ```
 
+## Field actors
+
+Field characters are 2D sprites made of textured quads, not 3D models; an actor looks like whatever motion it plays,
+so a motion number (`bank × 1000 + sequence`, the number opcodes 0x1A and 0x1B and the actor records use) picks the
+character and its pose. The decoders are in `gameplay/field/`; how each fact was established is in their doc comments.
+
+- `SpriteSet`: the motion format. Sequences of keys (frame and duration in 30 Hz game frames, bit 15 of the duration
+  holds the last key), frames of parts, and 16-byte parts (texel origin, colour table, size, texture page or cel,
+  four signed corner offsets from the foot point; mirrored poses are stored mirrored). Keys switch whole frames.
+- `CharacterRecord`: `SYS/CH0.BIN`, nine records of 0x21000 bytes loaded at 0x801D8000: seven shared sets, the
+  party's palettes, the cels and the character's own set. Records 0, 1 and 2 are Ashley, Brad and Lilka.
+- `StageMapRoom`: an `STG/STGMAP.BIN` room's video memory slots, colour rows (section 20) and LZSS pages (21 on),
+  drawn into `FieldVram`, and its motion banks 0–4 (sections 4–8), which hold the room's NPCs (room 2's bank 1: the
+  ruins' kidnappers, Tony and the Musketeers, sequences 99–103 the Musketeer standing; room 57's bank 1: the T'Bok
+  villagers, Merrill and the dog, as a puppy and grown; its bank 4: Brad, Ashley, Lilka and Tim as NPCs).
+- `ActorMotionBanks` resolves a motion: banks 0–4 the room's, 10–16 the character record's shared sets, 19 the
+  leader's own set. `SpriteMotionClock` plays a sequence.
+- `scenes/field/ActorSprite.cs` draws a motion as the GPU does (two affine triangles per part, no filtering, colour
+  0 transparent, first part on top) at its foot point; the field scene projects the actor there.
+
+```sh
+# Every sprite set of the installation decodes, every part draws and every sequence plays (headless).
+godot-dotnet --headless --path . res://tests/actor_sprite_contracts.tscn -- --install-root=/path/to/installation
+# Ashley and a Musketeer of the Withered Ruins playing motions, for comparison with the footage.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/actor_sprite_view.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-actors
+```
+
 ## License
 
 AGPL-3.0-only. See [LICENSE](LICENSE). Wild Arms 2 is © Sony Interactive Entertainment; this project contains none
