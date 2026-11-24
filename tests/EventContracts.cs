@@ -315,6 +315,7 @@ public partial class EventContracts : Node
         TailP1Checks();
         RegistryChecks();
         MessageChecks();
+        TailP2Checks();
         return _checks;
     }
 
