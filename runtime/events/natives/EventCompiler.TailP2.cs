@@ -97,4 +97,9 @@ public sealed partial class EventCompiler
                 point.Y = stage.GroundHeight(x, point.Y / 256 - 256, z, 8) << 8;
         }
     }
+
+    /// <summary>C0085 fireball_add(task, x0, y0, z0, x1, y1, z1): see <see cref="FieldOverlay.AddFireball"/>. 26 sites in slot 56.</summary>
+    [EventNative("fireball_add", 0x36187811587328e0)]
+    private void FireballAdd(EventNativeCall call) =>
+        NativeEffect(call, 7, (world, a) => world.Overlay.AddFireball(world, a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
 }

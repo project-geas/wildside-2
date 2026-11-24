@@ -136,6 +136,23 @@ public partial class EventContracts
         Expect(heights2.Take(5).SequenceEqual([1000, 1000 - 1810, 1000 - 2560, 1000 - 1810, 1000 - 1810]) && dancer.Position.Y == 1000 && (dancer.Flags50 & 0x200) == 0
                && world.Variables[0] == 0 && hopFrames == 9, $"two hops rise and fall on a sine and end: {string.Join(",", heights2)}");
 
+        // Fireballs: a delay, a flight of 43 frames from one point to the other, a hit test on the leader.
+        world = new FieldWorld();
+        world.Leader.Position.Set(400 << 8, 0, 80 << 8);
+        world.Overlay.AddFireball(world, 11, 400, 0, 208, 400, 0, 80);
+        var ball = world.Overlay.Fireballs[0];
+        Expect(world.Overlay.Tasks[0] == 11 && ball is { Active: true, Fall: -1536, Gravity: 73 } && ball.Life is >= 10 and <= 28 && ball.Life % 2 == 0
+               && ball.Delay == ball.Life, "a fireball waits out its life before setting off");
+        for (int i = 0; i < ball.Life; i++) world.Overlay.FireballHandler(world, 0);
+        Expect(world.Overlay.Glows.Count == 0 && ball.Delay == 0, "nothing is drawn during the delay");
+        world.Overlay.FireballHandler(world, 0);
+        Expect(world.Overlay.FireballLaunched == 1 && world.Overlay.Glows[0] == new FieldGlow(400, -6, (4000 * 208 + 96 * 80) / 4096),
+            $"the first frame moves 96/4096 of the way and rises 6 ({world.Overlay.Glows[0]})");
+        int flight = 1;
+        while (ball.Progress != 4096) { world.Overlay.FireballHandler(world, 0); flight++; }
+        Expect(flight == 43 && world.Overlay.Glows[^1] == new FieldGlow(400, 0, 80) && world.HitRequest == 1 && world.HitAmount == 100,
+            $"it lands on the second point after 43 frames and scorches the leader standing there ({flight}, {world.Overlay.Glows[^1]})");
+
         // Settling in a box: the leader and actors 192..195 strictly inside the box are put on the ground.
         world = new FieldWorld();
         world.Actors.Add(new FieldActor());
