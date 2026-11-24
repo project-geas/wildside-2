@@ -9,6 +9,67 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class FieldOverlay
 {
+    // ---- slots 10 and 14: a random colour grid (C 0xf73f1413d176b797) ------------------------------------------------
+
+    /// <summary>
+    /// One 12-byte cell of the colour grid: byte +0 (16), a speed byte +1 (16..31), an angle +2 (0..4095), and two
+    /// colours (+4..+6 and +8..+10), each channel a multiple of 4 below 128 with one random channel zeroed.
+    /// </summary>
+    public sealed class ColourCell
+    {
+        public byte Kind, Speed;
+        public short Angle;
+        public byte RedA, GreenA, BlueA, RedB, GreenB, BlueB;
+    }
+
+    /// <summary>
+    /// The colour grid: <c>ColourGrid[c, r]</c> is the cell at +60c + 12r of the globals, five columns of five rows; column
+    /// 4 is a copy of column 0, so the grid wraps.
+    /// </summary>
+    public readonly ColourCell[,] ColourGrid = NewColourGrid();
+
+    private static ColourCell[,] NewColourGrid()
+    {
+        var grid = new ColourCell[5, 5];
+        for (int c = 0; c < 5; c++) for (int r = 0; r < 5; r++) grid[c, r] = new ColourCell();
+        return grid;
+    }
+
+    /// <summary>
+    /// colour_grid_toggle(task), 46 sites in slots 10 and 14: a running task stops. Otherwise the first free record
+    /// starts it (none free: nothing), and for each row 0..4 and column 0..3 the cell gets, in this order of rand()
+    /// calls: angle rand % 4096, speed rand % 16 + 16, then +8, +10, +4, +6 each (rand % 128) rounded down to a multiple
+    /// of 4 (+9 and +5 zero); then rand % 3 zeroes one of +8/+9/+10 and another rand % 3 one of +4/+5/+6. Row 4's
+    /// colours are all zero. Each row's column 0 is then copied to its column 4. rand() is
+    /// <see cref="FieldWorld.NextRandom"/> over 0..32767, not the retail sequence.
+    /// </summary>
+    public void ToggleColourGrid(FieldWorld world, int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        int Rand() => world.NextRandom(0x8000);
+        byte Channel() => (byte)(Rand() % 128 & 0xFC);
+        for (int r = 0; r < 5; r++)
+        {
+            for (int c = 0; c < 4; c++)
+            {
+                var cell = ColourGrid[c, r];
+                cell.Kind = 16;
+                cell.Angle = (short)(Rand() % 4096);
+                cell.Speed = (byte)(Rand() % 16 + 16);
+                cell.RedB = Channel(); cell.GreenB = 0; cell.BlueB = Channel();
+                cell.RedA = Channel(); cell.GreenA = 0; cell.BlueA = Channel();
+                switch (Rand() % 3) { case 0: cell.RedB = 0; break; case 1: cell.GreenB = 0; break; default: cell.BlueB = 0; break; }
+                switch (Rand() % 3) { case 0: cell.RedA = 0; break; case 1: cell.GreenA = 0; break; default: cell.BlueA = 0; break; }
+                if (r == 4) { cell.RedA = cell.GreenA = cell.BlueA = 0; cell.RedB = cell.GreenB = cell.BlueB = 0; }
+            }
+            var first = ColourGrid[0, r]; var copy = ColourGrid[4, r];
+            copy.Kind = first.Kind; copy.Speed = first.Speed; copy.Angle = first.Angle;
+            copy.RedA = first.RedA; copy.GreenA = first.GreenA; copy.BlueA = first.BlueA;
+            copy.RedB = first.RedB; copy.GreenB = first.GreenB; copy.BlueB = first.BlueB;
+        }
+    }
+
     // ---- slot 7 and eight more: a list of three values (C 0x178b255ed025c0b4) -----------------------------------------
 
     /// <summary>Three 4-byte entries (value, a cleared halfword); -1 marks a free entry.</summary>

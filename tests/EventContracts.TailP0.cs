@@ -264,5 +264,38 @@ public partial class EventContracts
         world.Actors.Add(near);
         world.Leader.Position.Z = 50;
         Expect(world.Overlay.StartSlot19Task(world, 7, 1) == 1 && world.Overlay.Slot19Angle == 2048, "the slot 19 routine returns whether the leader is below actor 83 in z");
+
+        // The colour grid.
+        world = P0World();
+        world.Overlay.ToggleColourGrid(world, 21);
+        var cell = world.Overlay.ColourGrid[2, 1];
+        Expect(world.Overlay.Tasks[0] == 21 && cell.Kind == 16 && cell.Speed is >= 16 and < 32 && cell.Angle is >= 0 and < 4096
+               && (cell.RedA & 3) == 0 && cell.RedA < 128 && (cell.RedA == 0 || cell.GreenA == 0 || cell.BlueA == 0),
+            "a grid cell gets kind 16, a speed of 16..31, an angle and multiples of 4 below 128 with a channel zeroed");
+        Expect(world.Overlay.ColourGrid[1, 4] is { RedA: 0, BlueB: 0 } && world.Overlay.ColourGrid[4, 3].Angle == world.Overlay.ColourGrid[0, 3].Angle,
+            "row 4 is dark and column 4 copies column 0");
+        world.Overlay.ToggleColourGrid(world, 21);
+        Expect(world.Overlay.Tasks[0] == 0, "a second call stops the grid task");
+
+        // Name card start, record toggles and small starts.
+        world = P0World();
+        world.Overlay.StartNameCard(world, 4, 6);
+        Expect(world.Overlay.NameCard is { Top: 88, X: 32, Right: 1, Picture: 6 }, "the name card launcher fills its block");
+        world.Overlay.ToggleSlot93Task(world, 2, 0);
+        Expect(world.Variables[18] == 180 && world.Overlay.Tasks[1] == 2, "the slot 93 toggle with value 0 sets var[18] = 180");
+        world.Overlay.ToggleSlot97Task(20, 7, 32);
+        Expect(world.Overlay.RecordWords[2, 2] == 7 && world.Overlay.RecordWords[2, 3] == 128, "the slot 97 toggle stores a and 4096 / frames");
+        world.Overlay.ToggleWithRecordHalf(9, 2, 384);
+        Expect(world.Overlay.RecordWords[3, 2] == 384, "an inline toggle sets its record halfword");
+        world.Overlay.StartSlot39Task(7);
+        Expect(world.Overlay.Slot39C == -256, "the slot 39 start sets -256");
+        world.Overlay.ToggleSlot88Task(5, 14, 1);
+        Expect(world.Overlay is { Slot88A: 14, Slot88B: 1, Slot88C: 0 }, "the slot 88 toggle stores its words");
+        world.ArmHitRequest();
+        Expect(world is { HitRequest: 1, HitAmount: 10 }, "the slot 39 routine arms a hit request with 10");
+        world.Overlay.Slot58A = 600; world.Overlay.Slot58B = 400;
+        Expect(world.Overlay.InSlot58Area() == 1, "the slot 58 area test accepts a point inside");
+        world.Overlay.Slot58B = 465;
+        Expect(world.Overlay.InSlot58Area() == 0, "and rejects one outside");
     }
 }

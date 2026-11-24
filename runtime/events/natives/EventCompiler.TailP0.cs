@@ -434,6 +434,10 @@ public sealed partial class EventCompiler
     [EventNative("slot88.toggle", 0xbcf75a179f27210b)]
     private void Slot88Toggle(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.ToggleSlot88Task(a[0], a[1], a[2]));
 
+    /// <summary>colour_grid_toggle(task), 46 sites in slots 10 and 14: see <see cref="FieldOverlay.ToggleColourGrid"/>.</summary>
+    [EventNative("display.colour_grid", 0xf73f1413d176b797)]
+    private void ColourGridToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleColourGrid(world, a[0]));
+
     /// <summary>Slot 1 toggle(task, value), 4 sites: see <see cref="FieldOverlay.ToggleSlot1Task"/>.</summary>
     [EventNative("slot1.toggle", 0xc3194d9898d48365)]
     private void Slot1Toggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot1Task(a[0], a[1]));
