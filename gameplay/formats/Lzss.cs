@@ -15,7 +15,11 @@ public static class Lzss
     private const int Window = 4096, Start = Window - 18;
 
     /// <summary>Decodes the stream that starts (with its size) at <paramref name="offset"/>.</summary>
-    public static byte[] Decode(ReadOnlySpan<byte> data, int offset)
+    public static byte[] Decode(ReadOnlySpan<byte> data, int offset) => Decode(data, offset, out _);
+
+    /// <summary>Decodes the stream at <paramref name="offset"/>; <paramref name="consumed"/> is its stored length, size
+    /// word included.</summary>
+    public static byte[] Decode(ReadOnlySpan<byte> data, int offset, out int consumed)
     {
         if (offset < 0 || offset + 4 > data.Length) throw new InvalidDataException("A compressed picture lies outside its file.");
         int size = BitConverter.ToInt32(data.Slice(offset, 4));
@@ -51,6 +55,7 @@ public static class Lzss
                 }
             }
         }
+        consumed = input - offset;
         return output;
     }
 }
