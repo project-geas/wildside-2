@@ -95,7 +95,7 @@ public partial class EventContracts
         var card = world.Overlay.NameCard;
         Expect(world.Overlay.Tasks[0] == 7 && card is { Right: 1, Top: 88, X: 32, Picture: 6 }, "the name card starts with its layout");
         world.Overlay.NameCardHandler(world, 0);
-        var quads = world.Overlay.Quads;
+        var quads = world.Overlay.Draws.OfType<OverlayQuad>().ToList();
         Expect(quads.Count == 2 && quads[1].TexturePage == 0x2B && quads[1].Clut == (486 << 6) && !quads[1].Gouraud
                && quads[1].A == new OverlayVertex(32, 88, 0, 0, 0x80, 0x80, 0x80) && quads[1].D == new OverlayVertex(33, 136, 1, 48, 0x80, 0x80, 0x80),
             "the strip is drawn from its columns on page 11, palette row 486");
@@ -104,7 +104,7 @@ public partial class EventContracts
         while (world.Overlay.NameCardHandler(world, 0)) frame++;
         // 75 reveal frames (1 → 226), 31 hold, 1 switch, 37 hide (30 → 252), 1 end.
         Expect(frame + 1 == 75 + 31 + 1 + 37 + 1 && world.Overlay.Tasks[0] == 0 && card.Phase == 2, $"the name card runs {frame} frames and ends");
-        var hiding = world.Overlay.Quads[^2];
+        var hiding = world.Overlay.Draws.OfType<OverlayQuad>().ToList()[^2];
         Expect(hiding.A is { Red: 0, X: 32 + 252 - 24 } && hiding.B.Red == 0x80, "hiding, the edge fades in from black on the left");
 
         // The animation-end, fade and hop handlers.
@@ -144,14 +144,14 @@ public partial class EventContracts
         Expect(world.Overlay.Tasks[0] == 11 && ball is { Active: true, Fall: -1536, Gravity: 73 } && ball.Life is >= 10 and <= 28 && ball.Life % 2 == 0
                && ball.Delay == ball.Life, "a fireball waits out its life before setting off");
         for (int i = 0; i < ball.Life; i++) world.Overlay.FireballHandler(world, 0);
-        Expect(world.Overlay.Glows.Count == 0 && ball.Delay == 0, "nothing is drawn during the delay");
+        Expect(world.Overlay.Draws.OfType<FieldGlow>().ToList().Count == 0 && ball.Delay == 0, "nothing is drawn during the delay");
         world.Overlay.FireballHandler(world, 0);
-        Expect(world.Overlay.FireballLaunched == 1 && world.Overlay.Glows[0] == new FieldGlow(400, -6, (4000 * 208 + 96 * 80) / 4096),
-            $"the first frame moves 96/4096 of the way and rises 6 ({world.Overlay.Glows[0]})");
+        Expect(world.Overlay.FireballLaunched == 1 && world.Overlay.Draws.OfType<FieldGlow>().ToList()[0] == new FieldGlow(400, -6, (4000 * 208 + 96 * 80) / 4096),
+            $"the first frame moves 96/4096 of the way and rises 6 ({world.Overlay.Draws.OfType<FieldGlow>().ToList()[0]})");
         int flight = 1;
         while (ball.Progress != 4096) { world.Overlay.FireballHandler(world, 0); flight++; }
-        Expect(flight == 43 && world.Overlay.Glows[^1] == new FieldGlow(400, 0, 80) && world.HitRequest == 1 && world.HitAmount == 100,
-            $"it lands on the second point after 43 frames and scorches the leader standing there ({flight}, {world.Overlay.Glows[^1]})");
+        Expect(flight == 43 && world.Overlay.Draws.OfType<FieldGlow>().ToList()[^1] == new FieldGlow(400, 0, 80) && world.HitRequest == 1 && world.HitAmount == 100,
+            $"it lands on the second point after 43 frames and scorches the leader standing there ({flight}, {world.Overlay.Draws.OfType<FieldGlow>().ToList()[^1]})");
 
         // The order puzzle: seven pieces in order give 1, one out of place gives -1.
         world = new FieldWorld();

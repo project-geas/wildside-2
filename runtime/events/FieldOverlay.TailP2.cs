@@ -12,9 +12,10 @@ public readonly record struct OverlayVertex(short X, short Y, byte U, byte V, by
 /// left, top right, bottom left, bottom right), <paramref name="TexturePage"/> and <paramref name="Clut"/> as the GPU's
 /// raw 16-bit attributes (page x in 64-pixel units in bits 0–3, page y in bit 4, blend rule in bits 5–6, colour depth
 /// in bits 7–8; palette x / 16 in bits 0–5 and y in bits 6–14), always semi-transparent. <paramref name="Gouraud"/>
-/// is false when one colour (corner A's) modulates the whole primitive.
+/// is false when one colour (corner A's) modulates the whole primitive. The retail handlers link these into entry 1 of
+/// the frame's ordering table, so they lie over the field.
 /// </summary>
-public readonly record struct OverlayQuad(OverlayVertex A, OverlayVertex B, OverlayVertex C, OverlayVertex D, ushort TexturePage, ushort Clut, bool Gouraud);
+public sealed record OverlayQuad(OverlayVertex A, OverlayVertex B, OverlayVertex C, OverlayVertex D, ushort TexturePage, ushort Clut, bool Gouraud) : TaskDraw;
 
 /// <summary>
 /// Partition-2 overlay state and task handlers. Each behaviour was established by reading the launcher's and the
@@ -23,15 +24,6 @@ public readonly record struct OverlayQuad(OverlayVertex A, OverlayVertex B, Over
 /// </summary>
 public sealed partial class FieldOverlay
 {
-    // ---- drawn primitives ----------------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// The primitives the handlers drew this frame, in the order the GPU draws them. The retail handlers link them into
-    /// entry 1 of the frame's ordering table, so they lie over the field. The field scene draws them after
-    /// <see cref="RunTasks"/> and clears the list before the next frame's.
-    /// </summary>
-    public readonly List<OverlayQuad> Quads = new();
-
     // ---- record words --------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -241,8 +233,8 @@ public sealed partial class FieldOverlay
                   new(right, bottom, u1, 48, Lit, Lit, Lit), new((short)(right + 24), bottom, (byte)(u1 + 24), 48, 0, 0, 0), page, clut, true)
             : new(new((short)(left - 24), top, (byte)(u0 - 24), 0, 0, 0, 0), new(left, top, u0, 0, Lit, Lit, Lit),
                   new((short)(left - 24), bottom, (byte)(u0 - 24), 48, 0, 0, 0), new(left, bottom, u0, 48, Lit, Lit, Lit), page, clut, true);
-        Quads.Add(edge);
-        Quads.Add(new(new(left, top, u0, 0, Lit, Lit, Lit), new(right, top, u1, 0, Lit, Lit, Lit),
+        Draws.Add(edge);
+        Draws.Add(new OverlayQuad(new(left, top, u0, 0, Lit, Lit, Lit), new(right, top, u1, 0, Lit, Lit, Lit),
             new(left, bottom, u0, 48, Lit, Lit, Lit), new(right, bottom, u1, 48, Lit, Lit, Lit), page, clut, false));
 
         if (card.Phase == 0)

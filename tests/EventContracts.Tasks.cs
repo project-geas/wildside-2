@@ -128,7 +128,9 @@ public partial class EventContracts
         try { world.Overlay.RunTasks(world, DataSlot()); Expect(false, "an id without a handler faults"); }
         catch (InvalidOperationException error) { Expect(error.Message.Contains("id 9"), error.Message); }
         world.Overlay.Tasks[0] = 0;
+        world.Overlay.Draws.Add(new FieldGlow(1, 2, 3));
         world.Overlay.RunTasks(world, DataSlot());
+        Expect(world.Overlay.Draws.Count == 0, "a frame's task draws start empty");
     }
 
     /// <summary>

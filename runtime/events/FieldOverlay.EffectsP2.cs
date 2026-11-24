@@ -13,7 +13,7 @@ namespace Wol.Games.Wild2.Events;
 /// toward zero; each corner at (sx + cos(a) * radius / 4096, sy - sin(a) * radius / 4096) with a = sector * 4096 / 12),
 /// all in the ordering-table entry depth / 4. The field scene owns the projection, so it draws this from the point.
 /// </summary>
-public readonly record struct FieldGlow(int X, int Y, int Z);
+public sealed record FieldGlow(int X, int Y, int Z) : TaskDraw;
 
 /// <summary>
 /// The fireballs of slot 56. Established by reading the launcher and the handler (the user's allowed last resort) and
@@ -21,9 +21,6 @@ public readonly record struct FieldGlow(int X, int Y, int Z);
 /// </summary>
 public sealed partial class FieldOverlay
 {
-    /// <summary>The discs the handlers drew this frame, in handler order; the field scene draws and clears them like <see cref="Quads"/>.</summary>
-    public readonly List<FieldGlow> Glows = new();
-
     /// <summary>One of the 24 fireball entries (36 bytes each); positions in whole field units, y offsets in 1/256.</summary>
     public sealed class Fireball
     {
@@ -102,7 +99,7 @@ public sealed partial class FieldOverlay
             ball.Rise = p == 4096 ? (short)0 : (short)(ball.Rise + ball.Fall);
             ball.Fall = (short)(ball.Fall + ball.Gravity);
             y = (y + ball.Rise) / 256;
-            Glows.Add(new FieldGlow(x, y, z));
+            Draws.Add(new FieldGlow(x, y, z));
             world.Scorch(x, y, z);
         }
         return true;

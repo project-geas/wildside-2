@@ -204,8 +204,8 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// One of slot 27's two bursts (1,480 bytes each): frames left, the spreading speed (in 4096ths of 3 units per
     /// frame) and 32 sprites. Each sprite is an object the field's object service builds from resource
-    /// <see cref="BurstResource"/> with colour 128, 128, 128; the field scene draws every sprite of a live burst at its
-    /// position each frame.
+    /// <see cref="BurstResource"/> with colour 128, 128, 128, which the handler draws (<see cref="TaskObject"/>) at the
+    /// sprite's position each frame the burst is live.
     /// </summary>
     public sealed class Burst
     {
@@ -215,6 +215,7 @@ public sealed partial class FieldOverlay
     }
 
     public const int BurstSprites = 32, BurstResource = 501, BurstLife = 20;
+    private static readonly ScreenColor BurstColour = new(128, 128, 128);
     public readonly Burst[] Bursts = [new(), new()];
 
     /// <summary>
@@ -242,7 +243,8 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The burst handler. For each live burst (drawn first, at the positions it has): every sprite moves outward along
+    /// The burst handler. For each live burst (each sprite drawn first as a <see cref="TaskObject"/>, at the position it
+    /// has): every sprite moves outward along
     /// its angle by cos·3·speed / 4096 on x and -sin·3·speed / 4096 on z (24.12 fixed point, rounded toward zero) and one
     /// unit up; the speed falls by 512 (it turns negative after eight frames, so the ring closes again) and the burst
     /// loses a frame. The task ends on the first frame that starts with no live burst; it leaves var[0] alone.
@@ -257,6 +259,7 @@ public sealed partial class FieldOverlay
             int spread = burst.Speed * 3;
             foreach (var sprite in burst.Sprites)
             {
+                Draws.Add(new TaskObject(BurstResource, sprite.X, sprite.Y, sprite.Z, BurstColour));
                 sprite.X = (short)(((sprite.X << 12) + Cosine(sprite.Angle) * spread / 4096) / 4096);
                 sprite.Z = (short)(((sprite.Z << 12) - Sine(sprite.Angle) * spread / 4096) / 4096);
                 sprite.Y = (short)(sprite.Y - 1);

@@ -264,7 +264,7 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("display.scanline_tint", 0xd7097c498a793627ul)]
     internal bool ScanlineTintHandler(FieldWorld world, int record)
     {
-        var drawing = world.TaskPrimitives;
+        var drawing = Draws;
         drawing.Add(new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 320, 224, Colour(EffectLevel << 7), ScreenBlend.Add));
         var line = Colour(EffectLevel << 6);
         for (short y = 222; y >= 0; y -= 2) drawing.Add(new TaskPrimitive(TaskPrimitiveKind.Line, 0, y, 320, y, line, ScreenBlend.Subtract));
@@ -588,7 +588,7 @@ public sealed partial class FieldOverlay
         {
             if (!entry.Used) continue;
             var body = world.Actor(entry.Actor);
-            world.TaskSprites.Add(new TaskActorSprite(body.Position.X / 256, body.Position.Y / 256, body.Position.Z / 256, entry.Layer,
+            Draws.Add(new TaskActorSprite(body.Position.X / 256, body.Position.Y / 256, body.Position.Z / 256, entry.Layer,
                 new ScreenColor(body.ModelRed, body.ModelGreen, body.ModelBlue), entry.Parts));
             drawn++;
         }
@@ -635,16 +635,10 @@ public readonly record struct SpritePart(short X, short Y, short Width, short He
 /// colour the textures are modulated by, and the parts in chain order. Each part is put at the head of the layer's
 /// list, so within a layer the last linked draws first.
 /// </summary>
-public readonly record struct TaskActorSprite(int X, int Y, int Z, int Layer, ScreenColor Colour, SpritePart[] Parts);
+public sealed record TaskActorSprite(int X, int Y, int Z, int Layer, ScreenColor Colour, SpritePart[] Parts) : TaskDraw;
 
 public sealed partial class FieldWorld
 {
-    /// <summary>
-    /// The sprite chains the task handlers drew this frame, in linking order. The field scene clears it before
-    /// <see cref="FieldOverlay.RunTasks"/> and draws it after.
-    /// </summary>
-    public readonly List<TaskActorSprite> TaskSprites = new();
-
     /// <summary>
     /// leader_place_at_actor(actor, dx, dy, dz): the leader's position becomes the actor's plus the offsets shifted
     /// left by 8 (full 32 bits), through the leader pointer at G+0x810. 8 reached sites in 6 slots.
@@ -783,7 +777,7 @@ public sealed partial class FieldOverlay
             {
                 var particle = group.Particles[i];
                 int angle = i * 170, radius = particle.Radius >> 6;
-                world.TaskObjects.Add(new TaskObject(Slot35BurstResource, (short)((particle.X >> 6) + (radius * Cosine(angle) >> 12)), (short)(particle.Y >> 6),
+                Draws.Add(new TaskObject(Slot35BurstResource, (short)((particle.X >> 6) + (radius * Cosine(angle) >> 12)), (short)(particle.Y >> 6),
                     (short)((particle.Z >> 6) + (radius * Sine(angle) >> 12)), new ScreenColor(particle.Red, particle.Green, particle.Blue)));
                 particle.Radius = (short)(particle.Radius + particle.RadiusStep);
                 particle.Y += particle.Climb;
@@ -799,13 +793,7 @@ public sealed partial class FieldOverlay
 /// An object a task handler draws this frame: an instance of object resource <paramref name="Resource"/> (service-table
 /// entry 0x50 creates it, entry 0x54 draws it with the field camera) at a point in script units, with its colour.
 /// </summary>
-public readonly record struct TaskObject(int Resource, short X, short Y, short Z, ScreenColor Colour);
-
-public sealed partial class FieldWorld
-{
-    /// <summary>The objects the task handlers drew this frame; the field scene clears it before <see cref="FieldOverlay.RunTasks"/> and draws it after.</summary>
-    public readonly List<TaskObject> TaskObjects = new();
-}
+public sealed record TaskObject(int Resource, short X, short Y, short Z, ScreenColor Colour) : TaskDraw;
 
 public sealed partial class FieldWorld
 {
@@ -852,16 +840,7 @@ public enum TaskPrimitiveKind : byte
 /// One flat 2D primitive a task handler draws over the field this frame, in screen pixels of the 320 × 224 field
 /// picture, with its colour and semi-transparency rule (null: opaque).
 /// </summary>
-public readonly record struct TaskPrimitive(TaskPrimitiveKind Kind, short X0, short Y0, short X1, short Y1, ScreenColor Colour, ScreenBlend? Blend);
-
-public sealed partial class FieldWorld
-{
-    /// <summary>
-    /// The primitives the task handlers drew this frame, in drawing order. The field scene clears it before
-    /// <see cref="FieldOverlay.RunTasks"/> and draws it over the field after.
-    /// </summary>
-    public readonly List<TaskPrimitive> TaskPrimitives = new();
-}
+public sealed record TaskPrimitive(TaskPrimitiveKind Kind, short X0, short Y0, short X1, short Y1, ScreenColor Colour, ScreenBlend? Blend) : TaskDraw;
 
 public sealed partial class FieldActor
 {

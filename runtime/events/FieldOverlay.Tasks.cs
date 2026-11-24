@@ -69,11 +69,13 @@ public sealed partial class FieldOverlay
     public static ulong? TaskHandlerFingerprint(EventSlot slot, int id) => slot.TaskHandler(id) is { } handler ? slot.NativeFingerprint(handler) : null;
 
     /// <summary>
-    /// One frame of the slot's tasks: each running record, in order, runs the handler its id selects in
-    /// <paramref name="slot"/> (the slot this overlay belongs to). The field scene calls it once per frame.
+    /// One frame of the slot's tasks: clears <see cref="Draws"/>, then each running record, in order, runs the handler
+    /// its id selects in <paramref name="slot"/> (the slot this overlay belongs to). The field scene calls it once per
+    /// frame, after the event programs and before it draws (the frame's order is documented with <see cref="Draws"/>).
     /// </summary>
     public void RunTasks(FieldWorld world, EventSlot slot)
     {
+        Draws.Clear();
         RunningSlot = slot;
         for (int record = 0; record < TaskCount; record++)
         {

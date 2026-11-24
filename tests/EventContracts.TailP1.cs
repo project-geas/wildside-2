@@ -60,6 +60,8 @@ public partial class EventContracts
         Expect(burst is { Life: 20, Speed: 4096 } && burst.Sprites[1] is { X: 10, Y: -29, Z: 1, Angle: 128 } && burst.Sprites[31].Angle == 3968,
             "a burst puts 32 sprites at the actor plus the offset around a full circle");
         overlay.BurstHandler(world, 0);
+        Expect(overlay.Draws.Count == 32 && overlay.Draws[1] is TaskObject { Resource: 501, X: 10, Y: -29, Z: 1, Colour.Red: 128 },
+            "a live burst draws its 32 sprites where they were");
         Expect(burst.Sprites[0] is { X: 13, Y: -30, Z: 1 } && burst.Speed == 3584 && burst.Life == 19, "a frame moves each sprite up one unit and out three");
         frames = 1;
         while (overlay.BurstHandler(world, 0)) frames++;

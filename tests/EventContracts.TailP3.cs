@@ -58,8 +58,8 @@ public partial class EventContracts
         Expect(overlay.SequenceData == 0 && overlay.SequenceMode == 5, "mode 5 stores no data");
         overlay.EffectLevel = 4096;
         overlay.ScanlineTintHandler(world, 0);
-        Expect(world.TaskPrimitives.Count == 113 && world.TaskPrimitives[0] is { Kind: TaskPrimitiveKind.Rectangle, Colour.Green: 128, Blend: ScreenBlend.Add }
-            && world.TaskPrimitives[1] is { Kind: TaskPrimitiveKind.Line, Y0: 222, Colour.Green: 64, Blend: ScreenBlend.Subtract }, "the tint draws a rectangle and 112 lines");
+        Expect(world.Overlay.Draws.OfType<TaskPrimitive>().ToList().Count == 113 && world.Overlay.Draws.OfType<TaskPrimitive>().ToList()[0] is { Kind: TaskPrimitiveKind.Rectangle, Colour.Green: 128, Blend: ScreenBlend.Add }
+            && world.Overlay.Draws.OfType<TaskPrimitive>().ToList()[1] is { Kind: TaskPrimitiveKind.Line, Y0: 222, Colour.Green: 64, Blend: ScreenBlend.Subtract }, "the tint draws a rectangle and 112 lines");
 
         // camera.shift: a relative move over frames, then var[1] = 0.
         world = new FieldWorld(); overlay = world.Overlay;
@@ -128,7 +128,7 @@ public partial class EventContracts
             "a sprite chain follows its links and an actor holds one entry");
         Expect(overlay.SpriteMarkers[0].Parts[0] is { TexturePage: 0xB5, Clut: 480 << 6 }, "the page bits and CLUT word are the routine's");
         overlay.SpriteHandler(world, 0);
-        Expect(world.TaskSprites.Count == 1 && world.TaskSprites[0] is { X: -1, Y: 2, Colour.Red: 9 }, "the handler anchors the chain at the actor");
+        Expect(world.Overlay.Draws.OfType<TaskActorSprite>().ToList().Count == 1 && world.Overlay.Draws.OfType<TaskActorSprite>().ToList()[0] is { X: -1, Y: 2, Colour.Red: 9 }, "the handler anchors the chain at the actor");
         overlay.AttachSprite(slot, 1, -4, 0, 0);
         Expect(!overlay.SpriteHandler(world, 0), "a negative actor frees its entry and the task ends");
         world.PlaceLeaderAt(4, 1, 0, -1);
@@ -150,7 +150,7 @@ public partial class EventContracts
         overlay.StartBurst(world, 22, 117);
         Expect(overlay.Tasks[0] == 22 && overlay.BurstStarted == 1 && overlay.BurstGroups[0].Particles[0] is { X: 640, Y: 0, Red: 128 }, "a burst takes the actor's point 16 above it");
         overlay.Slot35BurstHandler(world, 0);
-        Expect(world.DisplayX == -2 && world.TaskObjects.Count == 24 && world.TaskObjects[0] is { Resource: 501, X: 10 }, "it shakes and draws 24 objects");
+        Expect(world.DisplayX == -2 && world.Overlay.Draws.OfType<TaskObject>().ToList().Count == 24 && world.Overlay.Draws.OfType<TaskObject>().ToList()[0] is { Resource: 501, X: 10 }, "it shakes and draws 24 objects");
         int burstFrames = 1;
         while (overlay.Slot35BurstHandler(world, 0)) burstFrames++;
         Expect(burstFrames == 19 && world.DisplayX == 0 && overlay.BurstStarted == 0, "11 shaking frames, a turn, 6 more and a reset, then the task ends: " + burstFrames);
