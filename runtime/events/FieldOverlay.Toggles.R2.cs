@@ -277,4 +277,56 @@ public sealed partial class FieldOverlay
 
     /// <summary>Slot 59's word at 0x80154370, cleared when 0x4a4e502412a71f3f starts its task.</summary>
     public int Slot59Word;
+
+    /// <summary>Slot 53's table at 0x80154AC0: the party members routine 0x3760dbc10521cdd3 found, in order.</summary>
+    public readonly int[] Slot53Members = new int[5];
+
+    /// <summary>Slot 68's eight bytes at 0x8014AA00 (copied from script data) and its halfword at 0x8014A758.</summary>
+    public readonly byte[] Slot68Data = new byte[8];
+    public short Slot68Word;
+
+    /// <summary>
+    /// Slot 68's start (0x76c78dacdd1ab25c; 1 site): starts the task in the first free record (no check that it runs)
+    /// with +0x04..+0x0E cleared (no free record: retail writes through a null pointer, not modelled); whatever happened,
+    /// copies the eight bytes of script data into <see cref="Slot68Data"/> and sets <see cref="Slot68Word"/> to 1024.
+    /// </summary>
+    public void StartSlot68(int task, ReadOnlySpan<byte> data)
+    {
+        StartSeeded(task, 0, 0, 0, 0, 0, 0);
+        data[..8].CopyTo(Slot68Data);
+        Slot68Word = 1024;
+    }
+}
+
+public sealed partial class FieldWorld
+{
+    /// <summary>
+    /// Slot 53's routine 0x3760dbc10521cdd3 (1 site): for each of scenario 0's five first party places that holds a
+    /// member (not negative), in order, var[25 + k] takes the word at <paramref name="table"/>[member] (script data)
+    /// and <see cref="FieldOverlay.Slot53Members"/>[k] the member; returns k, the number found.
+    /// </summary>
+    public int Slot53PartyWords(ReadOnlySpan<byte> table)
+    {
+        int found = 0;
+        for (int place = 0; place < 5; place++)
+        {
+            int member = PartyMembers[place];
+            if (member < 0) continue;
+            Variables[25 + found] = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(table[(member * 4)..]);
+            Overlay.Slot53Members[found] = member;
+            found++;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Slot 51's routine 0x85dec0a0aa849d4c (1 site): var[i] = the id of the actor table entry the leader's
+    /// <see cref="LeaderWord20"/> names (1-based), or 0 when it is 0. A negative or too large entry faults.
+    /// </summary>
+    public void LeaderTouchedIdToVar(int index)
+    {
+        if (LeaderWord20 == 0) { Variables[index] = 0; return; }
+        if (LeaderWord20 < 0 || LeaderWord20 > Actors.Count) throw new InvalidOperationException($"the leader's +0x20 names entry {LeaderWord20} of {Actors.Count}");
+        Variables[index] = Actors[LeaderWord20 - 1].Id;
+    }
 }

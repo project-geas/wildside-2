@@ -174,6 +174,27 @@ public partial class EventContracts
         world.Overlay.StartTask(4);
         world.Overlay.StopSlot81(world, 4);
         Expect(world.Overlay.Tasks[0] == 0 && world.Overlay.Slot81Counter == 0 && world.Flags[1242] == 0, "slot 81's stop clears its counter and flag 1242");
+        // The six-entry colour fade: actor 0 is the field colour, the task ends with no var[0] write.
+        world = R2World(new FieldActor { Id = 9 });
+        world.Overlay.Tasks[0] = 15;
+        world.Overlay.ScriptColourFades[0].Actor = 0; world.Overlay.ScriptColourFades[0].Step = 4096;
+        world.Overlay.ScriptColourFades[0].From = new ScreenColor(0, 0, 0); world.Overlay.ScriptColourFades[0].To = new ScreenColor(200, 100, 50);
+        world.Variables[0] = 7;
+        Expect(world.Overlay.ModelColourFadeSixHandler(world, 0) && world.FieldRed == 0, "the fade's first frame shows its start colour");
+        Expect(!world.Overlay.ModelColourFadeSixHandler(world, 0) && world.FieldRed == 200 && world.FieldBlue == 50 && world.Overlay.ScriptColourFades[0].Actor == -1,
+            "the fade reaches its end colour on the field colour and frees itself");
+        Expect(world.Overlay.Tasks[0] == 0 && world.Variables[0] == 7, "with no fade left the task ends, var[0] untouched");
+
+        // The flash: 25 frames, 128 rising to 255, then the entry is freed and var[0] = 0.
+        world = R2World(new FieldActor { Id = 9 });
+        world.Overlay.AddToValueList(3, 9);
+        world.Variables[0] = 7;
+        world.Overlay.FlashHandler(world, 0);
+        Expect(world.Actor(9).ModelRed == 128 && world.Actor(9).MotionWord20 == 4096, "the flash starts at 128 and 4096");
+        frames = 1;
+        while (world.Overlay.FlashHandler(world, 0)) frames++;
+        Expect(frames == 24 && world.Actor(9) is { MotionWord20: 0, MotionWord22: 12288 } && world.Variables[0] == 0, $"the flash runs 24 frames and ends on the 25th ({frames})");
+
         world.Leader.Position.Set(239 << 8, 0, 471 << 8);
         Expect(world.LeaderInSlot33Area() == 1, "slot 33's area includes x 239, z 471");
         world.Leader.Position.Set(239 << 8, 0, 472 << 8);

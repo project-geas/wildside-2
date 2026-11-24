@@ -208,6 +208,89 @@ public sealed partial class EventCompiler
         actor.BoxSizeX = 0; actor.BoxSizeY = 0; actor.BoxSizeZ = 0;
     });
 
+    /// <summary>slot41.ramp(task, rising, frames, hold) (1 site): slot 41's copy of slot 3's ramp launcher (only link addresses differ), so <see cref="FieldOverlay.ToggleRamp"/>.</summary>
+    [EventNative("slot41.ramp", 0x65d379b856d8df5f)]
+    private void Slot41Ramp(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.ToggleRamp(a[0], a[1], a[2], a[3]));
+
+    /// <summary>slot3.box_61() (1 site): actor 61's box sizes become 16, 32, 16 and its box offset 0, 0, 0. Its value is an address and not meaningful.</summary>
+    [EventNative("slot3.box_61", 0xc3535f375dfaf4bb)]
+    private void Slot3Box61(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        var actor = world.Actor(61);
+        actor.BoxSizeX = 16; actor.BoxSizeZ = 16; actor.BoxSizeY = 32;
+        actor.BoxOffsetX = 0; actor.BoxOffsetY = 0; actor.BoxOffsetZ = 0;
+    });
+
+    /// <summary>
+    /// slot19.field_state_64() (1 site; its three arguments are not read): <see cref="FieldWorld.FieldState64"/> = 1,
+    /// <see cref="FieldWorld.FieldState6C"/> = 1, <see cref="FieldWorld.FieldState6A"/> = 8 and
+    /// <see cref="FieldWorld.FieldState66"/> = <see cref="FieldWorld.LeaderByte15"/>.
+    /// </summary>
+    [EventNative("slot19.field_state_64", 0x7f612cd3d35e3b63)]
+    private void Slot19FieldState64(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.FieldState64 = 1; world.FieldState6C = 1; world.FieldState6A = 8; world.FieldState66 = world.LeaderByte15;
+    });
+
+    /// <summary>slot27.actor_box(actor, x, y, z) (1 site): the actor's box sizes take the low bytes and bits 0x10001 of its <see cref="FieldActor.Flags"/> are set. Its value is not meaningful.</summary>
+    [EventNative("slot27.actor_box", 0x7a92c1bb6102ea42)]
+    private void Slot27ActorBox(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.BoxSizeX = (byte)a[1]; actor.BoxSizeY = (byte)a[2]; actor.BoxSizeZ = (byte)a[3];
+        actor.Flags |= 0x10001;
+    });
+
+    /// <summary>slot31.toggle_cleared(task) (1 site): stops the task when it runs, otherwise <see cref="FieldOverlay.StartSeeded"/> with +0x04 = 0.</summary>
+    [EventNative("slot31.toggle_cleared", 0x696dae9dc5215b33)]
+    private void Slot31ToggleCleared(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        int record = world.Overlay.FindTask(a[0]);
+        if (record >= 0) world.Overlay.Tasks[record] = 0;
+        else world.Overlay.StartSeeded(a[0], 0);
+    });
+
+    /// <summary>slot33.scale_47() (1 site): actor 47's model scale becomes 4096, 4096, 5120. Its value is not meaningful.</summary>
+    [EventNative("slot33.scale_47", 0x69ec9f363f2ca77c)]
+    private void Slot33Scale47(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        var actor = world.Actor(47);
+        actor.ScaleX = 4096; actor.ScaleY = 4096; actor.ScaleZ = 5120;
+    });
+
+    /// <summary>slot51.toggle(task) (1 site): <see cref="FieldOverlay.ToggleSeeded"/> with +0x04.. = 0, -2048, 256, 0, 0, 0.</summary>
+    [EventNative("slot51.toggle_seeded", 0x4ce9f342857cce51)]
+    private void Slot51ToggleSeeded(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 0, -2048, 256, 0, 0, 0));
+
+    /// <summary>slot51.touched_id_to_var(i) (1 site): see <see cref="FieldWorld.LeaderTouchedIdToVar"/>.</summary>
+    [EventNative("slot51.touched_id_to_var", 0x85dec0a0aa849d4c)]
+    private void Slot51TouchedId(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.LeaderTouchedIdToVar(a[0]));
+
+    /// <summary>slot53.party_words(table) (1 site, a script data address): see <see cref="FieldWorld.Slot53PartyWords"/>; to the result register.</summary>
+    [EventNative("slot53.party_words", 0x3760dbc10521cdd3)]
+    private void Slot53PartyWords(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeValue(call, 1, (world, a) => world.Slot53PartyWords(ScriptData(slot, a[0], 4)));
+    }
+
+    /// <summary>slot68.start(task, data) (1 site, a script data address): see <see cref="FieldOverlay.StartSlot68"/>.</summary>
+    [EventNative("slot68.start", 0x76c78dacdd1ab25c)]
+    private void Slot68Start(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot68(a[0], ScriptData(slot, a[1], 8)));
+    }
+
+    /// <summary>The slot data a script data address (expression 0x15) names, from there to the end of the valid image; fewer than <paramref name="least"/> bytes fault.</summary>
+    private static System.ReadOnlySpan<byte> ScriptData(EventSlot slot, int address, int least)
+    {
+        int offset = EventSlot.OffsetOf((ushort)address);
+        if (offset < EventSlot.ScriptStart || offset + least > slot.ValidLength)
+            throw new System.InvalidOperationException($"script data at {address:X4} lies outside slot {slot.Index}'s valid image");
+        return slot.Image.Span[offset..slot.ValidLength];
+    }
+
     /// <summary>slot116.toggle(task): see <see cref="FieldOverlay.ToggleSlot116"/>. 2 sites.</summary>
     [EventNative("slot116.toggle", 0xc6a6d830c888bedf)]
     private void Slot116Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot116(a[0]));
