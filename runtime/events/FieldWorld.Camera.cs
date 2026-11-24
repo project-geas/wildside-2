@@ -32,6 +32,11 @@ public sealed class FieldCamera
     public short PositionEase;
     /// <summary>+0x0A (s16): the easing divisor of the angles and distance.</summary>
     public short AngleEase;
+    /// <summary>
+    /// +0x14, +0x18, +0x1C (32-bit words): a point whose low halfwords slot 17's flake launcher reads as script units
+    /// when field mode bit 2 is clear (it takes the focus target in map units otherwise). Its meaning is not established.
+    /// </summary>
+    public readonly FieldPoint Point14 = new();
     /// <summary>+0x34..+0x3C: the point the camera looks at, target.</summary>
     public readonly FieldPoint FocusTarget = new();
     /// <summary>+0x44..+0x4C: the focus applied.</summary>

@@ -155,3 +155,81 @@ public sealed partial class FieldOverlay
         if (drip.Gravity >> 6 >= 10) drip.State = 0;
     }
 }
+
+/// <summary>
+/// A flat ring a task handler draws around a point of the field this frame: the point in script units, which the field
+/// scene projects with its camera; the radii in screen pixels (they do not scale with depth); and the inner and outer
+/// colours. The retail handler builds it as 16 gouraud-shaded semi-transparent quads (GP0 0x3A), sector k joining
+/// angles k × 256 and (k + 1) × 256 (in 4096ths of a turn; x offset <c>(cos · r) &gt;&gt; 12</c>, y offset
+/// <c>(sin · r) &gt;&gt; 12</c>, so positive angles turn down the screen), inner corners first, each preceded by a draw
+/// mode primitive 0xE1000220 (the picture plus the ring, dithered), all linked at the head of ordering-table entry
+/// <c>depth / 16 + 1</c> of the projected point's depth.
+/// </summary>
+public sealed record TaskScreenRing(short X, short Y, short Z, short InnerRadius, short OuterRadius, ScreenColor Inner, ScreenColor Outer) : TaskDraw;
+
+public sealed partial class FieldOverlay
+{
+    // ---- slot 51's task 11: glowing rings on actors ----------------------------------------------------------------------
+
+    /// <summary>One of the three 16-byte glow entries (slot 51 at 0x80151CA8): in use (+0), the actor (+4) and the offset from it in script units (+8, +0x0A, +0x0C).</summary>
+    public sealed class ActorGlow
+    {
+        public int Active, Actor;
+        public short X, Y, Z;
+    }
+
+    public readonly ActorGlow[] ActorGlows = [new(), new(), new()];
+
+    /// <summary>
+    /// Slot 51's actor_glow(task, actor, x, y, z), 0x4eb29998ebe1a568 (2 sites: task 11, actor 120, offsets (2 or 0, -26,
+    /// 0)): starts the task unless it runs (when a record is free, freeing the three entries). A negative actor frees the
+    /// entry in use for actor -actor. Otherwise, unless an entry in use already holds the actor, the first free entry
+    /// takes the actor and offset; none free: nothing.
+    /// </summary>
+    public void AddActorGlow(int task, int actor, int x, int y, int z)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            foreach (var entry in ActorGlows) entry.Active = 0;
+        if (actor < 0)
+        {
+            var stopping = Array.Find(ActorGlows, entry => entry.Active != 0 && entry.Actor == -actor);
+            if (stopping is not null) stopping.Active = 0;
+            return;
+        }
+        if (Array.Exists(ActorGlows, entry => entry.Active != 0 && entry.Actor == actor)) return;
+        var free = Array.Find(ActorGlows, entry => entry.Active == 0);
+        if (free is null) return;
+        free.Active = 1; free.Actor = actor; free.X = (short)x; free.Y = (short)y; free.Z = (short)z;
+    }
+
+    /// <summary>
+    /// The actor glow handler (0x27fc4726cfc69ef2; slot 51 task 11 and slot 57 task 18). For each entry in use, at the
+    /// actor's position (whole script units, toward zero) plus the entry's offset, two <see cref="TaskScreenRing"/>s:
+    /// radius 0 to 4 from white (255, 255, 255) to the pulse colour, and 4 to 8 from the pulse colour to black. The pulse
+    /// colour runs from (32, 64, 32) to (64, 128, 64) by s = sin(phase), as the GTE's interpolation computes it:
+    /// <c>((c₁ · (4096 - s) &gt;&gt; 12) · 4096 + c₂ · s) &gt;&gt; 12</c> per channel. The phase (record +0x0A) then grows
+    /// by 128 within 0..2047, so the glow breathes over 16 frames. With no entry in use the task ends.
+    /// </summary>
+    [FieldTaskHandler("actor.glow_rings", 0x27fc4726cfc69ef2ul)]
+    internal bool ActorGlowHandler(FieldWorld world, int record)
+    {
+        int s = Sine(RecordWords[record, 5]);
+        var pulse = new ScreenColor(Pulse(32, 64, s), Pulse(64, 128, s), Pulse(32, 64, s));
+        bool any = false;
+        foreach (var entry in ActorGlows)
+        {
+            if (entry.Active == 0) continue;
+            any = true;
+            var at = world.Actor(entry.Actor).Position;
+            short x = (short)(entry.X + at.X / 256), y = (short)(entry.Y + at.Y / 256), z = (short)(entry.Z + at.Z / 256);
+            Draws.Add(new TaskScreenRing(x, y, z, 0, 4, new ScreenColor(255, 255, 255), pulse));
+            Draws.Add(new TaskScreenRing(x, y, z, 4, 8, pulse, new ScreenColor(0, 0, 0)));
+        }
+        RecordWords[record, 5] = (short)((RecordWords[record, 5] + 128) & 0x7FF);
+        if (any) return true;
+        Tasks[record] = 0;
+        return false;
+
+        static byte Pulse(int from, int to, int s) => (byte)((((from * (4096 - s)) >> 12 << 12) + to * s) >> 12);
+    }
+}
