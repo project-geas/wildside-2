@@ -157,4 +157,9 @@ public sealed partial class FieldWorld
 
     /// <summary>The address of the game-state block G (service-table entry 0x18), which C0288 can return.</summary>
     public const int GameStateAddress = unchecked((int)0x8011A6F0);
+    /// <summary>
+    /// Service-table entry 0x5C: the angle of (x, y) in 4096ths of a turn, -2048..2048. Computed exactly and rounded; the
+    /// retail approximation is not reproduced.
+    /// </summary>
+    public static int Atan2(int y, int x) => (int)Math.Round(Math.Atan2(y, x) * 2048 / Math.PI);
 }

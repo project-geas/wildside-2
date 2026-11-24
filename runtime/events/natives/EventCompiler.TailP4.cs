@@ -26,7 +26,7 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0041 vram_copy_task(task, a, row): <see cref="FieldOverlay.StartClutTask"/>; when it starts the task the stage
-    /// marks a colour table semi-transparent (<see cref="ClutSemiTransparency"/>). The routine returns nothing
+    /// marks a colour table semi-transparent (<see cref="ClutEdit"/>). The routine returns nothing
     /// meaningful. 66 sites in 28 slots, row 4 at every one.
     /// </summary>
     [EventNative("display.clut_task", 0xe283d0c30b49d55c)]
@@ -42,10 +42,10 @@ public sealed partial class EventCompiler
         {
             var a = call.Evaluate(world, 3);
             bool started = (pool ? world.Overlay.StartClutPoolTask(world, a[0], a[1], a[2]) : world.Overlay.StartClutTask(world, a[0], a[1], a[2])) >= 0;
-            var edit = new ClutSemiTransparency((short)a[2]);
+            var edit = new ClutEdit(0, ClutEdit.FirstRow + (short)a[2], SemiTransparent: true);
             return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
             {
-                if (started) stage.MarkClutSemiTransparent(edit);
+                if (started) stage.EditClut(edit);
             });
         }));
     }
@@ -338,5 +338,82 @@ public sealed partial class EventCompiler
         for (int i = 0; i < 5; i++)
             if (world.PartyMembers[i] >= 0) return world.PartyMembers[i];
         return FieldWorld.GameStateAddress + 0x25;
+    });
+    /// <summary>
+    /// overlay_picture_task(task, picture): see <see cref="FieldOverlay.StartPicture"/>. The thirteen fingerprints are
+    /// copies linked into different slots whose instructions are the same apart from slot addresses (checked by listing
+    /// each one's constants and stores: flag 1017, 1, 0, 0, 0, 88, 32).
+    /// </summary>
+    [EventNative("overlay.picture_task", 0xaace510f7aafd9d0, 0x533e3b4fd3037c8a, 0xeba57638bf5106f7, 0x981458c5ae99957e,
+        0x0d026a1c2feb7bfa, 0xd2c5770001b39f5e, 0x31c56d709ad26147, 0x8286e1b0c8c699f8, 0xc6152616820b86a0,
+        0xa738029ce0664ca6, 0x6386b040e2ee395f, 0xe5f890d2a8c2b5e1, 0x82a7ee2f5e2479dd)]
+    private void PictureTask(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartPicture(world, a[0], a[1]));
+
+    /// <summary>C0124(task, a, b) (slots 19, 33, 43): see <see cref="FieldOverlay.StartSlot124Task"/>; the three fingerprints are copies (same instructions and constants).</summary>
+    [EventNative("overlay.task_124", 0x30ae7126e110535c, 0xbe59d5820fd84f98, 0x96a18a811969894f)]
+    private void Slot124Task(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartSlot124Task(world, a[0], a[1], a[2]));
+    /// <summary>
+    /// C0320(actor, target) (slot 31, 4 sites, actors 110..115 towards 117): turns the actor towards the target: with
+    /// d the target's position minus the actor's in whole map units (each rounded towards zero, then 16 bits), its
+    /// <see cref="FieldActor.RotationY"/> becomes atan2(-dz, dx) - 1024 (<see cref="FieldWorld.Atan2"/>).
+    /// </summary>
+    [EventNative("actor.face_actor", 0xe8234e150e8cd71d)]
+    private void ActorFaceActor(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
+    {
+        var actor = world.Actor((short)a[0]);
+        var target = world.Actor((short)a[1]).Position;
+        short dx = (short)(target.X / 256 - actor.Position.X / 256), dz = (short)(target.Z / 256 - actor.Position.Z / 256);
+        actor.RotationY = (short)(FieldWorld.Atan2(-dz, dx) - 1024);
+    });
+
+    /// <summary>C0309(task) (slot 110, 4 sites): see <see cref="FieldOverlay.ToggleSlot110Task"/>.</summary>
+    [EventNative("slot110.task_toggle", 0xe274342611a1b3aa)]
+    private void Slot110TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot110Task(a[0]));
+
+    /// <summary>C0352(task, actor) (slot 16, 3 sites): see <see cref="FieldOverlay.StartSlot16Task"/>.</summary>
+    [EventNative("slot16.task", 0xfd62c08b0416e3ef)]
+    private void Slot16Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot16Task(world, a[0], a[1]));
+
+    /// <summary>C0386(task) (slot 32, 3 sites): <see cref="FieldOverlay.StartSlot32Task"/>, then the colour-table edit of row 8 when it does not stop.</summary>
+    [EventNative("slot32.clut_task", 0x615a033f02fc1b19)]
+    private void Slot32ClutTask(EventNativeCall call)
+    {
+        Emit(new Instruction(world =>
+        {
+            var a = call.Evaluate(world, 1);
+            bool edits = world.Overlay.StartSlot32Task(world, a[0]);
+            var edit = new ClutEdit(0, ClutEdit.FirstRow + 8, SemiTransparent: true);
+            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
+            {
+                if (edits) stage.EditClut(edit);
+            });
+        }));
+    }
+
+    /// <summary>
+    /// C0361() (slot 33, 3 sites): actor 52's <see cref="FieldActor.RotationZ"/> becomes 512; actors 53 and 54 each turn
+    /// by -512 about z and their tint (<see cref="FieldActor.TintRed"/>…) becomes 0. The routine names the actors itself.
+    /// </summary>
+    [EventNative("slot33.pose_52_54", 0xf191518e7a09849d)]
+    private void Slot33Pose(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.Actor(52).RotationZ = 512;
+        foreach (int id in (ReadOnlySpan<int>)[53, 54])
+        {
+            var actor = world.Actor(id);
+            actor.RotationZ = (short)(actor.RotationZ - 512);
+            actor.TintRed = actor.TintGreen = actor.TintBlue = 0;
+        }
+    });
+
+    /// <summary>
+    /// C0364(actor, x, y, z) (slot 45, 3 sites, for example (75, 3072, 3072, 3072)): the looked-up actor's
+    /// <see cref="FieldActor.ScaleX"/>, Y and Z, stored as three separate halfwords (unlike <c>actor.scale</c>).
+    /// </summary>
+    [EventNative("actor.scale_axes", 0xbe0aa3f490edcd1a)]
+    private void ActorScaleAxes(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        var actor = world.Actor((short)a[0]);
+        actor.ScaleX = (short)a[1]; actor.ScaleY = (short)a[2]; actor.ScaleZ = (short)a[3];
     });
 }

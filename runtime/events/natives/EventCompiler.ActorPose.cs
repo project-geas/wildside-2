@@ -80,7 +80,7 @@ public sealed partial class EventCompiler
     /// (<see cref="FieldWorld.FieldRed"/>…) for actor 0. Script context: slot 2 +0x277D sets the Posse Leader's to
     /// (0, 0, 0) right after placing him (+0x2768).
     /// </summary>
-    [EventNative("actor.model_colour", 0x7b9b91806ff3f708)]
+    [EventNative("actor.model_colour", 0x7b9b91806ff3f708, 0x02bc3261963db780)]
     private void ActorModelColour(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
     {
         if (a[0] == 0) { world.FieldRed = (byte)a[1]; world.FieldGreen = (byte)a[2]; world.FieldBlue = (byte)a[3]; return; }
