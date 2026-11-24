@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Godot;
+using Wol.Engine.Audio;
 using Wol.Engine.Ui;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Sound;
 using Wol.Games.Wild2.Title;
 
 namespace Wol.Games.Wild2.Scenes.Title;
@@ -36,6 +38,8 @@ public partial class TitleSequence : Control
     private Sprite2D _pushStart = null!;
     private StartMenu _menu = null!;
     private SettingsDialog _settings = null!;
+    private AudioDirector _audio = null!;
+    private AudioStreamWav? _theme;
     private int _frame;
 
     /// <summary>The screen currently presented (opening, press_start, menu), for the checks.</summary>
@@ -45,6 +49,9 @@ public partial class TitleSequence : Control
     public StartMenu Menu => _menu;
     public VideoStreamPlayer Movie => _movie;
     public SettingsDialog Settings => _settings;
+    /// <summary>The title's sound, for the checks: the title theme plays on the title screen and its menu.</summary>
+    public AudioDirector Audio => _audio;
+    public const string ThemeKey = "title";
 
     public override void _Ready()
     {
@@ -91,6 +98,8 @@ public partial class TitleSequence : Control
         _menu.Closed += ShowPressStart;
         _settings = new SettingsDialog { Name = "Settings", Visible = false };
         AddChild(_settings);
+        _audio = new AudioDirector { Name = "Audio" };
+        AddChild(_audio);
 
         ShowPressStart();
     }
@@ -98,6 +107,7 @@ public partial class TitleSequence : Control
     public override void _Process(double delta)
     {
         _frame++;
+        _audio.AdvancePresentation();
         if (_stage == Stage.PressStart) _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
     }
 
@@ -130,6 +140,7 @@ public partial class TitleSequence : Control
         _stage = Stage.Opening;
         _title.Visible = false;
         _menu.Visible = false;
+        _audio.StopMusic();
         _movie.Visible = true;
         _movie.Play();
         var shown = _movie.GetVideoTexture();
@@ -148,5 +159,19 @@ public partial class TitleSequence : Control
         _title.Visible = true;
         _menu.Visible = false;
         _pushStart.Visible = true;
+        PlayTheme();
+    }
+
+    /// <summary>
+    /// The title theme: TIT.BIN's one sequence on its bank, rendered on the engine's SPU the first time. It has no loop
+    /// marks (it slows from 97 to 46 beats per minute and ends), so it plays once; it goes on through the menu and does
+    /// not restart while it is still playing.
+    /// </summary>
+    private void PlayTheme()
+    {
+        var sound = _content.TitleSound;
+        if (sound.Sequences.Count == 0 || sound.MusicBank == null) return;
+        _theme ??= SoundRenderer.Render(SoundDriver.Sequence(sound.Sequences[0], sound.MusicBank));
+        _audio.PlayMusic(_theme, ThemeKey);
     }
 }

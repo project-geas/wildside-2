@@ -4,11 +4,11 @@ using Wol.Engine.Flow;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// The two sound entries the field plays from (opcode 0x22), as numbers of the game's sound archive: the music
-/// (<see cref="FieldWorld.MusicData"/>) and the second entry (<see cref="FieldWorld.SoundData"/>). The stage loads both,
-/// keeping an entry that did not change, and completes the receipt when they are ready.
+/// The two STGMAP.BIN sound entries the field plays from (opcode 0x22): the music bank with its sequences
+/// (<see cref="FieldWorld.MusicBank"/>) and the sound-effect bank (<see cref="FieldWorld.EffectBank"/>). The stage
+/// loads both, keeping an entry that did not change, and completes the receipt when they are ready.
 /// </summary>
-public readonly record struct SoundSets(int MusicData, int SoundData, bool MusicKept, bool SoundKept);
+public readonly record struct SoundSets(int Music, int Effects, bool MusicKept, bool EffectsKept);
 
 /// <summary>Sound data loading (opcode 0x22).</summary>
 public partial interface IFieldStage

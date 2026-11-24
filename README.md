@@ -114,6 +114,34 @@ the behaviour was established (footage, script context, or the routine's code as
 godot-dotnet --headless --path . res://tests/event_contracts.tscn -- --install-root=/path/to/installation
 ```
 
+## Sound
+
+Music and sound effects are decoded from the installed files as they are needed (`gameplay/sound/`) and rendered on
+the shared engine's SPU, the DSP of `NativePs1AudioSandbox`, without running any game code. The engine's
+`AudioDirector` then plays them.
+
+- Sound images (`SoundImage`): SYS/TIT.BIN (the title), SYS/SYSSND.BIN (resident sounds), the images of
+  BTL/BATLSND.BIN, and the sound entries of STG/STGMAP.BIN. STGMAP.BIN's entries are numbered by a table in
+  WILDARM2.EXE (`formats/StageArchive.cs`). An image is a table of block addresses, then banks (`SShd` header and
+  PS-ADPCM samples, `SoundBank`) and sequences (`SSsq`, `SoundSequence`), plain or LZSS-compressed in sets of up to
+  four.
+- The field loads two entries (opcode 0x22, set_music_a, set_music_pair). G+0x08 is a music bank with its sequences.
+  G+0x0A is a sound-effect bank whose scripts (`SoundEffect`) play keyed programs.
+- `SoundDriver` turns a sequence or an effect into SPU register writes. These include loops (controller 99) and
+  tempo marks, slowed by the 0.345% the footage shows. `runtime/sound/SoundRenderer.cs` renders them into a looping
+  `AudioStreamWav`.
+- The title plays TIT.BIN's theme once on the title screen. `runtime/sound/FieldSound.cs` is the field host's seam
+  for 0x22, 0x1C (effect number = script of the effect entry) and 0x1D (0x01 play sequence, 0x02 stop, 0x04 fade).
+- Not played yet: modulation, reverb, the IXA XA streams (16 files × 8 channels of 37.8 kHz stereo) and the meaning of
+  the 0x1C option bits.
+
+```sh
+# Every sound image decodes (banks, programs, regions with each sample's ADPCM blocks, effect scripts, sequences); the
+# ruins theme renders on the engine's SPU and loops as in footage; the field seam loads, plays and stops.
+# --render-dir=DIR saves WAVs of the ruins and title themes and some effects; --render=ENTRY:SEQUENCE,... adds pieces.
+godot-dotnet --headless --audio-driver Dummy --path . res://tests/sound_contracts.tscn -- --install-root=/path/to/installation
+```
+
 ## License
 
 AGPL-3.0-only. See [LICENSE](LICENSE). Wild Arms 2 is © Sony Interactive Entertainment; this project contains none
