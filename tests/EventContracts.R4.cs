@@ -115,5 +115,31 @@ public partial class EventContracts
         var near = new FieldActor { BoxSizeX = 16, BoxSizeZ = 16 }; near.Position.Set(12 * 256, 0, 0);
         var far = new FieldActor { BoxSizeX = 16, BoxSizeZ = 16 }; far.Position.Set(0, 0, 20 * 256 + 255);
         Expect(near.Touches(new FieldActor(), 8) && !far.Touches(new FieldActor(), 8), "boxes meet within half their sizes plus the margin");
+
+        // Small routines: the hit request from the field level, the leader shift, point A, saved boxes, resets.
+        world = R4World(); world.FieldState00 = 0xFF; world.FieldState01 = 0xFF;
+        world.RequestFieldHit();
+        Expect(world is { HitRequest: 1, HitByte1: 0, HitAmount: 10 }, "a negative field level asks for a hit of level 0");
+        world.FieldState00 = 12; world.FieldState01 = 0; world.RequestFieldHit();
+        Expect(world.HitByte1 == 0, "and a pending request is kept");
+        world.Leader.Position.X = 210 * 256; world.ShiftLeaderX(); world.ShiftLeaderX();
+        Expect(world.Leader.Position.X == 202 * 256, "the leader moves 8 units once it is past x 208");
+        world.RenderAnchorX[0] = 50; world.RenderAnchorZ[0] = 300;
+        Expect(world.PlaceRenderPointA(0, -300, 700) == -1 && world is { RenderPointAZ: 700, Render15136: 2 }
+            && world.PlaceRenderPointA(-1, 7, 0) == 100 && world is { RenderPointAX: 50, RenderPointAY: 7, RenderPointAZ: 100 }, "point A is given or follows anchor 0");
+        overlay = world.Overlay;
+        var boxed = world.Actors[1]; boxed.Id = 42; boxed.BoxSizeX = 5; boxed.BoxSizeZ = 6;
+        overlay.SaveSlot33Box(world);
+        Expect(boxed.BoxSizeX == 0 && overlay.Slot33SavedBoxZ == 6, "slot 33 saves actor 42's box and clears it");
+        overlay.RestoreSlot33Box(world);
+        Expect(boxed is { BoxSizeX: 5, BoxSizeZ: 6 }, "and restores it");
+        overlay.ResetSlot46();
+        Expect(overlay.Slot46Marks[8] == -1 && overlay.Slot46Marks[9] == 0, "slot 46's reset marks nine entries");
+        overlay.StartSlot69Task(8);
+        Expect(overlay.Tasks[0] == 8 && overlay.RecordWords[0, 7] == 444, "slot 69's task is seeded");
+        overlay.StartSlot97Task(10);
+        Expect(overlay.Tasks[1] == 10 && overlay.Slot97Word2090 == 480, "slot 97's task sets its halfword");
+        world.DisplayX = 3; overlay.ToggleSlot31Shake(world, 16); overlay.ToggleSlot31Shake(world, 16);
+        Expect(overlay.Tasks[2] == 0 && world.DisplayX == 0, "stopping slot 31's shake recentres the display");
     }
 }

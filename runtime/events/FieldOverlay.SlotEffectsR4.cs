@@ -225,6 +225,89 @@ public sealed partial class FieldOverlay
         RecordWords[record, 1] = 1; RecordWords[record, 5] = 0;
     }
 
+    // ---- small launchers and resets -------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// C0552 (slot 31, 2 sites, task 16): stops the task when it runs and recentres the display's x
+    /// offset (<see cref="FieldWorld.DisplayX"/>, display block +0x06); otherwise starts it in a free record (none:
+    /// nothing).
+    /// </summary>
+    public void ToggleSlot31Shake(FieldWorld world, int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; world.DisplayX = 0; return; }
+        StartTask(task);
+    }
+
+    /// <summary>Actor 42's box size (<see cref="FieldActor.BoxSizeX"/>…) as slot 33 saves it (0x80151500..0x80151502).</summary>
+    public byte Slot33SavedBoxX, Slot33SavedBoxY, Slot33SavedBoxZ;
+
+    /// <summary>C0526 (slot 33, 2 sites): saves actor 42's box size and clears it.</summary>
+    public void SaveSlot33Box(FieldWorld world)
+    {
+        var actor = world.Actor(42);
+        Slot33SavedBoxX = actor.BoxSizeX; Slot33SavedBoxY = actor.BoxSizeY; Slot33SavedBoxZ = actor.BoxSizeZ;
+        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0;
+    }
+
+    /// <summary>C0495 (slot 33, 2 sites): gives actor 42 back the box size <see cref="SaveSlot33Box"/> saved.</summary>
+    public void RestoreSlot33Box(FieldWorld world)
+    {
+        var actor = world.Actor(42);
+        actor.BoxSizeX = Slot33SavedBoxX; actor.BoxSizeY = Slot33SavedBoxY; actor.BoxSizeZ = Slot33SavedBoxZ;
+    }
+
+    /// <summary>
+    /// Slot 46's three nine-entry arrays (words at 0x80154778, bytes at 0x801547A8, signed bytes at 0x801547B8; the
+    /// last has a tenth byte the reset clears). Their meaning is not established.
+    /// </summary>
+    public readonly int[] Slot46Words = new int[9];
+    public readonly byte[] Slot46Bytes = new byte[9];
+    public readonly sbyte[] Slot46Marks = new sbyte[10];
+
+    /// <summary>C0564 (slot 46, 2 sites): clears the words and bytes, sets the nine marks to -1 and clears the tenth.</summary>
+    public void ResetSlot46()
+    {
+        Array.Clear(Slot46Words); Array.Clear(Slot46Bytes);
+        Array.Fill(Slot46Marks, (sbyte)-1, 0, 9);
+        Slot46Marks[9] = 0;
+    }
+
+    /// <summary>The first bytes of slot 69's two arrays of four 14-byte entries (0x8014DA38 and 0x8014DA00).</summary>
+    public readonly byte[] Slot69EntriesA = new byte[4], Slot69EntriesB = new byte[4];
+
+    /// <summary>
+    /// C0444(task) (slot 69, 2 sites, task 8): stops the task when it runs. Otherwise starts it in a free record,
+    /// frees both arrays' entries and seeds the record's +0x04..+0x0E with (392, -456, 516, 392, -456, 444). With no
+    /// record free the entries are still freed (the retail seed then goes past the table, which is not modelled).
+    /// </summary>
+    public void StartSlot69Task(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Array.Clear(Slot69EntriesA); Array.Clear(Slot69EntriesB);
+        if (record < 0) return;
+        RecordWords[record, 2] = 392; RecordWords[record, 3] = -456; RecordWords[record, 4] = 516;
+        RecordWords[record, 5] = 392; RecordWords[record, 6] = -456; RecordWords[record, 7] = 444;
+    }
+
+    /// <summary>The first bytes of slot 97's hundred 12-byte entries (0x80152720), a halfword (0x80152090) and four halfwords (0x80151920).</summary>
+    public readonly byte[] Slot97Entries = new byte[100];
+    public short Slot97Word2090;
+    public readonly short[] Slot97Words1920 = new short[4];
+
+    /// <summary>
+    /// C0472(task) (slot 97, 2 sites, task 10): stops the task when it runs. Otherwise, when a record is free,
+    /// starts it, frees the hundred entries, sets the halfword to 480 and clears the four halfwords. None free: nothing.
+    /// </summary>
+    public void StartSlot97Task(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Array.Clear(Slot97Entries);
+        Slot97Word2090 = 480;
+        Array.Clear(Slot97Words1920);
+    }
+
     /// <summary>
     /// The handler of slot 35's light task (task 11, started by <see cref="StartSlot35Light"/>). Every frame it draws,
     /// between the two points P0 and P1 of <see cref="Slot35LightPoints"/>: a white line (255, 255, 255 at both ends),

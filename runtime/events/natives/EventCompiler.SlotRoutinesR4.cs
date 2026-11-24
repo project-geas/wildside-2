@@ -213,4 +213,40 @@ public sealed partial class EventCompiler
     /// <summary>C0556(task) (slot 24, 2 sites): see <see cref="FieldOverlay.StartSlot24Task"/>.</summary>
     [EventNative("slot24.flagged_task", 0x14b64d25b409b107)]
     private void Slot24FlaggedTask(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot24Task(a[0]));
+
+    /// <summary>C0552(task) (slot 31, 2 sites): see <see cref="FieldOverlay.ToggleSlot31Shake"/>.</summary>
+    [EventNative("slot31.shake_toggle", 0xd19611507f73c8c9)]
+    private void Slot31ShakeToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot31Shake(world, a[0]));
+
+    /// <summary>C0526() (slot 33, 2 sites): see <see cref="FieldOverlay.SaveSlot33Box"/>.</summary>
+    [EventNative("slot33.box_save", 0xb15650655c03216b)]
+    private void Slot33BoxSave(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.SaveSlot33Box(world));
+
+    /// <summary>C0495() (slot 33, 2 sites): see <see cref="FieldOverlay.RestoreSlot33Box"/>.</summary>
+    [EventNative("slot33.box_restore", 0x09c0355a7cef73b6)]
+    private void Slot33BoxRestore(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.RestoreSlot33Box(world));
+
+    /// <summary>C0482() (slot 33, 2 sites): see <see cref="FieldWorld.RequestFieldHit"/>.</summary>
+    [EventNative("field.hit_request_level", 0x14bf4d5385e98b4e)]
+    private void FieldHitRequest(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.RequestFieldHit());
+
+    /// <summary>C0431() (slot 44, 2 sites): see <see cref="FieldWorld.ShiftLeaderX"/>.</summary>
+    [EventNative("slot44.leader_shift", 0x0f8f4763d4d783a3)]
+    private void Slot44LeaderShift(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ShiftLeaderX());
+
+    /// <summary>C0564() (slot 46, 2 sites): see <see cref="FieldOverlay.ResetSlot46"/>.</summary>
+    [EventNative("slot46.reset", 0x784b36475a0628bc)]
+    private void Slot46Reset(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.ResetSlot46());
+
+    /// <summary>C0444(task) (slot 69, 2 sites): see <see cref="FieldOverlay.StartSlot69Task"/>.</summary>
+    [EventNative("slot69.task", 0x26dd12a408cd2e0e)]
+    private void Slot69Task(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot69Task(a[0]));
+
+    /// <summary>C0472(task) (slot 97, 2 sites): see <see cref="FieldOverlay.StartSlot97Task"/>.</summary>
+    [EventNative("slot97.task", 0x7565289b820e1bd2)]
+    private void Slot97Task(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot97Task(a[0]));
+
+    /// <summary>C0470(x, y, z) (slot 112, 2 sites): see <see cref="FieldWorld.PlaceRenderPointA"/>; its value goes to the result register.</summary>
+    [EventNative("render.place_point_a", 0x1cde806356e737dc)]
+    private void RenderPlacePointA(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointA(a[0], a[1], a[2]));
 }
