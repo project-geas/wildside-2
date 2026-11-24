@@ -173,7 +173,7 @@ public partial class EventContracts
         // Settling in a box: the leader and actors 192..195 strictly inside the box are put on the ground.
         world = new FieldWorld();
         world.Actors.Add(new FieldActor());
-        var box = new FieldActor { Id = 103, TintRed = 20, TintBlue = 10 };
+        var box = new FieldActor { Id = 103, BoxSizeX = 20, BoxSizeZ = 10 };
         box.Position.Set(100 << 8, 0, 50 << 8);
         world.Actors.Add(box);
         var inside = new FieldActor { Id = 192 };

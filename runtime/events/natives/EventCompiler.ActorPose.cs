@@ -37,15 +37,15 @@ public sealed partial class EventCompiler
         NativeEffect(call, 1, (world, a) => { var actor = world.Actor(a[0]); actor.Animation = (short)(actor.Animation ^ 0x8000); });
 
     /// <summary>
-    /// <c>actor_6_clear_tint()</c>: actor 6's tint (<see cref="FieldActor.TintRed"/>…, the bytes actor_set_tint
+    /// <c>actor_6_clear_box_size()</c>: actor 6's box size (<see cref="FieldActor.BoxSizeX"/>…, the bytes actor_set_box_size
     /// writes) to 0; the routine names the actor itself. Script context: slot 72 +0x1EF3, just before a task is started
     /// with argument 9.
     /// </summary>
-    [EventNative("actor.clear_tint_6", 0x91e93a6a9a396ae4)]
-    private void ActorClearTint6(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    [EventNative("actor.clear_box_size_6", 0x91e93a6a9a396ae4)]
+    private void ActorClearBoxSize6(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
     {
         var actor = world.Actor(6);
-        actor.TintRed = actor.TintGreen = actor.TintBlue = 0;
+        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0;
     });
 
     /// <summary>

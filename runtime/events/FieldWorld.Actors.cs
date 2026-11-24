@@ -10,7 +10,7 @@ namespace Wol.Games.Wild2.Events;
 /// entry's own (or, for the model members, those of the model block the entry points to at +0x08).
 /// </summary>
 /// <remarks>Established from the native routines' code (the user's allowed last resort): the actor lookup helper,
-/// actor_set_tint, actor_set_motion, actor_set_rotation, actor_set_anim, actor_copy_position, actor_change_flags and
+/// actor_set_box_size, actor_set_motion, actor_set_rotation, actor_set_anim, actor_copy_position, actor_change_flags and
 /// cam_focus_actor.</remarks>
 public sealed partial class FieldActor
 {
@@ -18,8 +18,14 @@ public sealed partial class FieldActor
     public byte Id;
     /// <summary>+0x0C..+0x14: the actor's position in field units.</summary>
     public readonly FieldPoint Position = new();
-    /// <summary>+0x27, +0x28, +0x29: the tint actor_set_tint writes.</summary>
-    public byte TintRed, TintGreen, TintBlue;
+    /// <summary>
+    /// +0x27, +0x28, +0x29: the size of the actor's box in map units along x, y and z, which actor_set_box_size (C0010)
+    /// writes and several routines clear. Earlier read as a tint; the uses show a size: slot 49's actors_settle_in_box
+    /// takes +0x27 as the box's width in x and +0x29 as its depth in z, centred on the actor's position; C0513 swaps
+    /// +0x28 and +0x29 as it turns actors 41..44; slot 33's C0361 clears them as it tips actors 53 and 54 over. What the
+    /// executable's collision does with them is not established.
+    /// </summary>
+    public byte BoxSizeX, BoxSizeY, BoxSizeZ;
     /// <summary>Model +0x00 (s16): what actor_set_motion writes.</summary>
     public short Motion;
     /// <summary>Model +0x02 (s16): what actor_set_anim writes.</summary>

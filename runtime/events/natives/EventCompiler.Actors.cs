@@ -9,12 +9,12 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class EventCompiler
 {
-    /// <summary>C0010 actor_set_tint(actor, r, g, b): the three tint bytes.</summary>
-    [EventNative("actor_set_tint", 0x8886af31ce4d7f98)]
-    private void ActorSetTint(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    /// <summary>C0010 actor_set_box_size(actor, x, y, z): the three bytes of <see cref="FieldActor.BoxSizeX"/>….</summary>
+    [EventNative("actor_set_box_size", 0x8886af31ce4d7f98)]
+    private void ActorSetBoxSize(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.TintRed = (byte)a[1]; actor.TintGreen = (byte)a[2]; actor.TintBlue = (byte)a[3];
+        actor.BoxSizeX = (byte)a[1]; actor.BoxSizeY = (byte)a[2]; actor.BoxSizeZ = (byte)a[3];
     });
 
     /// <summary>C0013 actor_set_motion(actor, motion): <see cref="FieldActor.Motion"/> (16 bits).</summary>

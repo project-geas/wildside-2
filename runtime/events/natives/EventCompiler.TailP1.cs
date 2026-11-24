@@ -129,11 +129,11 @@ public sealed partial class EventCompiler
     private void ActorIndex(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.Actors.IndexOf(world.Actor(a[0])));
 
     /// <summary>
-    /// actor_clear_tint_green(actor): the actor's <see cref="FieldActor.TintGreen"/> (entry +0x28) becomes 0. Slot 3,
+    /// actor_clear_box_height(actor): the actor's <see cref="FieldActor.BoxSizeY"/> (entry +0x28) becomes 0. Slot 3,
     /// actors 20, 22, 63 and 64.
     /// </summary>
-    [EventNative("actor.clear_tint_green", 0xb6e2ff5e205658ad)]
-    private void ActorClearTintGreen(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(a[0]).TintGreen = 0);
+    [EventNative("actor.clear_box_height", 0xb6e2ff5e205658ad)]
+    private void ActorClearBoxHeight(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(a[0]).BoxSizeY = 0);
 
     /// <summary>actor_set_byte49(actor, value): the actor's <see cref="FieldActor.Byte49"/>. Slot 62 sets it to 1 on actors 124..127.</summary>
     [EventNative("actor.set_byte49", 0xedf336de05d0306d)]

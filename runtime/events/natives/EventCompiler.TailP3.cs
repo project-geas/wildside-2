@@ -140,12 +140,12 @@ public sealed partial class EventCompiler
     [EventNative("overlay.clear_entries_22", 0x2e70c3cfbbdb12a4)]
     private void ClearEntries22(EventNativeCall call) => NativeEffect(call, 0, (world, _) => System.Array.Clear(world.Overlay.EntryBytes22));
 
-    /// <summary>C0128 actor_set_tint_24(actor, r, g, b): <see cref="FieldActor.Tint24Red"/>, green and blue (slot 58, 16 reached sites).</summary>
-    [EventNative("actor.set_tint_24", 0x33786661eaa192fc)]
-    private void ActorSetTint24(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    /// <summary>C0128 actor_set_box_offset(actor, x, y, z): <see cref="FieldActor.BoxOffsetX"/>, y and z (slot 58, 16 reached sites).</summary>
+    [EventNative("actor.set_box_offset", 0x33786661eaa192fc)]
+    private void ActorSetBoxOffset(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.Tint24Red = (byte)a[1]; actor.Tint24Green = (byte)a[2]; actor.Tint24Blue = (byte)a[3];
+        actor.BoxOffsetX = (sbyte)a[1]; actor.BoxOffsetY = (sbyte)a[2]; actor.BoxOffsetZ = (sbyte)a[3];
     });
 
     /// <summary>C0162 character_word(n, k): <see cref="FieldWorld.CharacterWords"/>[n, k], sign-extended, to the result register (slot 27, 10 reached sites).</summary>
@@ -160,9 +160,9 @@ public sealed partial class EventCompiler
         NativeEffect(call, 4, (world, a) => world.Overlay.AttachSprite(slot, a[0], a[1], a[2], a[3]));
     }
 
-    /// <summary>C0169 tint_save(task): see <see cref="FieldOverlay.SaveTints"/>.</summary>
-    [EventNative("actor.save_tints", 0x50cbce55d6eb1fea)]
-    private void ActorSaveTints(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.SaveTints(world, a[0]));
+    /// <summary>C0169 box_size_save(task): see <see cref="FieldOverlay.SaveBoxSizes"/>.</summary>
+    [EventNative("actor.save_box_sizes", 0x50cbce55d6eb1fea)]
+    private void ActorSaveBoxSizes(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.SaveBoxSizes(world, a[0]));
 
     /// <summary>C0203 leader_place_at_actor(actor, dx, dy, dz): see <see cref="FieldWorld.PlaceLeaderAt"/>.</summary>
     [EventNative("leader.place_at_actor", 0xb43b7c1f0c098ba9)]

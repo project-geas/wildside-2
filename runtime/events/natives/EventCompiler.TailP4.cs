@@ -217,12 +217,12 @@ public sealed partial class EventCompiler
         NativeEffect(call, 4, (world, a) => world.Overlay.StartSlot40Entry(slot, a[0], a[1], a[2], a[3]));
     }
 
-    /// <summary>C0226(actor, x, y, z) (slot 57, 6 sites): the looked-up actor's <see cref="FieldActor.OffsetX"/>, Y and Z (bytes).</summary>
+    /// <summary>C0226(actor, x, y, z) (slot 57, 6 sites): the looked-up actor's <see cref="FieldActor.BoxOffsetX"/>, Y and Z (bytes).</summary>
     [EventNative("actor.set_offset", 0x14b010562bae3a51)]
     private void ActorSetOffset(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
     {
         var actor = world.Actor((short)a[0]);
-        actor.OffsetX = (sbyte)a[1]; actor.OffsetY = (sbyte)a[2]; actor.OffsetZ = (sbyte)a[3];
+        actor.BoxOffsetX = (sbyte)a[1]; actor.BoxOffsetY = (sbyte)a[2]; actor.BoxOffsetZ = (sbyte)a[3];
     });
 
     /// <summary>C0235(task, point) (slot 74, 6 sites): see <see cref="FieldOverlay.StartSlot74Entry"/>.</summary>
@@ -388,7 +388,7 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0361() (slot 33, 3 sites): actor 52's <see cref="FieldActor.RotationZ"/> becomes 512; actors 53 and 54 each turn
-    /// by -512 about z and their tint (<see cref="FieldActor.TintRed"/>…) becomes 0. The routine names the actors itself.
+    /// by -512 about z and their box size (<see cref="FieldActor.BoxSizeX"/>…) becomes 0. The routine names the actors itself.
     /// </summary>
     [EventNative("slot33.pose_52_54", 0xf191518e7a09849d)]
     private void Slot33Pose(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
@@ -398,7 +398,7 @@ public sealed partial class EventCompiler
         {
             var actor = world.Actor(id);
             actor.RotationZ = (short)(actor.RotationZ - 512);
-            actor.TintRed = actor.TintGreen = actor.TintBlue = 0;
+            actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0;
         }
     });
 

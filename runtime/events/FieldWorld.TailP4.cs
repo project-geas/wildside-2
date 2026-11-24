@@ -130,10 +130,13 @@ public sealed partial class FieldActor
     /// <summary>Entry bytes +0x20 and +0x21: set from <see cref="FieldWorld.FieldState00"/> by C0208. Meaning not established.</summary>
     public byte Entry20, Entry21;
     /// <summary>
-    /// Entry bytes +0x24, +0x25, +0x26 (signed): an offset in map units that C0226 sets and the C0073 launcher adds to
-    /// the actor's position (shifted left by 8) as the origin of its effect. Meaning beyond that not established.
+    /// Entry bytes +0x24, +0x25, +0x26 (signed): the offset of the actor's box (<see cref="BoxSizeX"/>) from its
+    /// position, in map units. C0226 and actor.set_box_offset (C0128) set it, C0513 sets y and z to 32 as it swaps the
+    /// box's y and z sizes, and the C0073 launcher adds it to the actor's position (shifted left by 8) as the origin of
+    /// its effect. That it offsets the box is read from those uses (the routines' code, the user's allowed last resort);
+    /// what the executable does with it is not established.
     /// </summary>
-    public sbyte OffsetX, OffsetY, OffsetZ;
+    public sbyte BoxOffsetX, BoxOffsetY, BoxOffsetZ;
 }
 
 public sealed partial class FieldWorld

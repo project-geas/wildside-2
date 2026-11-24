@@ -916,8 +916,8 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// C0513(task) (slot 19, 2 sites): stops the task when it runs. Otherwise starts it when a record is free (clearing
     /// record +0x06), and in either case sets up the four entries for actors 41..44 (480, 1, i + 1, 3008, mark -1; the
-    /// last one 851 and no mark) and poses those actors: <see cref="FieldActor.RotationX"/> 4096, offset y and z 32, and
-    /// tint green and blue swapped.
+    /// last one 851 and no mark) and poses those actors: <see cref="FieldActor.RotationX"/> 4096, box offset y and z 32, and
+    /// box size y and z swapped (<see cref="FieldActor.BoxSizeY"/>, <see cref="FieldActor.BoxSizeZ"/>).
     /// </summary>
     public void StartSlot19Task(FieldWorld world, int task)
     {
@@ -934,8 +934,8 @@ public sealed partial class FieldOverlay
         {
             var actor = world.Actor(entry.Actor);
             actor.RotationX = 4096;
-            actor.OffsetY = actor.OffsetZ = 32;
-            (actor.TintGreen, actor.TintBlue) = (actor.TintBlue, actor.TintGreen);
+            actor.BoxOffsetY = actor.BoxOffsetZ = 32;
+            (actor.BoxSizeY, actor.BoxSizeZ) = (actor.BoxSizeZ, actor.BoxSizeY);
         }
         if (record >= 0) RecordWords[record, 3] = 0;
     }

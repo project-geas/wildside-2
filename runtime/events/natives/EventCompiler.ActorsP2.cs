@@ -41,12 +41,12 @@ public sealed partial class EventCompiler
         if ((actor.Flags50 & 0x4000) != 0) actor.Flags50 |= 0x200;
     });
 
-    /// <summary>C0269 actor_clear_tint(actor): the three bytes actor_set_tint writes to 0. 5 sites.</summary>
-    [EventNative("actor_clear_tint", 0xe44fc85712b27b59)]
-    private void ActorClearTint(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    /// <summary>C0269 actor_clear_box_size(actor): the actor's box size (<see cref="FieldActor.BoxSizeX"/>…) to 0. 5 sites.</summary>
+    [EventNative("actor_clear_box_size", 0xe44fc85712b27b59)]
+    private void ActorClearBoxSize(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.TintRed = actor.TintGreen = actor.TintBlue = 0;
+        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0;
     });
 
     /// <summary>

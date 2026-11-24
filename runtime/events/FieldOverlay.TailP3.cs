@@ -595,22 +595,23 @@ public sealed partial class FieldOverlay
         return drawn > 0;
     }
 
-    // ---- actor.save_tints (slot 29) -----------------------------------------------------------------------------------
+    // ---- actor.save_box_sizes (slot 29) -------------------------------------------------------------------------------
 
-    /// <summary>The tints of actors 54 and 55 (entry +0x27..+0x29) that tint_save keeps in overlay globals for its handler.</summary>
-    public ScreenColor SavedTint54, SavedTint55;
+    /// <summary>The box sizes of actors 54 and 55 (entry +0x27..+0x29) that box_size_save keeps in overlay globals for its handler.</summary>
+    public (byte X, byte Y, byte Z) SavedBoxSize54, SavedBoxSize55;
 
     /// <summary>
-    /// tint_save(task), 10 reached sites in slot 29: toggles the task; starting copies the tints of actors 54 and 55 into
-    /// <see cref="SavedTint54"/> and <see cref="SavedTint55"/>. The slot's handler restores or fades them.
+    /// box_size_save(task), 10 reached sites in slot 29: toggles the task; starting copies the box sizes
+    /// (<see cref="FieldActor.BoxSizeX"/>…) of actors 54 and 55 into <see cref="SavedBoxSize54"/> and
+    /// <see cref="SavedBoxSize55"/>, which the slot's handler reads.
     /// </summary>
-    public void SaveTints(FieldWorld world, int task)
+    public void SaveBoxSizes(FieldWorld world, int task)
     {
         if (ToggleTask(task) < 0) return;
         var first = world.Actor(54);
-        SavedTint54 = new ScreenColor(first.TintRed, first.TintGreen, first.TintBlue);
+        SavedBoxSize54 = (first.BoxSizeX, first.BoxSizeY, first.BoxSizeZ);
         var second = world.Actor(55);
-        SavedTint55 = new ScreenColor(second.TintRed, second.TintGreen, second.TintBlue);
+        SavedBoxSize55 = (second.BoxSizeX, second.BoxSizeY, second.BoxSizeZ);
     }
 }
 
@@ -872,8 +873,6 @@ public sealed partial class FieldActor
 
 
 
-    /// <summary>Entry +0x24, +0x25, +0x26: a second colour that actor_set_tint_24 writes, next to the tint at +0x27.</summary>
-    public byte Tint24Red, Tint24Green, Tint24Blue;
 }
 
 public sealed partial class FieldWorld

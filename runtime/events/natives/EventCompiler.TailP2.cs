@@ -65,8 +65,8 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0044 actors_settle_in_box(actor), slot 49 only (58 sites, ids 103..128): the box is the actor's position in whole
-    /// units, less half of its bytes +0x27 (width in x) and +0x29 (depth in z), extending by those bytes (the bytes
-    /// actor_set_tint writes: their reading as a size here is the routine's own). The leader, and then each actor with id
+    /// units, less half of its box size in x (<see cref="FieldActor.BoxSizeX"/>, +0x27) and z (+0x29), extending by
+    /// those sizes. The leader, and then each actor with id
     /// 192..195 as the lookup finds it (an id that is not there names entry 0), whose whole-unit x and z lie strictly
     /// inside the box is put on the ground: y = <see cref="IFieldStage.GroundHeight"/>(x, y - 256, z, 8) &lt;&lt; 8.
     /// Positions are divided toward zero. The ground is the stage's, so this is a presented command.
@@ -86,14 +86,14 @@ public sealed partial class EventCompiler
     internal static void SettleInBox(IFieldStage stage, FieldWorld world, int id)
     {
         var box = world.Actor(id);
-        int left = box.Position.X / 256 - (box.TintRed >> 1), near = box.Position.Z / 256 - (box.TintBlue >> 1);
+        int left = box.Position.X / 256 - (box.BoxSizeX >> 1), near = box.Position.Z / 256 - (box.BoxSizeZ >> 1);
         Settle(world.Leader.Position);
         for (int other = 192; other < 196; other++) Settle(world.Actor(other).Position);
 
         void Settle(FieldPoint point)
         {
             int x = point.X / 256, z = point.Z / 256;
-            if (left < x && x < left + box.TintRed && near < z && z < near + box.TintBlue)
+            if (left < x && x < left + box.BoxSizeX && near < z && z < near + box.BoxSizeZ)
                 point.Y = stage.GroundHeight(x, point.Y / 256 - 256, z, 8) << 8;
         }
     }
