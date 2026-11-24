@@ -135,5 +135,15 @@ public partial class EventContracts
         Expect(!overlay.SpriteHandler(world, 0), "a negative actor frees its entry and the task ends");
         world.PlaceLeaderAt(4, 1, 0, -1);
         Expect(world.Leader.Position is { X: -44, Y: 512, Z: -256 }, "the leader is placed at an actor plus an offset");
+        // Slot 22's drift handler reads partition 1's drift launchers.
+        world = new FieldWorld(); overlay = world.Overlay;
+        world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 22 }, new FieldActor { Id = 23 }, new FieldActor { Id = 24 }]);
+        overlay.SetDrift(1, 0, -1);
+        overlay.ToggleDrift(6, 1, 100);
+        overlay.DriftHandler(world, 0);
+        Expect(overlay is { DriftPhase: 0, DriftRate: 412 } && world.Engine7C == 38 && world.Actors[2].Position is { X: 256, Z: -256 },
+            "a beat restarts the phase, steps the rate and moves the three actors");
+        overlay.DriftHandler(world, 0);
+        Expect(overlay.DriftPhase == 412 && world.Actors[3].Position.X == 512, "between beats the phase grows by the rate");
     }
 }

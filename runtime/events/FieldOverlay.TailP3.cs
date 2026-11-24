@@ -697,6 +697,36 @@ public sealed partial class FieldWorld
     }
 }
 
+public sealed partial class FieldOverlay
+{
+    // ---- slot 22's drift handler (launchers in partition 1) -----------------------------------------------------------
+
+    /// <summary>
+    /// The drift handler (slot 22, task 6; its launchers are <see cref="SetDrift"/> and <see cref="ToggleDrift"/>). Each
+    /// frame: when the phase has reached 4096 it restarts at 0, the rate grows by the step (capped at 512, with no lower
+    /// bound) and <see cref="FieldWorld.Engine7C"/> is set to 38; otherwise the phase grows by the rate. Then each of the
+    /// three actors moves by the velocity (script units, shifted left by 8). The task runs until it is stopped.
+    /// </summary>
+    [FieldTaskHandler("slot22.drift", 0x5e942c833fe51139ul)]
+    internal bool DriftHandler(FieldWorld world, int record)
+    {
+        if (DriftPhase >= 4096)
+        {
+            DriftPhase = 0;
+            DriftRate = (short)(DriftRate + DriftStep);
+            world.Engine7C = 38;
+            if (DriftRate >= 512) DriftRate = 512;
+        }
+        else DriftPhase = (short)(DriftPhase + DriftRate);
+        foreach (short id in DriftActors)
+        {
+            var position = world.Actor(id).Position;
+            position.Set(position.X + (DriftX << 8), position.Y + (DriftY << 8), position.Z + (DriftZ << 8));
+        }
+        return true;
+    }
+}
+
 /// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
 public enum TaskPrimitiveKind : byte
 {
