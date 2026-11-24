@@ -65,9 +65,12 @@ The compiler lives in `runtime/events/` because the flow types ship in the Godot
 - `EventCompiler.cs` owns the walk, labels and fix-ups, operand reading, the emission API (`Effect`, `Branch`, `Goto`,
   `End`, `NotImplemented`) and the single registration point, which collects every `[EventOpcode]` and
   `[EventNative]` method and rejects duplicates. Subroutine calls are inlined per call site (see `CallContext`).
-- One file per family: `EventCompiler.Control.cs` (0x00, 0x01, 0x09–0x0C), `.Variables.cs` (0x08), `.Arguments.cs`
-  (0x0F–0x11), `.Expressions.cs` (the expression grammar, with the evidence for each operator) and `.Natives.cs`
-  (0x12, 0x13: native routines bound by fingerprint, otherwise unresolved).
+- One file per family: `EventCompiler.Control.cs` (0x00, 0x01, 0x09–0x0C), `.Variables.cs` (0x08, which leaves
+  the store's answer in the result register), `.Cells.cs` (writes to banks 0x22, 0x26, 0x28 and 0x2A, which are
+  commands), `.Arguments.cs` (0x0F–0x11), `.Expressions.cs` (the expression grammar, with the evidence for each
+  operator), `.Messages.cs` (0x03, 0x04, 0x06), `.Timing.cs`, `.Actors.cs`, `.Sound.cs`, `.SoundData.cs`,
+  `.Screen.cs` and `.Scene.cs`, and `.Natives.cs` (0x12, 0x13: native routines bound by fingerprint, otherwise
+  unresolved). Every opcode the retail scripts use has a handler.
 - `EventSlot.Natives.cs` identifies a native routine from the installed slot's own bytes: every slot links its own
   copy of the same routines at its own addresses, so `NativeFingerprint(address)` hashes the routine's reached code
   with the slot's link addresses normalised away. The same code gives the same 64-bit fingerprint in every slot; only
@@ -78,10 +81,14 @@ The compiler lives in `runtime/events/` because the flow types ship in the Godot
   runs each record's handler, identified by the fingerprint of its code and bound with `[FieldTaskHandler]` on a
   `FieldOverlay` method in `FieldOverlay.<Group>Tasks.cs`, next to its launcher. A running handler with no behaviour
   is a fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints.
-- `FieldWorld.cs` holds the typed state the programs use; `EventCommand.cs` is the presentation payload and the
-  `IFieldStage` boundary.
-- `pending/EventCompiler.PendingXX.cs`: one decode-only handler per opcode whose behaviour is not implemented yet. It
-  reads the instruction's exact operands and compiles to a fault, and the gate counts it.
+- `FieldWorld.cs` and its partial files hold the typed state the programs use, each piece with one owner: the party
+  (`FieldWorld.Party.cs`: member lists, leaders, rosters, character records, names; bank 0x22, bank 0x28, party
+  natives), the actors (`FieldWorld.Actors.cs`: the actor table and the leader, resolved from the one actor reference
+  `EventActor`), the loaded sound data (`FieldWorld.SoundData.cs`: opcode 0x22 and the music natives), the items and
+  tools, the camera and the overlay tasks. `EventCommand.cs` is the presentation payload and the `IFieldStage`
+  boundary.
+- `pending/EventCompiler.PendingXX.cs`, when present: one decode-only handler per opcode whose behaviour is not
+  implemented yet. It reads the instruction's exact operands and compiles to a fault, and the gate counts it.
 
 To implement a family, add `runtime/events/EventCompiler.<Family>.cs` with one `[EventOpcode(code, name)]` method per
 opcode (a parameterless `partial class EventCompiler` method that reads its operands with `U8`/`U16`/`S16`/`U32`/
