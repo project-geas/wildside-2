@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Wol.Games.Wild2.Events;
@@ -105,6 +106,35 @@ public partial class EventContracts
         Expect(frame + 1 == 75 + 31 + 1 + 37 + 1 && world.Overlay.Tasks[0] == 0 && card.Phase == 2, $"the name card runs {frame} frames and ends");
         var hiding = world.Overlay.Quads[^2];
         Expect(hiding.A is { Red: 0, X: 32 + 252 - 24 } && hiding.B.Red == 0x80, "hiding, the edge fades in from black on the left");
+
+        // The animation-end, fade and hop handlers.
+        world = new FieldWorld();
+        world.Actors.Add(new FieldActor());
+        var dancer = new FieldActor { Id = 24, AnimationByte21 = 3, AnimationByte22 = 5 };
+        world.Actors.Add(dancer);
+        world.Variables[63] = 1;
+        int watched = world.Overlay.StartTaskWithParameter(26, 24);
+        Expect(world.Overlay.AnimationEndHandler(world, watched) && world.Variables[63] == 1, "the animation-end task waits before the last frame");
+        dancer.AnimationByte21 = 4;
+        Expect(!world.Overlay.AnimationEndHandler(world, watched) && world.Variables[63] == 0 && world.Overlay.Tasks[watched] == 0, "on the last frame it clears var[63] and ends");
+
+        dancer.Word1E = 5;
+        int fading = world.Overlay.StartTaskWithParameter(4, 24);
+        world.Overlay.FadeHandler(world, fading);
+        Expect(dancer.FadeRed == (4096 - 91) * 255 / 4096 && dancer.FadeFlags == 0x21, "a fade lowers the colour by 91/4096 a frame");
+        int fadeFrames = 1;
+        while (world.Overlay.FadeHandler(world, fading)) fadeFrames++;
+        Expect(fadeFrames + 1 == 46 && dancer is { FadeRed: 0, FadeBlue: 0, Word1E: 0 } && world.Overlay.Tasks[fading] == 0, $"a fade takes 46 frames ({fadeFrames + 1})");
+
+        dancer.Position.Set(0, 1000, 0);
+        world.Overlay.StartHop(world, 24, 24, 10, 2, 4);
+        var hop = world.Overlay.Hops[0];
+        Expect(hop is { Active: true, Step: 512, Amplitude: -2560, BaseY: 1000 } && (dancer.Flags50 & 0x200) != 0, "a hop starts with its step, amplitude and base");
+        var heights2 = new List<int>();
+        int hopFrames = 0;
+        while (world.Overlay.HopHandler(world, 0)) { heights2.Add(dancer.Position.Y); hopFrames++; }
+        Expect(heights2.Take(5).SequenceEqual([1000, 1000 - 1810, 1000 - 2560, 1000 - 1810, 1000 - 1810]) && dancer.Position.Y == 1000 && (dancer.Flags50 & 0x200) == 0
+               && world.Variables[0] == 0 && hopFrames == 9, $"two hops rise and fall on a sine and end: {string.Join(",", heights2)}");
 
         // Settling in a box: the leader and actors 192..195 strictly inside the box are put on the ground.
         world = new FieldWorld();

@@ -37,4 +37,17 @@ public sealed partial class FieldActor
     /// not established.
     /// </summary>
     public short Word1E;
+
+    /// <summary>
+    /// Model +0x22: compared with <see cref="AnimationByte21"/> by the animation-end task
+    /// (<see cref="FieldOverlay.AnimationEndHandler"/>), which ends when byte 0x21 equals this less one; so 0x21 reads as
+    /// the current frame and 0x22 as the frame count. Not otherwise established.
+    /// </summary>
+    public byte AnimationByte22;
+
+    /// <summary>
+    /// Model +0x04, +0x05, +0x06: three colour bytes the fade task (<see cref="FieldOverlay.FadeHandler"/>) lowers from
+    /// 255 to 0, and model +0x07, in which it sets bits 0x21. What the renderer does with them is not established.
+    /// </summary>
+    public byte FadeRed, FadeGreen, FadeBlue, FadeFlags;
 }
