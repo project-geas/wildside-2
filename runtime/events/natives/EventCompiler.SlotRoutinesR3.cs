@@ -11,18 +11,15 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class EventCompiler
 {
-    /// <summary>Where slot 62's actor chain table lies in its image (the launcher's and its handler's base address).</summary>
-    private const uint Slot62ActorChain = 0x8014EED4;
-
     /// <summary>
     /// Slot 62's chain launcher (task, key): see <see cref="FieldOverlay.StartActorChain"/>. The table is the slot data's,
-    /// read here once per call site and copied into the overlay on first use; the routine exists only in slot 62.
+    /// read here once per call site (at the address the launcher's lui at +0x54 and addiu at +0x68 build, 0x8014EED4 in slot
+    /// 62, the one slot with the routine) and copied into the overlay on first use.
     /// </summary>
     [EventNative("slot62.actor_chain", 0x524389587f6c4357)]
     private void Slot62ActorChainLauncher(EventNativeCall call)
     {
-        if (Slot.Index != 62) throw Fail(EventFault.BadOperand, $"the actor chain launcher is linked at slot 62's table, not in slot {Slot.Index}");
-        var table = FieldOverlay.ReadActorChain(Slot, Slot62ActorChain);
+        var table = FieldOverlay.ReadActorChain(Slot, EventSlot.Base + (uint)Slot.BuiltAddress(call.Address + 0x54, call.Address + 0x68, 44));
         NativeEffect(call, 2, (world, a) => world.Overlay.StartActorChain(world, table, a[0], a[1]));
     }
 

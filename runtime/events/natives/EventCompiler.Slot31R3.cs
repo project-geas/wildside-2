@@ -9,9 +9,6 @@ namespace Wol.Games.Wild2.Events;
 /// </summary>
 public sealed partial class EventCompiler
 {
-    /// <summary>Slot 31's code table (36 bytes, actors 46..81) and colour pairs (six 8-byte pairs) in its image.</summary>
-    private const uint Slot31Codes = 0x8014A6F8, Slot31Pairs = 0x801573F8;
-
     private void RequireSlot31(string routine)
     {
         if (Slot.Index != 31) throw Fail(EventFault.BadOperand, $"{routine} is linked at slot 31's globals, not in slot {Slot.Index}");
@@ -23,7 +20,9 @@ public sealed partial class EventCompiler
     {
         RequireSlot31("select");
         var image = Slot.Image.Span;
-        int codes = (int)(Slot31Codes - EventSlot.Base), pairs = (int)(Slot31Pairs - EventSlot.Base);
+        // The code table (36 bytes, actors 46..81; 0x8014A6F8) and the colour pairs (six 8-byte pairs; 0x801573F8), at the
+        // addresses the routine's own lui/addiu pairs build.
+        int codes = Slot.BuiltAddress(call.Address + 0x08, call.Address + 0x0C, 36), pairs = Slot.BuiltAddress(call.Address + 0x110, call.Address + 0x11C, 48);
         if (codes + 36 > Slot.ValidLength || pairs + 48 > Slot.ValidLength) throw Fail(EventFault.BadOperand, "slot 31's select tables lie outside its valid image");
         byte[] table = image.Slice(codes, 36).ToArray();
         var colours = new (int A, int B)[6];
