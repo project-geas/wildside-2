@@ -228,9 +228,9 @@ public sealed partial class EventCompiler
     [EventNative("slot6.task", 0xcb461170f45abe6c)]
     private void Slot6Task(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartSlot6Task(a[0], a[1], a[2], a[3], a[4]));
 
-    /// <summary>C0260(bits) (slot 26, 5 sites, bits 1, 2 and 4): ORs the low byte into <see cref="FieldOverlay.Slot26Bits"/>.</summary>
+    /// <summary>C0260(bits) (slots 26 and 31, 5 sites, bits 1, 2 and 4): ORs the low byte into <see cref="FieldOverlay.SetBitsByte"/>.</summary>
     [EventNative("slot26.set_bits", 0x450895906c8bb23b)]
-    private void Slot26SetBits(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.Slot26Bits |= (byte)a[0]);
+    private void Slot26SetBits(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.SetBitsByte |= (byte)a[0]);
 
     /// <summary>C0266(task, value) (slot 113, 5 sites): see <see cref="FieldOverlay.StartSlot113Task"/>.</summary>
     [EventNative("slot113.task", 0x921630a71d364ec3)]

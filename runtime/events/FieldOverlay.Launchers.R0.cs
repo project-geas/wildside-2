@@ -541,10 +541,9 @@ public sealed partial class FieldOverlay
 
     /// <summary>Slot 31's 16 entries of 10 bytes at 0x801579E0 for task 6 (the four halfwords the launcher writes).</summary>
     public readonly short[,] Slot31Task6Entries = new short[16, 4];
-    /// <summary>Slot 31's actor (word 0x80157A98, a pointer to its entry; here the id), halfwords 0x80157A80 and 0x80157A82 and byte 0x80157B12.</summary>
+    /// <summary>Slot 31's actor (word 0x80157A98, a pointer to its entry; here the id), halfwords 0x80157A80 and 0x80157A82; the byte it clears, 0x80157B12, is <see cref="SetBitsByte"/>.</summary>
     public int Slot31Actor;
     public short Slot31Word80, Slot31Word82;
-    public byte Slot31Byte12;
 
     /// <summary>
     /// Slot 31's launcher 0x1334565f697e7e01 (2 sites, task 6): stops the task if it runs. Otherwise starts it in the
@@ -572,7 +571,7 @@ public sealed partial class FieldOverlay
             RecordWords[record, 5] = 0; RecordWords[record, 6] = 0; RecordWords[record, 7] = 0;
         }
         Slot31Actor = 122;
-        Slot31Byte12 = 0; Slot31Word82 = 0; Slot31Word80 = 0;
+        SetBitsByte = 0; Slot31Word82 = 0; Slot31Word80 = 0;
     }
 
     // ---- slots 62 and 77: a seeded block of 32 entries ---------------------------------------------------------------
@@ -743,31 +742,11 @@ public sealed partial class FieldWorld
 
 public sealed partial class FieldOverlay
 {
-    // ---- the 80-byte effect records of slots 92, 115 and 116 -------------------------------------------------------------
-
-    /// <summary>
-    /// The rest of each of the five 80-byte effect records whose first byte is <see cref="EffectRecordState"/>: a count
-    /// (+2), three slot data addresses (+4, +8, +0x0C), three words (+0x10..+0x18), a colour (+0x47..+0x49) and byte
-    /// +0x4A. The slot 115 and 116 routines below fill them; their handlers read the data the addresses point to.
-    /// </summary>
-    public readonly short[] EffectRecordCount = new short[5];
-    public readonly uint[,] EffectRecordData = new uint[5, 3];
-    public readonly int[,] EffectRecordWords = new int[5, 3];
-    public readonly ScreenColor[] EffectRecordColour = new ScreenColor[5];
-    public readonly byte[] EffectRecordByte4A = new byte[5];
-
-    /// <summary>
-    /// The record setter both slots link (each slot's own copy): record <paramref name="index"/> takes the state byte,
-    /// the count, the three addresses, byte +0x4A = 0, the three words and the colour.
-    /// </summary>
-    public void SetEffectRecord(int index, byte state, short count, uint data0, uint data1, uint data2, int word0, int word1, int word2, ScreenColor colour)
-    {
-        EffectRecordState[index] = state; EffectRecordCount[index] = count;
-        EffectRecordData[index, 0] = data0; EffectRecordData[index, 1] = data1; EffectRecordData[index, 2] = data2;
-        EffectRecordByte4A[index] = 0;
-        EffectRecordWords[index, 0] = word0; EffectRecordWords[index, 1] = word1; EffectRecordWords[index, 2] = word2;
-        EffectRecordColour[index] = colour;
-    }
+    // ---- slots 92, 94, 98, 109, 113, 115 and 116: effect records set by script choice -------------------------------------
+    //
+    // These routines fill the five 80-byte effect records (<see cref="EffectRecordState"/>, <see cref="EffectMeshes"/>)
+    // through each slot's copy of the record loader, <see cref="LoadEffectMesh"/>: flags, quad count, the vertex, index
+    // and attribute tables, the position and the colour, with the draw mode 0.
 
     /// <summary>
     /// Slot 115's routine 0x7fe2c234426e3665 (4 sites, choices 0..3): record 0 becomes state 1 with colour 128, 128, 128
@@ -777,13 +756,12 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void SetSlot115Record(int choice)
     {
-        var grey = new ScreenColor(128, 128, 128);
         switch (choice)
         {
-            case 0: SetEffectRecord(0, 1, 3, 0x8014AC20, 0x8014AD20, 0x8014ABC4, 0, 0, 0, grey); break;
-            case 1: SetEffectRecord(0, 1, 4, 0x8014AC20, 0x8014AD48, 0x8014ABE7, 0xA000, 0x7000, 0, grey); break;
-            case 2: SetEffectRecord(0, 1, 4, 0x8014AC20, 0x8014AD68, 0x8014AC03, 0, 0xE000, 0, grey); break;
-            case 3: SetEffectRecord(0, 1, 2, 0x8014AC20, 0x8014AD38, 0x8014ABD9, 0, 0, 0, grey); break;
+            case 0: LoadEffectMesh(0, 1, 3, 0x8014AC20, 0x8014AD20, 0x8014ABC4, 0, 0, 0, 128, 128, 128); break;
+            case 1: LoadEffectMesh(0, 1, 4, 0x8014AC20, 0x8014AD48, 0x8014ABE7, 0xA000, 0x7000, 0, 128, 128, 128); break;
+            case 2: LoadEffectMesh(0, 1, 4, 0x8014AC20, 0x8014AD68, 0x8014AC03, 0, 0xE000, 0, 128, 128, 128); break;
+            case 3: LoadEffectMesh(0, 1, 2, 0x8014AC20, 0x8014AD38, 0x8014ABD9, 0, 0, 0, 128, 128, 128); break;
         }
     }
 
@@ -795,16 +773,15 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void SetSlot116Record(int choice)
     {
-        var grey = new ScreenColor(128, 128, 128);
         switch (choice)
         {
-            case 0: SetEffectRecord(0, 1, 4, 0x8014A29C, 0x8014A3FC, 0x8014A21C, 0, 0, 0, grey); break;
+            case 0: LoadEffectMesh(0, 1, 4, 0x8014A29C, 0x8014A3FC, 0x8014A21C, 0, 0, 0, 128, 128, 128); break;
             case 1:
-                SetEffectRecord(1, 1, 3, 0x8014A29C, 0x8014A41C, 0x8014A238, 0, 0, 0, grey);
-                SetEffectRecord(0, 1, 4, 0x8014A29C, 0x8014A434, 0x8014A24D, 0, 0, 0, grey);
+                LoadEffectMesh(1, 1, 3, 0x8014A29C, 0x8014A41C, 0x8014A238, 0, 0, 0, 128, 128, 128);
+                LoadEffectMesh(0, 1, 4, 0x8014A29C, 0x8014A434, 0x8014A24D, 0, 0, 0, 128, 128, 128);
                 break;
-            case 2: SetEffectRecord(0, 1, 5, 0x8014A29C, 0x8014A454, 0x8014A269, 0, 0, 0, grey); break;
-            case 3: SetEffectRecord(0, 1, 2, 0x8014A29C, 0x8014A47C, 0x8014A28C, 0, 0, 0, grey); break;
+            case 2: LoadEffectMesh(0, 1, 5, 0x8014A29C, 0x8014A454, 0x8014A269, 0, 0, 0, 128, 128, 128); break;
+            case 3: LoadEffectMesh(0, 1, 2, 0x8014A29C, 0x8014A47C, 0x8014A28C, 0, 0, 0, 128, 128, 128); break;
         }
     }
 
@@ -816,7 +793,7 @@ public sealed partial class FieldOverlay
     public void SetSlot109Record(int choice)
     {
         if (choice is not (0 or 1)) return;
-        SetEffectRecord(0, 1, 4, 0x80149AE4, 0x80149B2C, 0x80149AC8, 0, choice == 0 ? -0x7000 : -0x17000, 0, new ScreenColor(128, 128, 128));
+        LoadEffectMesh(0, 1, 4, 0x80149AE4, 0x80149B2C, 0x80149AC8, 0, choice == 0 ? -0x7000 : -0x17000, 0, 128, 128, 128);
     }
 
     /// <summary>
@@ -829,7 +806,7 @@ public sealed partial class FieldOverlay
     /// Slot 98's routine 0x013ce75c5785ff33 (1 site, no arguments): record 0 becomes (state 1, count 2, 0x801494A0,
     /// 0x801494D0, 0x801494E0, words 0) with colour (96, 96, 128).
     /// </summary>
-    public void SetSlot98Record() => SetEffectRecord(0, 1, 2, 0x801494A0, 0x801494D0, 0x801494E0, 0, 0, 0, new ScreenColor(96, 96, 128));
+    public void SetSlot98Record() => LoadEffectMesh(0, 1, 2, 0x801494A0, 0x801494D0, 0x801494E0, 0, 0, 0, 96, 96, 128);
 
     /// <summary>Slot 94's 17 points (8 bytes each at 0x8014B4F0: x, y, z) and the first bytes of its 30 entries of 22 bytes (0x8014B610).</summary>
     public readonly short[,] Slot94Circle = new short[17, 3];
@@ -843,9 +820,8 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void SetSlot94Effect(FieldWorld world)
     {
-        var grey = new ScreenColor(128, 128, 128);
-        SetEffectRecord(0, 1, 2, 0x8014AEA0, 0x8014AF00, 0x8014AE84, -15360, 2048, 0, grey);
-        SetEffectRecord(1, 1, 2, 0x8014AED0, 0x8014AF00, 0x8014AE92, -47104, -32768, 0, grey);
+        LoadEffectMesh(0, 1, 2, 0x8014AEA0, 0x8014AF00, 0x8014AE84, -15360, 2048, 0, 128, 128, 128);
+        LoadEffectMesh(1, 1, 2, 0x8014AED0, 0x8014AF00, 0x8014AE92, -47104, -32768, 0, 128, 128, 128);
         world.Variables[17] = -20;
         world.Variables[18] = 24;
         for (int i = 0; i < 16; i++)
@@ -865,28 +841,27 @@ public sealed partial class FieldOverlay
     {
         if (choice is not (0 or 1)) return;
         int word = choice == 0 ? 0 : -29184;
-        var grey = new ScreenColor(128, 128, 128);
-        SetEffectRecord(0, 1, 4, 0x8014E534, 0x8014E59C, 0x8014E508, 0, word, 0, grey);
-        SetEffectRecord(1, 1, 1, 0x8014E534, 0x8014E5BC, 0x8014E524, 0, word, 0, grey);
+        LoadEffectMesh(0, 1, 4, 0x8014E534, 0x8014E59C, 0x8014E508, 0, word, 0, 128, 128, 128);
+        LoadEffectMesh(1, 1, 1, 0x8014E534, 0x8014E5BC, 0x8014E524, 0, word, 0, 128, 128, 128);
     }
-
-    /// <summary>Halfwords +0x30..+0x38 of each effect record, which slot 92's set-up fills.</summary>
-    public readonly short[,] EffectRecordHalves = new short[5, 5];
 
     /// <summary>
     /// Slot 92's routine 0x771cb24fee106358 (1 site, choice 0): for choice 0, records 0 and 1 become (state 5, count 6,
-    /// 0x8014BFD0, 0x8014C030, 0x8014BF98, words 0, 28672, 0), record 0 grey 64 and record 1 grey 128; their halfwords
-    /// +0x30.. become (3, 7, 15, 512, 256) and (3, 7, 15, 512, 0); and record 0's byte +0x4A becomes 128. Any other
+    /// 0x8014BFD0, 0x8014C030, 0x8014BF98, words 0, 28672, 0), record 0 grey 64 and record 1 grey 128; their wave
+    /// halfwords +0x30.. become (3, 7, 15, 512, 256) and (3, 7, 15, 512, 0); and record 0's draw mode (+0x4A) becomes 128. Any other
     /// choice does nothing.
     /// </summary>
     public void SetSlot92Records(int choice)
     {
         if (choice != 0) return;
-        SetEffectRecord(0, 5, 6, 0x8014BFD0, 0x8014C030, 0x8014BF98, 0, 28672, 0, new ScreenColor(64, 64, 64));
-        SetEffectRecord(1, 5, 6, 0x8014BFD0, 0x8014C030, 0x8014BF98, 0, 28672, 0, new ScreenColor(128, 128, 128));
-        short[] first = [3, 7, 15, 512, 256], second = [3, 7, 15, 512, 0];
-        for (int i = 0; i < 5; i++) { EffectRecordHalves[0, i] = first[i]; EffectRecordHalves[1, i] = second[i]; }
-        EffectRecordByte4A[0] = 128;
+        LoadEffectMesh(0, 5, 6, 0x8014BFD0, 0x8014C030, 0x8014BF98, 0, 28672, 0, 64, 64, 64);
+        LoadEffectMesh(1, 5, 6, 0x8014BFD0, 0x8014C030, 0x8014BF98, 0, 28672, 0, 128, 128, 128);
+        foreach (var mesh in (ReadOnlySpan<EffectMesh>)[EffectMeshes[0], EffectMeshes[1]])
+        {
+            mesh.WaveColumns = 3; mesh.WaveRows = 7; mesh.WaveAmplitude = 15; mesh.WaveStep = 512;
+        }
+        EffectMeshes[0].WavePhase = 256; EffectMeshes[1].WavePhase = 0;
+        EffectMeshes[0].Mode = 128;
     }
 
     // ---- slot 52's task 10, slot 90's task 1, slot 118's task 18 -----------------------------------------------------

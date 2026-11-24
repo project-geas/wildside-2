@@ -59,10 +59,14 @@ public sealed partial class FieldOverlay
 
     // ---- slot 60 (task 9) ----------------------------------------------------------------------------------------------
 
-    /// <summary>Slot 60's block at 0x8014F498: a colour (bytes +0..+2) and halfwords +4 and +6; and the words at 0x8014FDA8 and 0x8014FDAC.</summary>
+    /// <summary>
+    /// Slot 60's block at 0x8014F498: a colour (bytes +0..+2) and halfwords +4 and +6; and the word at 0x8014FDAC. The
+    /// word before it (0x8014FDA8) is the one effect_level sets in slot 60, so it is <see cref="EffectLevel"/> (a
+    /// store/load scan of both routines).
+    /// </summary>
     public ScreenColor Slot60Colour;
     public short Slot60Word4, Slot60Word6;
-    public int Slot60WordA, Slot60WordB;
+    public int Slot60WordB;
 
     /// <summary>
     /// Slot 60's toggle (0xb2e446aafb19b6a8; 2 sites, (9, 60, 6, 128, 128, 128)): a running task stops. Otherwise, when a
@@ -73,7 +77,7 @@ public sealed partial class FieldOverlay
         if (ToggleTask(task) < 0) return;
         Slot60Colour = new ScreenColor((byte)red, (byte)green, (byte)blue);
         Slot60Word4 = (short)a; Slot60Word6 = (short)b;
-        Slot60WordA = 0; Slot60WordB = 0;
+        EffectLevel = 0; Slot60WordB = 0;
     }
 
     // ---- slot 66 (task 11) ----------------------------------------------------------------------------------------------
@@ -104,19 +108,18 @@ public sealed partial class FieldOverlay
 
     // ---- slot 81 (stop) -------------------------------------------------------------------------------------------------
 
-    /// <summary>Slot 81's halfword at 0x8014C498, which its stop routine clears with <see cref="Slot81Counter"/>.</summary>
-    public short Slot81Word;
-
     /// <summary>
-    /// Slot 81's stop (0xab4e5e8949ef6eaf; 2 sites, task 4): when the task runs it stops, <see cref="Slot81Word"/> and
-    /// <see cref="Slot81Counter"/> clear and flag 1242 clears; otherwise nothing.
+    /// Slot 81's stop (0xab4e5e8949ef6eaf; 2 sites, task 4): when the task runs it stops, its latch and
+    /// <see cref="Slot81Counter"/> clear and flag 1242 clears; otherwise nothing. The latch is slot 81's halfword
+    /// 0x8014C498, the word task_start_latched_clear sets there for the same task 4, so it is <see cref="TaskLatch"/>
+    /// (a store/load scan of both routines).
     /// </summary>
     public void StopSlot81(FieldWorld world, int task)
     {
         int record = FindTask(task);
         if (record < 0) return;
         Tasks[record] = 0;
-        Slot81Word = 0; Slot81Counter = 0;
+        TaskLatch[IdIndex(task)] = 0; Slot81Counter = 0;
         world.Flags[1242] = 0;
     }
 
@@ -214,7 +217,10 @@ public sealed partial class FieldOverlay
 
     // ---- slot 114 and 116 -------------------------------------------------------------------------------------------------
 
-    /// <summary>Slot 114's words at 0x8014E60C and 0x8014E610.</summary>
+    /// <summary>
+    /// Slot 114's words at 0x8014E60C and 0x8014E610. The second is the one counter every slot 114 launcher stores
+    /// (<see cref="StartSlot114"/>, <see cref="StartCounted"/> and start_28672).
+    /// </summary>
     public int Slot114WordA, Slot114WordB;
 
     /// <summary>

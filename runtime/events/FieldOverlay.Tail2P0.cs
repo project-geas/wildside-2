@@ -108,9 +108,11 @@ public sealed partial class FieldOverlay
     }
 
 
-    /// <summary>Slot 46's globals: a word set to 24 and a byte cleared when its routine starts the task.</summary>
+    /// <summary>
+    /// Slot 46's word (0x8015476C) set to 24 when its routine starts the task. The byte the same start clears
+    /// (0x801547C1) is the tenth of <see cref="Slot46Marks"/> (a store/load scan of the start and the reset).
+    /// </summary>
     public int Slot46Word;
-    public byte Slot46Byte;
 
     /// <summary>Slot 47's global word and its 48 entries' first halfwords (16-byte entries), cleared when its toggle starts.</summary>
     public int Slot47Value;
@@ -171,20 +173,17 @@ public sealed partial class FieldOverlay
         if (record >= 0) RecordWords[record, 2] = (short)(frames / 2);
     }
 
-    /// <summary>Slot 57's global word, cleared by its toggle.</summary>
-    public int Slot57Word;
-
     /// <summary>
-    /// The slot 57 toggle(task), 5 sites: a running task stops and the global word clears; otherwise the task starts
+    /// The slot 57 toggle(task), 5 sites: a running task stops and the state word (<see cref="Slot57State"/>, 0x80152F88) clears; otherwise the task starts
     /// in the first free record with +4, +6, +8 cleared and the word cleared (no free record: the retail code clears
     /// three halfwords at address 4, which this model leaves out).
     /// </summary>
     public void ToggleSlot57Task(int task)
     {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; Slot57Word = 0; return; }
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; Slot57State = 0; return; }
         int record = StartTask(task);
         if (record < 0) return;
-        Slot57Word = 0;
+        Slot57State = 0;
         RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0;
     }
 
@@ -251,9 +250,6 @@ public sealed partial class FieldOverlay
         if (StartTask(task) < 0) return;
         Slot52Value = value; Slot52A = (short)a; Slot52B = (short)b; Slot52C = (short)c;
     }
-
-    /// <summary>Slot 80's two global halfwords, which its stop routine clears.</summary>
-    public short Slot80A, Slot80B;
 
 
     /// <summary>

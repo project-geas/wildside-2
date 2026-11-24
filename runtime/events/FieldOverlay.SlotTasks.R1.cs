@@ -343,19 +343,23 @@ public sealed partial class FieldOverlay
 
     // ---- slot 52: task 15 values (0x6aef71ccff7a3568) ------------------------------------------------------------------
 
-    /// <summary>Slot 52's task 15 globals: a phase (+0), four values (+4..+16) and the phase step (+20).</summary>
-    public int Slot52Phase, Slot52Step;
+    /// <summary>
+    /// Slot 52's task 15 globals at 0x80150B50: a phase (+0) and four values (+4..+16). The phase step after them (+20,
+    /// 0x80150B64) is the word effect_level sets in slot 52, so it is <see cref="EffectLevel"/> (a store/load scan of
+    /// both routines).
+    /// </summary>
+    public int Slot52Phase;
     public readonly int[] Slot52Values = new int[4];
 
     /// <summary>
     /// Slot 52 toggle(task, a, b, c, d) (0x6aef71ccff7a3568), 8 sites: a running task stops; otherwise the first free
-    /// record starts it with the phase 0, the four values and the step 4 (none free: nothing).
+    /// record starts it with the phase 0, the four values and the step (<see cref="EffectLevel"/>) 4 (none free: nothing).
     /// </summary>
     public void ToggleSlot52(int task, int a, int b, int c, int d)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
-        Slot52Phase = 0; Slot52Values[0] = a; Slot52Values[1] = b; Slot52Values[2] = c; Slot52Values[3] = d; Slot52Step = 4;
+        Slot52Phase = 0; Slot52Values[0] = a; Slot52Values[1] = b; Slot52Values[2] = c; Slot52Values[3] = d; EffectLevel = 4;
     }
 
     // ---- slots 15 and 33: swirl (0x33b4a07b639303da) -------------------------------------------------------------------

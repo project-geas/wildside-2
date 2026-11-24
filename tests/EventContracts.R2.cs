@@ -153,11 +153,11 @@ public partial class EventContracts
         overlay.ToggleSlot97Mode(9, 1);
         frames = 0;
         while (overlay.Slot97ObjectRampHandler(new FieldWorld(), 0)) frames++;
-        Expect(frames == 193 && overlay.ObjectWord18[0] == 193 * 2048 && overlay.Tasks[0] == 0, $"slot 97's mode 1 runs 193 frames ({frames})");
+        Expect(frames == 193 && overlay.EffectMeshes[0].Z == 193 * 2048 && overlay.Tasks[0] == 0, $"slot 97's mode 1 runs 193 frames ({frames})");
         overlay.ToggleSlot97Mode(9, 0);
-        overlay.ObjectFlags[2] = 1;
+        overlay.EffectRecordState[2] = 1;
         for (int i = 0; i < 122 + 64 + 1; i++) overlay.Slot97ObjectRampHandler(new FieldWorld(), 0);
-        Expect(overlay.RecordWords[0, 2] == 1 && overlay.ObjectBytes47[2, 0] == 256 - 128 && overlay.ObjectFlags[1] == 1 && overlay.ObjectFlags[2] == 0,
+        Expect(overlay.RecordWords[0, 2] == 1 && overlay.EffectMeshes[2].Red == 256 - 128 && overlay.EffectRecordState[1] == 1 && overlay.EffectRecordState[2] == 0,
             "mode 0's first phase darkens object 2 and swaps it for object 1");
 
         // Toggles: slot 38 writes its words when it stops too; slot 105 negates a running id; slot 81's stop.

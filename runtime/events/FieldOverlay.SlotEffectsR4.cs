@@ -316,7 +316,7 @@ public sealed partial class FieldOverlay
     }
 
     public readonly Slot57Entry[] Slot57Entries = [new(), new(), new()];
-    /// <summary>Slot 57's state word (0x80152F88: 1 after the first C0756, 2 after later ones) and two words (0x80152F8C, 0x80152F90).</summary>
+    /// <summary>Slot 57's state word (0x80152F88: 1 after the first C0756, 2 after later ones; slot 57's toggle clears it too) and two words (0x80152F8C, 0x80152F90).</summary>
     public int Slot57State, Slot57Word8C, Slot57Word90;
 
     /// <summary>

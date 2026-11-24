@@ -43,8 +43,6 @@ public sealed partial class FieldOverlay
 
     public const int DripEmitterCount = 4, DripsPerEmitter = 80;
     public readonly DripEmitter[] DripEmitters = [new(), new(), new(), new()];
-    /// <summary>Slot 43's started flag for the drips (halfword 0x8015514C).</summary>
-    public short DripStarted;
 
     /// <summary>
     /// drip_emitter_add(task, position, wind), slot 43's 0x589a9536971063bd (12 sites, task 14, each passing two script
@@ -52,13 +50,15 @@ public sealed partial class FieldOverlay
     /// free, marks it started and frees every emitter and drip (the routine also fills a table of eight directions,
     /// sine and cosine of k × 512, which the splash reads; here they are <see cref="Sine"/> and <see cref="Cosine"/>).
     /// Then the first free emitter takes the point and the wind, clears its word and lets one drip go
-    /// (<see cref="ReleaseDrip"/>). None free: nothing.
+    /// (<see cref="ReleaseDrip"/>). None free: nothing. The started flag is slot 43's halfword 0x8015514C, the word
+    /// task_stop_unlatch clears there (called with the same task, 14), so it is <see cref="TaskLatch"/>; established by a
+    /// store/load scan of both routines.
     /// </summary>
     public void AddDripEmitter(FieldWorld world, int task, short x, short y, short z, short windX, short windZ)
     {
-        if (DripStarted == 0 && StartTask(task) >= 0)
+        if (TaskLatch[IdIndex(task)] == 0 && StartTask(task) >= 0)
         {
-            DripStarted = 1;
+            TaskLatch[IdIndex(task)] = 1;
             foreach (var emitter in DripEmitters)
             {
                 emitter.Active = 0;

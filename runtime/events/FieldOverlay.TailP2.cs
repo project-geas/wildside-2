@@ -255,21 +255,14 @@ public sealed partial class FieldOverlay
     // ---- overlay objects (slots 97, 102, 107, 110, 117) -------------------------------------------------------------------
 
     /// <summary>
-    /// The flag byte (+0x00) of each 80-byte object entry of the overlay's object renderer (the task handler
-    /// 0x3e38d37db5d0bde0 in slot 97, bound outside partition 2, which skips every entry whose bit 0 is clear).
-    /// </summary>
-    public readonly byte[] ObjectFlags = new byte[ObjectCount];
-
-    /// <summary>The object table's room: in slot 97 it is 0x190 bytes (five entries) before the next overlay global.</summary>
-    public const int ObjectCount = 5;
-
-    /// <summary>
-    /// object_show(index) and object_hide(index) (39 sites, indices 0..2): set or clear bit 0 of
-    /// <see cref="ObjectFlags"/>[index]. Retail does not check the index; one outside the table faults here.
+    /// object_show(index) and object_hide(index) (39 sites, indices 0..2): set or clear bit 0 (shown) of effect record
+    /// <paramref name="index"/>'s flag byte, <see cref="EffectRecordState"/>: the "objects" are the five 80-byte effect
+    /// records that the effect mesh renderer (0x3e38d37db5d0bde0) draws, at the same addresses (a store/load scan of
+    /// both routines and the renderer). Retail does not check the index; one outside the five records faults here.
     /// </summary>
     public void ShowObject(int index, bool shown)
     {
-        if (index < 0 || index >= ObjectCount) throw new InvalidOperationException($"object {index} is outside the table of {ObjectCount}");
-        ObjectFlags[index] = (byte)(shown ? ObjectFlags[index] | 1 : ObjectFlags[index] & ~1);
+        if (index < 0 || index >= EffectRecordState.Length) throw new InvalidOperationException($"object {index} is outside the {EffectRecordState.Length} effect records");
+        EffectRecordState[index] = (byte)(shown ? EffectRecordState[index] | 1 : EffectRecordState[index] & ~1);
     }
 }

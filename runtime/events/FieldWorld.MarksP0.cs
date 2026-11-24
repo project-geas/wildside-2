@@ -82,11 +82,11 @@ public sealed partial class FieldOverlay
         Slot40Counter = 0;
     }
 
-    /// <summary>The slot 46 start: when the task is not running and a record is free it starts, with <see cref="Slot46Word"/> = 24 and <see cref="Slot46Byte"/> = 0.</summary>
+    /// <summary>The slot 46 start: when the task is not running and a record is free it starts, with <see cref="Slot46Word"/> = 24 and <see cref="Slot46Marks"/>[9] = 0.</summary>
     public void StartSlot46Task(int task)
     {
         if (FindTask(task) >= 0 || StartTask(task) < 0) return;
-        Slot46Word = 24; Slot46Byte = 0;
+        Slot46Word = 24; Slot46Marks[9] = 0;
     }
 
     /// <summary>The slot 59 toggle: a running task stops; otherwise, when a record is free and story flag 1401 is clear, it starts.</summary>
@@ -97,10 +97,14 @@ public sealed partial class FieldOverlay
         StartTask(task);
     }
 
-    /// <summary>The slot 80 stop: clears <see cref="Slot80A"/> and <see cref="Slot80B"/> and stops the task.</summary>
+    /// <summary>
+    /// The slot 80 stop: clears the effect list's started flag and count (halfwords 0x8014C9F0 and 0x8014C9F2, the
+    /// <see cref="EffectStarted"/> and <see cref="EffectCount"/> that effect_add keeps and the order check reads; a
+    /// store/load scan of the three routines) and stops the task.
+    /// </summary>
     public void StopSlot80Task(int task)
     {
-        Slot80A = 0; Slot80B = 0;
+        EffectStarted = 0; EffectCount = 0;
         StopTask(task);
     }
 

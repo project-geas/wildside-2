@@ -323,7 +323,8 @@ public sealed partial class FieldOverlay
     // ---- slot 80's actor effect list (0x953fe4c81773a5df) --------------------------------------------------------------
 
     /// <summary>
-    /// Slot 80's six effect entries (8 bytes: an actor id and three halfwords) with a started flag and a count. Its handler
+    /// Slot 80's six effect entries (8 bytes at 0x8014CC98: an actor id and three halfwords) with a started flag and a
+    /// count (halfwords 0x8014C9F0 and 0x8014C9F2, which slot 80's stop clears and its order check reads). Its handler
     /// (task 5, fingerprint 0x8fde2a4907a4e8ff) draws a GPU effect at each listed actor.
     /// </summary>
     public readonly short[] EffectActors = new short[6], EffectWord2 = new short[6], EffectWord4 = new short[6], EffectWord6 = new short[6];
@@ -436,11 +437,14 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// task_start_counted(id) (0x1d3326f2503e25b1, six launchers in slot 114 for tasks 2, 3, 8, 11, 12 and 14): starts
-    /// the id in the first free record (no check that it runs) and, when one was free, clears the task's counter word.
+    /// the id in the first free record (no check that it runs) and, when one was free, clears the counter word. All six
+    /// copies, slot 114's start (tasks 13 and 6) and its start_28672 (task 9) store the same word, 0x8014E610 (a
+    /// store/load scan of the nine routines), so it is slot 114's one named word <see cref="Slot114WordB"/>, not a
+    /// per-task word.
     /// </summary>
     public void StartCounted(int id)
     {
-        if (StartTask(id) >= 0) TaskCount2[IdIndex(id)] = 0;
+        if (StartTask(id) >= 0) Slot114WordB = 0;
     }
 
     /// <summary>

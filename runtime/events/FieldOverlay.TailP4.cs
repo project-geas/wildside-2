@@ -680,8 +680,12 @@ public sealed partial class FieldOverlay
         Array.Clear(Slot6Entries);
     }
 
-    /// <summary>Slot 26's overlay bit byte that C0260 ORs bits into (its handlers' own).</summary>
-    public byte Slot26Bits;
+    /// <summary>
+    /// The overlay bit byte C0260 ORs bits into (its handlers' own): slot 26's 0x801578E4 and slot 31's 0x80157B12, the
+    /// byte slot 31's task 6 launcher clears (<see cref="ToggleSlot31Task"/>; a store/load scan of the routines). One
+    /// owner for both, since a slot's overlay holds only that slot's copy.
+    /// </summary>
+    public byte SetBitsByte;
 
 
     /// <summary>

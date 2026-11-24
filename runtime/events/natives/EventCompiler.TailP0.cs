@@ -226,7 +226,7 @@ public sealed partial class EventCompiler
     private void Slot62ArcMark(EventNativeCall call) =>
         NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId(a[0])).MarkArc(a[1]));
 
-    /// <summary>Slot 80 stop(task), 4 sites: clears <see cref="FieldOverlay.Slot80A"/> and <see cref="FieldOverlay.Slot80B"/> and stops the task.</summary>
+    /// <summary>Slot 80 stop(task), 4 sites: clears <see cref="FieldOverlay.EffectStarted"/> and <see cref="FieldOverlay.EffectCount"/> and stops the task.</summary>
     [EventNative("slot80.stop", 0x32ed63f1e42af891)]
     private void Slot80Stop(EventNativeCall call) =>
         NativeEffect(call, 1, (world, a) => world.Overlay.StopSlot80Task(a[0]));
@@ -308,7 +308,7 @@ public sealed partial class EventCompiler
     [EventNative("slot36.pending_to_var", 0xfc4806840b845703)]
     private void Slot36PendingToVariable(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.FieldPending != 0 ? 1 : 0);
 
-    /// <summary>Slot 46 start(task), 2 sites: when the task is not running and a record is free it starts, with <see cref="FieldOverlay.Slot46Word"/> = 24 and <see cref="FieldOverlay.Slot46Byte"/> = 0.</summary>
+    /// <summary>Slot 46 start(task), 2 sites: when the task is not running and a record is free it starts, with <see cref="FieldOverlay.Slot46Word"/> = 24 and <see cref="FieldOverlay.Slot46Marks"/> = 0.</summary>
     [EventNative("slot46.start", 0x1b68cbe74c35317a)]
     private void Slot46Start(EventNativeCall call) =>
         NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot46Task(a[0]));

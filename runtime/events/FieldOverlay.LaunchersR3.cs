@@ -170,21 +170,22 @@ public sealed partial class FieldOverlay
 
     // ---- slot 65: the once task (0xa3b71a501b137413) ----------------------------------------------------------------
 
-    /// <summary>Slot 65's started halfword and the record it keeps for its handler (-1 for the null record pointer).</summary>
-    public short Slot65Started;
+    /// <summary>Slot 65's record it keeps for its handler (-1 for the null record pointer).</summary>
     public int Slot65Record = -1;
 
     /// <summary>
-    /// Slot 65's once_task(task) (5 sites, task 21): nothing while <see cref="Slot65Started"/> is set. Otherwise starts
+    /// Slot 65's once_task(task) (5 sites, task 21): nothing while the task's <see cref="TaskLatch"/> is set (slot 65's
+    /// halfword 0x8015699C, which task_stop_unlatch clears there with the same task 21; established by a store/load scan
+    /// of both routines). Otherwise starts
     /// the task in a free record and sets the halfword (none free: neither); then, either way, keeps the record (-1 for
     /// none), sets var[9] to 0 and clears the record's halfwords +0x04..+0x0A (written through the null pointer when no
     /// record was free, which is not modelled).
     /// </summary>
     public void StartSlot65Once(FieldWorld world, int task)
     {
-        if (Slot65Started != 0) return;
+        if (TaskLatch[IdIndex(task)] != 0) return;
         int record = StartTask(task);
-        if (record >= 0) Slot65Started = 1;
+        if (record >= 0) TaskLatch[IdIndex(task)] = 1;
         Slot65Record = record;
         world.Variables[9] = 0;
         if (record >= 0) for (int word = 2; word < 6; word++) RecordWords[record, word] = 0;

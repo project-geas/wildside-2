@@ -638,20 +638,14 @@ public sealed partial class FieldOverlay
         if (record >= 0 && Slot97Mode is 0 or 1) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0; }
     }
 
-    /// <summary>Words +0x14 and +0x18 of each 80-byte object entry (next to <see cref="ObjectFlags"/>); slot 97's task 9 handler moves them.</summary>
-    public readonly int[] ObjectWord14 = new int[ObjectCount], ObjectWord18 = new int[ObjectCount];
-
-    /// <summary>Bytes +0x47, +0x48 and +0x49 of each object entry, which slot 97's task 9 handler ramps together.</summary>
-    public readonly byte[,] ObjectBytes47 = new byte[ObjectCount, 3];
-
     /// <summary>
     /// Slot 97's task 9 handler (0xd014206b80c8c72b), by <see cref="Slot97Mode"/>, over its record's phase (+0x04) and
     /// counters (+0x06, +0x08). Mode 0: phase 0 waits until +0x08 passes 120, then for 64 frames lowers object 2's
-    /// three bytes +0x47..+0x49 by 2, then shows object 1, hides object 2 and goes to phase 1 with both counters 0; phase
-    /// 1 waits until +0x08 passes 60, then for 64 frames raises object 1's three bytes by 1 and adds 1024 to object 0's
-    /// +0x18 while that is below -38400, then goes to phase 2; phase 2 adds 128 to object 1's +0x14 and 32 to object 0's
-    /// for 449 frames, then goes to phase 3, which does nothing. Mode 1: object 0's +0x18 grows by 2048 for 193 frames,
-    /// then the task ends. Any other mode does nothing.
+    /// colour (+0x47..+0x49) by 2, then shows object 1, hides object 2 and goes to phase 1 with both counters 0; phase
+    /// 1 waits until +0x08 passes 60, then for 64 frames raises object 1's colour by 1 and adds 1024 to object 0's
+    /// position z (+0x18) while that is below -38400, then goes to phase 2; phase 2 adds 128 to object 1's position y (+0x14) and 32 to object 0's
+    /// for 449 frames, then goes to phase 3, which does nothing. Mode 1: object 0's position z (+0x18) grows by 2048 for 193 frames,
+    /// then the task ends. Any other mode does nothing. The objects are the effect records (<see cref="EffectMeshes"/>).
     /// </summary>
     [FieldTaskHandler("slot97.object_ramp", 0xd014206b80c8c72bul)]
     internal bool Slot97ObjectRampHandler(FieldWorld world, int record)
@@ -659,7 +653,7 @@ public sealed partial class FieldOverlay
         if (Slot97Mode == 1)
         {
             if (RecordWords[record, 3] >= 193) { Tasks[record] = 0; return false; }
-            ObjectWord18[0] += 2048;
+            EffectMeshes[0].Z += 2048;
             RecordWords[record, 3]++;
             return true;
         }
@@ -674,19 +668,19 @@ public sealed partial class FieldOverlay
                     ShowObject(1, true); ShowObject(2, false);
                     return true;
                 }
-                for (int i = 0; i < 3; i++) ObjectBytes47[2, i] -= 2;
+                { var mesh = EffectMeshes[2]; mesh.Red -= 2; mesh.Green -= 2; mesh.Blue -= 2; }
                 RecordWords[record, 3]++;
                 return true;
             case 1:
                 if (RecordWords[record, 4] < 61) { RecordWords[record, 4]++; return true; }
                 if (RecordWords[record, 3] >= 64) { RecordWords[record, 2]++; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0; return true; }
-                for (int i = 0; i < 3; i++) ObjectBytes47[1, i] += 1;
+                { var mesh = EffectMeshes[1]; mesh.Red += 1; mesh.Green += 1; mesh.Blue += 1; }
                 RecordWords[record, 3]++;
-                if (ObjectWord18[0] < -38400) ObjectWord18[0] += 1024;
+                if (EffectMeshes[0].Z < -38400) EffectMeshes[0].Z += 1024;
                 return true;
             case 2:
                 if (RecordWords[record, 3] >= 449) { RecordWords[record, 2]++; RecordWords[record, 3] = 0; return true; }
-                ObjectWord14[1] += 128; ObjectWord14[0] += 32;
+                EffectMeshes[1].Y += 128; EffectMeshes[0].Y += 32;
                 RecordWords[record, 3]++;
                 return true;
             default:
