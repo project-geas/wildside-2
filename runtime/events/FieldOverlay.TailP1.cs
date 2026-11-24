@@ -15,21 +15,15 @@ namespace Wol.Games.Wild2.Events;
 /// writes different memory in each; the task id is what selects the pair, so those words are kept per task id here
 /// (<see cref="TaskValue"/>, <see cref="TaskCount2"/>, <see cref="TaskLatch"/>). Where two launchers of one slot share
 /// a word (slot 17's tasks 18 and 19 both write one value word), keeping it per id differs from retail only while both
-/// tasks run at once.</para>
-/// <para><b>Record words.</b> A record is 16 bytes: the id at +0x00 and seven halfwords after it, which launchers fill
-/// for handlers that read their own record (<see cref="RecordWords"/>). The shake handler's <see cref="ShakeX"/> and
-/// <see cref="ShakeY"/> are its own view of halfwords +0x04 and +0x06 of the same records.</para>
+/// tasks run at once. These words have no other owner: the slot-specific launchers that latch a task the shared
+/// task_stop_unlatch clears (slot 19's angle routine, slot 40's C0236, both called with the unlatching id) use
+/// <see cref="TaskLatch"/> too, and a word a slot-specific routine shares with one launcher of another id (slot 81's
+/// counter) is that slot's named word instead.</para>
 /// </remarks>
 public sealed partial class FieldOverlay
 {
     /// <summary>The largest task id a handler table holds (the retail tables have at most 45 entries).</summary>
     public const int TaskIdLimit = 64;
-
-    /// <summary>
-    /// The halfwords of each record after its id: <c>RecordWords[record, n]</c> is the halfword at +2·n (n = 1..7; index 0
-    /// is unused because the id lives in <see cref="Tasks"/>).
-    /// </summary>
-    public readonly short[,] RecordWords = new short[TaskCount, 8];
 
     /// <summary>The value word a value launcher stores for the handler of task |id|.</summary>
     public readonly int[] TaskValue = new int[TaskIdLimit];
@@ -445,8 +439,10 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// task_start_latched_clear(id) (0xc4688c550ef369f4, slot 81, task 4): only while the task's latch is clear: starts
-    /// it in the first free record (if one was free, sets the latch), clears the task's counter word and var[9], and
-    /// clears record halfwords +0x04..+0x0A. The routine also keeps a pointer to the record for its handler.
+    /// it in the first free record (if one was free, sets the latch), clears <see cref="Slot81Counter"/> and var[9], and
+    /// clears record halfwords +0x04..+0x0A. The routine also keeps a pointer to the record for its handler. The
+    /// counter is slot 81's halfword 0x8014C72C, which the slot 81 toggle (0x8fc157a63f788f05, called there with task 7)
+    /// clears too, so it is that slot's word rather than one of the per-task words.
     /// </summary>
     public void StartLatchedClear(FieldWorld world, int id)
     {
@@ -454,7 +450,7 @@ public sealed partial class FieldOverlay
         if (TaskLatch[index] != 0) return;
         int record = StartTask(id);
         if (record >= 0) TaskLatch[index] = 1;
-        TaskCount2[index] = 0;
+        Slot81Counter = 0;
         world.Variables[9] = 0;
         if (record < 0) return;
         for (int word = 2; word <= 5; word++) RecordWords[record, word] = 0;

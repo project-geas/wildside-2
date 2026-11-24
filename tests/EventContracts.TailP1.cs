@@ -103,9 +103,10 @@ public partial class EventContracts
         overlay.StartLatched(2, 5, 6, 7);
         Expect(overlay.TaskLatch[2] == 1 && overlay.TaskValue[2] == 99 && overlay.TaskValue2[2] == 100 && overlay.RecordWords[1, 2] == 1
             && overlay.Tasks.Count(task => task == 2) == 1, "task_start_latched starts once and ignores calls while latched");
-        world.Variables[9] = 3;
+        world.Variables[9] = 3; overlay.Slot81Counter = 5;
         overlay.StartLatchedClear(world, 4);
-        Expect(overlay.TaskLatch[4] == 1 && world.Variables[9] == 0 && overlay.FindTask(4) == 2, "task_start_latched_clear latches and clears var[9]");
+        Expect(overlay.TaskLatch[4] == 1 && world.Variables[9] == 0 && overlay.Slot81Counter == 0 && overlay.FindTask(4) == 2,
+            "task_start_latched_clear latches and clears var[9] and slot 81's counter");
 
         // Cleared-word toggles and the armed start.
         world = TailWorld(0); overlay = world.Overlay;

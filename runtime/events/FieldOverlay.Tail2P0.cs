@@ -351,7 +351,10 @@ public sealed partial class FieldOverlay
     /// <summary>Slot 25's four global bytes, which its routine clears.</summary>
     public readonly byte[] Slot25Bytes = new byte[4];
 
-    /// <summary>Slot 81's global halfword, which its toggle clears when it starts the task.</summary>
+    /// <summary>
+    /// Slot 81's halfword 0x8014C72C: its toggle (0x8fc157a63f788f05) clears it when it starts the task, and so does
+    /// task_start_latched_clear (<see cref="StartLatchedClear"/>); both store to the same address.
+    /// </summary>
     public short Slot81Counter;
 
     // ---- slot 56: saving and restoring the camera (C 0xccdc5edb1cded005, 0xc7af57c9ccb21c17) --------------------------

@@ -94,11 +94,19 @@ public sealed partial class FieldOverlay
     // ---- tasks --------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The ids of the slot's 32 task records (16 bytes each, id at +0; 0 is free). Every frame each running record runs
-    /// the slot's task handler its id selects; those handlers are not implemented here.
+    /// The ids of the slot's 32 task records (16 bytes each, id at +0x00; 0 is free). Every frame each running record
+    /// runs the slot's task handler its id selects (<see cref="RunTasks"/>).
     /// </summary>
     public readonly short[] Tasks = new short[TaskCount];
     public const int TaskCount = 32;
+
+    /// <summary>
+    /// The rest of each 16-byte record, the one owner of its contents after the id: <c>RecordWords[record, n]</c> is the
+    /// halfword at +2·n (n = 1..7; index 0 is unused because the id lives in <see cref="Tasks"/>). Launchers fill them
+    /// for handlers that read their own record; every handler reads its parameters here (the shake's steps at +0x04 and
+    /// +0x06, cam_move_frames' frame counter at +0x04, cam_rotate_frames' at +0x0C, …), and none keeps a copy.
+    /// </summary>
+    public readonly short[,] RecordWords = new short[TaskCount, 8];
 
     /// <summary>The first record whose id equals <paramref name="id"/> (compared as 32-bit after sign extension), or -1.</summary>
     public int FindTask(int id) => Array.FindIndex(Tasks, task => task == id);

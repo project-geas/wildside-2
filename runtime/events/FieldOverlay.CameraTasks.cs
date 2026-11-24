@@ -14,12 +14,6 @@ namespace Wol.Games.Wild2.Events;
 /// <see cref="short"/>.</remarks>
 public sealed partial class FieldOverlay
 {
-    /// <summary>
-    /// The halfword each counting handler keeps in its own record: the frame counter of rotate_frames (record +0x0C) and
-    /// of move_frames (record +0x04).
-    /// </summary>
-    public readonly short[] TaskFrames = new short[TaskCount];
-
     /// <summary>True when the camera reaches its targets at once: either ease divisor is 1 (camera +0x08, +0x0A).</summary>
     private static bool FollowsAtOnce(FieldCamera camera) => camera.PositionEase == 1 || camera.AngleEase == 1;
 
@@ -59,7 +53,7 @@ public sealed partial class FieldOverlay
         if (RotationPending == 0)
         {
             int record = StartTask(task);
-            if (record >= 0) TaskFrames[record] = 0;
+            if (record >= 0) RecordWords[record, 6] = 0;
             RotationKeys.Clear(); RotationIndex = 0;
             startPitch = camera.PitchTarget; startYaw = camera.YawTarget; startDistance = camera.DistanceTarget;
         }
@@ -129,7 +123,7 @@ public sealed partial class FieldOverlay
         var camera = world.Camera;
         if (RotationIndex >= RotationKeys.Count) throw new InvalidOperationException("cam_rotate_frames runs with no keyframe queued");
         var key = RotationKeys[RotationIndex];
-        if (TaskFrames[record] < key.Frames)
+        if (RecordWords[record, 6] < key.Frames)
         {
             key.Pitch += key.PitchStep; key.Yaw += key.YawStep; key.Distance += key.DistanceStep;
             if (key.Pitch <= 0) { key.Pitch += 0x100000; camera.PitchApplied = (short)(camera.PitchTarget + 4096); }
@@ -137,11 +131,11 @@ public sealed partial class FieldOverlay
             camera.PitchTarget = (short)(key.Pitch >> 8);
             camera.YawTarget = (short)(key.Yaw >> 8);
             camera.DistanceTarget = (short)(key.Distance >> 8);
-            TaskFrames[record]++;
+            RecordWords[record, 6]++;
             return true;
         }
         camera.PitchTarget = key.EndPitch; camera.YawTarget = key.EndYaw; camera.DistanceTarget = key.EndDistance;
-        TaskFrames[record] = 0;
+        RecordWords[record, 6] = 0;
         if (--RotationPending != 0) { RotationIndex++; return true; }
         world.Variables[0] = 0;
         return false;
@@ -235,7 +229,7 @@ public sealed partial class FieldOverlay
         if (kind is not (0 or 1 or 2 or 3)) throw new InvalidOperationException($"cam_move_frames mode {mode} leaves its block unset");
         if ((short)frames == 0) throw new InvalidOperationException("cam_move_frames over 0 frames divides by zero");
         int record = StartTask(task);
-        if (record >= 0) TaskFrames[record] = 0;
+        if (record >= 0) RecordWords[record, 2] = 0;
         MoveStart.CopyFrom(camera.FocusTarget);
         if (kind is 0 or 2) MoveEnd.Set(camera.FocusTarget.X + (x << 8), camera.FocusTarget.Y + (y << 8), camera.FocusTarget.Z + (z << 8));
         else MoveEnd.Set(x << 8, y << 8, z << 8);
@@ -264,15 +258,15 @@ public sealed partial class FieldOverlay
     internal bool CameraMoveHandler(FieldWorld world, int record)
     {
         var camera = world.Camera;
-        bool going = TaskFrames[record] < MoveFrames;
+        bool going = RecordWords[record, 2] < MoveFrames;
         if (going)
         {
-            int f = (short)(MoveStep * TaskFrames[record]);
+            int f = (short)(MoveStep * RecordWords[record, 2]);
             if (MoveEased) f = (int)Math.Round(Math.Sin(f * Math.PI / 2048) * 4096);
             int rest = 4096 - f;
             static int Blend(int start, int end, int rest, int f) => unchecked(start * rest + end * f) / 4096;
             camera.FocusTarget.Set(Blend(MoveStart.X, MoveEnd.X, rest, f), Blend(MoveStart.Y, MoveEnd.Y, rest, f), Blend(MoveStart.Z, MoveEnd.Z, rest, f));
-            TaskFrames[record]++;
+            RecordWords[record, 2]++;
         }
         else
         {

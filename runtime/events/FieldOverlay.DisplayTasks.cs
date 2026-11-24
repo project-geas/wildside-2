@@ -11,9 +11,6 @@ public sealed partial class FieldOverlay
 {
     // ---- display.shake (C0011) -----------------------------------------------------------------------------------------
 
-    /// <summary>The step each shake record adds next frame (record halfwords +0x04 and +0x06), in pixels.</summary>
-    public readonly short[] ShakeX = new short[TaskCount], ShakeY = new short[TaskCount];
-
     /// <summary>
     /// screen_shake(task, x, y), 351 reached sites: toggles the task. Stopping puts the display offset back to 0, 0;
     /// starting stores the steps in the record.
@@ -23,20 +20,21 @@ public sealed partial class FieldOverlay
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; world.DisplayX = 0; world.DisplayY = 0; return; }
         int record = StartTask(task);
         if (record < 0) return;
-        ShakeX[record] = (short)x; ShakeY[record] = (short)y;
+        RecordWords[record, 2] = (short)x; RecordWords[record, 3] = (short)y;
     }
 
     /// <summary>
-    /// The screen_shake handler: the low bytes of the record's steps are added to the display offset's bytes (wrapping)
-    /// and both steps change sign, so the picture jumps between two positions until the task is stopped.
+    /// The screen_shake handler: the low bytes of the record's steps (+0x04 x, +0x06 y, in pixels) are added to the
+    /// display offset's bytes (wrapping) and both steps change sign, so the picture jumps between two positions until the
+    /// task is stopped.
     /// </summary>
     [FieldTaskHandler("display.shake", 0x0b6250dc2fc49812ul)]
     internal bool ShakeHandler(FieldWorld world, int record)
     {
-        world.DisplayX = (sbyte)(world.DisplayX + ShakeX[record]);
-        world.DisplayY = (sbyte)(world.DisplayY + ShakeY[record]);
-        ShakeX[record] = (short)-ShakeX[record];
-        ShakeY[record] = (short)-ShakeY[record];
+        world.DisplayX = (sbyte)(world.DisplayX + RecordWords[record, 2]);
+        world.DisplayY = (sbyte)(world.DisplayY + RecordWords[record, 3]);
+        RecordWords[record, 2] = (short)-RecordWords[record, 2];
+        RecordWords[record, 3] = (short)-RecordWords[record, 3];
         return true;
     }
 
