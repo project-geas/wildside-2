@@ -273,6 +273,7 @@ public partial class EventContracts : Node
         Rejects(Main().At("sub").B(0x01).To("sub"), EventFault.BadTarget, Code.Start, 0x01, "a recursive call");
         var into = Main().B(0x0B).Var(0).To("loop").B(0x09).To("body").At("loop").B(0x0C).Imm(1).To("exit").At("body").B(0x00).At("exit").B(0x00);
         Rejects(into, EventFault.BadTarget, Code.Start + 10, 0x0C, "a jump into a loop body from outside");
+        ActorChecks();
         RegistryChecks();
         return _checks;
     }
