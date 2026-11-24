@@ -322,4 +322,31 @@ public sealed partial class EventCompiler
         uint data4 = Address(0x0C, 0x28), data8 = Address(0x3C, 0x40), dataC = Address(0x48, 0x4C);
         NativeEffect(call, 0, (world, _) => world.Overlay.SetSlot104Object(world, data4, data8, dataC));
     }
+
+    /// <summary>C0508(task, word, a, b, c) (slot 61, 2 sites): see <see cref="FieldOverlay.StartParticleField"/> over <see cref="FieldOverlay.Slot61Field"/>.</summary>
+    [EventNative("slot61.particle_field", 0x89443a9b7d6c10e8)]
+    private void Slot61ParticleField(EventNativeCall call) => NativeEffect(call, 5, (world, a) =>
+        world.Overlay.StartParticleField(world.Overlay.Slot61Field, negateRunning: false, a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>C0611(task, word, a, b, c) (slot 39, 1 site): see <see cref="FieldOverlay.StartParticleField"/> over <see cref="FieldOverlay.Slot39Field"/>.</summary>
+    [EventNative("slot39.particle_field", 0xdb8ed4e87325cb3b)]
+    private void Slot39ParticleField(EventNativeCall call) => NativeEffect(call, 5, (world, a) =>
+        world.Overlay.StartParticleField(world.Overlay.Slot39Field, negateRunning: true, a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>
+    /// C0632(task, data) (slot 45, 1 site): see <see cref="FieldOverlay.StartSlot45Task"/>; the eight bytes are at a
+    /// script address (expression 0x15), and one outside the slot's valid image is rejected.
+    /// </summary>
+    [EventNative("slot45.data_task", 0xb207eb8663daefb8)]
+    private void Slot45DataTask(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) =>
+        {
+            int offset = EventSlot.OffsetOf((ushort)a[1]);
+            if (offset < EventSlot.ScriptStart || offset + 8 > slot.ValidLength)
+                throw new InvalidOperationException($"C0632: data {a[1]:X4} lies outside slot {slot.Index}'s valid image");
+            world.Overlay.StartSlot45Task(a[0], slot.Image.Span.Slice(offset, 8));
+        });
+    }
 }

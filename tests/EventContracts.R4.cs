@@ -155,5 +155,17 @@ public partial class EventContracts
         world = R4World(); world.Leader.Position.Y = -40 * 256 - 3;
         world.StartFieldState54(); world.FieldState56 = 1; world.StartFieldState54();
         Expect(world is { FieldState54: 1, FieldState56: 1, FieldState58: -3072, FieldState5A: -40 }, "the +0x54 block is filled once");
+
+        // The particle field launchers: slot 39's copy negates a running id, slot 61's stops it.
+        overlay = new FieldOverlay();
+        overlay.Slot39Field.Entries[47] = 5;
+        overlay.StartParticleField(overlay.Slot39Field, true, 9, 86, 1, 2, 3);
+        Expect(overlay.Tasks[0] == 9 && overlay.Slot39Field is { Word: 86, C: 3 } && overlay.Slot39Field.Entries[47] == 0, "a particle field starts with its parameters");
+        overlay.StartParticleField(overlay.Slot39Field, true, 9, 86, 1, 2, 3);
+        overlay.StartParticleField(overlay.Slot61Field, false, 23, 20, 0, 0, 0);
+        overlay.StartParticleField(overlay.Slot61Field, false, 23, 20, 0, 0, 0);
+        Expect(overlay.Tasks[0] == -9 && overlay.Tasks[1] == 0, "a running field is negated in slot 39 and stopped in slot 61");
+        overlay.StartSlot45Task(17, [1, 2, 3, 4, 5, 6, 7, 8]);
+        Expect(overlay.Tasks[1] == 17 && overlay.RecordWords[1, 2] == 32 && overlay.Slot45Data[7] == 8 && overlay.Slot45Words[0] == 12544, "slot 45's task copies its data");
     }
 }

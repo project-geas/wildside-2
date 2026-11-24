@@ -399,6 +399,55 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
+    /// A particle field's launcher state, the same routine linked into two slots with different pool sizes: the first
+    /// halfword of each pool entry, a word and three halfwords. Slot 61 (C0508): 192
+    /// 16-byte entries at 0x801556F8, the word at 0x801556F0 and the halfwords at 0x801564F8. Slot 39
+    /// (C0611): 48 12-byte entries at 0x801578A0, 0x80157898 and 0x80157AE8.
+    /// </summary>
+    public sealed class ParticleField(int entries)
+    {
+        public readonly short[] Entries = new short[entries];
+        public int Word;
+        public short A, B, C;
+    }
+
+    public readonly ParticleField Slot61Field = new(192), Slot39Field = new(48);
+
+    /// <summary>
+    /// The particle field launcher(task, word, a, b, c): when the task runs, slot 61's copy stops it, while slot 39's
+    /// writes the negated id into its record (the handler still runs, with a negative id; how it winds down is its
+    /// own). Otherwise, when a record is free, starts the task, frees the pool's entries and stores the word and the
+    /// three halfwords. None free: nothing. Slot 61: (23, 20, 0, 0, 0) twice; slot 39: (9, 86, 0, 0, 0).
+    /// </summary>
+    public void StartParticleField(ParticleField field, bool negateRunning, int task, int word, int a, int b, int c)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = negateRunning ? (short)-task : (short)0; return; }
+        if (StartTask(task) < 0) return;
+        Array.Clear(field.Entries);
+        field.Word = word; field.A = (short)a; field.B = (short)b; field.C = (short)c;
+    }
+
+    /// <summary>Slot 45's eight bytes copied from the script (0x80154478..) and the four halfwords after them (+0x10: 12544, then 0).</summary>
+    public readonly byte[] Slot45Data = new byte[8];
+    public readonly short[] Slot45Words = new short[4];
+
+    /// <summary>
+    /// C0632(task, data) (slot 45, 1 site: task 17 and a script address): stops the task when it runs. Otherwise
+    /// starts it in a free record with +0x04 = 32 and +0x06..+0x0E cleared and, whether or not a record was free, copies
+    /// eight bytes from the script address into <see cref="Slot45Data"/> and sets the halfwords to 12544, 0, 0, 0.
+    /// </summary>
+    public void StartSlot45Task(int task, ReadOnlySpan<byte> data)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        data[..8].CopyTo(Slot45Data);
+        Slot45Words[0] = 12544; Slot45Words[1] = Slot45Words[2] = Slot45Words[3] = 0;
+        if (record < 0) return;
+        RecordWords[record, 2] = 32;
+        for (int word = 3; word < 8; word++) RecordWords[record, word] = 0;
+    }
+
+    /// <summary>
     /// The handler of slot 35's light task (task 11, started by <see cref="StartSlot35Light"/>). Every frame it draws,
     /// between the two points P0 and P1 of <see cref="Slot35LightPoints"/>: a white line (255, 255, 255 at both ends),
     /// then a glow of four quads, two on each side (x + 4s and x + 8s for s = +1, then -1, map units): the inner quad
