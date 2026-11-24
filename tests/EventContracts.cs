@@ -241,15 +241,9 @@ public partial class EventContracts : Node
         Expect(world.Variables[0] == 10, "arg1 - arg0 = 40 - 30: arguments in push order, captured at the push");
         Expect(world.Variables[1] == 40 && world.Variables[2] == 30 && world.Variables[9] == 1, "frames nest; a plain call shares its caller's frame");
 
-        // Decoded but not implemented: the opcode compiles, is listed, and faults the program when it runs.
+        // Command cells and unresolved natives.
         var command = EventCompiler.Compile(Main().Set(c => c.Imm(3), c => c.B(0x22).Imm(-2)).B(0x00).Slot());
-        Expect(command.Pending.Single().What == "write to a command cell" && command.Pending.Single().Offset == Code.Start,
-            "a write to a negative cell of 0x22 is listed as a pending command");
-        var faulting = new FlowRuntime<FieldWorld, EventCommand>(new FieldWorld(), command.Programs, new Stage());
-        faulting.Start(0);
-        try { faulting.Drain(); Expect(false, "a pending instruction faults when it runs"); }
-        catch (InvalidOperationException error) { Expect(error.Message.Contains("+0x00100 opcode 0x08"), "the fault names the instruction: " + error.Message); }
-        Expect(faulting.Status(0) == FlowStatus.Faulted, "the program is faulted");
+        Expect(command.Pending.Count == 0, "a write to a negative cell of 0x22 compiles to a command");
         var native = EventCompiler.Compile(Main().B(0x12).H(0x6800).H(0x8014).B(2).Imm(1).Var(0).Set(c => c.B(0x11), c => c.Var(1)).B(0x00).Slot());
         Expect(native.UnresolvedNatives.Single() == new EventNativeSite(7, Code.Start, 0x80146800), "an unbound native call is unresolved, keyed by slot and address");
 
@@ -270,6 +264,8 @@ public partial class EventContracts : Node
         Rejects(Main().At("sub").B(0x01).To("sub"), EventFault.BadTarget, Code.Start, 0x01, "a recursive call");
         var into = Main().B(0x0B).Var(0).To("loop").B(0x09).To("body").At("loop").B(0x0C).Imm(1).To("exit").At("body").B(0x00).At("exit").B(0x00);
         Rejects(into, EventFault.BadTarget, Code.Start + 10, 0x0C, "a jump into a loop body from outside");
+        ActorChecks();
+        ScreenSoundSceneChecks();
         RegistryChecks();
         MessageChecks();
         return _checks;

@@ -109,8 +109,7 @@ public sealed partial class EventCompiler
     /// <remarks>
     /// A write to a negative cell of bank 0x22, 0x26 or 0x2A is not a store: <c>cell26[-1] = var[0]</c> is followed by a
     /// test of the result register (slot 0 +0x0AFA), and slot 2 +0x19FD writes <c>cell22[-2]</c> = 0, 1, 2, 3, 4, 5 in
-    /// a row, which only makes sense as six commands. These writes compile as not implemented until their meaning is
-    /// established.
+    /// a row, which only makes sense as six commands. They compile to <see cref="CommandCell"/>.
     /// </remarks>
     private Action<FieldWorld, int>? Destination()
     {
@@ -125,7 +124,7 @@ public sealed partial class EventCompiler
             case 0x22: case 0x26: case 0x28: case 0x2A:
             {
                 var index = Expression(1);
-                if (tag != 0x28 && index.Constant is < 0) return null;
+                if (tag != 0x28 && index.Constant is int command and < 0) return CommandCell(tag, command);
                 var bank = CellBank(tag); var cell = index.Evaluate;
                 bool commands = tag != 0x28;
                 string where = $"STGEVT slot {Slot.Index} +0x{_at:X5}";
