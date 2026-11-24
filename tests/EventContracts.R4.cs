@@ -141,5 +141,19 @@ public partial class EventContracts
         Expect(overlay.Tasks[1] == 10 && overlay.Slot97Word2090 == 480, "slot 97's task sets its halfword");
         world.DisplayX = 3; overlay.ToggleSlot31Shake(world, 16); overlay.ToggleSlot31Shake(world, 16);
         Expect(overlay.Tasks[2] == 0 && world.DisplayX == 0, "stopping slot 31's shake recentres the display");
+
+        // Slot 57's start, slot 30's glide and the field state +0x54 block.
+        overlay = new FieldOverlay();
+        overlay.StartSlot57(); overlay.Slot57Entries[0].Word1C = 1; overlay.StartSlot57();
+        Expect(overlay.Slot57State == 2 && overlay.Slot57Entries[0].Word1C == 1 && overlay.Slot57Entries[2].Word1E == 1024 && overlay.Slot57Word8C == 160,
+            "slot 57 initialises its entries only the first time");
+        overlay.SetSlot30Glide(76, 10, -2, 100, 40, 1000);
+        Expect(overlay is { Slot30GlideX: 2560, Slot30GlideZ: 25600, Slot30GlideCurrentZ: 25600, Slot30GlideSpeed: 1000, Slot30GlideFrames: 20 },
+            "the glide's frame count is the z distance over the speed's whole part");
+        overlay.SetSlot30Glide(76, 0, 0, 0, 0, 3);
+        Expect(overlay.Slot30GlideSpeed == 256, "a glide speed below 257 becomes 256");
+        world = R4World(); world.Leader.Position.Y = -40 * 256 - 3;
+        world.StartFieldState54(); world.FieldState56 = 1; world.StartFieldState54();
+        Expect(world is { FieldState54: 1, FieldState56: 1, FieldState58: -3072, FieldState5A: -40 }, "the +0x54 block is filled once");
     }
 }

@@ -308,6 +308,96 @@ public sealed partial class FieldOverlay
         Array.Clear(Slot97Words1920);
     }
 
+    /// <summary>One of slot 57's three 36-byte entries (0x80152F94): halfword +0x02, words +0x04 and +0x08, halfwords +0x1C and +0x1E.</summary>
+    public sealed class Slot57Entry
+    {
+        public short Word2, Word1C, Word1E;
+        public int Word4, Word8;
+    }
+
+    public readonly Slot57Entry[] Slot57Entries = [new(), new(), new()];
+    /// <summary>Slot 57's state word (0x80152F88: 1 after the first C0756, 2 after later ones) and two words (0x80152F8C, 0x80152F90).</summary>
+    public int Slot57State, Slot57Word8C, Slot57Word90;
+
+    /// <summary>
+    /// C0756() (slot 57, 1 site): the first time (state 0) the three entries get +0x1C = 4096, +0x1E = 1024 and the rest
+    /// 0, and the state becomes 1; later calls set the state to 2. Then the two words become 160 and 0. Their meaning
+    /// is not established.
+    /// </summary>
+    public void StartSlot57()
+    {
+        if (Slot57State == 0)
+        {
+            foreach (var entry in Slot57Entries) { entry.Word1C = 4096; entry.Word1E = 1024; entry.Word2 = 0; entry.Word4 = 0; entry.Word8 = 0; }
+            Slot57State = 1;
+        }
+        else Slot57State = 2;
+        Slot57Word8C = 160; Slot57Word90 = 0;
+    }
+
+    /// <summary>The word slot 97's second toggle (C0587) sets when it starts its task (0x80152520).</summary>
+    public int Slot97Word2520;
+
+    /// <summary>
+    /// C0587(task) (slot 97, 1 site, task 19): stops the task when it runs. Otherwise starts it in a free record with
+    /// its halfword +0x04 cleared, and sets <see cref="Slot97Word2520"/> to 0xFF00 whether or not a record was free (the
+    /// retail routine then clears +0x04 past the table, which is not modelled).
+    /// </summary>
+    public void StartSlot97Fade(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Slot97Word2520 = 0xFF00;
+        if (record >= 0) RecordWords[record, 2] = 0;
+    }
+
+    /// <summary>
+    /// Slot 30's glide parameters (0x80156B80): an id (+0x00), a start point in field units (+0x04..+0x0C, the first
+    /// point shifted left by 8), the current z (+0x1C), a frame count (+0x24: the points' distance along z in map units
+    /// divided by the speed's whole part), +0x28 (0), the speed (+0x2C, at least 256: 1/256 map units per frame) and
+    /// +0x30 (6144). Which handler reads them is not established.
+    /// </summary>
+    public int Slot30GlideId, Slot30GlideX, Slot30GlideY, Slot30GlideZ, Slot30GlideCurrentZ, Slot30GlideFrames, Slot30Glide28, Slot30GlideSpeed, Slot30Glide30;
+
+    /// <summary>
+    /// C0704(id, from, to, unused, speed) (slot 30, 1 site: (76, two script addresses of three 32-bit map coordinates,
+    /// 15, a computed speed)): fills the glide parameters; the fourth argument is not read. Established from the
+    /// routine's code (the user's allowed last resort).
+    /// </summary>
+    public void SetSlot30Glide(int id, int fromX, int fromY, int fromZ, int toZ, int speed)
+    {
+        Slot30GlideId = id;
+        Slot30GlideX = fromX << 8; Slot30GlideY = fromY << 8; Slot30GlideZ = fromZ << 8;
+        Slot30GlideSpeed = speed < 257 ? 256 : speed;
+        Slot30Glide30 = 6144; Slot30Glide28 = 0;
+        Slot30GlideFrames = Math.Abs(toZ - fromZ) / (Slot30GlideSpeed >> 8);
+        Slot30GlideCurrentZ = Slot30GlideZ;
+    }
+
+    /// <summary>
+    /// Slot 104's object descriptor (0x8014C8F8): an active byte, a count, three addresses of the slot's data, two words,
+    /// a 16.16 scale-like word and a colour. Filled by C0723 through the slot's descriptor helper; which handler draws it
+    /// is not established.
+    /// </summary>
+    public byte Slot104Active, Slot104Byte4A;
+    public short Slot104Count;
+    public uint Slot104Data4, Slot104Data8, Slot104DataC;
+    public int Slot104Word10, Slot104Word14, Slot104Word18;
+    public ScreenColor Slot104Colour;
+
+    /// <summary>
+    /// C0723() (slot 104, 1 site): var[17] = 0 and var[18] = 32, then the descriptor becomes active with count 20, the
+    /// three data addresses the routine builds (0x8014C808, 0x8014CB20 and 0x8014C300 in the retail slot), words 0, 0
+    /// and 0x40000, colour (128, 128, 128) and +0x4A cleared. Established from the routine's code.
+    /// </summary>
+    public void SetSlot104Object(FieldWorld world, uint data4, uint data8, uint dataC)
+    {
+        world.Variables[17] = 0; world.Variables[18] = 32;
+        Slot104Active = 1; Slot104Count = 20; Slot104Data4 = data4; Slot104Byte4A = 0;
+        Slot104Data8 = data8; Slot104DataC = dataC; Slot104Word10 = 0; Slot104Word14 = 0; Slot104Word18 = 0x40000;
+        Slot104Colour = new ScreenColor(128, 128, 128);
+    }
+
     /// <summary>
     /// The handler of slot 35's light task (task 11, started by <see cref="StartSlot35Light"/>). Every frame it draws,
     /// between the two points P0 and P1 of <see cref="Slot35LightPoints"/>: a white line (255, 255, 255 at both ends),

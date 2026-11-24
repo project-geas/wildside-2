@@ -74,4 +74,27 @@ public sealed partial class FieldWorld
         RenderPointAY = (short)y; RenderPointAX = (short)RenderAnchorX[0]; RenderPointAZ = (short)anchorZ;
         return anchorZ;
     }
+
+    /// <summary>
+    /// Game-state byte G+0x96C. Slot 0's C0588 sets it to 99 and C0657 to 4 (one site each); its meaning is not
+    /// established.
+    /// </summary>
+    public byte GameByte96C;
+
+    /// <summary>
+    /// Field state (G+0x818) halfwords +0x54, +0x56, +0x58 and +0x5A, which C0514 fills once. Their meaning is not
+    /// established (a mode, a step, a speed-like -3072 and a height are what the values look like).
+    /// </summary>
+    public short FieldState54, FieldState56, FieldState58, FieldState5A;
+
+    /// <summary>
+    /// C0514() (slot 35, 2 sites): when <see cref="FieldState54"/> is 0, sets it to 1, <see cref="FieldState56"/> to 8,
+    /// <see cref="FieldState5A"/> to the leader's height in whole map units (y / 256 toward zero) and
+    /// <see cref="FieldState58"/> to -3072. Established from the routine's code (the user's allowed last resort).
+    /// </summary>
+    public void StartFieldState54()
+    {
+        if (FieldState54 != 0) return;
+        FieldState54 = 1; FieldState56 = 8; FieldState5A = (short)(Leader.Position.Y / 256); FieldState58 = -3072;
+    }
 }

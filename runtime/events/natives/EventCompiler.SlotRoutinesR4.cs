@@ -249,4 +249,77 @@ public sealed partial class EventCompiler
     /// <summary>C0470(x, y, z) (slot 112, 2 sites): see <see cref="FieldWorld.PlaceRenderPointA"/>; its value goes to the result register.</summary>
     [EventNative("render.place_point_a", 0x1cde806356e737dc)]
     private void RenderPlacePointA(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointA(a[0], a[1], a[2]));
+
+    /// <summary>C0588() (slot 0, 1 site): <see cref="FieldWorld.GameByte96C"/> = 99.</summary>
+    [EventNative("game.byte_96c_99", 0x81d1423f436f9c7b)]
+    private void GameByte96C99(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.GameByte96C = 99);
+
+    /// <summary>C0657() (slot 0, 1 site): <see cref="FieldWorld.GameByte96C"/> = 4.</summary>
+    [EventNative("game.byte_96c_4", 0xe12b5b7bab5d6f11)]
+    private void GameByte96C4(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.GameByte96C = 4);
+
+    /// <summary>C0578() (slot 27, 1 site): the field colour (<see cref="FieldWorld.FieldRed"/>…, G+0x818 block +0x29..+0x2B) becomes black.</summary>
+    [EventNative("field.colour_black", 0x670157c8f79ce213)]
+    private void FieldColourBlack(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.FieldRed = world.FieldGreen = world.FieldBlue = 0);
+
+    /// <summary>C0649(n) (slot 47, 1 site): the routine is empty (it adjusts the stack and returns); the call does nothing.</summary>
+    [EventNative("slot47.nothing", 0x82e3d931ba8c98e4)]
+    private void Slot47Nothing(EventNativeCall call) => NativeEffect(call, 0, (_, _) => { });
+
+    /// <summary>C0647(task) (slot 14, 1 site): <see cref="FieldOverlay.StartSeeded"/> with +0x04 = 0.</summary>
+    [EventNative("slot14.task", 0x400d5cdf3e56a266)]
+    private void Slot14Task(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSeeded(a[0], 0));
+
+    /// <summary>C0624() (slot 15, 1 site): actor 59's <see cref="FieldActor.ShadeCode"/> (model +0x07) becomes 0.</summary>
+    [EventNative("slot15.actor59_shade_code", 0x656785f2a472a50c)]
+    private void Slot15ShadeCode(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Actor(59).ShadeCode = 0);
+
+    /// <summary>C0756() (slot 57, 1 site): see <see cref="FieldOverlay.StartSlot57"/>.</summary>
+    [EventNative("slot57.start", 0x4bd639333f8f9d86)]
+    private void Slot57Start(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.StartSlot57());
+
+    /// <summary>C0514() (slot 35, 2 sites): see <see cref="FieldWorld.StartFieldState54"/>.</summary>
+    [EventNative("field.state_54_start", 0xe9e69e39e7c11353)]
+    private void FieldState54Start(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.StartFieldState54());
+
+    /// <summary>C0587(task) (slot 97, 1 site): see <see cref="FieldOverlay.StartSlot97Fade"/>.</summary>
+    [EventNative("slot97.fade_task", 0x458b5cc5079ce2a8)]
+    private void Slot97FadeTask(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot97Fade(a[0]));
+
+    /// <summary>
+    /// C0704(id, from, to, unused, speed) (slot 30, 1 site): see <see cref="FieldOverlay.SetSlot30Glide"/>. The points
+    /// are three 32-bit words at script addresses (expression 0x15); one outside the slot's valid image is rejected.
+    /// </summary>
+    [EventNative("slot30.glide", 0x690d43a766105185)]
+    private void Slot30Glide(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 5, (world, a) =>
+        {
+            int from = Point(a[1]), to = Point(a[2]);
+            var image = slot.Image.Span;
+            world.Overlay.SetSlot30Glide(a[0], BinaryPrimitives.ReadInt32LittleEndian(image[from..]), BinaryPrimitives.ReadInt32LittleEndian(image[(from + 4)..]),
+                BinaryPrimitives.ReadInt32LittleEndian(image[(from + 8)..]), BinaryPrimitives.ReadInt32LittleEndian(image[(to + 8)..]), a[4]);
+        });
+
+        int Point(int address)
+        {
+            int offset = EventSlot.OffsetOf((ushort)address);
+            if (offset < EventSlot.ScriptStart || offset + 12 > slot.ValidLength)
+                throw new InvalidOperationException($"C0704: point {address:X4} lies outside slot {slot.Index}'s valid image");
+            return offset;
+        }
+    }
+
+    /// <summary>
+    /// C0723() (slot 104, 1 site): see <see cref="FieldOverlay.SetSlot104Object"/>. The three data addresses are those
+    /// the routine builds with lui/addiu pairs at +0x0C/+0x28, +0x3C/+0x40 and +0x48/+0x4C, read when the call is compiled.
+    /// </summary>
+    [EventNative("slot104.object", 0x2892ebed7f7b3f71)]
+    private void Slot104Object(EventNativeCall call)
+    {
+        uint Address(uint lui, uint addiu) => EventSlot.Base + (uint)Slot.BuiltAddress(call.Address + lui, call.Address + addiu, 0);
+        uint data4 = Address(0x0C, 0x28), data8 = Address(0x3C, 0x40), dataC = Address(0x48, 0x4C);
+        NativeEffect(call, 0, (world, _) => world.Overlay.SetSlot104Object(world, data4, data8, dataC));
+    }
 }
