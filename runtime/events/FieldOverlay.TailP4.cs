@@ -27,6 +27,8 @@ public sealed partial class FieldOverlay
         public readonly int[] Phase = new int[2];
         public int ScaleX, ScaleY, ScaleZ, Radius;
         public short Word2E;
+        /// <summary>+0x2C: the curtain's wave angle, which the handler (<see cref="RingHandler"/>) lowers by 110 a frame; the launcher leaves it.</summary>
+        public short Word2C;
     }
 
     public readonly ActorRing Ring = new();
