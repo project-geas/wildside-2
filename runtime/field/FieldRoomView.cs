@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Scenes.Field;
 
 namespace Wol.Games.Wild2.Runtime.Field;
 
@@ -15,8 +17,11 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// walls (seen from behind) left out. Depth is a depth buffer, not the GPU's ordering table. Opaque untextured flat
 /// primitives are not drawn (<see cref="IsMarker"/>).
 /// </summary>
-public partial class FieldRoomView : Node3D
+public partial class FieldRoomView : Node3D, IFieldRoom
 {
+    /// <summary>Where the rooms come from: the field number opcode 0x0D names, decoded by <see cref="RetailContent.Room"/>.</summary>
+    public RetailContent? Content { get; set; }
+
     /// <summary>Godot units per field unit.</summary>
     public const float UnitScale = 1f / 64f;
     private const string ShaderInclude = "res://runtime/field/FieldRoom.gdshaderinc";
@@ -25,6 +30,32 @@ public partial class FieldRoomView : Node3D
 
     /// <summary>The room shown, or null.</summary>
     public FieldRoom? Room { get; private set; }
+
+    /// <summary>
+    /// The field host's room seam (opcode 0x0D): a field number loads and shows that field's room; an entry without one
+    /// keeps the room. The host places the leader and hands the room to the actors.
+    /// </summary>
+    public void Enter(in FieldEntry entry)
+    {
+        if (entry.Field is not int field) return;
+        if (Content == null) throw new System.InvalidOperationException($"field {field} is entered, but the room view has no installation to read it from.");
+        SetRoom(Content.Room(field));
+    }
+
+    /// <summary>Opcode 0x21. The room's tile animations are not decoded yet: the request is not shown.</summary>
+    public void SetTileAnimation(in TileAnimation animation) { }
+
+    /// <summary>Opcode 0x20. The room's marker table (resource 203) is not decoded yet: the request does nothing.</summary>
+    public void UseMarker(in FieldMarker marker) { }
+
+    /// <summary>A colour-table edit. The room's colour rows are uploaded once with the room; edits are not applied yet.</summary>
+    public void EditClut(in ClutEdit edit) { }
+
+    /// <summary>
+    /// The ground height under a point. The room's collision is not decoded yet, so the point's own height is
+    /// returned: a script that settles an actor on the ground leaves it where it stands.
+    /// </summary>
+    public int GroundHeight(int x, int y, int z, int mode) => y;
 
     /// <summary>A field-space point in this node's space.</summary>
     public static Vector3 Place(float x, float y, float z) => new Vector3(x, -y, -z) * UnitScale;

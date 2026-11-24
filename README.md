@@ -21,7 +21,7 @@ volume. New Game asks its question, then plays the opening movie from disc 1 thr
 which reads the installed raw sectors directly (Start skips it), then CHARACTER SELECT: the cards of Ashley, Brad and
 Lilka on a turning ring over its background, all decoded from UTIL.OVR's picture pack (a palette and an LZSS 8-bit
 picture each). The chosen character's prologue start (event slot 70, 24 or 1, with its scenario words, read from
-WILDARM2.EXE) is the title sequence's result, which the field starts. Load goes no further yet. The title, menu and
+WILDARM2.EXE) is the title sequence's result, and the field takes over with that slot. Load goes no further yet. The title, menu and
 character select match retail footage.
 
 ## Build
@@ -130,9 +130,32 @@ through `IFieldRoom`, `IFieldActors`, `IFieldCamera` and `IFieldSound`; actor sp
 camera nodes under `Stage`. `MessageWindow` presents 0x06 and 0x04 with the footage's timings; windows and the gothic
 font are drawn by `scenes/WindowArt.cs`, which the start menu shares.
 
+Opcode 0x0D with a field loads its room, empties the actor table but for the leader, places the leader and points the
+camera at the entry point; with another slot, that slot's programs take over once the running step ends (slot 70
+hands over to slot 23 at field 7). Opcode 0x1E is a battle request (an enemy formation of WILDARM2.EXE), reported by
+`BattleRequested` and not handled yet.
+
+`scenes/field/FieldScene.cs` is the field as the game runs it: the host with `FieldRoomView` (`IFieldRoom`),
+`FieldCameraRig` (`IFieldCamera`, which also projects the sprites and the message anchors), `FieldActors`
+(`IFieldActors`) and the game screens opcode 0x16 opens over it. After CHARACTER SELECT the title sequence hands over to
+it: `FieldWorld.BeginPrologue(start)`, the retail default names (`gameplay/field/DefaultNames.cs`, SYS/UTIL.OVR's name
+table: eight characters, text code 05 n, and thirteen people, text code 0A n), and `FieldHost.Load` of the prologue's
+slot.
+
+- `FieldActors` keeps one `ActorSprite` per actor at its projected foot point, scaled as a field unit at its depth,
+  and owns the motion clocks (one step a game frame). A record's motion is its P2 word +0x04; a motion played with a
+  facing is a group of five sequences (directions 0, 2, 4, 6, 8 seen from the camera), mirrored for 10, 12 and 14; the
+  leader stands in its record's 16 facings. Opcode 0x0E -4 waits for a holding key or the first wrap.
+- The name entry (opcode 0x16 screen 0, var[2] = n × 16 + bank: bank 0 a character, 4 a person) is
+  `gameplay/field/NameEntry.cs` (rules) and `scenes/field/NameEntryScreen.cs` (the three windows, the face from
+  `SYS/SY0.BIN`'s system pictures, the letter grid and the ←, →, RESET and OK buttons, laid out from the footage). OK
+  stores the name in `FieldWorld.CharacterNames` or `FieldWorld.Names`.
+
 ```sh
-# Slot 70 from its init through the truck briefing's first five windows on recording seams, timed against the
-# footage; --capture=DIR (on a rendering display) saves the first window's first page.
+# The game's field on slot 70: the truck drive, the briefing's windows, Musketeer B's name entry (default kept) and the
+# reprimand, timed against the footage, until Ashley's chapter stops (FIELD_STOP: the camp's camera path routine, slot
+# 70 +0x1C5F, is not implemented). --capture=DIR (on a rendering display) saves the first window with the truck, its
+# actors and the camera, the name entry, and the frame where the run stops.
 godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
 ```
@@ -179,8 +202,9 @@ character and its pose. The decoders are in `gameplay/field/`; how each fact was
   villagers, Merrill and the dog, as a puppy and grown; its bank 4: Brad, Ashley, Lilka and Tim as NPCs).
 - `ActorMotionBanks` resolves a motion: banks 0–4 the room's, 10–16 the character record's shared sets, 19 the
   leader's own set. `SpriteMotionClock` plays a sequence.
-- `scenes/field/ActorSprite.cs` draws a motion as the GPU does (two affine triangles per part, no filtering, colour
-  0 transparent, first part on top) at its foot point; the field scene projects the actor there.
+- `scenes/field/ActorSprite.cs` draws a frame as the GPU does (two affine triangles per part, no filtering, colour
+  0 transparent, first part on top, optionally mirrored) at its foot point; `FieldActors` owns the clocks and hands it
+  the frame.
 
 ```sh
 # Every sprite set of the installation decodes, every part draws and every sequence plays (headless).

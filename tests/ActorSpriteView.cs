@@ -19,7 +19,8 @@ public partial class ActorSpriteView : Node2D
     private const int Pixel = 4;
     private string _capture = "";
     private int _frame;
-    private readonly List<ActorSprite> _actors = new();
+    private readonly List<(ActorSprite Sprite, ActorMotionSource Motion, SpriteMotionClock Clock)> _actors = new();
+    private double _time;
 
     public override void _Ready()
     {
@@ -46,16 +47,20 @@ public partial class ActorSpriteView : Node2D
     {
         var actor = new ActorSprite { Position = new Vector2(x, y), Scale = new Vector2(Pixel, Pixel) };
         AddChild(actor);
-        actor.Play(motion);
-        _actors.Add(actor);
+        var clock = new SpriteMotionClock(motion.Set, motion.Sequence);
+        actor.Show(motion.Set, motion.Pictures, clock.Frame, false);
+        _actors.Add((actor, motion, clock));
         GD.Print($"actor at ({x},{y}): sequence {motion.Sequence}, {motion.Set.Sequences[motion.Sequence].KeyCount} keys");
     }
 
     public override void _Process(double delta)
     {
         _frame++;
+        // The view owns the clocks, as the field's actor layer does: one Advance per 30 Hz game frame.
+        for (_time += delta; _time >= 1.0 / 30; _time -= 1.0 / 30)
+            foreach (var (sprite, motion, clock) in _actors) { clock.Advance(); sprite.Show(motion.Set, motion.Pictures, clock.Frame, false); }
         if (_frame is 2 or 30 or 64 or 66 or 68 or 70 or 72 or 74 or 76 or 78 or 120 or 200) Capture($"actors_{_frame:D3}");
-        if (_frame == 1) foreach (var actor in _actors) if (actor.Clock?.Frame is null) GD.PrintErr("an actor shows a blank key at its start");
+        if (_frame == 1) foreach (var actor in _actors) if (actor.Clock.Frame is null) GD.PrintErr("an actor shows a blank key at its start");
         if (_frame >= 220) { GD.Print("ACTOR_SPRITE_VIEW_DONE"); GetTree().Quit(0); }
     }
 

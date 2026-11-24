@@ -5,6 +5,7 @@ using Godot;
 using Wol.Engine.Ui;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Scenes.Field;
 using Wol.Games.Wild2.Title;
 
 namespace Wol.Games.Wild2.Scenes.Title;
@@ -12,8 +13,9 @@ namespace Wol.Games.Wild2.Scenes.Title;
 /// <summary>
 /// The title sequence: the title screen with PUSH START BUTTON, then the start menu (<see cref="StartMenu"/>), whose New
 /// Game plays disc 1's opening movie and then CHARACTER SELECT (<see cref="CharacterSelect"/>). The chosen character's
-/// <see cref="PrologueStart"/> is the sequence's result (<see cref="NewGameStarted"/>, <see cref="Started"/>): the field
-/// starts it (<c>FieldWorld.BeginPrologue</c>) and runs its event slot. Everything shown comes from the installed disc:
+/// <see cref="PrologueStart"/> is the sequence's result (<see cref="NewGameStarted"/>, <see cref="Started"/>), and the
+/// title hands over to the field (<see cref="FieldScene.Begin"/>: <c>FieldWorld.BeginPrologue</c>, the default names and
+/// <c>FieldHost.Load</c> of the prologue's slot), which takes the title's place (<see cref="FieldStarted"/>). Everything shown comes from the installed disc:
 /// the movie plays from its raw sectors through the engine's STR player, the title picture and its PUSH START BUTTON
 /// sprite are decoded from OPENING.EXE (<see cref="TitleArt"/>) and the character select's pictures from UTIL.OVR
 /// (<see cref="CharacterSelectArt"/>). The title is the PlayStation's 640 by 480 screen.
@@ -46,6 +48,8 @@ public partial class TitleSequence : Control
 
     /// <summary>Raised when the character select's choice is made, with the prologue it starts.</summary>
     public event Action<PrologueStart>? NewGameStarted;
+    /// <summary>Raised when the field has taken the title's place, with the field scene that runs the new game.</summary>
+    public event Action<FieldScene>? FieldStarted;
     /// <summary>The prologue the character select chose, once it has.</summary>
     public PrologueStart? Started { get; private set; }
 
@@ -113,11 +117,26 @@ public partial class TitleSequence : Control
             _stage = Stage.Started;
             Started = start;
             NewGameStarted?.Invoke(start);
+            HandOff(start);
         };
         _settings = new SettingsDialog { Name = "Settings", Visible = false };
         AddChild(_settings);
 
         ShowPressStart();
+    }
+
+    /// <summary>
+    /// The new game leaves the title: a <see cref="FieldScene"/> takes the title's place in the tree (and as the current
+    /// scene when the title is it) and begins the chosen prologue; the title is freed.
+    /// </summary>
+    private void HandOff(PrologueStart start)
+    {
+        var field = new FieldScene { Name = "Field" };
+        GetParent().AddChild(field);
+        if (GetTree().CurrentScene == this) GetTree().CurrentScene = field;
+        field.Begin(start);
+        FieldStarted?.Invoke(field);
+        QueueFree();
     }
 
     public override void _Process(double delta)

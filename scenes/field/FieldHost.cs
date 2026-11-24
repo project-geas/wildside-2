@@ -4,6 +4,9 @@ using System.Collections.Generic;
 using Godot;
 using Wol.Engine.Flow;
 using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Installation;
+using Wol.Games.Wild2.Runtime;
 
 namespace Wol.Games.Wild2.Scenes.Field;
 
@@ -52,6 +55,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private IFieldSound? _sound;
     private int _initProgram;
     private bool _fieldStarted;
+    private WindowArt _art = null!;
+    private int? _handOver;
+    private readonly FieldPoint _entered = new();
 
     /// <summary>The 3D field view: the room and camera nodes are added here.</summary>
     public SubViewport Stage => _view;
@@ -83,6 +89,12 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public event Action<int>? GameModeRequested;
     /// <summary>The story switched to a scenario (<see cref="FieldWorld.Scenario"/> is already set).</summary>
     public event Action<int>? ScenarioSwitched;
+    /// <summary>Opcode 0x1E asked for a battle. There is no battle system yet: the field goes on.</summary>
+    public event Action<BattleRequest>? BattleRequested;
+    /// <summary>Raised at the end of every 60 Hz frame, for the game screens that open over the field.</summary>
+    public event Action? Framed;
+    /// <summary>A slot's programs took over (opcode 0x0D with a slot).</summary>
+    public event Action<int>? SlotEntered;
 
     public override void _Ready()
     {
@@ -128,16 +140,28 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public void Load(EventSlot slot, FieldWorld world, WindowArt art)
     {
         if (_room == null || _actors == null || _camera == null) throw new InvalidOperationException("Attach the room, actor and camera seams before loading a slot.");
-        Slot = slot; World = world;
-        Script = EventCompiler.Compile(slot);
-        world.Overlay = new FieldOverlay();
+        World = world; _art = art;
+        Frames = 0; Fault = null;
         if (world.Actors.Count == 0) world.Actors.Add(world.Leader);
-        Runtime = new FlowRuntime<FieldWorld, EventCommand>(world, Script.Programs, this);
-        Messages.Setup(art, world, Runtime, AnchorPoint);
-        Frames = 0; Fault = null; _fieldStarted = false;
-        _waits.Clear(); _stepRuns.Clear();
+        Guard(() => Begin(slot));
+    }
+
+    /// <summary>
+    /// <paramref name="slot"/>'s programs take over: it is compiled, the overlay state starts afresh, held waits and
+    /// step lists end, and its init script runs, then entry 0. The actor table, the room and the camera stay as they
+    /// are (a field entry changes those).
+    /// </summary>
+    private void Begin(EventSlot slot)
+    {
+        Slot = slot;
+        Script = EventCompiler.Compile(slot);
+        World.Overlay = new FieldOverlay();
+        Runtime = new FlowRuntime<FieldWorld, EventCommand>(World, Script.Programs, this);
+        Messages.Setup(_art, World, Runtime, AnchorPoint);
+        _fieldStarted = false;
+        _waits.Clear(); _stepRuns.Clear(); _systemScreen = null;
         _initProgram = Script.Programs.Length - 1;
-        Guard(() => { Runtime.Start(_initProgram); Runtime.Drain(); StartField(); });
+        Runtime.Start(_initProgram); Runtime.Drain(); StartField();
     }
 
     /// <summary>Starts entry 0 once the init script has ended.</summary>
@@ -193,12 +217,23 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             }
             _camera.Frame(World.Camera);
             _draws.QueueRedraw();
+            Framed?.Invoke();
         });
     }
 
     private void Guard(Action step)
     {
-        try { step(); }
+        try
+        {
+            step();
+            // Opcode 0x0D named another slot: once the running step is over, that slot's programs take over.
+            while (_handOver is int next)
+            {
+                _handOver = null;
+                Begin(EventSlot.Read(new RetailInstallation(GetNode<RetailContent>("/root/RetailContent").GlobalRoot), next));
+                SlotEntered?.Invoke(next);
+            }
+        }
         catch (Exception error)
         {
             Fault = error;
@@ -246,8 +281,48 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
 
     private PresentationReceipt? _systemScreen;
 
-    public void EnterField(in FieldEntry entry) => _room.Enter(entry);
-    public void ChangeRoom(in RoomChange change) => _room.Change(change);
+    /// <summary>
+    /// Opcode 0x0D. A field number loads that field's room (<see cref="IFieldRoom.Enter"/>): every actor but the leader
+    /// leaves, the room's models become <see cref="FieldWorld.RoomModels"/> and the actors resolve motions in the new
+    /// room's banks and the leading character's record. The leader is placed at the entry's position (a remembered axis
+    /// takes the last entry's, which then remembers 0) and facing. A slot number other than the running one hands the
+    /// field over to that slot once the running step is over (see <see cref="Begin"/>).
+    /// </summary>
+    public void EnterField(in FieldEntry entry)
+    {
+        _room.Enter(entry);
+        if (entry.Field != null && _room.Room is { } room)
+        {
+            World.Actors.Clear();
+            World.Actors.Add(World.Leader);
+            _stepRuns.Clear();
+            World.RoomModels = room.Models;
+            int character = World.PartyLeaders[World.Scenario];
+            var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
+            _actors.EnterRoom(new ActorMotionBanks(room, record), World.Leader);
+        }
+        int Axis(ActorCoordinate axis, ref int remembered, int current)
+        {
+            switch (axis.Kind)
+            {
+                case ActorCoordinateKind.Value: remembered = axis.Value << 8; return remembered;
+                case ActorCoordinateKind.Remembered: int value = remembered; remembered = 0; return value;
+                default: return current;
+            }
+        }
+        var leader = World.Leader.Position;
+        int x = _entered.X, y = _entered.Y, z = _entered.Z;
+        leader.Set(Axis(entry.X, ref x, leader.X), Axis(entry.Y, ref y, leader.Y), Axis(entry.Z, ref z, leader.Z));
+        _entered.Set(x, y, z);
+        if (entry.Facing.Kind != ActorFacingKind.Keep) World.Leader.Facing = entry.Facing;
+        // A new field's camera looks at the entry point: the rig's fit to the footage of Lilka's house found its focus
+        // exactly at the point slot 1's 0x0D enters field 51 at, and slot 70's truck interior (field 249) only sets the
+        // angles after its entry.
+        if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
+        if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
+    }
+
+    public void RequestBattle(in BattleRequest request) => BattleRequested?.Invoke(request);
     public void SetTileAnimation(in TileAnimation animation) => _room.SetTileAnimation(animation);
     public void UseMarker(in FieldMarker marker) => _room.UseMarker(marker);
     public void EditClut(in ClutEdit edit) => _room.EditClut(edit);

@@ -343,20 +343,9 @@ public partial class MessageWindow : Node2D
     private string Text(MessageRun run) => run switch
     {
         MessageGlyphs glyphs => glyphs.Text,
-        MessagePartyName name => NameText(name.Member),
-        MessageCharacterName name => NameText(name.Name),
+        MessagePartyName name => FieldWorld.NameText(_world.CharacterNames[name.Member]),
+        MessageCharacterName name => FieldWorld.NameText(_world.Names[name.Name]),
         MessageNumber number => number.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
         _ => "",
     };
-
-    /// <summary>
-    /// Name <paramref name="index"/> of <see cref="FieldWorld.Names"/>, as far as its terminator. Code 0A 7 is the dog's
-    /// name, name 7; that a party member's name (code 05 n) is name n too is not established.
-    /// </summary>
-    private string NameText(int index)
-    {
-        var name = _world.Names[index];
-        int length = Array.IndexOf(name, (byte)0);
-        return Encoding.ASCII.GetString(name, 0, length < 0 ? name.Length : length);
-    }
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Scenes.Field;
 
@@ -9,11 +10,17 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// its motions. WA2's field actors are 2D sprites of textured quads (ActorSprite, one per actor, playing a motion by
 /// number: bank × 1000 + sequence, on a SpriteMotionClock of 30 Hz game frames), so the implementation is a node that
 /// keeps one ActorSprite per <see cref="FieldActor"/> under <see cref="FieldHost.ActorLayer"/>, places each at its
-/// projected foot point (<see cref="IFieldCamera.Project"/>) and advances their clocks in <see cref="Frame"/>; the seam is
-/// handed to <see cref="FieldHost.Attach"/>.
+/// projected foot point (<see cref="IFieldCamera.Project"/>) and advances their clocks in <see cref="Frame"/>
+/// (<see cref="FieldActors"/>); the seam is handed to <see cref="FieldHost.Attach"/>.
 /// </summary>
 public interface IFieldActors
 {
+    /// <summary>
+    /// A field was entered (opcode 0x0D with a field): motions resolve in <paramref name="banks"/> (the room's banks and
+    /// the leader's character record) from now on, and every actor but <paramref name="leader"/> has left the field.
+    /// </summary>
+    void EnterRoom(ActorMotionBanks banks, FieldActor leader);
+
     /// <summary>
     /// <paramref name="actor"/> joined the table (opcode 0x17 of an id no actor had). <paramref name="record"/> is the
     /// slot's record of that id (its model, <see cref="EventRecord.Model"/>), or null when the slot has none.

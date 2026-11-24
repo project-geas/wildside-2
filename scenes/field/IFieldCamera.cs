@@ -23,4 +23,10 @@ public interface IFieldCamera
     /// before the display offset; null when it is behind the camera. Message windows grow from their speaker's point.
     /// </summary>
     Vector2? Project(int x, int y, int z);
+
+    /// <summary>
+    /// How many screen pixels one field unit spans at a field point (24.8 fixed point): the projection distance over the
+    /// point's depth, 0 behind the camera. Field sprites are drawn at this scale (a sprite pixel is a field unit).
+    /// </summary>
+    float ScaleAt(int x, int y, int z);
 }

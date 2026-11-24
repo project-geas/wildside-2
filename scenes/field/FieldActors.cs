@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using Godot;
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
+
+namespace Wol.Games.Wild2.Scenes.Field;
+
+/// <summary>
+/// The field's actor layer (<see cref="IFieldActors"/>): one <see cref="ActorSprite"/> per entry of the host's actor
+/// table, placed at the entry's projected foot point on the 320 by 240 grid of <see cref="FieldHost.ActorLayer"/>. It is
+/// the one owner of the actors' motion clocks: <see cref="Frame"/> advances each <see cref="SpriteMotionClock"/> once a
+/// game frame (30 Hz) and hands the sprite the frame to show.
+/// </summary>
+/// <remarks>
+/// <para><b>Which motion.</b> An actor added from a P2 record starts on the record's motion, the s16 at +0x04
+/// (<see cref="EventRecord.Model"/>): it is a motion number, not a model id. Slot 70's Musketeers hold 1099 and field 249's
+/// bank 1 sequence 99 is the Musketeer standing with his back turned; slot 23's ruins Musketeers hold the same, the
+/// Commander 1126. Opcode 0x1A and the posing items of 0x1B then name motions directly. Which record words opcode 0x1A
+/// -1 and -2 (the actor's own two motions) read is not established: none of the 3,104 reached 0x1A instructions of the
+/// retail scripts uses them, so they fault here rather than guess (+0x00 and +0x02 are the candidates: the ruins
+/// Musketeers' +0x02 is 107, objects' +0x00 952..999). The leader (the scenario's leading character) is drawn from its
+/// character record's own set, bank 19.</para>
+/// <para><b>Facing.</b> Ashley's own set (CH0 record 0, established by data inspection of its frames' cels and corners)
+/// holds standing poses in 16 facings, sequences 0..15, sequence n facing direction n: the five heads 26, 19, 13, 7 and
+/// 0 appear unmirrored at 0, 2, 4, 6, 8 (8 blinks: the face) and stored mirrored at 14, 12, 10; odd sequences are the
+/// sixteenths between. Walking (16..20), starting to run (21..25), running (26..30), stopping (31..35) and more hold
+/// five sequences each, in that same order of heads: directions 0, 2, 4, 6, 8, and nothing for 10, 12, 14, which must
+/// be the 6, 4 and 2 sequences mirrored. The field's actor motions follow the same pattern: field 249's and field 7's
+/// Musketeer at 99..103 turns step by step from his back to his face. So a motion with a facing is a group of five:
+/// sequence <c>motion + k</c> for the actor's facing relative to the camera, rounded to an eighth of a turn, k = 0..4
+/// for directions 0..8 and k = 2, 1... mirrored for 10..14 (<see cref="Directional"/>). An actor whose facing is clear
+/// (opcode 0x19 facing -2, as every actor of the truck briefing is set up) plays its motion's sequence as numbered.
+/// The relative facing is the actor's direction plus the camera yaw in sixteenths: direction d walks along
+/// (sin, cos)(d/16 turn) (the host's step walk) and the camera at yaw w looks along (−sin w, cos w), so direction 0 is
+/// seen from behind at yaw 0. That direction 8 faces the camera agrees with the set (sequence 8 blinks).</para>
+/// <para><b>Mirror bit.</b> Mode bit 7 of opcode 0x1A (238 uses) draws the motion mirrored. Data: slot 70 +0x2D96 sets
+/// a row of Musketeers to 1116 and 1115 with mode 0 and to 1117 with mode 0x80, the pattern of one pose and its mirror.
+/// This is a reading of the data not yet compared with footage.</para>
+/// <para><b>Motion end.</b> Opcode 0x0E -4 waits until <see cref="MotionEnded"/>: a sequence that stops on a holding
+/// key has ended there, a looping one at its first wrap (slot 70 +0x1A39 plays Ashley's 4001 with mode 1 and waits for
+/// it before the next window; the footage's gap there is the motion's length).</para>
+/// </remarks>
+public partial class FieldActors : Node2D, IFieldActors
+{
+    /// <summary>One actor's view: its sprite and the motion it plays.</summary>
+    private sealed class ActorView(ActorSprite sprite)
+    {
+        public readonly ActorSprite Sprite = sprite;
+        public ActorMotion? Motion;
+        public int Mode;
+        public SpriteMotionClock? Clock;
+        public int Sequence = -1;
+        public bool Mirrored;
+        public bool Shown = true;
+        public bool Paused;
+        public int LastX, LastZ;
+    }
+
+    private readonly Dictionary<FieldActor, ActorView> _views = new(ReferenceEqualityComparer.Instance);
+    private ActorMotionBanks? _banks;
+    private FieldActor? _leader;
+    private GuidedMove? _guided;
+    private int _yaw;
+
+    /// <summary>The leader's own motions are in bank 19; standing is sequence = direction, walking starts at 16.</summary>
+    public const int LeaderWalk = 16;
+
+    /// <summary>The sprite drawn for <paramref name="actor"/>, or null.</summary>
+    public ActorSprite? SpriteOf(FieldActor actor) => _views.TryGetValue(actor, out var view) ? view.Sprite : null;
+
+    /// <summary>The sequence <paramref name="actor"/> shows and whether it is mirrored, or null.</summary>
+    public (int Sequence, bool Mirrored)? Showing(FieldActor actor) =>
+        _views.TryGetValue(actor, out var view) && view.Clock != null ? (view.Sequence, view.Mirrored) : null;
+
+    public void EnterRoom(ActorMotionBanks banks, FieldActor leader)
+    {
+        _banks = banks;
+        _leader = leader;
+        foreach (var (actor, view) in _views)
+            if (!ReferenceEquals(actor, leader)) view.Sprite.QueueFree();
+        var kept = _views.GetValueOrDefault(leader);
+        _views.Clear();
+        _guided = null;
+        if (kept != null) { _views[leader] = kept; kept.Clock = null; kept.Sequence = -1; }
+        else _views[leader] = AddView();
+    }
+
+    private ActorView AddView()
+    {
+        var sprite = new ActorSprite();
+        AddChild(sprite);
+        return new ActorView(sprite);
+    }
+
+    private ActorView View(FieldActor actor)
+    {
+        if (!_views.TryGetValue(actor, out var view)) _views[actor] = view = AddView();
+        return view;
+    }
+
+    public void Add(FieldActor actor, EventRecord? record)
+    {
+        var view = View(actor);
+        if (record is { Model: >= 0 } r) view.Motion = new ActorMotion(ActorMotionKind.Motion, r.Model);
+    }
+
+    public void Show(FieldActor actor, bool shown) => View(actor).Shown = shown;
+
+    public void PlayMotion(FieldActor actor, ActorMotion motion, int mode)
+    {
+        if (motion.Kind != ActorMotionKind.Motion)
+            throw new InvalidOperationException($"actor {actor.Id} plays its own motion {motion.Kind}: which record word that is has not been established (no retail script uses it).");
+        var view = View(actor);
+        view.Motion = motion; view.Mode = mode; view.Paused = false;
+        view.Sequence = -1; view.Clock = null;
+        // The motion starts now: this game frame's Frame already advances it.
+        if (_banks != null) Choose(actor, view, _yaw);
+    }
+
+    public void RestartMotion(FieldActor actor)
+    {
+        if (_views.TryGetValue(actor, out var view)) view.Clock?.Restart();
+    }
+
+    public void ToggleMotionPause(FieldActor actor) => View(actor).Paused ^= true;
+
+    /// <summary>True once the motion has reached its holding key or wrapped; a motion not resolved yet has not ended.</summary>
+    public bool MotionEnded(FieldActor actor) =>
+        !_views.TryGetValue(actor, out var view) || view.Motion == null || view.Clock is { } clock && (clock.Ended || clock.Loops > 0);
+
+    /// <summary>
+    /// Opcode 0x1F: the actor walks to the point at its speed, one step a game frame, in a straight line (the retail
+    /// path finding, if any, is not established).
+    /// </summary>
+    public void StartGuidedMove(in GuidedMove move) => _guided = move;
+
+    public bool GuidedMoveRunning => _guided != null;
+
+    /// <summary>Scene objects (opcodes 0x23, 0x24) are the room's models, which are not drawn yet: their clips end at once.</summary>
+    public void SetSceneObjectRate(in SceneObjectRate rate) { }
+    public void PlaySceneObjectAnimation(in SceneObjectAnimation animation) { }
+    public bool SceneObjectDone(int id) => true;
+    /// <summary>The shared animation sets (opcode 0x25) belong to the scene objects: there is nothing to load yet.</summary>
+    public void RequestSharedAnimations(int set) { }
+    public bool SharedAnimationsLoaded => true;
+    /// <summary>World objects (opcode 0x29) are not drawn yet.</summary>
+    public void PlaceWorldObject(in WorldObject placement) { }
+
+    /// <summary>
+    /// Group offset and mirroring for a facing seen from the camera (<paramref name="relative"/>, 0..15 sixteenths):
+    /// rounded to an eighth, 0..4 for directions 0..8, and 3, 2, 1 mirrored for 10, 12, 14.
+    /// </summary>
+    public static (int Offset, bool Mirrored) Directional(int relative)
+    {
+        int eighth = ((relative + 1) >> 1) & 7;
+        return eighth <= 4 ? (eighth, false) : (8 - eighth, true);
+    }
+
+    /// <summary>A direction relative to the camera: the actor's direction plus the camera's yaw, in sixteenths of a turn.</summary>
+    public static int Relative(int direction, int yaw) => ((direction << 8) + yaw + 128) >> 8 & 15;
+
+    public void Frame(FieldWorld world, IFieldCamera camera)
+    {
+        if (_banks == null) { foreach (var view in _views.Values) view.Sprite.Visible = false; return; }
+        if (_guided is { } guided) Guide(world, guided);
+        int yaw = _yaw = world.Camera.YawApplied;
+        foreach (var (actor, view) in _views)
+        {
+            if (view.Clock is { } running && !view.Paused) running.Advance();
+            Choose(actor, view, yaw);
+            var point = view.Clock != null && view.Shown ? camera.Project(actor.Position.X, actor.Position.Y, actor.Position.Z) : null;
+            view.Sprite.Visible = point != null;
+            if (point is not { } at || view.Clock is not { } clock) continue;
+            view.Sprite.Position = at;
+            // A sprite pixel is a field unit at the actor's depth (the truck briefing's sprites match the footage's size
+            // only so), and nearer sprites cover farther ones.
+            float scale = camera.ScaleAt(actor.Position.X, actor.Position.Y, actor.Position.Z);
+            view.Sprite.Scale = new Vector2(scale, scale);
+            view.Sprite.Show(clock.Set, Pictures(clock.Set), clock.Frame, view.Mirrored);
+        }
+        // Draw order: farther (smaller scale) first, so nearer sprites cover them; by child order, so the layer stays
+        // under the host's fade and windows.
+        var order = new List<ActorSprite>();
+        foreach (var view in _views.Values) order.Add(view.Sprite);
+        order.Sort((a, b) => a.Scale.X.CompareTo(b.Scale.X));
+        for (int i = 0; i < order.Count; i++) MoveChild(order[i], i);
+    }
+
+    private Wol.Games.Wild2.Field.ISpritePictures Pictures(SpriteSet set) =>
+        ReferenceEquals(set, _banks!.Leader.Character) ? _banks.Leader : _banks.Room.Vram;
+
+    /// <summary>Picks the sequence the actor shows this frame and restarts its clock when it changes.</summary>
+    private void Choose(FieldActor actor, ActorView view, int yaw)
+    {
+        int bank, sequence;
+        bool mirrored;
+        if (ReferenceEquals(actor, _leader) && view.Motion == null)
+        {
+            // The leader's own set: standing in 16 facings, or walking in a group of five while it moves.
+            int direction = actor.Facing.Kind == ActorFacingKind.Direction ? actor.Facing.Direction : 8;
+            int relative = Relative(direction, yaw);
+            bool moving = actor.Position.X != view.LastX || actor.Position.Z != view.LastZ;
+            view.LastX = actor.Position.X; view.LastZ = actor.Position.Z;
+            bank = ActorMotionBanks.CharacterBank;
+            if (moving) { var (offset, mirror) = Directional(relative); sequence = LeaderWalk + offset; mirrored = mirror; }
+            else { sequence = relative; mirrored = false; }
+        }
+        else if (view.Motion is { } motion)
+        {
+            bank = motion.Bank; sequence = motion.Sequence; mirrored = (view.Mode & 0x80) != 0;
+            if (actor.Facing.Kind == ActorFacingKind.Direction)
+            {
+                var (offset, mirror) = Directional(Relative(actor.Facing.Direction, yaw));
+                var set = _banks!.Bank(bank)?.Set;
+                if (set != null && sequence + offset < set.Sequences.Count) { sequence += offset; mirrored ^= mirror; }
+            }
+        }
+        else { view.Clock = null; return; }
+        var resolved = _banks!.Resolve(bank * 1000 + sequence);
+        if (view.Clock != null && ReferenceEquals(view.Clock.Set, resolved.Set) && view.Sequence == sequence) { view.Mirrored = mirrored; return; }
+        view.Clock = new SpriteMotionClock(resolved.Set, resolved.Sequence);
+        view.Sequence = sequence;
+        view.Mirrored = mirrored;
+    }
+
+    private void Guide(FieldWorld world, GuidedMove move)
+    {
+        var actor = world.Actor(move.Actor);
+        int Target(ActorCoordinate axis, int own, int leader) => axis.Kind switch
+        {
+            ActorCoordinateKind.Value => axis.Value << 8,
+            ActorCoordinateKind.Leader => leader,
+            _ => own,
+        };
+        int tx = Target(move.X, actor.Position.X, world.Leader.Position.X), ty = Target(move.Y, actor.Position.Y, world.Leader.Position.Y),
+            tz = Target(move.Z, actor.Position.Z, world.Leader.Position.Z);
+        long dx = tx - actor.Position.X, dz = tz - actor.Position.Z;
+        double length = Math.Sqrt(dx * dx + dz * dz);
+        int speed = Math.Max(256, actor.Speed);
+        if (length <= speed) { actor.Position.Set(tx, ty, tz); _guided = null; return; }
+        actor.Position.X += (int)Math.Round(dx * speed / length);
+        actor.Position.Z += (int)Math.Round(dz * speed / length);
+        actor.Facing = new ActorFacing(ActorFacingKind.Direction, (int)Math.Round(Math.Atan2(dx, dz) * 8 / Math.PI) & 15);
+    }
+}

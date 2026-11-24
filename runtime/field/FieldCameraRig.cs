@@ -2,17 +2,20 @@
 using System;
 using Godot;
 using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Scenes.Field;
 
 namespace Wol.Games.Wild2.Runtime.Field;
 
 /// <summary>
-/// The field camera as a Godot camera, driven by <see cref="FieldCamera"/>'s applied values. In field space the view
-/// rotation is R = Rx(pitch) · Ry(yaw) (angles in 4096ths of a turn), the camera sits <c>distance</c> field units
-/// behind the focus along the view axis, and a point p is seen at camera-space R · (p - focus) + (0, 0, distance),
-/// projected onto a 240-line screen at <see cref="ProjectionDistance"/>: screen y = H · Y / Z + 120, x = H · X / Z + 160.
-/// With Ry(w) = [[cos w, 0, sin w], [0, 1, 0], [-sin w, 0, cos w]] and Rx(p) = [[1, 0, 0], [0, cos p, -sin p],
-/// [0, sin p, cos p]] (field y down), pitch 0 looks along +z, a positive pitch looks down, and the yaw is FieldCamera's
-/// yaw as scripts set it (no offset).
+/// The field camera as a Godot camera, driven by <see cref="FieldCamera"/>'s applied values, and the field host's
+/// camera seam (<see cref="IFieldCamera"/>). In field space the view rotation is R = Rx(pitch) · Ry(yaw) (angles in
+/// 4096ths of a turn), the camera sits <c>distance</c> field units behind the focus along the view axis, and a point p
+/// is seen at camera-space R · (p - focus) + (0, 0, distance), projected onto a 240-line screen at
+/// <see cref="ProjectionDistance"/>: screen y = H · Y / Z + 120, x = H · X / Z + 160. With Ry(w) = [[cos w, 0, sin w],
+/// [0, 1, 0], [-sin w, 0, cos w]] and Rx(p) = [[1, 0, 0], [0, cos p, -sin p], [0, sin p, cos p]] (field y down), pitch 0
+/// looks along +z, a positive pitch looks down, and the yaw is FieldCamera's yaw as scripts set it (no offset).
+/// <see cref="Project"/> is that projection, used for the actor sprites, the task draws and the message windows'
+/// anchors, so everything 2D stands where the 3D room puts it.
 /// </summary>
 /// <remarks>
 /// Established from footage, by rendering candidate cameras through this rig and ranking them against footage frames
@@ -28,9 +31,9 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// </list>
 /// The two rooms agree on H = 560 (±20) on a 240-line screen (a vertical field of view of 24.2°). Retail pictures
 /// darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The per-frame
-/// easing of the applied values toward their targets is the field scene's.
+/// easing of the applied values toward their targets is this rig's (<see cref="Frame"/>).
 /// </remarks>
-public partial class FieldCameraRig : Camera3D
+public partial class FieldCameraRig : Camera3D, IFieldCamera
 {
     /// <summary>The projection distance H, in pixels of the 240-line field screen.</summary>
     public float ProjectionDistance { get; set; } = DefaultProjectionDistance;
@@ -38,12 +41,52 @@ public partial class FieldCameraRig : Camera3D
     public const float DefaultProjectionDistance = 560f;
     /// <summary>The screen height the projection distance is measured in.</summary>
     public const float ScreenLines = 240f;
+    /// <summary>The screen centre on the 320 by 240 grid.</summary>
+    public const float CentreX = 160f, CentreY = 120f;
+
+    private Vector3 _focus, _right = Vector3.Right, _down = Vector3.Up, _forward = Vector3.Back;
+    private float _distance = FieldCamera.DefaultDistance;
 
     public override void _Ready()
     {
         KeepAspect = KeepAspectEnum.Height;
         Near = 0.05f;
         Far = 500f;
+    }
+
+    /// <summary>
+    /// Once per 60 Hz frame: keeps the yaw within one turn (0..4095, which slot 70's truck orbit needs: it turns the
+    /// target up from 3072 by 8 a frame and ends only when it equals 2560), eases each applied value toward its target
+    /// and places the camera from the applied values.
+    /// </summary>
+    /// <remarks>
+    /// The easing runs in the executable and has not been read. Here each applied value moves by (target − applied) /
+    /// divisor a frame, the divisor being <see cref="FieldCamera.PositionEase"/> for the focus and the auxiliary vector
+    /// and <see cref="FieldCamera.AngleEase"/> for pitch, yaw and distance; a divisor of 1 or less, or a step that rounds
+    /// to 0, snaps, so a value always arrives. That is the reading the divisors' name and their script values (1, 6, 8)
+    /// suggest; the yaw takes the short way round the turn.
+    /// </remarks>
+    public void Frame(FieldCamera camera)
+    {
+        camera.YawTarget &= 0xFFF;
+        camera.YawApplied &= 0xFFF;
+        Ease(camera.FocusTarget, camera.FocusApplied, camera.PositionEase);
+        Ease(camera.AuxiliaryTarget, camera.AuxiliaryApplied, camera.PositionEase);
+        camera.PitchApplied = (short)Step(camera.PitchTarget, camera.PitchApplied, camera.AngleEase);
+        int turn = ((camera.YawTarget - camera.YawApplied + 2048) & 0xFFF) - 2048;
+        camera.YawApplied = (short)((camera.YawApplied + Step(turn, 0, camera.AngleEase)) & 0xFFF);
+        camera.DistanceApplied = (short)Step(camera.DistanceTarget, camera.DistanceApplied, camera.AngleEase);
+        Apply(camera);
+    }
+
+    private static void Ease(FieldPoint target, FieldPoint applied, int divisor) =>
+        applied.Set(Step(target.X, applied.X, divisor), Step(target.Y, applied.Y, divisor), Step(target.Z, applied.Z, divisor));
+
+    private static int Step(int target, int applied, int divisor)
+    {
+        if (divisor <= 1) return target;
+        int step = (target - applied) / divisor;
+        return step == 0 ? target : applied + step;
     }
 
     /// <summary>Places the camera from the applied focus, pitch, yaw and distance.</summary>
@@ -60,11 +103,30 @@ public partial class FieldCameraRig : Camera3D
         var forward0 = new Vector3(-(float)Math.Sin(w), 0, (float)Math.Cos(w));
         var down = new Vector3(0, (float)Math.Cos(p), 0) + forward0 * (float)Math.Sin(p) * -1f;
         var forward = new Vector3(0, (float)Math.Sin(p), 0) + forward0 * (float)Math.Cos(p);
+        _focus = new Vector3(x, y, z); _right = right; _down = down; _forward = forward; _distance = distance;
         // Field directions become Godot directions as points do (y and z negated), without the scale.
         static Vector3 Turn(Vector3 v) => new(v.X, -v.Y, -v.Z);
         var basis = new Basis(Turn(right), -Turn(down), -Turn(forward));
         var focus = FieldRoomView.Place(x, y, z);
         Transform = new Transform3D(basis, focus - Turn(forward) * distance * FieldRoomView.UnitScale);
         Fov = (float)(2 * Math.Atan(ScreenLines / 2 / ProjectionDistance) * 180 / Math.PI);
+    }
+
+    /// <summary>
+    /// Where a field point (24.8 fixed point) appears on the 320 by 240 screen with the camera as last placed: camera
+    /// space R · (p − focus) + (0, 0, distance), then (H · X / Z + 160, H · Y / Z + 120); null behind the camera.
+    /// </summary>
+    public float ScaleAt(int x, int y, int z)
+    {
+        float depth = _forward.Dot(new Vector3(x / 256f, y / 256f, z / 256f) - _focus) + _distance;
+        return depth <= 1f ? 0f : ProjectionDistance / depth;
+    }
+
+    public Vector2? Project(int x, int y, int z)
+    {
+        var d = new Vector3(x / 256f, y / 256f, z / 256f) - _focus;
+        float depth = _forward.Dot(d) + _distance;
+        if (depth <= 1f) return null;
+        return new Vector2(ProjectionDistance * _right.Dot(d) / depth + CentreX, ProjectionDistance * _down.Dot(d) / depth + CentreY);
     }
 }

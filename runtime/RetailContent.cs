@@ -45,6 +45,8 @@ public partial class RetailContent : Node
         _rooms.Clear();
         _characterSelect = null;
         _prologues = null;
+        _defaultNames = null;
+        _systemPictures = null;
     }
 
     private TitleArt? _title;
@@ -86,6 +88,15 @@ public partial class RetailContent : Node
         if (_rooms.TryGetValue(field, out var room)) return room;
         return _rooms[field] = StageMap.Room(field);
     }
+
+    private DefaultNames? _defaultNames;
+    private SystemPictures? _systemPictures;
+
+    /// <summary>The retail default names, read from the installed UTIL.OVR on first use.</summary>
+    public DefaultNames DefaultNames => _defaultNames ??= DefaultNames.Decode(System.IO.File.ReadAllBytes(DiscFile(DefaultNames.File)));
+
+    /// <summary>The system pictures (font, icons, faces), decoded from the installed SY0.BIN on first use.</summary>
+    public SystemPictures SystemPictures => _systemPictures ??= SystemPictures.Decode(System.IO.File.ReadAllBytes(DiscFile(SystemPictures.File)));
 
     private CharacterSelectArt? _characterSelect;
     private IReadOnlyList<PrologueStart>? _prologues;
