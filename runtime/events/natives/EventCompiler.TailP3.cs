@@ -155,4 +155,20 @@ public sealed partial class EventCompiler
     /// <summary>C0162 character_word(n, k): <see cref="FieldWorld.CharacterWords"/>[n, k], sign-extended, to the result register (slot 27, 10 reached sites).</summary>
     [EventNative("character.word", 0x156746ff1e9738e8)]
     private void CharacterWord(EventNativeCall call) => NativeValue(call, 2, (world, a) => world.CharacterWords[a[0], a[1]]);
+
+    /// <summary>C0121 actor_sprite(task, actor, layer, sprites): see <see cref="FieldOverlay.AttachSprite"/>.</summary>
+    [EventNative("actor.sprite", 0x0de51c0917d92ce6)]
+    private void ActorSprite(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 4, (world, a) => world.Overlay.AttachSprite(slot, a[0], a[1], a[2], a[3]));
+    }
+
+    /// <summary>C0169 tint_save(task): see <see cref="FieldOverlay.SaveTints"/>.</summary>
+    [EventNative("actor.save_tints", 0x50cbce55d6eb1fea)]
+    private void ActorSaveTints(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.SaveTints(world, a[0]));
+
+    /// <summary>C0203 leader_place_at_actor(actor, dx, dy, dz): see <see cref="FieldWorld.PlaceLeaderAt"/>.</summary>
+    [EventNative("leader.place_at_actor", 0xb43b7c1f0c098ba9)]
+    private void LeaderPlaceAtActor(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.PlaceLeaderAt(a[0], a[1], a[2], a[3]));
 }

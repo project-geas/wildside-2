@@ -111,5 +111,28 @@ public partial class EventContracts
         overlay.PuzzleMask = 0b100;
         overlay.TestPuzzleBit(world, 2);
         Expect(world.Variables[62] == 1, "puzzle_bit reads its bit");
+        // actor.sprite: a chain of two descriptors drawn at an actor; the leader placed at an actor.
+        world = new FieldWorld(); overlay = world.Overlay;
+        world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 4, ModelRed = 9 }]);
+        world.Actors[1].Position.Set(-300, 512, 0);
+        var sprites = new short[28];
+        unchecked
+        {
+            sprites[0] = (short)0x601C; sprites[1] = (short)0x8014; sprites[2] = -160; sprites[3] = -242; sprites[4] = 256; sprites[5] = 256;
+            sprites[6] = 320; sprites[7] = 256; sprites[8] = 0; sprites[9] = 480; sprites[12] = 255; sprites[13] = 255;
+            sprites[16] = 96;
+        }
+        slot = DataSlot(sprites);
+        overlay.AttachSprite(slot, 1, 4, 0, 0x6000);
+        overlay.AttachSprite(slot, 1, 4, 0, 0x6000);
+        Expect(overlay.SpriteMarkers[0].Parts.Length == 2 && !overlay.SpriteMarkers[1].Used && overlay.SpriteMarkers[0].Parts[1].X == 96,
+            "a sprite chain follows its links and an actor holds one entry");
+        Expect(overlay.SpriteMarkers[0].Parts[0] is { TexturePage: 0xB5, Clut: 480 << 6 }, "the page bits and CLUT word are the routine's");
+        overlay.SpriteHandler(world, 0);
+        Expect(world.TaskSprites.Count == 1 && world.TaskSprites[0] is { X: -1, Y: 2, Colour.Red: 9 }, "the handler anchors the chain at the actor");
+        overlay.AttachSprite(slot, 1, -4, 0, 0);
+        Expect(!overlay.SpriteHandler(world, 0), "a negative actor frees its entry and the task ends");
+        world.PlaceLeaderAt(4, 1, 0, -1);
+        Expect(world.Leader.Position is { X: -44, Y: 512, Z: -256 }, "the leader is placed at an actor plus an offset");
     }
 }

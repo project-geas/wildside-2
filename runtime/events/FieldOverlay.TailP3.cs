@@ -554,6 +554,147 @@ public sealed partial class FieldOverlay
     public readonly byte[] EntryBytes12 = new byte[3], EntryBytes22 = new byte[14];
 }
 
+public sealed partial class FieldOverlay
+{
+    // ---- actor.sprite -------------------------------------------------------------------------------------------------
+
+    /// <summary>One of the three 16-byte sprite entries: in use (+0), the actor id (+4), the drawing layer (+8) and the sprite chain (+12, decoded).</summary>
+    public sealed class SpriteMarker
+    {
+        public bool Used;
+        public int Actor, Layer;
+        public SpritePart[] Parts = [];
+    }
+
+    public readonly SpriteMarker[] SpriteMarkers = [new(), new(), new()];
+
+    private const int MaximumSpriteParts = 256;
+
+    /// <summary>
+    /// actor_sprite(task, actor, layer, sprites), 16 reached sites in 5 slots: starts the task unless it runs (freeing
+    /// the three entries when it starts). A negative <paramref name="actor"/> frees the entry of actor -actor. Otherwise,
+    /// unless an entry already holds the actor, the first free entry takes it with the layer and the chain of 28-byte
+    /// sprite descriptors at <paramref name="sprites"/> (a script address, expression 0x15, in <paramref name="slot"/>;
+    /// each descriptor links the next by its absolute address, 0 ending the chain). None free: nothing.
+    /// </summary>
+    public void AttachSprite(EventSlot slot, int task, int actor, int layer, int sprites)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            foreach (var entry in SpriteMarkers) entry.Used = false;
+        if (actor < 0)
+        {
+            var held = Array.Find(SpriteMarkers, entry => entry.Used && entry.Actor == -actor);
+            if (held is not null) held.Used = false;
+            return;
+        }
+        if (Array.Exists(SpriteMarkers, entry => entry.Used && entry.Actor == actor)) return;
+        var free = Array.Find(SpriteMarkers, entry => !entry.Used);
+        if (free is null) return;
+        free.Used = true; free.Actor = actor; free.Layer = layer;
+        free.Parts = SpriteChain(slot, EventSlot.OffsetOf((ushort)sprites));
+    }
+
+    private static SpritePart[] SpriteChain(EventSlot slot, int offset)
+    {
+        var parts = new List<SpritePart>();
+        var image = slot.Image.Span;
+        while (true)
+        {
+            if (offset < EventSlot.ScriptStart || offset + 28 > slot.ValidLength)
+                throw new InvalidOperationException($"a sprite descriptor at +0x{offset:X5} lies outside slot {slot.Index}'s valid image");
+            if (parts.Count == MaximumSpriteParts) throw new InvalidOperationException($"the sprite chain in slot {slot.Index} does not end");
+            var d = image[offset..];
+            var h = new short[8];
+            for (int i = 0; i < h.Length; i++) h[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(d[(4 + 2 * i)..]);
+            parts.Add(new SpritePart(h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], d[20], d[22], d[24], d[26]));
+            uint next = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(d);
+            if (next == 0) return parts.ToArray();
+            offset = (int)(next - EventSlot.Base);
+        }
+    }
+
+    /// <summary>
+    /// The actor_sprite handler: every frame each entry in use draws its chain at its actor (a
+    /// <see cref="TaskActorSprite"/> anchored at the actor's position in script units, the routine's position / 256
+    /// rounded toward zero, tinted by the actor's <see cref="FieldActor.ModelRed"/>, green and blue). The routine
+    /// projects the anchor through the camera's rotation and translation (the camera block from +0x64) with the GTE;
+    /// the field scene does that projection. On the first frame with no entry in use the task ends.
+    /// </summary>
+    [FieldTaskHandler("actor.sprite", 0x608a0446efdf7c31ul)]
+    internal bool SpriteHandler(FieldWorld world, int record)
+    {
+        int drawn = 0;
+        foreach (var entry in SpriteMarkers)
+        {
+            if (!entry.Used) continue;
+            var body = world.Actor(entry.Actor);
+            world.TaskSprites.Add(new TaskActorSprite(body.Position.X / 256, body.Position.Y / 256, body.Position.Z / 256, entry.Layer,
+                new ScreenColor(body.ModelRed, body.ModelGreen, body.ModelBlue), entry.Parts));
+            drawn++;
+        }
+        return drawn > 0;
+    }
+
+    // ---- actor.save_tints (slot 29) -----------------------------------------------------------------------------------
+
+    /// <summary>The tints of actors 54 and 55 (entry +0x27..+0x29) that tint_save keeps in overlay globals for its handler.</summary>
+    public ScreenColor SavedTint54, SavedTint55;
+
+    /// <summary>
+    /// tint_save(task), 10 reached sites in slot 29: toggles the task; starting copies the tints of actors 54 and 55 into
+    /// <see cref="SavedTint54"/> and <see cref="SavedTint55"/>. The slot's handler restores or fades them.
+    /// </summary>
+    public void SaveTints(FieldWorld world, int task)
+    {
+        if (ToggleTask(task) < 0) return;
+        var first = world.Actor(54);
+        SavedTint54 = new ScreenColor(first.TintRed, first.TintGreen, first.TintBlue);
+        var second = world.Actor(55);
+        SavedTint55 = new ScreenColor(second.TintRed, second.TintGreen, second.TintBlue);
+    }
+}
+
+/// <summary>
+/// One sprite of a chain (a 28-byte descriptor in the slot's data): its offset from the anchor and size in screen
+/// pixels (+4..+0x0A), the texture page and CLUT VRAM coordinates (+0x0C..+0x12) and the texture rectangle (the low
+/// bytes of +0x14..+0x1A). The routine draws it as a flat textured quad (GP0 0x2C) with the page bits and CLUT word below.
+/// </summary>
+public readonly record struct SpritePart(short X, short Y, short Width, short Height, short PageX, short PageY, short ClutX, short ClutY,
+    byte U, byte V, byte UWidth, byte VHeight)
+{
+    /// <summary>The draw-mode bits: 8-bit CLUT, blend rule 1, page x <c>(PageX &gt;&gt; 6) &amp; 15</c> and page y bit <c>(PageY &gt;&gt; 4) &amp; 0x10</c>.</summary>
+    public ushort TexturePage => (ushort)(((ushort)PageY >> 4 & 0x10) | ((ushort)PageX >> 6 & 0xF) | 0xA0);
+    /// <summary>The CLUT word: <c>(ClutX &gt;&gt; 4) | ClutY &lt;&lt; 6</c> (ClutX taken as signed 16 bits).</summary>
+    public ushort Clut => (ushort)((ClutX >> 4) | (ClutY << 6));
+}
+
+/// <summary>
+/// A chain of sprites a task handler draws at a point of the field this frame: the anchor in script units (the scene
+/// projects it with the field camera), the ordering-table layer (the routine links into entry 2045 - layer), the
+/// colour the textures are modulated by, and the parts in chain order. Each part is put at the head of the layer's
+/// list, so within a layer the last linked draws first.
+/// </summary>
+public readonly record struct TaskActorSprite(int X, int Y, int Z, int Layer, ScreenColor Colour, SpritePart[] Parts);
+
+public sealed partial class FieldWorld
+{
+    /// <summary>
+    /// The sprite chains the task handlers drew this frame, in linking order. The field scene clears it before
+    /// <see cref="FieldOverlay.RunTasks"/> and draws it after.
+    /// </summary>
+    public readonly List<TaskActorSprite> TaskSprites = new();
+
+    /// <summary>
+    /// leader_place_at_actor(actor, dx, dy, dz): the leader's position becomes the actor's plus the offsets shifted
+    /// left by 8 (full 32 bits), through the leader pointer at G+0x810. 8 reached sites in 6 slots.
+    /// </summary>
+    public void PlaceLeaderAt(int actor, int x, int y, int z)
+    {
+        var at = Actor(actor).Position;
+        Leader.Position.Set(at.X + (x << 8), at.Y + (y << 8), at.Z + (z << 8));
+    }
+}
+
 /// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
 public enum TaskPrimitiveKind : byte
 {
