@@ -28,12 +28,12 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 53 actor.mark_69(actor), 48 sites: entry +0x48 of the actor becomes 69.</summary>
     [EventNative("actor.mark_69", 0x1126bb0086eaa0be)]
-    private void ActorMark69(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Entry48 = 69);
+    private void ActorMark69(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Byte48 = 69);
 
-    /// <summary>actor_hop(task, actor, height, mode, step), 47 sites in 11 slots: see <see cref="FieldOverlay.StartHop"/>.</summary>
-    [EventNative("actor.hop", 0x99b7a770e504c429)]
+    /// <summary>actor_hop_counted(task, actor, height, count, frames), 47 sites in 11 slots: see <see cref="FieldOverlay.StartCountedHop"/>.</summary>
+    [EventNative("actor.hop_counted", 0x99b7a770e504c429)]
     private void ActorHop(EventNativeCall call) =>
-        NativeEffect(call, 5, (world, a) => world.Overlay.StartHop(world, a[0], a[1], a[2], a[3], a[4]));
+        NativeEffect(call, 5, (world, a) => world.Overlay.StartCountedHop(world, a[0], a[1], a[2], a[3], a[4]));
 
     /// <summary>Slot 40 toggle(task, value), 40 sites: see <see cref="FieldOverlay.ToggleWithValue"/>.</summary>
     [EventNative("slot40.toggle_value", 0xaacc0b99298d8610)]
@@ -248,9 +248,9 @@ public sealed partial class EventCompiler
     [EventNative("slot3.actor_motion", 0x95ec54b4db7b48fc)]
     private void Slot3ActorMotion(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Motion = (short)a[1]);
 
-    /// <summary>Slot 28 routine(i), 3 sites: var[i] = the leader record's byte +0x15, sign-extended (<see cref="FieldWorld.LeaderRecord15"/>).</summary>
+    /// <summary>Slot 28 routine(i), 3 sites: var[i] = the leader record's byte +0x15, sign-extended (<see cref="FieldWorld.LeaderByte15"/>).</summary>
     [EventNative("leader.record15_to_var", 0x80d9871fd829465c)]
-    private void LeaderRecordToVariable(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.LeaderRecord15);
+    private void LeaderRecordToVariable(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.LeaderByte15);
 
     /// <summary>Slot 33 start(task), 3 sites: starts the task in the first free record (none: nothing) with +4 cleared.</summary>
     [EventNative("slot33.start", 0xcb200f3022179bcd)]
@@ -307,7 +307,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 30 routine(), 2 sites: returns the leader record's byte +0x15, sign-extended.</summary>
     [EventNative("leader.record15", 0x1ec347a661693ec2)]
-    private void LeaderRecord15(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.LeaderRecord15);
+    private void LeaderByte15(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.LeaderByte15);
 
     /// <summary>Slot 36 routine(i), 2 sites: var[i] = 1 when <see cref="FieldWorld.FieldSubBlock27D4"/> is non-zero, otherwise 0.</summary>
     [EventNative("slot36.sub_block_to_var", 0xfc4806840b845703)]
@@ -336,14 +336,14 @@ public sealed partial class EventCompiler
         NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot59Task(world, a[0]));
 
     /// <summary>
-    /// The flag-1017 launcher(task, value), 17 sites in 17 slots (one fingerprint per copy, the code the same apart from
-    /// link addresses): see <see cref="FieldOverlay.StartFlag1017Task"/>.
+    /// The name card launcher(task, picture), 17 sites in 17 slots (one fingerprint per copy, the code the same apart from
+    /// link addresses): the name card launcher, <see cref="FieldOverlay.StartNameCard"/> (block +0..+10 = 0, 0, 0, 1, 88, 32 and the picture).
     /// </summary>
-    [EventNative("overlay.flag1017_task",
+    [EventNative("display.name_card_start",
         0xf89f703e092cf5ec, 0xbd77378ada5a3af3, 0xb5ec178832639c18, 0xd336bb4298f71449, 0xc1693bfdaa823895, 0xafc361dc8729ccfd,
         0xcbd53ac768925a39, 0x631795fb49f1a2cf, 0x1ac1bc5e3f459300, 0xd1f7583ffc17c4ed, 0x32b9636ca72e5c3f, 0xdb92a60dc8316560,
         0xe6a8d130b9f13a47, 0x4e9940e555bf7c1f, 0x64343b141c39e9ec, 0xd53a6a5f5ba488ca, 0x3e71e633e55d3cf7)]
-    private void Flag1017Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartFlag1017Task(world, a[0], a[1]));
+    private void Flag1017Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
 
     /// <summary>Slot 77 routine(), 1 site: byte +119 of the engine block at service-table entry 0xAC is cleared (<see cref="FieldWorld.BlockAC77"/>).</summary>
     [EventNative("slot77.block_ac_clear", 0x839907f5be66fc6e)]
@@ -389,9 +389,9 @@ public sealed partial class EventCompiler
     [EventNative("slot109.toggle", 0xf0bdf922c2c4ad0a)]
     private void Slot109Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleWithRecordHalf(a[0], 2, 0));
 
-    /// <summary>Slot 39 routine(), 1 site: see <see cref="FieldWorld.ArmBlock98"/>.</summary>
+    /// <summary>Slot 39 routine(), 1 site: see <see cref="FieldWorld.ArmHitRequest"/>.</summary>
     [EventNative("slot39.arm_block_98", 0x011346bf7abc3821)]
-    private void Slot39ArmBlock(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ArmBlock98());
+    private void Slot39ArmBlock(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ArmHitRequest());
 
     /// <summary>Slot 35 routine(), 1 site: var[0] = 1 when the leader's y in whole map units (rounded toward zero) is -64, otherwise 0.</summary>
     [EventNative("slot35.leader_at_height", 0xcdb20bd589ddd5a7)]

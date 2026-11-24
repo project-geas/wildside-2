@@ -118,25 +118,6 @@ public sealed partial class FieldOverlay
         if (StartTask(task) >= 0) Slot24Value = value;
     }
 
-    /// <summary>
-    /// The globals of the common flag-1017 task (17 slots, handler fingerprint 0x5d5b1e1019f17ccf in 76 table entries):
-    /// the value (8 bytes before the block), and the block's six halfwords +0..+10.
-    /// </summary>
-    public short Flag1017Value;
-    public readonly short[] Flag1017Block = new short[6];
-
-    /// <summary>
-    /// The flag-1017 launcher(task, value), one site in each of 17 slots: unless story flag 1017 is set or the task
-    /// runs, the first free record starts it (none: nothing), the block becomes 0, 0, 0, 1, 88, 32 and the value is
-    /// stored. The routine's 17 copies differ only in their link addresses.
-    /// </summary>
-    public void StartFlag1017Task(FieldWorld world, int task, int value)
-    {
-        if (world.Flags[1017] != 0 || FindTask(task) >= 0 || StartTask(task) < 0) return;
-        Flag1017Block[0] = 0; Flag1017Block[1] = 0; Flag1017Block[2] = 0;
-        Flag1017Block[3] = 1; Flag1017Block[4] = 88; Flag1017Block[5] = 32;
-        Flag1017Value = (short)value;
-    }
 
     /// <summary>Slot 46's globals: a word set to 24 and a byte cleared when its routine starts the task.</summary>
     public int Slot46Word;
@@ -278,7 +259,7 @@ public sealed partial class FieldOverlay
         for (int id = 60; id < 68; id++)
         {
             var body = world.Actor(EventActor.WithId(id));
-            body.Byte49 = 0; body.Word4A = 0; body.Entry59 = 0;
+            body.Byte49 = 0; body.Word4A = 0; body.Byte59 = 0;
         }
     }
 

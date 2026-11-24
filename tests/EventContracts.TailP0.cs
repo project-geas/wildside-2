@@ -48,13 +48,13 @@ public partial class EventContracts
         var hopper = new FieldActor { Id = 44 };
         hopper.Position.Set(0, 0x300, 0);
         world = P0World(hopper);
-        world.Overlay.StartHop(world, 14, 44, 16, 1, 8);
+        world.Overlay.StartCountedHop(world, 14, 44, 16, 1, 8);
         var hop = world.Overlay.Hops[0];
-        Expect(world.Overlay.Tasks[0] == 14 && world.Overlay.HopCount == 1 && hop.Step == 256 && hop.Speed == -4096 && hop.StartY == 0x300 && (hopper.Flags50 & 0x200) != 0,
+        Expect(world.Overlay.Tasks[0] == 14 && world.Overlay.HopCount == 1 && hop.Step == 256 && hop.Amplitude == -4096 && hop.BaseY == 0x300 && hop.Count == 1 && (hopper.Flags50 & 0x200) != 0,
             "a hop starts its task and records step 2048 / step, speed -(height << 8), the start y and the arc mark");
-        world.Overlay.StartHop(world, 14, 44, 16, 1, 8);
+        world.Overlay.StartCountedHop(world, 14, 44, 16, 1, 8);
         Expect(world.Overlay.Tasks[1] == 0 && world.Overlay.HopCount == 2, "a second hop does not start the task again");
-        try { world.Overlay.StartHop(world, 14, 44, 1, 1, 0); Expect(false, "a hop with step 0 faults"); }
+        try { world.Overlay.StartCountedHop(world, 14, 44, 1, 1, 0); Expect(false, "a hop with step 0 faults"); }
         catch (InvalidOperationException) { Expect(true, "a hop with step 0 faults"); }
 
         // The slot 40 value toggle.
@@ -72,7 +72,7 @@ public partial class EventContracts
         world.Overlay.PushPosition(mover);
         mover.Position.Set(0, 0, 0);
         world.Overlay.PopPosition(mover);
-        Expect(mover.Position is { X: -256, Y: 512, Z: 768 } && world.Overlay.SavedPositions.Count == 0, "a popped position comes back in whole map units, rounded toward zero");
+        Expect(mover.Position is { X: -256, Y: 512, Z: 768 } && world.Overlay.PositionCount == 0, "a popped position comes back in whole map units, rounded toward zero");
         try { world.Overlay.PopPosition(mover); Expect(false, "popping an empty stack faults"); }
         catch (InvalidOperationException) { Expect(true, "popping an empty stack faults"); }
 
@@ -212,7 +212,7 @@ public partial class EventContracts
         Expect((marked.Flags50 & 0x200) != 0, "the arc mark is set on a guarded actor");
         new FieldActor().MarkArc(1);
         marked.MarkSlot43(127);
-        Expect(marked is { Entry59: 1, Byte49: 3 }, "the slot 43 mark sets +0x59 and +0x49 by id");
+        Expect(marked is { Byte59: 1, Byte49: 3 }, "the slot 43 mark sets +0x59 and +0x49 by id");
         marked.Byte49 = 9; marked.MarkSlot43(128);
         Expect(marked.Byte49 == 9, "an actor already marked is left");
         marked.Flags = 0;
@@ -221,12 +221,12 @@ public partial class EventContracts
         marked.ChangeFlagsSwapped(1, 1, 0x40, 0x10);
         Expect(marked.Flags == 0 && (marked.Flags50 & 0x10) == 0, "the slot 14 clear takes the halves the other way round");
         world = P0World();
-        var locked = new FieldActor { Entry59 = 2 };
+        var locked = new FieldActor { Byte59 = 2 };
         world.Overlay.MarkSlot32(locked);
-        Expect(locked.Entry59 == 2, "the slot 32 mark leaves 2");
-        world.Overlay.Slot32Lock = 1; locked.Entry59 = 0;
+        Expect(locked.Byte59 == 2, "the slot 32 mark leaves 2");
+        world.Overlay.Slot32Lock = 1; locked.Byte59 = 0;
         world.Overlay.MarkSlot32(locked);
-        Expect(locked.Entry59 == 0, "the slot 32 lock blocks the mark");
+        Expect(locked.Byte59 == 0, "the slot 32 lock blocks the mark");
 
         // Small task routines.
         world.Overlay.Slot35Byte = 5; world.Overlay.Tasks[3] = 4;
@@ -254,7 +254,7 @@ public partial class EventContracts
         left.Position.Set(-10, 0, 0);
         world.LeftOfLeaderToVariable(left);
         Expect(world.Variables[0] == 1, "an actor left of the leader gives var[0] = 1");
-        world.LeaderRecord15 = -3;
+        world.LeaderByte15 = -3;
         world.SetSlot32FieldBlock();
         Expect(world is { FieldBlock64: 1, FieldBlock66: -3, FieldBlock6C: 1 }, "the slot 32 field block takes the leader byte signed");
         world.PlaceLeader(112, -16, 128);

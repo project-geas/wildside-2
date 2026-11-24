@@ -92,38 +92,31 @@ public sealed partial class FieldOverlay
 
     // ---- slot 2 and ten more: hops in place (C 0x99b7a770e504c429) ---------------------------------------------------
 
-    /// <summary>One of the five hop entries (16 bytes each): the actor, a running flag, a mode, the step, the phase, the vertical speed and the start height.</summary>
-    public sealed class Hop
-    {
-        public FieldActor? Actor;
-        public byte Running, Mode;
-        public short Step, Phase, Speed;
-        public int StartY;
-    }
+    // The hop entries (Hops, Hop) are owned by FieldOverlay.ActorTasksP2.cs; the layout is the same 16-byte entry
+    // (+0 actor, +4 running, +5 count, +6 step, +8 angle, +10 amplitude, +12 base y).
 
-    /// <summary>The number of hops started since the task last started (a global halfword).</summary>
+    /// <summary>The number of hops this launcher has started since the task last started (a global halfword).</summary>
     public short HopCount;
-    public readonly Hop[] Hops = [new(), new(), new(), new(), new()];
 
     /// <summary>
-    /// actor_hop(task, actor, height, mode, step), 47 reached sites in 11 slots. With no hop started yet it starts the
-    /// task in the first free record (none: no start) and clears the five entries. Then, while fewer than five are
-    /// started, the next entry takes the actor, running 1, the mode, the step 2048 / step, phase 0, speed
-    /// -(height × 256) truncated to 16 bits and the actor's y; the count grows and the actor's flags +0x50 get bit
-    /// 0x200. A step of 0 divides by zero in retail and is rejected.
+    /// actor_hop_counted(task, actor, height, count, frames), 47 reached sites in 11 slots: the counted variant of
+    /// <see cref="StartHop"/>. With no hop started yet it starts the task in the first free record (none: no start) and
+    /// frees the five entries. Then, while fewer than five are started, entry <see cref="HopCount"/> takes the actor, the
+    /// count, the step 2048 / frames, angle 0, amplitude -(height × 256) truncated to 16 bits and the actor's y; the
+    /// counter grows and the actor's flags +0x50 get bit 0x200. Frames 0 divides by zero in retail and is rejected.
     /// </summary>
-    public void StartHop(FieldWorld world, int task, int actor, int height, int mode, int step)
+    public void StartCountedHop(FieldWorld world, int task, int actor, int height, int count, int frames)
     {
-        if ((short)step == 0) throw new InvalidOperationException("actor_hop with step 0 divides by zero");
+        if ((short)frames == 0) throw new InvalidOperationException("actor_hop with 0 frames divides by zero");
         if (HopCount == 0 && StartTask(task) >= 0)
-            foreach (var hop in Hops) { hop.Actor = null; hop.Running = 0; }
+            foreach (var hop in Hops) hop.Active = false;
         if (HopCount >= Hops.Length) return;
         var body = world.Actor(EventActor.WithId((short)actor));
         var entry = Hops[HopCount];
-        entry.Actor = body; entry.Mode = (byte)mode; entry.Running = 1; entry.Phase = 0;
-        entry.Speed = (short)-((short)height << 8);
-        entry.StartY = body.Position.Y;
-        entry.Step = (short)(2048 / (short)step);
+        entry.Active = true; entry.Actor = (short)actor; entry.Count = (byte)count; entry.Angle = 0;
+        entry.Amplitude = (short)-((short)height << 8);
+        entry.BaseY = body.Position.Y;
+        entry.Step = (short)(2048 / (short)frames);
         HopCount++;
         body.Flags50 |= 0x200;
     }
@@ -146,26 +139,7 @@ public sealed partial class FieldOverlay
         Array.Clear(ToggleState);
     }
 
-    // ---- slot 7 and six more: a stack of actor positions (C 0xf6e88b314388d021) ---------------------------------------
-
-    /// <summary>The saved positions, in whole map units (x, y, z halfwords, 8-byte entries), bottom first.</summary>
-    public readonly List<(short X, short Y, short Z)> SavedPositions = new();
-
-    /// <summary>The push routine of the pair (another fingerprint): the actor's position in map units, rounded toward zero.</summary>
-    public void PushPosition(FieldActor actor) =>
-        SavedPositions.Add(((short)(actor.Position.X / 256), (short)(actor.Position.Y / 256), (short)(actor.Position.Z / 256)));
-
-    /// <summary>
-    /// actor_pop_position(actor), 38 reached sites: the top saved position goes back to the actor and is removed. The
-    /// routine has no bound; popping an empty stack reads before it in retail and is rejected.
-    /// </summary>
-    public void PopPosition(FieldActor actor)
-    {
-        if (SavedPositions.Count == 0) throw new InvalidOperationException("actor_pop_position on an empty position stack");
-        var (x, y, z) = SavedPositions[^1];
-        SavedPositions.RemoveAt(SavedPositions.Count - 1);
-        actor.Position.Set(x << 8, y << 8, z << 8);
-    }
+    // The actor position stack (pop: C 0xf6e88b314388d021) is owned by FieldOverlay.TailP2.cs (Positions, PopPosition).
 
     // ---- slot 10 and thirteen more: actor moves (C 0xa700b4aa82008a1e) ------------------------------------------------
 

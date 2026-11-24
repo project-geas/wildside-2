@@ -11,13 +11,8 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class FieldActor
 {
     // Entry +0x1E (Word1E), +0x49 (Byte49), +0x4A (Word4A) and model +0x04..+0x07 (Shade*) are owned by
-    // FieldWorld.TailP1.cs; the partition-0 routines write them too (slot 86 row, slots 32, 43, 57, 62, 31, 38).
+    // FieldWorld.TailP1.cs, and +0x48 (Byte48) and +0x59 (Byte59) by FieldWorld.TailP2.cs; the partition-0 routines write them too (slot 86 row, slots 32, 43, 57, 62, 31, 38).
 
-    /// <summary>Entry +0x48 (u8). The slot 53 routine <c>actor.mark_69</c> writes 69 into it; its meaning is not established.</summary>
-    public byte Entry48;
-
-    /// <summary>Entry +0x59 (u8): the slot 32 routine sets it to 1 unless it holds 2; slots 32 and 43 clear or set it too.</summary>
-    public byte Entry59;
 }
 
 public sealed partial class FieldWorld
@@ -47,15 +42,14 @@ public sealed partial class FieldWorld
     /// <summary>Byte +119 of the engine block at service-table entry 0xAC, which the slot 77 routine clears; its meaning is not established.</summary>
     public byte BlockAC77;
 
-    /// <summary>The engine block at service-table entry 0x98: byte +0 (an armed flag), byte +1 and halfword +2. Their meaning is not established.</summary>
-    public byte Block98Armed, Block98Byte1;
-    public short Block98Half2;
-
-    /// <summary>The slot 39 routine: unless the 0x98 block is armed, it arms it, clears byte +1 and sets +2 to 10.</summary>
-    public void ArmBlock98()
+    /// <summary>
+    /// The slot 39 routine: unless a hit request is pending (<see cref="HitRequest"/>, the service-0x98 block owned by
+    /// FieldOverlay.EffectsP2.cs), it makes one with byte +1 = 0 and +2 = 10.
+    /// </summary>
+    public void ArmHitRequest()
     {
-        if (Block98Armed != 0) return;
-        Block98Armed = 1; Block98Byte1 = 0; Block98Half2 = 10;
+        if (HitRequest != 0) return;
+        HitRequest = 1; HitByte1 = 0; HitAmount = 10;
     }
 
     /// <summary>
@@ -64,8 +58,6 @@ public sealed partial class FieldWorld
     /// </summary>
     public short FieldSubBlock27D4;
 
-    /// <summary>The leader record's byte +0x15 (the G+0x810 record), signed; the slot 32 routine copies it. Its meaning is not established.</summary>
-    public sbyte LeaderRecord15;
 
     /// <summary>
     /// The slot 86 direction routine: var[3] and var[4] become the unit step of direction 0..3 along x and z (0: +z,
