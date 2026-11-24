@@ -42,6 +42,8 @@ public partial class RetailContent : Node
         _characters = null;
         _roomStarts = null;
         _rooms.Clear();
+        _characterSelect = null;
+        _prologues = null;
     }
 
     private TitleArt? _title;
@@ -92,6 +94,15 @@ public partial class RetailContent : Node
             return _roomStarts.Length;
         }
     }
+
+    private CharacterSelectArt? _characterSelect;
+    private IReadOnlyList<PrologueStart>? _prologues;
+
+    /// <summary>The CHARACTER SELECT pictures, decoded from the installed UTIL.OVR on first use.</summary>
+    public CharacterSelectArt CharacterSelect => _characterSelect ??= CharacterSelectArt.Decode(System.IO.File.ReadAllBytes(DiscFile(CharacterSelectArt.File)));
+
+    /// <summary>The three prologue starts, read from the installed WILDARM2.EXE on first use.</summary>
+    public IReadOnlyList<PrologueStart> Prologues => _prologues ??= PrologueStart.Decode(System.IO.File.ReadAllBytes(DiscFile(PrologueStart.File)));
 
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>
