@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace Wol.Games.Wild2.Field;
+
+/// <summary>
+/// A room's mesh (section 19, decompressed). Layout, in 16-bit little-endian values:
+/// <list type="bullet">
+/// <item>+0x00: the grid size, columns in the low byte and rows in the high byte; the room is cut into cells of
+/// <see cref="CellSize"/> field units (columns = ceil(width / 128), rows = ceil(depth / 128) in every room).</item>
+/// <item>+0x02, +0x04: the room's width (x) and depth (z); +0x06: its lowest height (y, negative is up).</item>
+/// <item>+0x08: the vertex table's offset less 0x10, and +0x0C the vertex count (both 16 bits: in meshes over 64 KiB
+/// the offsets wrap, and the vertex table is the last <c>8 * count</c> bytes).</item>
+/// <item>+0x10: per cell, (offset less 0x10, a size): offsets wrap at 64 KiB too, and only ever rise. A cell's
+/// primitives run from its offset to the next cell's (the last to the vertex table); an empty cell repeats the next
+/// offset. The second value is roughly half the cell's bytes; its use is not established.</item>
+/// <item>Vertices: (x, y, z, w) as signed 16-bit values; y is negative upward. w is 0 in most vertices and otherwise a
+/// negative multiple of 16; its meaning is not established.</item>
+/// <item>Primitives: four vertex indices (a triangle's fourth is 0 and unused; a quad may use vertex 0), then the
+/// GPU command word (r, g, b, code) with one more colour word per further vertex for gouraud codes, then one
+/// (u, v, word) per vertex for textured codes, the first word being the colour table (CLUT) and the second the
+/// texture page. The code is a GPU polygon command (0x20 to 0x3E): bit 1 semi-transparent, bit 2 textured, bit 3
+/// quad, bit 4 gouraud; bit 0 (raw texture) is never set, so textures are always modulated by the colour.</item>
+/// </list>
+/// Every room's cells end exactly where the next one starts and every index is in range (all 1,176 meshes).
+/// </summary>
+public sealed class RoomMesh
+{
+    public const int CellSize = 128;
+
+    public int Columns { get; }
+    public int Rows { get; }
+    public int Width { get; }
+    public int Depth { get; }
+    public int LowestY { get; }
+    public IReadOnlyList<RoomVertex> Vertices { get; }
+    public IReadOnlyList<RoomPrimitive> Primitives { get; }
+
+    private RoomMesh(int columns, int rows, int width, int depth, int lowest, RoomVertex[] vertices, List<RoomPrimitive> primitives)
+    {
+        Columns = columns; Rows = rows; Width = width; Depth = depth; LowestY = lowest;
+        Vertices = vertices; Primitives = primitives;
+    }
+
+    /// <summary>Decodes a decompressed mesh section. Throws <see cref="InvalidDataException"/> when it does not hold together.</summary>
+    public static RoomMesh Decode(byte[] mesh)
+    {
+        if (mesh.Length < 0x10) throw new InvalidDataException("A room mesh is short.");
+        ushort U(int offset) => BitConverter.ToUInt16(mesh, offset);
+        int columns = mesh[0], rows = mesh[1], cells = columns * rows, count = U(0x0C);
+        int vertexStart = mesh.Length - 8 * count;
+        if (cells == 0 || 0x10 + 4 * cells > vertexStart || ((vertexStart - 0x10) & 0xFFFF) != U(0x08))
+            throw new InvalidDataException("A room mesh's vertex table is not where its header says.");
+        var vertices = new RoomVertex[count];
+        for (int i = 0; i < count; i++)
+        {
+            int at = vertexStart + 8 * i;
+            vertices[i] = new RoomVertex(BitConverter.ToInt16(mesh, at), BitConverter.ToInt16(mesh, at + 2),
+                BitConverter.ToInt16(mesh, at + 4), BitConverter.ToInt16(mesh, at + 6));
+        }
+        var starts = new int[cells + 1];
+        int high = 0;
+        for (int cell = 0; cell < cells; cell++)
+        {
+            int start = U(0x10 + 4 * cell) + 0x10 + high;
+            if (cell > 0 && start < starts[cell - 1]) { high += 0x10000; start += 0x10000; }
+            starts[cell] = start;
+        }
+        starts[cells] = vertexStart;
+        var primitives = new List<RoomPrimitive>();
+        for (int cell = 0; cell < cells; cell++)
+        {
+            int at = starts[cell];
+            if (at < 0x10 + 4 * cells || starts[cell + 1] > vertexStart) throw new InvalidDataException($"Mesh cell {cell} lies outside the mesh.");
+            while (at < starts[cell + 1])
+            {
+                var primitive = RoomPrimitive.Read(mesh, ref at, cell);
+                for (int k = 0; k < primitive.Corners; k++)
+                    if (primitive.Indices[k] >= count) throw new InvalidDataException($"Mesh cell {cell} names vertex {primitive.Indices[k]} of {count}.");
+                primitives.Add(primitive);
+            }
+            if (at != starts[cell + 1]) throw new InvalidDataException($"Mesh cell {cell} does not end where the next begins.");
+        }
+        return new RoomMesh(columns, rows, U(2), U(4), BitConverter.ToInt16(mesh, 6), vertices, primitives);
+    }
+}
+
+/// <summary>A mesh vertex in field units (y negative upward); <see cref="W"/> is not established.</summary>
+public readonly record struct RoomVertex(short X, short Y, short Z, short W);
+
+/// <summary>
+/// One mesh primitive: a GPU polygon command with its vertex indices, colours (one, or one per corner when gouraud),
+/// and for textured ones texture coordinates with the colour table and texture page words.
+/// </summary>
+public sealed class RoomPrimitive
+{
+    public byte Code { get; }
+    public int Cell { get; }
+    public ushort[] Indices { get; }
+    /// <summary>Per corner (r, g, b); a flat primitive repeats its one colour.</summary>
+    public (byte R, byte G, byte B)[] Colours { get; }
+    /// <summary>Per corner (u, v) inside the texture page; empty when untextured.</summary>
+    public (byte U, byte V)[] TexCoords { get; }
+    /// <summary>The colour table word: x = (value &amp; 63) * 16, y = value &gt;&gt; 6.</summary>
+    public ushort Clut { get; }
+    /// <summary>The texture page word: x = (value &amp; 15) * 64, y = (value &gt;&gt; 4 &amp; 1) * 256, semi-transparency (value &gt;&gt; 5 &amp; 3), depth (value &gt;&gt; 7 &amp; 3: 0 4-bit, 1 8-bit, 2 15-bit).</summary>
+    public ushort TexturePage { get; }
+
+    public bool Quad => (Code & 0x08) != 0;
+    public bool Gouraud => (Code & 0x10) != 0;
+    public bool Textured => (Code & 0x04) != 0;
+    public bool SemiTransparent => (Code & 0x02) != 0;
+    public int Corners => Quad ? 4 : 3;
+    public int PageX => (TexturePage & 15) * 64;
+    public int PageY => (TexturePage >> 4 & 1) * 256;
+    public int Blend => TexturePage >> 5 & 3;
+    public int Depth => TexturePage >> 7 & 3;
+    public int ClutX => (Clut & 63) * 16;
+    public int ClutY => Clut >> 6;
+
+    private RoomPrimitive(byte code, int cell, ushort[] indices, (byte, byte, byte)[] colours, (byte, byte)[] texCoords, ushort clut, ushort page)
+    {
+        Code = code; Cell = cell; Indices = indices; Colours = colours; TexCoords = texCoords; Clut = clut; TexturePage = page;
+    }
+
+    internal static RoomPrimitive Read(byte[] mesh, ref int at, int cell)
+    {
+        if (at + 12 > mesh.Length) throw new InvalidDataException("A mesh primitive runs past the mesh.");
+        var indices = new ushort[4];
+        for (int k = 0; k < 4; k++) indices[k] = BitConverter.ToUInt16(mesh, at + 2 * k);
+        byte code = mesh[at + 11];
+        if (code < 0x20 || code > 0x3F || (code & 1) != 0) throw new InvalidDataException($"Mesh code {code:X2} at {at:X} is not a polygon.");
+        at += 8;
+        int corners = (code & 0x08) != 0 ? 4 : 3;
+        bool gouraud = (code & 0x10) != 0, textured = (code & 0x04) != 0;
+        int size = 4 * (gouraud ? corners : 1) + (textured ? 4 * corners : 0);
+        if (at + size > mesh.Length) throw new InvalidDataException("A mesh primitive runs past the mesh.");
+        var colours = new (byte, byte, byte)[corners];
+        for (int k = 0; k < corners; k++)
+        {
+            int c = at + 4 * (gouraud ? k : 0);
+            colours[k] = (mesh[c], mesh[c + 1], mesh[c + 2]);
+        }
+        at += 4 * (gouraud ? corners : 1);
+        var texCoords = Array.Empty<(byte, byte)>();
+        ushort clut = 0, page = 0;
+        if (textured)
+        {
+            texCoords = new (byte, byte)[corners];
+            for (int k = 0; k < corners; k++) texCoords[k] = (mesh[at + 4 * k], mesh[at + 4 * k + 1]);
+            clut = BitConverter.ToUInt16(mesh, at + 2);
+            page = BitConverter.ToUInt16(mesh, at + 6);
+            at += 4 * corners;
+        }
+        return new RoomPrimitive(code, cell, indices, colours, texCoords, clut, page);
+    }
+}
