@@ -129,6 +129,85 @@ public sealed partial class EventCompiler
         });
     }
 
+    /// <summary>slot31.stop_all() (1 site): every task record's id clears, as <see cref="FieldOverlay.StopAllTasks"/>.</summary>
+    [EventNative("slot31.stop_all", 0xdfbb97547cc57428)]
+    private void Slot31StopAll(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.StopAllTasks());
+
+    /// <summary>slot39.heal_character_1() (1 site): character 1's <see cref="FieldCharacter.Hp"/> = its <see cref="FieldCharacter.MaxHp"/> (G+0xB8 = G+0xBC).</summary>
+    [EventNative("slot39.heal_character_1", 0xb4f57ba8ff000baa)]
+    private void Slot39HealCharacter1(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Characters[1].Hp = world.Characters[1].MaxHp);
+
+    /// <summary>slot93.field_cc_1() (1 site): <see cref="FieldWorld.FieldStateCC"/> = 1.</summary>
+    [EventNative("slot93.field_cc_1", 0x3b9c16750416ad45)]
+    private void Slot93FieldCC(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.FieldStateCC = 1);
+
+    /// <summary>slot119.field_mode_200() (1 site): bit 0x200 of <see cref="FieldWorld.FieldMode"/> is set.</summary>
+    [EventNative("slot119.field_mode_200", 0x5d6657e0532d3f37)]
+    private void Slot119FieldMode(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.FieldMode |= 0x200);
+
+    /// <summary>slot46.bytes_2() (1 site): the nine <see cref="FieldOverlay.Slot46Bytes"/> become 2.</summary>
+    [EventNative("slot46.bytes_2", 0x5e430a78bb5a60da)]
+    private void Slot46Bytes2(EventNativeCall call) => NativeEffect(call, 0, (world, _) => System.Array.Fill(world.Overlay.Slot46Bytes, (byte)2));
+
+    /// <summary>slot46.tables_clear() (1 site): <see cref="FieldOverlay.Slot46Table"/> and <see cref="FieldOverlay.Slot46Table2"/> become 0.</summary>
+    [EventNative("slot46.tables_clear", 0x93ee8acf4eae0bb3)]
+    private void Slot46TablesClear(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        System.Array.Clear(world.Overlay.Slot46Table);
+        System.Array.Clear(world.Overlay.Slot46Table2);
+    });
+
+    /// <summary>slot33.level_lower(n) (1 site, n = 8): <see cref="FieldOverlay.Slot33Level"/> loses n and is clamped to 0..255.</summary>
+    [EventNative("slot33.level_lower", 0x7827ba2efe25b211)]
+    private void Slot33LevelLower(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Overlay.Slot33Level = System.Math.Clamp(world.Overlay.Slot33Level - a[0], 0, 255));
+
+    /// <summary>slot38.yaw_eighth_to_var(i) (1 site): var[i] = the camera's yaw target / 512, toward zero.</summary>
+    [EventNative("slot38.yaw_eighth_to_var", 0xa2554caa4bd685de)]
+    private void Slot38YawToVar(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.Camera.YawTarget / 512);
+
+    /// <summary>slot59.start(task) (1 site): starts the task in the first free record (no check that it runs) and then clears <see cref="FieldOverlay.Slot59Word"/>.</summary>
+    [EventNative("slot59.start", 0x4a4e502412a71f3f)]
+    private void Slot59Start(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        if (world.Overlay.StartTask(a[0]) >= 0) world.Overlay.Slot59Word = 0;
+    });
+
+    /// <summary>slot24.block78_clear() (1 site): see <see cref="FieldWorld.ClearFieldBlock78"/>.</summary>
+    [EventNative("slot24.block78_clear", 0x89eaa117f95d502d)]
+    private void Slot24Block78Clear(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ClearFieldBlock78());
+
+    /// <summary>slot110.start_36(task) (1 site): <see cref="FieldOverlay.StartSeeded"/> with +0x04 = 36.</summary>
+    [EventNative("slot110.start_36", 0x7daa3ae0fefb3b56)]
+    private void Slot110Start36(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSeeded(a[0], 36));
+
+    /// <summary>slot114.start_28672(task) (1 site): starts the task in the first free record and, only then, <see cref="FieldOverlay.Slot114WordB"/> = 28672.</summary>
+    [EventNative("slot114.start_28672", 0xb37cf92e191f171e)]
+    private void Slot114Start28672(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        if (world.Overlay.StartTask(a[0]) >= 0) world.Overlay.Slot114WordB = 28672;
+    });
+
+    /// <summary>
+    /// Two starts that clear the record (slot 54 0xc9f839942e3a7c32 and slot 102 0x67c4c954a04ac02f, 1 site each):
+    /// <see cref="FieldOverlay.StartSeeded"/> with +0x04..+0x0E = 0. With no free record retail writes past the table or
+    /// through a null pointer, which is not modelled.
+    /// </summary>
+    [EventNative("task.start_cleared", 0xc9f839942e3a7c32, 0x67c4c954a04ac02f)]
+    private void TaskStartCleared(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSeeded(a[0], 0, 0, 0, 0, 0, 0));
+
+    /// <summary>slot39.take_character_words() (1 site): see <see cref="FieldWorld.TakeCharacterWords"/>.</summary>
+    [EventNative("slot39.take_character_words", 0xaed1c9294c4014ed)]
+    private void Slot39TakeCharacterWords(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.TakeCharacterWords());
+
+    /// <summary>slot3.box_clear(actor) (1 site, actor 48): the actor's box sizes become 0. Its value is an address and not meaningful.</summary>
+    [EventNative("slot3.box_clear", 0x604916a800ed8df5)]
+    private void Slot3BoxClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.BoxSizeX = 0; actor.BoxSizeY = 0; actor.BoxSizeZ = 0;
+    });
+
     /// <summary>slot116.toggle(task): see <see cref="FieldOverlay.ToggleSlot116"/>. 2 sites.</summary>
     [EventNative("slot116.toggle", 0xc6a6d830c888bedf)]
     private void Slot116Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot116(a[0]));

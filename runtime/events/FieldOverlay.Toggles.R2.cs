@@ -244,4 +244,37 @@ public sealed partial class FieldWorld
         int x = Leader.Position.X / 256, z = Leader.Position.Z / 256;
         return (uint)(z - 425) < 47 && x < 240 ? 1 : 0;
     }
+
+    /// <summary>Halfwords +0x04, +0x06 and +0x0C of the field state's +0x78 block, which slot 24's routine clears with <see cref="FieldBlock78Word00"/> and +0x02.</summary>
+    public short FieldBlock78Word04, FieldBlock78Word06, FieldBlock78Word0C;
+
+    /// <summary>Slot 24's clear (0x89eaa117f95d502d; 1 site): halfwords +0x0C, +0x04, +0x06, +0x02 and +0x00 of the field state's +0x78 block become 0.</summary>
+    public void ClearFieldBlock78()
+    {
+        FieldBlock78Word0C = 0; FieldBlock78Word04 = 0; FieldBlock78Word06 = 0; FieldBlock78Word02 = 0; FieldBlock78Word00 = 0;
+    }
+
+    /// <summary>
+    /// Slot 39's routine 0xaed1c9294c4014ed (1 site): var[0] and var[1] take character 1's <see cref="FieldCharacter.Words"/>
+    /// 1 and 4 (G+0x114 and G+0x11A, +0x98 and +0x9E of its record), and both halfwords become -1.
+    /// </summary>
+    public void TakeCharacterWords()
+    {
+        var character = Characters[1];
+        Variables[0] = character.Words[1];
+        Variables[1] = character.Words[4];
+        character.Words[1] = -1; character.Words[4] = -1;
+    }
+}
+
+public sealed partial class FieldOverlay
+{
+    /// <summary>The eight words after <see cref="Slot46Table"/> (0x801547E8), which 0x93ee8acf4eae0bb3 clears.</summary>
+    public readonly int[] Slot46Table2 = new int[8];
+
+    /// <summary>Slot 33's word at 0x80151424, which 0x7827ba2efe25b211 lowers and clamps to 0..255.</summary>
+    public int Slot33Level;
+
+    /// <summary>Slot 59's word at 0x80154370, cleared when 0x4a4e502412a71f3f starts its task.</summary>
+    public int Slot59Word;
 }
