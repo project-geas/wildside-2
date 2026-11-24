@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Linq;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>The items the party carries and the characters' tools.</summary>
+/// <remarks>
+/// Established from the retail cell handlers (the user's allowed last resort) and the text the scripts show next to
+/// the writes. Expression bank 0x26 is the scripts' view of the items: <c>cell26[n]</c> reads <see cref="Carries"/>.
+/// Expression bank 0x2A is the tools: <c>cell2A[n]</c> reads <see cref="HasTool"/>; the scripts only ever write
+/// <c>cell2A[-1]</c>.
+/// </remarks>
+public sealed partial class FieldWorld
+{
+    /// <summary>Item numbers are 9 bits.</summary>
+    public const int ItemNumbers = 512;
+    /// <summary>The bag holds at most this many different items.</summary>
+    public const int ItemKinds = 384;
+    /// <summary>The most of one item the bag holds.</summary>
+    public const int MaximumItemCount = 99;
+
+    /// <summary>How many of each item the party carries.</summary>
+    public readonly int[] ItemCounts = new int[ItemNumbers];
+
+    /// <summary>
+    /// <c>cell26[-1] = n</c>: one more of item n. Returns 0, or -1 when the bag cannot take it (99 already, or 384
+    /// different items). The scripts test the result: <c>cell26[-1] = var[0]</c> then <c>if R == -1</c> (slot 0 +0x0AFA).
+    /// </summary>
+    /// <remarks>Data: 138 writes; slot 0 shows "… acquired." after it. The retail limit test also adds a per-item
+    /// amount from a routine not identified; here the limit is the plain count.</remarks>
+    public int AddItem(int item)
+    {
+        Check(item);
+        if (ItemCounts[item] == 0 && ItemCounts.Count(count => count > 0) >= ItemKinds) return -1;
+        if (ItemCounts[item] >= MaximumItemCount) return -1;
+        ItemCounts[item]++;
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>cell26[-2] = n</c>: one less of item n. Returns 0, or -1 when none is carried.
+    /// </summary>
+    /// <remarks>Data: 66 writes, key items handed over ("I have come bearing a Royal Letter", slot 14 +0x85E9).</remarks>
+    public int RemoveItem(int item)
+    {
+        Check(item);
+        if (ItemCounts[item] == 0) return -1;
+        ItemCounts[item]--;
+        return 0;
+    }
+
+    /// <summary><c>cell26[n]</c>: 1 while item n is carried, else 0. Data: the scripts read 41, 45, 355, 356 and 372..374.</summary>
+    public int Carries(int item)
+    {
+        Check(item);
+        return ItemCounts[item] > 0 ? 1 : 0;
+    }
+
+    private static void Check(int item)
+    {
+        if ((uint)item >= ItemNumbers) throw new IndexOutOfRangeException($"item {item} is outside 0..{ItemNumbers - 1}");
+    }
+
+    public const int ToolCharacters = 8;
+    public const int ToolsPerCharacter = 3;
+
+    /// <summary>The tools each character has, three places per character (tool n belongs to character n / 3); -1 is empty.</summary>
+    public readonly int[] ToolSlots = Enumerable.Repeat(-1, ToolCharacters * ToolsPerCharacter).ToArray();
+
+    /// <summary><c>cell2A[n]</c>: 1 when one of character n / 3's three places holds tool n, else 0.</summary>
+    public int HasTool(int tool)
+    {
+        if (tool < 0 || tool >= ToolCharacters * ToolsPerCharacter) throw new IndexOutOfRangeException($"tool {tool} is outside 0..{ToolCharacters * ToolsPerCharacter - 1}");
+        int first = tool / ToolsPerCharacter * ToolsPerCharacter;
+        for (int i = first; i < first + ToolsPerCharacter; i++)
+            if (ToolSlots[i] == tool) return 1;
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>cell2A[-1] = n</c>: the party gets tool n, in the first empty place of character n / 3. Returns 0, or -1 when
+    /// that character's three places are full. The retail store ignores the cell index.
+    /// </summary>
+    /// <remarks>Data: 40 writes; "Tool … acquired." follows (slot 13 +0x008E2 and seven more).</remarks>
+    public int AddTool(int tool)
+    {
+        if (tool < 0 || tool >= ToolCharacters * ToolsPerCharacter) throw new IndexOutOfRangeException($"tool {tool} is outside 0..{ToolCharacters * ToolsPerCharacter - 1}");
+        int first = tool / ToolsPerCharacter * ToolsPerCharacter;
+        for (int i = first; i < first + ToolsPerCharacter; i++)
+            if (ToolSlots[i] == -1) { ToolSlots[i] = tool; return 0; }
+        return -1;
+    }
+}
