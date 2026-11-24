@@ -22,7 +22,7 @@ public sealed class FieldPoint
 /// cam_set_focus, cam_set_ease, cam_is_settled, cam_angles_to_vars and cam_push/pop_angles. The per-frame easing
 /// itself runs in the executable and is not reproduced here: the field scene that renders the camera owns it.
 /// </remarks>
-public sealed class FieldCamera
+public sealed partial class FieldCamera
 {
     /// <summary>+0x04 (s16): the camera's distance from its focus, target. cam_set_angles writes 512 for -2.</summary>
     public short DistanceTarget;
