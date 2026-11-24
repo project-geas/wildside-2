@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using Wol.Engine.Flow;
+using Instruction = Wol.Engine.Flow.FlowInstruction<Wol.Games.Wild2.Events.FieldWorld, Wol.Games.Wild2.Events.EventCommand>;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// Partition-1 native routines (fingerprint % 5 == 1). Each behaviour was established by reading the routine's code
+/// (the user's allowed last resort; local disassembly of the installed slots), written independently, and checked
+/// against the scripts that call it. Task launchers keep their state on <see cref="FieldOverlay"/>
+/// (<c>FieldOverlay.TailP1.cs</c>). A routine whose return register holds only an address or a leftover value leaves
+/// the result register unchanged, as the shared bindings do.
+/// </summary>
+public sealed partial class EventCompiler
+{
+    /// <summary>actor_fade(task, actor): see <see cref="FieldOverlay.FadeActor"/>. 61 sites in slots 30, 56 and 84.</summary>
+    [EventNative("actor.fade", 0xaeb3f82217c854db)]
+    private void ActorFade(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.FadeActor(a[0], a[1]));
+
+    /// <summary>task_start_arg(id, argument): see <see cref="FieldOverlay.StartWithArgument"/>. 39 slots.</summary>
+    [EventNative("task.start_arg", 0x9c787e19fc08685f)]
+    private void TaskStartArgument(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartWithArgument(a[0], a[1]));
+
+    /// <summary>task_toggle_arg(id, argument): see <see cref="FieldOverlay.ToggleWithArgument"/>. Slots 38 and 48.</summary>
+    [EventNative("task.toggle_arg", 0x5103b58c6241cde9)]
+    private void TaskToggleArgument(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleWithArgument(a[0], a[1]));
+
+    /// <summary>task_start_value(id, value): see <see cref="FieldOverlay.StartWithValue"/>. Slots 25 and 59.</summary>
+    [EventNative("task.start_value", 0xc1c67c30bfdd83f0)]
+    private void TaskStartValue(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartWithValue(a[0], a[1]));
+
+    /// <summary>task_toggle_value(id, value): see <see cref="FieldOverlay.ToggleWithValue"/>. Slots 17, 55 and 88.</summary>
+    [EventNative("task.toggle_value", 0x05aae2d7fdb72d2c)]
+    private void TaskToggleValue(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleWithValue(a[0], a[1]));
+
+    /// <summary>task_stop_unlatch(id): see <see cref="FieldOverlay.StopAndUnlatch"/>. Slots 19, 40, 43 and 65.</summary>
+    [EventNative("task.stop_unlatch", 0xa7216d4111d6d693)]
+    private void TaskStopUnlatch(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopAndUnlatch(a[0]));
+
+    /// <summary>
+    /// task_toggle(id) coded with 16-bit loop counters and both searches inline (slot 14): the behaviour of
+    /// <see cref="FieldOverlay.ToggleTask"/>.
+    /// </summary>
+    [EventNative("task.toggle_short", 0x84e12ab8489d6e77)]
+    private void TaskToggleShort(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTask(a[0]));
+
+    /// <summary>drift_velocity(x, y, z): see <see cref="FieldOverlay.SetDrift"/>. 35 sites in slot 22.</summary>
+    [EventNative("slot22.drift_velocity", 0x1240ec35be5efeb1)]
+    private void DriftVelocity(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.SetDrift(a[0], a[1], a[2]));
+
+    /// <summary>drift_toggle(task, fast, step): see <see cref="FieldOverlay.ToggleDrift"/>. 12 sites in slot 22.</summary>
+    [EventNative("slot22.drift_toggle", 0x3d27937cc578377b)]
+    private void DriftToggle(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.ToggleDrift(a[0], a[1], a[2]));
+
+    /// <summary>burst(task, actor, dx, dy, dz): see <see cref="FieldOverlay.StartBurst"/>. 17 sites in slot 27.</summary>
+    [EventNative("slot27.burst", 0x05e039728dd90ec2)]
+    private void Burst(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartBurst(world, a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>ring_toggle(task, actor, red, green, blue): see <see cref="FieldOverlay.ToggleRings"/>. Slots 56..59.</summary>
+    [EventNative("ring.toggle", 0x6884db449835afc6)]
+    private void RingToggle(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.ToggleRings(a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>pulse_toggle(task): see <see cref="FieldOverlay.TogglePulse"/>. Slots 10, 17 and 49.</summary>
+    [EventNative("pulse.toggle", 0xb5fcc2c6cf63c873)]
+    private void PulseToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.TogglePulse(world, a[0]));
+
+    /// <summary>effect_add(task, actor): see <see cref="FieldOverlay.AddEffectActor"/>. 12 sites in slot 80.</summary>
+    [EventNative("slot80.effect_add", 0x953fe4c81773a5df)]
+    private void EffectAdd(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.AddEffectActor(world, a[0], a[1]));
+
+    /// <summary>
+    /// actor_flag50_4000(actor): sets bit 0x4000 of the actor's <see cref="FieldActor.Flags50"/> (the guard bit the arc
+    /// jumps test). Slots 4, 15 and 77, one call per actor (for example actors 42..46 in slot 4).
+    /// </summary>
+    [EventNative("actor.flag50_set_4000", 0xca90845887f1acb6)]
+    private void ActorFlag50Set4000(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.Flags50 |= 0x4000;
+    });
+
+    /// <summary>
+    /// leader_restore_mark(): the leader's position becomes the overlay's saved point (<see cref="FieldOverlay.LeaderMarkX"/>
+    /// …, whole units, shifted left by 8). The point is saved by a sibling routine (fingerprint 0xfa6c38f9517d5fc4, slot
+    /// 15 +0x80152754) from the leader's position rounded toward zero. 10 slots.
+    /// </summary>
+    [EventNative("leader.restore_mark", 0xedcec58e105a631d)]
+    private void LeaderRestoreMark(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+        world.Leader.Position.Set(world.Overlay.LeaderMarkX << 8, world.Overlay.LeaderMarkY << 8, world.Overlay.LeaderMarkZ << 8));
+
+    /// <summary>
+    /// palette_task_toggle(task): see <see cref="FieldOverlay.TogglePaletteTask"/>; when the palette edit is due the stage
+    /// sets the semi-transparency bit of palette (16, 485, 16 colours), see <see cref="IFieldStage.SetPaletteTranslucent"/>.
+    /// 11 sites in slot 30 (task 2).
+    /// </summary>
+    [EventNative("slot30.palette_task", 0x80c961a6eb274ebb)]
+    private void PaletteTask(EventNativeCall call)
+    {
+        NativeEffect(call, 1, (world, a) => world.Overlay.PaletteEditDue = world.Overlay.TogglePaletteTask(world, a[0]));
+        Emit(new Instruction(_ => new EventCommand(static (IFieldStage stage, FieldWorld world, in PresentationReceipt _) =>
+        {
+            if (world.Overlay.PaletteEditDue) stage.SetPaletteTranslucent(FieldOverlay.TranslucentPalette);
+        })));
+    }
+}
