@@ -163,13 +163,17 @@ public sealed class FieldRoomHeader
     /// scripts enter it, (784, 0, 368); for the Withered Ruins entrance it is (280, -16, 120), beside the scripted (288, -16, 96).
     /// </summary>
     public (short X, short Y, short Z) StartPoint { get; }
-    /// <summary>+0x10: the field camera's distance in field units (512 in 1,087 rooms; also 455, 398, 480 and 704).</summary>
-    public short CameraDistance { get; }
     /// <summary>
-    /// +0x12: the room's camera heading in 4096ths of a turn (0, 2048, 1024, -1024 or -512). See
-    /// <c>FieldCameraRig</c> for how it relates to the camera's yaw.
+    /// +0x10: 512 in 1,087 rooms (also 455, 398, 480 and 704), the range of a camera distance; whether the camera uses
+    /// it is not established (the scripts set the distance with cam_set_angles).
     /// </summary>
-    public short CameraYaw { get; }
+    public short Unknown10 { get; }
+    /// <summary>
+    /// +0x12: 0, 2048, 1024, -1024 or -512, an angle in 4096ths of a turn. It is not the camera's yaw: footage shows the
+    /// Withered Ruins entrance (2048 here) at camera yaw 0 and Lilka's house (-512 here) at yaw 512, the yaw slot 1's
+    /// script sets. What it is is not established.
+    /// </summary>
+    public short Unknown12 { get; }
     /// <summary>+0x14: 0, or 200 in 74 rooms; not established.</summary>
     public short Unknown14 { get; }
 
@@ -179,8 +183,8 @@ public sealed class FieldRoomHeader
         short S(int offset) => BitConverter.ToInt16(section, offset);
         Kind = S(0);
         StartPoint = (S(8), S(10), S(12));
-        CameraDistance = S(0x10);
-        CameraYaw = S(0x12);
+        Unknown10 = S(0x10);
+        Unknown12 = S(0x12);
         Unknown14 = S(0x14);
     }
 }

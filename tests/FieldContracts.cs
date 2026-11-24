@@ -15,8 +15,8 @@ namespace Wol.Games.Wild2.Tests;
 /// Field rooms. Without <c>--view</c> (headless): every field of the installed STGMAP.BIN that is a room decodes
 /// (sections, uploads, VRAM, mesh), the counts match the retail data and each textured primitive's page is loaded by
 /// its room. With <c>--view=FIELD</c> (a rendering display): the room is drawn through <see cref="FieldRoomView"/> and
-/// <see cref="FieldCameraRig"/> and saved to <c>--capture=FILE</c>; the camera is the room's default (pitch 512,
-/// its header's yaw and distance, focused on its start point) unless <c>--pitch=</c>, <c>--yaw=</c>,
+/// <see cref="FieldCameraRig"/> and saved to <c>--capture=FILE</c>; the camera is the scripts' most common one (pitch
+/// 512, yaw 0, distance 512, focused on the room's start point) unless <c>--pitch=</c>, <c>--yaw=</c>,
 /// <c>--distance=</c>, <c>--focus=x,y,z</c> or <c>--h=</c> say otherwise.
 /// </summary>
 public partial class FieldContracts : Node
@@ -90,7 +90,7 @@ public partial class FieldContracts : Node
         Expect(meshes == 1176, $"1176 rooms have a mesh, not {meshes}");
         Expect(unloaded <= 3, "every other room loads the pages it draws");
         var ruins = map.Room(7);
-        Expect(ruins.Header.CameraYaw == 2048 && ruins.Header.CameraDistance == 512, "the Withered Ruins entrance faces yaw 2048 at distance 512");
+        Expect(ruins.Header.Unknown12 == 2048 && ruins.Header.Unknown10 == 512 && ruins.Mesh!.Primitives.Count == 1246, "the Withered Ruins entrance header and mesh");
         Expect(map.Room(72).Header.StartPoint == (784, 0, 368), "T'Bok's start point is where slot 2 enters it");
         GD.Print("FIELD_CONTRACTS_PASSED");
     }
@@ -121,8 +121,8 @@ public partial class FieldContracts : Node
             : new float[] { start.X, start.Y, start.Z };
         int Number(string name, int fallback) => _arguments.TryGetValue(name, out string? value) ? int.Parse(value, CultureInfo.InvariantCulture) : fallback;
         float h = _arguments.TryGetValue("h", out string? hs) ? float.Parse(hs, CultureInfo.InvariantCulture) : _rig.ProjectionDistance;
-        _shots.Enqueue((_arguments.GetValueOrDefault("capture", ""), focus, Number("pitch", 512), Number("yaw", room.Header.CameraYaw),
-            Number("distance", room.Header.CameraDistance), h));
+        _shots.Enqueue((_arguments.GetValueOrDefault("capture", ""), focus, Number("pitch", 512), Number("yaw", 0),
+            Number("distance", Events.FieldCamera.DefaultDistance), h));
         if (_arguments.TryGetValue("shots", out string? shots))
             foreach (string line in System.IO.File.ReadAllLines(shots))
             {
@@ -131,7 +131,7 @@ public partial class FieldContracts : Node
                 float F(int i) => float.Parse(p[i], CultureInfo.InvariantCulture);
                 _shots.Enqueue((p[0], new[] { F(4), F(5), F(6) }, (int)F(1), (int)F(2), (int)F(3), F(7)));
             }
-        GD.Print($"field {field}: {room.Mesh?.Primitives.Count ?? 0} primitives, header yaw {room.Header.CameraYaw}, distance {room.Header.CameraDistance}, start {start}");
+        GD.Print($"field {field}: {room.Mesh?.Primitives.Count ?? 0} primitives, start {start}");
         Aim();
     }
 

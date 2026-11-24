@@ -10,6 +10,11 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// scene component the field scene hosts. Field space (x, y down, z) maps to Godot as (x, -y, -z) scaled by
 /// <see cref="UnitScale"/>, a rotation, so pictures are not mirrored. Opaque primitives (and the opaque texels of
 /// semi-transparent ones) go into one surface; the semi-transparent texels of each blend mode into one surface each.
+/// Back faces are culled, as the retail field does: the meshes store faces meant to be seen from both sides twice,
+/// once each way round, and the footage of the Withered Ruins entrance and Lilka's house only matches with the near
+/// walls (seen from behind) left out. Depth is a depth buffer, not the GPU's ordering table. Untextured flat
+/// primitives are drawn in their stored colour; some of them (purple wall tops of the ruins) look like markers the
+/// retail game may not draw, which is not established.
 /// </summary>
 public partial class FieldRoomView : Node3D
 {
@@ -71,7 +76,7 @@ public partial class FieldRoomView : Node3D
         string defines = blend < 0 ? "" : $"#define BLEND_PASS\n#define BLEND_MODE {blend}\n";
         var shader = new Shader
         {
-            Code = $"shader_type spatial;\nrender_mode unshaded, {System.Environment.GetEnvironmentVariable("WA2_CULL") ?? "cull_back"}, {mode}{(blend < 0 ? "" : ", depth_draw_never")};\n{defines}#include \"{ShaderInclude}\"\n",
+            Code = $"shader_type spatial;\nrender_mode unshaded, cull_back, {mode}{(blend < 0 ? "" : ", depth_draw_never")};\n{defines}#include \"{ShaderInclude}\"\n",
         };
         var material = new ShaderMaterial { Shader = shader };
         material.SetShaderParameter("vram", vram);
