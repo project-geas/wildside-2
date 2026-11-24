@@ -276,6 +276,7 @@ public partial class EventContracts : Node
         Rejects(Main().At("sub").B(0x01).To("sub"), EventFault.BadTarget, Code.Start, 0x01, "a recursive call");
         var into = Main().B(0x0B).Var(0).To("loop").B(0x09).To("body").At("loop").B(0x0C).Imm(1).To("exit").At("body").B(0x00).At("exit").B(0x00);
         Rejects(into, EventFault.BadTarget, Code.Start + 10, 0x0C, "a jump into a loop body from outside");
+        TaskChecks();
         RegistryChecks();
         return _checks;
     }
@@ -502,6 +503,7 @@ public partial class EventContracts : Node
                 (site.Fingerprint is { } bound ? EventCompiler.NativeName(bound) ?? "-" : "-"));
             System.IO.File.WriteAllLines(dump["--native-sites=".Length..], lines.Prepend("slot\toffset\taddress\tfingerprint\tbehaviour"));
         }
+        TaskGate(installation, resolved);
         foreach (var failure in failures.Take(20)) GD.PrintErr("  " + failure);
         if (slots != 120) throw new InvalidOperationException($"STGEVT.BIN has {slots} slots, not 120");
         if (failures.Count != 0) throw new InvalidOperationException($"{failures.Count} entries do not compile");

@@ -12,7 +12,7 @@ namespace Wol.Games.Wild2.Events;
 /// Established from the native routines' code (the user's allowed last resort). The initial values (11 and 3) are the
 /// slot data's own: the same in every slot that has the routine (117 and 28 slots).
 /// </remarks>
-public sealed class FieldOverlay
+public sealed partial class FieldOverlay
 {
     // ---- var_push / var_pop -------------------------------------------------------------------------------------------
 
