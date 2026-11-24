@@ -10,12 +10,13 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class EventCompiler
 {
     /// <summary>
-    /// Slot 24's copy of name_card(task, picture) (2 sites, task 19): the same instructions and constants, with its own
-    /// link addresses (the flag 1017 test, the start and the globals phase 0, hold 0, columns 0..1, top 88, x 32 and the
-    /// picture), so it is <see cref="FieldOverlay.StartNameCard"/>.
+    /// Ten more copies of name_card(task, picture) (slots 11, 24, 31, 35, 37, 47, 56, 66, 79 and 82; 11 sites): the same
+    /// instructions and constants as the bound copies, with their own link addresses (the flag 1017 test, the start and
+    /// the globals phase 0, hold 0, columns 0..1, top 88, x 32 and the picture), so <see cref="FieldOverlay.StartNameCard"/>.
     /// </summary>
-    [EventNative("name_card.slot24", 0xe097b34d7157d1d9)]
-    private void NameCardSlot24(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
+    [EventNative("name_card.copies", 0xe097b34d7157d1d9, 0x9704072d3200b248, 0xb193126fede5a927, 0x1a2605d577ffa18c, 0xccf423b26fa235c8,
+        0x6644a1b1d49134e6, 0x1a0537ae9f1463b8, 0x28bbc2a438e4eb99, 0x440d6e93fd2f2340, 0x50f96e435f1c9a1d)]
+    private void NameCardCopies(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
 
     /// <summary>
     /// Two more copies of C0124(task, a, b) (slots 32 and 84, 2 sites each, (task, 320, 256)): the same code with their

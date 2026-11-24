@@ -211,6 +211,125 @@ public sealed partial class FieldOverlay
     }
 }
 
+public sealed partial class FieldOverlay
+{
+    /// <summary>
+    /// The six-entry model colour fade handler (0xedc35541faa08728, 11 table entries; the task actor.colour_fade_6
+    /// starts, over the first six <see cref="ScriptColourFades"/>). For each fade in use, the target's three colour bytes
+    /// become <c>((4096 - p) * from + p * to) / 4096</c> (toward zero) clamped to 0..255: actor 0 is the field colour
+    /// (<see cref="FieldWorld.FieldRed"/>, G+0x818 block +0x29..+0x2B), any other id the looked-up actor's
+    /// <see cref="FieldActor.ModelRed"/>, green and blue (motion player +0x1D..+0x1F). Then a fade at 4096 is freed,
+    /// otherwise p grows by the step, clamped to 0..4096 as 16 bits. On the first frame with no fade left the task ends;
+    /// unlike the 32-entry handler, this one neither sets a shade code nor clears var[0].
+    /// </summary>
+    [FieldTaskHandler("actor.model_colour_fade_6", 0xedc35541faa08728ul)]
+    internal bool ModelColourFadeSixHandler(FieldWorld world, int record)
+    {
+        int active = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            var fade = ScriptColourFades[i];
+            if (fade.Actor == -1) continue;
+            int p = fade.Position, rest = 4096 - p;
+            byte red = Channel(fade.From.Red, fade.To.Red), green = Channel(fade.From.Green, fade.To.Green), blue = Channel(fade.From.Blue, fade.To.Blue);
+            if (fade.Actor == 0) { world.FieldRed = red; world.FieldGreen = green; world.FieldBlue = blue; }
+            else
+            {
+                var body = world.Actor(fade.Actor);
+                body.ModelRed = red; body.ModelGreen = green; body.ModelBlue = blue;
+            }
+            if (fade.Position == 4096) { fade.Actor = -1; continue; }
+            fade.Position = (short)Math.Clamp((int)(short)(fade.Position + fade.Step), 0, 4096);
+            active++;
+
+            byte Channel(byte from, byte to) => (byte)Math.Clamp((rest * from + p * to) / 4096, 0, 255);
+        }
+        if (active > 0) return true;
+        Tasks[record] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// The flash handler over <see cref="ValueList"/> (0xb7d809d869d34d05, 10 table entries; list_add starts it with an
+    /// actor as each entry's value). For each entry in use, with f its count: the target is the field state for actor 0
+    /// (colour <see cref="FieldWorld.FieldRed"/>.., halfwords <see cref="FieldWorld.FieldState2C"/> and
+    /// <see cref="FieldWorld.FieldState2E"/>) or the looked-up actor's motion player (<see cref="FieldActor.ModelRed"/>..,
+    /// <see cref="FieldActor.MotionWord20"/>, <see cref="FieldActor.MotionWord22"/>). While f ≤ 32 all three colour bytes
+    /// become ((255 f + 4096 - 128 f) &lt;&lt; 7) &gt;&gt; 12 clamped to 0..255 (128 rising to 255); while f &lt; 8 the
+    /// first halfword becomes (((4096 - 256 f) &lt;&lt; 12) + (5 f &lt;&lt; 18)) &gt;&gt; 12; while 8 ≤ f ≤ 24 it becomes
+    /// ((4096 - (256 f - 2048)) · 5 &lt;&lt; 10) &gt;&gt; 12 and the second, with g = f - 8,
+    /// (((4096 - 256 g) &lt;&lt; 12) + (3057 g &lt;&lt; 10)) &gt;&gt; 12. At f = 24 the entry is freed with the halfwords 0
+    /// and 12288; otherwise f grows. On the first frame with no entry left the task ends and var[0] = 0.
+    /// </summary>
+    [FieldTaskHandler("actor.flash", 0xb7d809d869d34d05ul)]
+    internal bool FlashHandler(FieldWorld world, int record)
+    {
+        int active = 0;
+        for (int i = 0; i < ValueList.Length; i++)
+        {
+            var (actor, count) = ValueList[i];
+            if (actor == -1) continue;
+            FieldActor? body = actor == 0 ? null : world.Actor(actor);
+            int f = count;
+            if ((ushort)count < 33)
+            {
+                byte level = (byte)Math.Clamp((f * 255 + 4096 - (f << 7)) << 7 >> 12, 0, 255);
+                if (body is null) { world.FieldRed = world.FieldGreen = world.FieldBlue = level; }
+                else { body.ModelRed = body.ModelGreen = body.ModelBlue = level; }
+            }
+            short? first = null, second = null;
+            if ((ushort)count < 8) first = (short)((((4096 - (f << 8)) << 12) + ((f * 5) << 18)) >> 12);
+            if ((ushort)(count - 8) < 17)
+            {
+                int g = f - 8;
+                first = (short)((4096 - ((f << 8) - 2048)) * 5 << 10 >> 12);
+                second = (short)((((4096 - (g << 8)) << 12) + ((g * 3057) << 10)) >> 12);
+            }
+            if (count == 24) { first = 0; second = 12288; }
+            if (first is { } a) { if (body is null) world.FieldState2C = a; else body.MotionWord20 = a; }
+            if (second is { } b) { if (body is null) world.FieldState2E = b; else body.MotionWord22 = b; }
+            if (count == 24) { ValueList[i].Value = -1; continue; }
+            ValueList[i].Count = (short)(count + 1);
+            active++;
+        }
+        if (active > 0) return true;
+        Tasks[record] = 0;
+        world.Variables[0] = 0;
+        return false;
+    }
+}
+
+public sealed partial class FieldOverlay
+{
+    /// <summary>
+    /// The level rise handler (0x383dfffc67e8c817; slot 25 task 19, slot 50 task 2): <see cref="EffectLevel"/> (the word
+    /// effect_level sets, which the slot's effect handler draws by) grows by 384; once above 3072 it sets var[0] to 0,
+    /// and once above 4096 the task ends. So the level rises over a few frames and the script, waiting on var[0], resumes
+    /// a frame or two before the end.
+    /// </summary>
+    [FieldTaskHandler("display.level_rise", 0x383dfffc67e8c817ul)]
+    internal bool LevelRiseHandler(FieldWorld world, int record)
+    {
+        EffectLevel += 384;
+        if (EffectLevel > 3072) world.Variables[0] = 0;
+        if (EffectLevel <= 4096) return true;
+        Tasks[record] = 0;
+        return false;
+    }
+}
+
+public sealed partial class FieldActor
+{
+    /// <summary>Motion player +0x22 (s16), next to <see cref="MotionWord20"/>; the flash handler drives both. Their meanings are not established.</summary>
+    public short MotionWord22;
+}
+
+public sealed partial class FieldWorld
+{
+    /// <summary>Halfwords +0x2C and +0x2E of the field state (G+0x818), after the field colour; the flash handler drives them for actor 0. Meaning not established.</summary>
+    public short FieldState2C, FieldState2E;
+}
+
 public sealed partial class FieldWorld
 {
     /// <summary>
