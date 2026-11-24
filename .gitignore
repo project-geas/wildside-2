@@ -24,3 +24,6 @@ __pycache__/
 # Intentional upstream binary dependencies, maintained as a vendored release.
 !/addons/wol_engine/native/bin/
 !/addons/wol_engine/native/bin/*
+
+# Local agent worktrees and tool state
+/.claude/
