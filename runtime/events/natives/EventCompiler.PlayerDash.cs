@@ -12,10 +12,7 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("player.dash_forward", 0xc651db68fa36cbd9)]
     private void DashForward(EventNativeCall call)
-    {
-        NativeArguments(call, 0);
-        Effect(static world => world.Dash.Start(0));
-    }
+        => NativeEffect(call, 0, (world, _) => world.Dash.Start(0));
 
     /// <summary>
     /// <c>dash(direction)</c>: starts a scripted dash in the given pad direction. Established from the routine's code
@@ -24,11 +21,7 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("player.dash", 0x125fb878a3772fc8)]
     private void Dash(EventNativeCall call)
-    {
-        NativeArguments(call, 1);
-        var direction = call.Arguments[0];
-        Effect(world => world.Dash.Start(direction(world)));
-    }
+        => NativeEffect(call, 1, (world, a) => world.Dash.Start(a[0]));
 
     /// <summary>
     /// <c>dash_mode()</c>: the dash mode, 0 once the dash has ended. Established from the routine's code (the user's
@@ -37,8 +30,5 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("player.dash_mode", 0x45e0f227e18261cf)]
     private void DashMode(EventNativeCall call)
-    {
-        NativeArguments(call, 0);
-        Effect(static world => world.Result = world.Dash.Mode);
-    }
+        => NativeValue(call, 0, (world, _) => world.Dash.Mode);
 }

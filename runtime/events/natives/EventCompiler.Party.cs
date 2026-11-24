@@ -4,25 +4,11 @@ using System.Collections.Generic;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// Party natives: membership, the rest that heals the party, the entered names and the per-scenario progress words.
+/// Party natives: the rest that heals the party, the entered names and the per-scenario progress words.
 /// Their state is in <c>FieldWorld.Party.cs</c>.
 /// </summary>
 public sealed partial class EventCompiler
 {
-    /// <summary>
-    /// <c>party_has(character)</c>: 1 when the character is in one of the six party places, otherwise 0.
-    /// Established from the routine's code (the user's allowed last resort): it compares the six signed party bytes
-    /// with the argument and returns 1 at the first match. Script context agrees: slot 2 +0x3530 and +0x3554 ask for
-    /// characters 0 and 1 and add cell 97 or 98 of bank 0x22 into var[0] only when the answer is non-zero.
-    /// </summary>
-    [EventNative("party.has", 0x4d9e3b93015ffae4)]
-    private void PartyHas(EventNativeCall call)
-    {
-        NativeArguments(call, 1);
-        var character = call.Arguments[0];
-        Effect(world => world.Result = world.InParty(character(world)) ? 1 : 0);
-    }
-
     /// <summary>
     /// Where each slot that calls the rest routine keeps the routine's rest table (100 bytes: five rows of twenty).
     /// Every slot links its own copy of the table, at its own place; these offsets were read from each routine's
@@ -47,11 +33,10 @@ public sealed partial class EventCompiler
     [EventNative("party.rest", 0x64371667591e67ca)]
     private void PartyRest(EventNativeCall call)
     {
-        NativeArguments(call, 0);
         if (!RestTables.TryGetValue(Slot.Index, out int at))
             throw Fail(EventFault.BadOperand, $"slot {Slot.Index} calls the rest routine but its rest table is not known");
         var table = Slot.Image.Slice(at, FieldCharacter.RestRows * FieldCharacter.RestColumns);
-        Effect(world =>
+        NativeEffect(call, 0, (world, _) =>
         {
             foreach (var character in world.Characters) character.Rest(table.Span, world.NextRandom(0x8000));
         });
@@ -67,11 +52,8 @@ public sealed partial class EventCompiler
     [EventNative("name.equals", 0xa3c713a15a0a3bc3)]
     private void NameEquals(EventNativeCall call)
     {
-        NativeArguments(call, 2);
-        var name = call.Arguments[0];
-        var text = call.Arguments[1];
         var image = Slot.Image;
-        Effect(world => world.Result = world.NameEquals(name(world), image.Span[EventSlot.OffsetOf((ushort)text(world))..]) ? 1 : 0);
+        NativeValue(call, 2, (world, a) => world.NameEquals(a[0], image.Span[EventSlot.OffsetOf((ushort)a[1])..]) ? 1 : 0);
     }
 
     /// <summary>
@@ -82,11 +64,5 @@ public sealed partial class EventCompiler
     /// stores (24, 0x8046) just before music pair (59, 366).
     /// </summary>
     [EventNative("scenario.mark", 0x295456f26e4e691b)]
-    private void ScenarioMark(EventNativeCall call)
-    {
-        NativeArguments(call, 2);
-        var first = call.Arguments[0];
-        var second = call.Arguments[1];
-        Effect(world => world.MarkScenario(first(world), second(world)));
-    }
+    private void ScenarioMark(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.MarkScenario(a[0], a[1]));
 }

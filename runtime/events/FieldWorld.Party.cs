@@ -4,32 +4,11 @@ using System;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// The party, the six character records, the entered names and the per-scenario progress words: the state the party
+/// The six character records, the entered names and the per-scenario progress words: the state the party
 /// natives (<c>natives/EventCompiler.Party.cs</c>) read and write.
 /// </summary>
 public sealed partial class FieldWorld
 {
-    /// <summary>The party has six places (cells 0..5 of bank 0x22).</summary>
-    public const int PartyPlaces = 6;
-
-    /// <summary>
-    /// The character in party place <paramref name="place"/> (0..5), or -1 for an empty place. Bank 0x22 is the game's
-    /// byte array that starts at the party list: the executable's handler for expression tag 0x22 returns the signed
-    /// byte at that array's index (read from its code as the user's allowed last resort), the party-membership routine
-    /// reads the same six bytes, and the scripts test cells 0..5 against -1 one after the other (slot 1 +0x3A42).
-    /// </summary>
-    public int PartyMember(int place) => place is >= 0 and < PartyPlaces
-        ? (sbyte)Cells22[place]
-        : throw new ArgumentOutOfRangeException(nameof(place), $"party place {place} is outside 0..{PartyPlaces - 1}.");
-
-    /// <summary>True when <paramref name="character"/> is in any of the six party places.</summary>
-    public bool InParty(int character)
-    {
-        for (int place = 0; place < PartyPlaces; place++)
-            if (PartyMember(place) == character) return true;
-        return false;
-    }
-
     /// <summary>The six character records, indexed by character (the rest routine walks exactly six).</summary>
     public readonly FieldCharacter[] Characters = [new(), new(), new(), new(), new(), new()];
 

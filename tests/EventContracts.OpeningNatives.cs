@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Godot;
 using Wol.Games.Wild2.Events;
 
@@ -17,24 +16,9 @@ public partial class EventContracts
     /// <summary>The opening slots in roadmap order: Ashley 70, 23, 72; Brad 24; Lilka 1, 25; T'Bok 2.</summary>
     private static readonly int[] OpeningSlots = [70, 23, 72, 24, 1, 25, 2];
 
-    /// <summary>A stage that answers keyframe lengths from a list and rejects every other member.</summary>
-    public class KeyframeStage : DispatchProxy
-    {
-        public int[] Lengths = [];
-
-        protected override object? Invoke(MethodInfo? method, object?[]? args) => method?.Name == nameof(IFieldStage.ActorKeyframeFrames)
-            ? Lengths[(int)args![1]!]
-            : throw new InvalidOperationException($"the keyframe stage does not implement {method?.Name}");
-    }
-
     private void OpeningNatives()
     {
-        // Party places are signed bytes of bank 0x22; membership looks at places 0..5 only.
         var world = new FieldWorld();
-        for (int place = 0; place < FieldWorld.PartyPlaces; place++) world.Cells22[place] = 255;
-        world.Cells22[3] = 2; world.Cells22[6] = 4;
-        Expect(world.PartyMember(0) == -1 && world.PartyMember(3) == 2, "a party place reads as a signed byte");
-        Expect(world.InParty(2) && world.InParty(-1) && !world.InParty(4) && !world.InParty(0), "membership looks at the six places only");
 
         // Names compare exactly, terminator included.
         "Rex"u8.CopyTo(world.Names[7]);
@@ -72,23 +56,33 @@ public partial class EventContracts
         world.Dash.Start(12);
         Expect(world.Dash is { Mode: 1, Direction: 12, Length: 4096, Speed: 8, Phase: 0 }, "a scripted dash starts with mode 1, length 4096 and speed 8");
 
-        // Animation offsets walk the keyframe lengths.
-        var stage = DispatchProxy.Create<IFieldStage, KeyframeStage>();
-        ((KeyframeStage)(object)stage).Lengths = [10, 5, 20];
-        Expect(EventCompiler.AnimationOffset(stage, 3, 0) == (0, null), "no offset: keyframe 0, frames left untouched");
-        Expect(EventCompiler.AnimationOffset(stage, 3, 4) == (0, 6), "an offset inside the first keyframe");
-        Expect(EventCompiler.AnimationOffset(stage, 3, 10) == (0, 0), "an offset at the end of a keyframe stays in it");
-        Expect(EventCompiler.AnimationOffset(stage, 3, 13) == (1, 2), "an offset into the second keyframe");
-        Expect(EventCompiler.AnimationOffset(stage, 3, 30) == (2, 5), "an offset into the third keyframe");
+        // Motion offsets walk the keyframe lengths.
+        var actor = new FieldActor { Id = 3, MotionKeyframes = [10, 5, 20], KeyframeFramesLeft = 7, Keyframe = 2 };
+        (int, int) Offset(int frames) { actor.OffsetMotion(frames); return (actor.Keyframe, actor.KeyframeFramesLeft); }
+        Expect(Offset(0) == (0, 7), "no offset: keyframe 0, frames left untouched");
+        Expect(Offset(4) == (0, 6), "an offset inside the first keyframe");
+        Expect(Offset(10) == (0, 0), "an offset at the end of a keyframe stays in it");
+        Expect(Offset(13) == (1, 2), "an offset into the second keyframe");
+        Expect(Offset(30) == (2, 5), "an offset into the third keyframe");
+        try { actor.OffsetMotion(36); Expect(false, "an offset past the motion faults"); }
+        catch (InvalidOperationException) { Expect(true, "an offset past the motion faults"); }
 
-        // Sides compare whole map units, rounded towards zero.
-        Expect(EventCompiler.Quadrant(new FieldPosition(0, 0, 0), new FieldPosition(256, 0, 256)) == 3, "player at higher x and z");
-        Expect(EventCompiler.Quadrant(new FieldPosition(0, 0, 0), new FieldPosition(255, 0, -255)) == 0, "less than a unit apart is the same unit");
-        Expect(EventCompiler.Quadrant(new FieldPosition(-300, 0, 600), new FieldPosition(-10, 0, 0)) == 2, "negative positions round towards zero");
+        // Sides compare whole map units, rounded towards zero; placement treats actor 0 as the player.
+        var origin = new FieldPoint();
+        world.Player.Set(256, 0, 256);
+        Expect(world.SideOf(origin) == 3, "player at higher x and z");
+        world.Player.Set(255, 0, -255);
+        Expect(world.SideOf(origin) == 0, "less than a unit apart is the same unit");
+        world.Player.Set(-10, 0, 0);
+        var reference = new FieldPoint(); reference.Set(-300, 0, 600);
+        Expect(world.SideOf(reference) == 2, "negative positions round towards zero");
+        world.Actors.Add(new FieldActor { Id = 0 }); world.Actors.Add(actor);
+        Expect(world.PlacementOf(0) == world.Player && world.PlacementOf(3) == actor.Position && world.PlacementOf(9) == world.Actors[0].Position,
+            "placement names the player for 0, otherwise the looked-up actor");
 
         // The behaviours are registered under their names.
-        Expect(EventCompiler.NativeName(0x4d9e3b93015ffae4) == "party.has" && EventCompiler.NativeName(0xca32e7023c7efac1) == "actor.place_at"
-            && EventCompiler.NativeName(0x1629ae34f17883ae) == "actor.place_at", "the opening natives are bound by fingerprint");
+        Expect(EventCompiler.NativeName(0x64371667591e67ca) == "party.rest" && EventCompiler.NativeName(0xca32e7023c7efac1) == "actor.place_at"
+            && EventCompiler.NativeName(0xf677fdba99af527a) == "actor.place_at", "the opening natives are bound by fingerprint");
     }
 
     /// <summary>Prints, per opening slot, the native call sites resolved and the routines still unresolved.</summary>
