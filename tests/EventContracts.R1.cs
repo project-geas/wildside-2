@@ -64,5 +64,45 @@ public partial class EventContracts
         overlay.EffectMeshHandler(world, 0);
         Expect(overlay.Draws.Single() is EffectMeshQuad { OrderingEntry: 512, A.Y: 7, C.Y: 13 },
             "a wave in y lifts each row by the sine of its phase and draws in entry 512");
+
+        // Ambient sounds: two choices at the data; a request every third frame; the task ends with the last entry.
+        world = TailWorld(0); overlay = world.Overlay;
+        var sounds = DataSlot(0x0B02, 0x000B);   // count 2, choices 11 and 11
+        overlay.RunningSlot = sounds;
+        overlay.AddAmbientSound(sounds, 17, 0x6000, 2, 5);
+        Expect(overlay.Tasks[0] == 17 && overlay.AmbientSoundCount == 1 && overlay.AmbientSounds[0] is { Choices: 2, Interval: 2, FramesLeft: 5 },
+            "ambient_sound starts the task and fills the first entry");
+        frames = 0;
+        while (overlay.AmbientSoundHandler(world, 0)) frames++;
+        Expect(frames == 5 && world.ServiceByte7C == 11 && overlay.AmbientSoundCount == 0, "the entry requests its sounds for its frames, then the task ends");
+
+        // actor_lift: a relative rise over four frames.
+        world = TailWorld(0, 42); overlay = world.Overlay;
+        world.Actor(42).Position.Y = 1000;
+        overlay.StartLift(world, 16, 42, -64, 4, 0);
+        frames = 0;
+        while (overlay.LiftHandler(world, 0)) frames++;
+        Expect(frames == 5 && world.Actor(42).Position.Y == 1000 - 64 * 256 && overlay.Tasks[0] == 16, "the lift blends y to the end over frames + 1 steps");
+
+        // Slot 85 lightning: the launcher's channels and a flash.
+        world = TailWorld(0); overlay = world.Overlay;
+        world.Level9C = 7;
+        overlay.ToggleLightning(world, 7);
+        Expect(world.Level9C == 128 && overlay.RecordWords[0, 2] is >= 128 and < 384 && overlay.LightningFlashes is >= 2 and <= 4, "the lightning starts with a wait and a burst");
+        overlay.RecordWords[0, 2] = 0;
+        overlay.LightningHandler(world, 0);
+        Expect(world.ServiceByte7C1 == 46 && world.Level9C == 255 && overlay.RecordWords[0, 6] == 64, "after the wait the thunder sounds and the first flash lights");
+        overlay.ToggleLightning(world, 7);
+        Expect(overlay.Tasks[0] == 0 && world.Block9C0E == 128, "stopping the lightning puts the channels back");
+
+        // Slot 117 motion blend and slot 61 marks.
+        world = TailWorld(0, 5, 7, 8); overlay = world.Overlay;
+        overlay.ToggleMotionBlend(world, 14, 5, 2);
+        Expect(world.Actor(5).MotionWord20 == 8192, "a non-zero mode starts the blend at 8192");
+        overlay.MotionBlendHandler(world, 0);
+        Expect(world.Actor(5).MotionWord20 == 7680 && world.Actor(7).MotionWord20 == -512 && world.Actor(8).MotionWord22 == 8192, "mode 2 lowers the actor and actors 7 and 8");
+        world.Actor(5).Position.Set(-300, 600, 256);
+        overlay.MarkSlot61(world, 24, 5, 3);
+        Expect(overlay.Slot61Marks[0] is { Actor: 5, Value: 3, X: -1, Y: 2, Z: 1 }, "a mark keeps the actor's position in whole units, toward zero");
     }
 }
