@@ -15,14 +15,15 @@ public sealed class EventOpcodeAttribute(byte code, string name) : Attribute
 }
 
 /// <summary>
-/// Marks the one <see cref="EventCompiler"/> method that compiles native routine <see cref="Address"/> of STGEVT slot
-/// <see cref="Slot"/>, called by opcodes 0x12 and 0x13. The method takes one <see cref="EventNativeCall"/>. Its
-/// behaviour comes from footage and script context only, never from the routine's code.
+/// Marks the one <see cref="EventCompiler"/> method that compiles a native routine called by opcodes 0x12 and 0x13.
+/// The routine is identified by its code, not by where it lies: <see cref="Fingerprints"/> lists every
+/// <see cref="EventSlot.NativeFingerprint"/> the behaviour implements, in any slot. The method takes one
+/// <see cref="EventNativeCall"/>. A fingerprint bound twice is rejected. Its doc comment says how the behaviour was
+/// established.
 /// </summary>
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-public sealed class EventNativeAttribute(int slot, uint address, string name) : Attribute
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+public sealed class EventNativeAttribute(string name, params ulong[] fingerprints) : Attribute
 {
-    public int Slot { get; } = slot;
-    public uint Address { get; } = address;
     public string Name { get; } = name;
+    public ulong[] Fingerprints { get; } = fingerprints;
 }

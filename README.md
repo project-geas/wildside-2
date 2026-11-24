@@ -67,7 +67,12 @@ The compiler lives in `runtime/events/` because the flow types ship in the Godot
   `[EventNative]` method and rejects duplicates. Subroutine calls are inlined per call site (see `CallContext`).
 - One file per family: `EventCompiler.Control.cs` (0x00, 0x01, 0x09–0x0C), `.Variables.cs` (0x08), `.Arguments.cs`
   (0x0F–0x11), `.Expressions.cs` (the expression grammar, with the evidence for each operator) and `.Natives.cs`
-  (0x12, 0x13: native routines bound by `(slot, address)`, otherwise unresolved).
+  (0x12, 0x13: native routines bound by fingerprint, otherwise unresolved).
+- `EventSlot.Natives.cs` identifies a native routine from the installed slot's own bytes: every slot links its own
+  copy of the same routines at its own addresses, so `NativeFingerprint(address)` hashes the routine's reached code
+  with the slot's link addresses normalised away. The same code gives the same 64-bit fingerprint in every slot; only
+  these hashes are committed.
+- `natives/EventCompiler.<Group>.cs`: one file per group of native behaviours.
 - `FieldWorld.cs` holds the typed state the programs use; `EventCommand.cs` is the presentation payload and the
   `IFieldStage` boundary.
 - `pending/EventCompiler.PendingXX.cs`: one decode-only handler per opcode whose behaviour is not implemented yet. It
@@ -77,13 +82,15 @@ To implement a family, add `runtime/events/EventCompiler.<Family>.cs` with one `
 opcode (a parameterless `partial class EventCompiler` method that reads its operands with `U8`/`U16`/`S16`/`U32`/
 `Target`/`Text`/`Expression` and emits flow), delete the `pending/` files of those opcodes (a leftover is rejected as
 a duplicate), add the stage members the family needs to `IFieldStage` and its state to `FieldWorld` in partial files of
-its own, and add synthetic checks to `tests/EventContracts.cs`. A native routine is bound with
-`[EventNative(slot, address, name)]` on a method taking an `EventNativeCall`; its behaviour must come from footage and
-script context, never from the routine's code.
+its own, and add synthetic checks to `tests/EventContracts.cs`. A native behaviour is a method taking an
+`EventNativeCall`, marked `[EventNative(name, fingerprint, …)]` with every fingerprint whose code it implements, in
+`runtime/events/natives/EventCompiler.<Group>.cs`; a fingerprint bound twice is rejected. Its doc comment says how
+the behaviour was established (footage, script context, or the routine's code as the user's allowed last resort).
 
 ```sh
 # Synthetic bytecode for every control-flow and expression rule, run on the engine's flow runtime; then every entry of
-# every installed slot compiles, with counts of the opcodes not implemented yet and of unresolved natives.
+# every installed slot compiles, with counts of the opcodes not implemented yet, the native call-site coverage and the
+# most called unresolved fingerprints. --native-sites=FILE also writes every native call site with its fingerprint.
 godot-dotnet --headless --path . res://tests/event_contracts.tscn -- --install-root=/path/to/installation
 ```
 

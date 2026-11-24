@@ -245,7 +245,10 @@ public partial class EventContracts : Node
         var command = EventCompiler.Compile(Main().Set(c => c.Imm(3), c => c.B(0x22).Imm(-2)).B(0x00).Slot());
         Expect(command.Pending.Count == 0, "a write to a negative cell of 0x22 compiles to a command");
         var native = EventCompiler.Compile(Main().B(0x12).H(0x6800).H(0x8014).B(2).Imm(1).Var(0).Set(c => c.B(0x11), c => c.Var(1)).B(0x00).Slot());
-        Expect(native.UnresolvedNatives.Single() == new EventNativeSite(7, Code.Start, 0x80146800), "an unbound native call is unresolved, keyed by slot and address");
+        Expect(native.UnresolvedNatives.Single() == new EventNativeSite(7, Code.Start, 0x80146800, null),
+            "an unbound native call is unresolved; zeroed code runs off the image and has no fingerprint");
+        NativeFingerprints();
+        NativeBehaviours();
 
         // Rejections name the slot, the offset and the opcode.
         Rejects(Main().B(0x05), EventFault.UnknownOpcode, Code.Start, 0x05, "an unknown opcode");
@@ -269,6 +272,168 @@ public partial class EventContracts : Node
         RegistryChecks();
         MessageChecks();
         return _checks;
+    }
+
+    // ---- native fingerprints ---------------------------------------------------------------------------------------
+
+    private static uint Lui(int rt, int half) => 15u << 26 | (uint)rt << 16 | (uint)(half & 0xFFFF);
+    private static uint IType(int op, int rs, int rt, int immediate) => (uint)op << 26 | (uint)rs << 21 | (uint)rt << 16 | (uint)(immediate & 0xFFFF);
+    private static uint Jal(uint target) => 3u << 26 | (target >> 2 & 0x3FFFFFF);
+    private const uint JrRa = 31u << 21 | 8, Nop = 0;
+    private const int V0 = 2, A0 = 4, A1 = 5;
+
+    /// <summary>
+    /// A synthetic routine at slot offset <paramref name="at"/>: it loads the slot global at <paramref name="global"/>,
+    /// adds <paramref name="constant"/> to a0 and calls a leaf at <paramref name="at"/> + 0x40 that returns
+    /// <paramref name="leaf"/>. Only these MIPS words are written; no disc bytes.
+    /// </summary>
+    private static EventSlot Routine(int at, uint global, int constant, int leaf)
+    {
+        var code = Main().B(0x00).Slot(0x4000);
+        var image = code.Image.ToArray();
+        uint address = EventSlot.Base + (uint)at;
+        int low = (short)(global & 0xFFFF);
+        uint[] words =
+        [
+            Lui(V0, (int)((global - (uint)low) >> 16)), IType(35, V0, V0, low), IType(9, A0, A0, constant),
+            Jal(address + 0x40), Nop, JrRa, Nop,
+        ];
+        for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at + 4 * i), words[i]);
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at + 0x40), IType(9, 0, V0, leaf));
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at + 0x44), JrRa);
+        return new EventSlot(7, image);
+    }
+
+    private void NativeFingerprints()
+    {
+        ulong? Of(int at, uint global, int constant, int leaf) => Routine(at, global, constant, leaf).NativeFingerprint(EventSlot.Base + (uint)at);
+        ulong? reference = Of(0x2000, 0x80148000, 1, 7);
+        Expect(reference != null, "a routine inside the image has a fingerprint");
+        Expect(Of(0x3000, 0x8015A010, 1, 7) == reference, "the same code at another address with another slot global has the same fingerprint");
+        Expect(Of(0x2000, 0x80148000, 2, 7) != reference, "another constant gives another fingerprint");
+        Expect(Of(0x2000, 0x80148000, 1, 8) != reference, "a different callee gives another fingerprint");
+        Expect(Of(0x2000, 0x80010000, 1, 7) != reference, "an executable address is kept, not normalised");
+        var slot = Routine(0x3FF0, 0x80148000, 1, 7);
+        Expect(slot.NativeFingerprint(EventSlot.Base + 0x3FF0) == null, "a routine that runs past the valid image has no fingerprint");
+        Expect(EventCompiler.NativeName(reference!.Value) == null, "an unbound fingerprint has no behaviour");
+        var methods = typeof(EventCompiler).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+        var bindings = methods.Where(method => method.GetCustomAttribute<EventNativeAttribute>() != null).ToArray();
+        if (bindings.Length > 0)
+        {
+            try { EventCompiler.Register(bindings.Append(bindings[0])); Expect(false, "a fingerprint bound twice is rejected"); }
+            catch (InvalidOperationException error) { Expect(error.Message.Contains("bound twice"), error.Message); }
+        }
+    }
+
+    // ---- native behaviours -----------------------------------------------------------------------------------------
+
+    private void NativeBehaviours()
+    {
+        // Arguments: all evaluated in byte order, padded with 0 to what the routine reads.
+        var counted = new FieldWorld();
+        var call = new EventNativeCall(7, 0, EventSlot.Base, 1, [w => ++w.Variables[0], w => ++w.Variables[0] * 10], false);
+        var values = call.Evaluate(counted, 4);
+        Expect(values.SequenceEqual(new[] { 1, 20, 0, 0 }) && counted.Variables[0] == 2, "native arguments are evaluated in order and padded with 0");
+        Expect(call.Evaluate(new FieldWorld(), 1).Length == 2, "an extra argument is still evaluated");
+
+        // Camera.
+        var camera = new FieldCamera { TargetAngleFourth = 9, PitchApplied = 5 };
+        camera.SetAngles(100, -1, -2, 1);
+        Expect(camera.TargetAngleFourth == 0 && camera.PitchTarget == 100 && camera.PitchApplied == 5, "an eased pitch sets the target only");
+        Expect(camera.YawTarget == 0 && camera.DistanceTarget == 512 && camera.DistanceApplied == 512, "-1 keeps, -2 is distance 512, snapped");
+        camera.SetAngles(-1, 0x12345, 300, 4);
+        Expect(camera.YawTarget == 0x2345 && camera.YawApplied == 0x2345 && camera.DistanceTarget == 300 && camera.DistanceApplied == 512,
+            "angles are stored as 16 bits; ease bit 2 eases the distance");
+        camera.SetEase(6, 8);
+        Expect(camera.PositionEase == 6 && camera.AngleEase == 8, "cam_set_ease stores both divisors");
+        camera.SetFocus(2, -3, 4, FieldCamera.TargetOnly);
+        Expect(camera.FocusTarget is { X: 512, Y: -768, Z: 1024 } && camera.FocusApplied is { X: 0, Y: 0, Z: 0 }, "focus is in script units << 8; 0x8000 eases");
+        Expect(camera.Moving() == 1, "a focus 512 away is moving");
+        camera.SetFocus(2, -3, 4, 0);
+        camera.SetAngles(100, 0x2345, 300, 0);
+        Expect(camera.Moving() == 0, "every target on its applied value is settled");
+        camera.FocusApplied.X += 23; camera.YawApplied -= 23;
+        Expect(camera.Moving() == 0, "differences below 24 are settled");
+        camera.AuxiliaryTarget.Z = -24;
+        Expect(camera.Moving() == 1, "a difference of 24, either sign, in any compared value is moving");
+        Expect(FieldCamera.EighthTurn(1023) == 512 && FieldCamera.EighthTurn(-1) == 0 && FieldCamera.EighthTurn(-600) == -512, "yaw rounds toward zero to 512");
+
+        // Camera angle stack.
+        var overlay = new FieldOverlay();
+        camera = new FieldCamera();
+        camera.SetAngles(10, -600, 700, 0);
+        overlay.PushAngles(camera);
+        camera.SetAngles(20, 30, 40, 0);
+        overlay.PushAngles(camera); overlay.PushAngles(camera); overlay.PushAngles(camera);
+        Expect(overlay.AngleStackFree == 0, "the angle stack holds three entries and ignores a fourth push");
+        overlay.PopAngles(camera, 0); overlay.PopAngles(camera, 0);
+        overlay.PopAngles(camera, FieldCamera.TargetOnly);
+        Expect(camera.PitchTarget == 10 && camera.YawTarget == -512 && camera.DistanceTarget == 700 && camera.PitchApplied == 20,
+            "pop restores the targets (yaw rounded) and with 0x8000 leaves the applied values");
+        overlay.PopAngles(camera, 0);
+        Expect(camera.PitchApplied == 20 && overlay.AngleStackFree == 3, "pop on an empty stack changes nothing");
+
+        // Value stack.
+        overlay = new FieldOverlay();
+        for (int i = 0; i < 12; i++) overlay.Push(0x10000 + i - 1);
+        Expect(overlay.ValueStackFree == 0, "the value stack holds 11 values and ignores a twelfth push");
+        Expect(overlay.Pop() == 9 && overlay.Pop() == 8, "pop returns the last pushed values, as 16 bits");
+        for (int i = 0; i < 9; i++) overlay.Pop();
+        Expect(overlay.Pop() == 11 && overlay.ValueStackFree == 11, "pop on an empty stack returns 11");
+        overlay.Push(-2);
+        Expect(overlay.Pop() == -2, "a popped value is sign-extended");
+
+        // Bits and tasks.
+        overlay.Bits = 0b10;
+        Expect(overlay.Bit(1) == 1 && overlay.Bit(0) == 0 && overlay.Bit(33) == 1, "bit test uses the index mod 32");
+        Expect(overlay.ToggleTask(5) == 0 && overlay.ToggleTask(6) == 1 && overlay.Tasks[1] == 6, "toggle starts a task in the first free record");
+        Expect(overlay.ToggleTask(5) == -1 && overlay.Tasks[0] == 0, "toggle stops a running task");
+        overlay.StopTask(6);
+        Expect(overlay.Tasks.All(task => task == 0), "stop frees the record");
+        for (int i = 1; i <= FieldOverlay.TaskCount; i++) overlay.ToggleTask(i);
+        Expect(overlay.ToggleTask(99) == -1 && overlay.FindTask(99) < 0, "no free record: nothing starts");
+        overlay = new FieldOverlay();
+        overlay.TrackCamera(4, 3, -1, 2, 0x10005);
+        Expect(overlay.Tasks[0] == 4 && overlay is { TrackActor: 3, TrackX: -1, TrackY: 2, TrackZ: 5 }, "cam_track_actor starts its task with its parameters");
+        overlay.TrackCamera(4, 9, 9, 9, 9);
+        Expect(overlay.Tasks[0] == 0 && overlay.TrackActor == 3, "a second call stops it and keeps the parameters");
+
+        // Actors.
+        var world = new FieldWorld();
+        world.Actors.AddRange([new FieldActor { Id = 7 }, new FieldActor { Id = 3 }, new FieldActor { Id = 3 }, new FieldActor { Id = 5 }]);
+        Expect(world.Actor(3) == world.Actors[2] && world.Actor(7) == world.Actors[0] && world.Actor(-1) == world.Actors[0] && world.Actor(259) == world.Actors[0],
+            "the lookup searches down from the last entry to entry 1 and falls back to entry 0");
+        var actor = world.Actors[3];
+        actor.SetRotation(-1, 0x20, 0x10003);
+        Expect(actor is { RotationX: -1, RotationY: -1, RotationZ: 3 }, "a negative x rotation sets y's bits too (one 32-bit store)");
+        actor.SetRotation(4, 0x20, 1);
+        Expect(actor is { RotationX: 4, RotationY: 0x20 }, "rotation stores x and y");
+        actor.AnimationByte21 = 9; actor.SetAnimation(0x10002);
+        Expect(actor is { Animation: 2, AnimationByte21: 0 }, "set_anim stores 16 bits and clears +0x21");
+        actor.ChangeFlags(0x10000, 1, 0, 0xFFFF);
+        Expect(actor.Flags == 0 && actor.Flags50 == 0, "a set argument with zero low 16 bits clears");
+        actor.ChangeFlags(1, 0x8001, 2, 0x10004);
+        Expect(actor.Flags == 0xFFFF8001 && actor.Flags50 == 4, "the low mask is sign-extended; word50 is 16 bits");
+        actor.ChangeFlags(0, 1, 0x8000, 4);
+        Expect(actor.Flags == 0x7FFF8000 && actor.Flags50 == 0, "clear removes the mask");
+        world.Player.Set(1, 2, 3);
+        world.PositionOf(0x1FFFF).CopyFrom(world.PositionOf(5));
+        Expect(world.Player is { X: 0, Y: 0, Z: 0 }, "-1 as 16 bits is the player");
+        world.Actors[3].Position.Set(4, 5, 6);
+        world.PositionOf(7).CopyFrom(world.PositionOf(5));
+        Expect(world.Actors[0].Position is { X: 4, Y: 5, Z: 6 }, "copy position copies the three coordinates");
+        world.Player.Set(1000, 2000, 3000);
+        world.FocusCamera(0, 0, 1, 2, -1);
+        Expect(world.Camera.FocusTarget is { X: 1256, Y: 2512, Z: 2744 } && world.Camera.FocusApplied.X == 1256, "actor 0 focuses the player plus offsets << 8");
+        world.FocusCamera(5, FieldCamera.TargetOnly, 0, 0, 0);
+        Expect(world.Camera.FocusTarget is { X: 4, Y: 5, Z: 6 } && world.Camera.FocusApplied.X == 1256, "another actor is looked up; 0x8000 eases");
+        world.Overlay.TrackCamera(1, -1, 0, 1, 0);
+        world.Overlay.TrackStep(world);
+        Expect(world.Camera.FocusTarget is { X: 1000, Y: 2256, Z: 3000 } && world.Camera.FocusApplied.X == 1256, "the tracking task eases toward the actor");
+
+        // Party.
+        world.Party[4] = -3;
+        Expect(world.PartyHas(-3) == 1 && world.PartyHas(253) == 0 && world.PartyHas(1) == 0, "party slots are signed bytes compared with the full argument");
     }
 
     /// <summary>var[10] = 5, so <c>var[var[10]]</c> reads var[5].</summary>
@@ -296,6 +461,7 @@ public partial class EventContracts : Node
         var failures = new List<string>();
         var pending = new HashSet<EventPendingSite>();
         var natives = new HashSet<EventNativeSite>();
+        var resolved = new HashSet<EventNativeSite>();
         foreach (int index in Enumerable.Range(0, slots))
         {
             var slot = EventSlot.Read(installation, index);
@@ -307,12 +473,29 @@ public partial class EventContracts : Node
             }
             pending.UnionWith(compiler.Pending);
             natives.UnionWith(compiler.UnresolvedNatives);
+            resolved.UnionWith(compiler.ResolvedNatives);
         }
         GD.Print($"EVENT_GATE: {slots} slots, {programs} programs, {instructions} flow instructions, {failures.Count} failures");
         GD.Print("EVENT_GATE: decoded, not yet implemented (distinct sites):");
         foreach (var group in pending.GroupBy(site => (site.Opcode, site.What)).OrderBy(group => group.Key.Opcode))
             GD.Print($"  0x{group.Key.Opcode:X2} {group.Key.What,-28} {group.Count(),6}");
-        GD.Print($"EVENT_GATE: unresolved natives: {natives.Select(site => (site.Slot, site.Address)).Distinct().Count()} (slot, address) pairs at {natives.Count} call sites");
+        int sites = natives.Count + resolved.Count;
+        GD.Print($"EVENT_GATE: natives resolved at {resolved.Count} of {sites} call sites ({100.0 * resolved.Count / Math.Max(1, sites):F1}%), " +
+            $"{resolved.Select(site => (site.Slot, site.Address)).Distinct().Count()} (slot, address) pairs");
+        GD.Print($"EVENT_GATE: unresolved natives: {natives.Select(site => (site.Slot, site.Address)).Distinct().Count()} (slot, address) pairs at {natives.Count} call sites, " +
+            $"{natives.Select(site => site.Fingerprint).Distinct().Count()} fingerprints; the most called:");
+        foreach (var group in natives.GroupBy(site => site.Fingerprint).OrderByDescending(group => group.Count()).ThenBy(group => group.Key).Take(25))
+            GD.Print($"  {(group.Key is { } fingerprint ? $"0x{fingerprint:x16}" : "(none)"),-18} {group.Count(),5} sites in {group.Select(site => site.Slot).Distinct().Count(),3} slots");
+        foreach (var group in resolved.GroupBy(site => EventCompiler.NativeName(site.Fingerprint!.Value)).OrderByDescending(group => group.Count()))
+            GD.Print($"  bound {group.Key,-28} {group.Count(),5} sites");
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--native-sites=", StringComparison.Ordinal)) is { } dump)
+        {
+            // slot, call offset, routine address, fingerprint, bound behaviour: for binding work, kept out of the repository.
+            var lines = natives.Concat(resolved).OrderBy(site => site.Slot).ThenBy(site => site.Offset).Select(site =>
+                $"{site.Slot}\t0x{site.Offset:X5}\t0x{site.Address:X8}\t{(site.Fingerprint is { } fingerprint ? $"0x{fingerprint:x16}" : "-")}\t" +
+                (site.Fingerprint is { } bound ? EventCompiler.NativeName(bound) ?? "-" : "-"));
+            System.IO.File.WriteAllLines(dump["--native-sites=".Length..], lines.Prepend("slot\toffset\taddress\tfingerprint\tbehaviour"));
+        }
         foreach (var failure in failures.Take(20)) GD.PrintErr("  " + failure);
         if (slots != 120) throw new InvalidOperationException($"STGEVT.BIN has {slots} slots, not 120");
         if (failures.Count != 0) throw new InvalidOperationException($"{failures.Count} entries do not compile");
