@@ -3,6 +3,7 @@
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>A point in field space: three 32-bit coordinates with 8 fractional bits (script units are shifted left by 8).</summary>
+using System;
 public sealed class FieldPoint
 {
     public int X, Y, Z;
@@ -132,4 +133,10 @@ public sealed partial class FieldWorld
 {
     /// <summary>The field camera the native camera routines drive.</summary>
     public readonly FieldCamera Camera = new();
+}
+
+public sealed partial class FieldCamera
+{
+    /// <summary>+0xB7 (byte): slot 86's toggle clears it when it stops its task. Its meaning is not established.</summary>
+    public byte ByteB7;
 }

@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using Instruction = Wol.Engine.Flow.FlowInstruction<Wol.Games.Wild2.Events.FieldWorld, Wol.Games.Wild2.Events.EventCommand>;
+using System.Buffers.Binary;
+using Wol.Engine.Flow;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// The native routines of slots 60 to 89 (named slotN.*), in slot order. Each binding names the behaviour's
+/// fingerprints and was established by reading the routine's code (the user's allowed last resort) unless its doc
+/// comment says otherwise.
+/// </summary>
+public sealed partial class EventCompiler
+{
+    /// <summary>slot60.colour_toggle(task, a, b, red, green, blue): see <see cref="FieldOverlay.ToggleSlot60Colour"/>. 2 sites.</summary>
+    [EventNative("slot60.colour_toggle", 0xb2e446aafb19b6a8)]
+    private void Slot60ColourToggle(EventNativeCall call) =>
+        NativeEffect(call, 6, (world, a) => world.Overlay.ToggleSlot60Colour(a[0], a[1], a[2], a[3], a[4], a[5]));
+
+    /// <summary>
+    /// Slot 61 actor_set_scale(actor, x, y, z), 11 sites: model +0x10, +0x12, +0x14 take the three values as separate
+    /// halfwords (unlike <c>actor.scale</c>, which packs the first two into one word).
+    /// </summary>
+    [EventNative("slot61.actor_scale", 0x224de42400509b55, 0x386fc241893ae28f)]
+    private void ActorScaleHalves(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        actor.ScaleX = (short)a[1]; actor.ScaleY = (short)a[2]; actor.ScaleZ = (short)a[3];
+    });
+
+    /// <summary>Slot 61 mark(task, actor, value), 8 sites: see <see cref="FieldOverlay.MarkSlot61"/>.</summary>
+    [EventNative("slot61.mark", 0xb909e8576b832445)]
+    private void Slot61MarkR1(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.MarkSlot61(world, a[0], a[1], a[2]));
+
+    /// <summary>Slot 61 pair(task, actor, a, b), 3 sites: see <see cref="FieldOverlay.PairSlot61"/>.</summary>
+    [EventNative("slot61.pair", 0x404967a919a9a733)]
+    private void Slot61PairR1(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.PairSlot61(world, a[0], a[1], a[2], a[3]));
+
+    /// <summary>C0508(task, word, a, b, c) (slot 61, 2 sites): see <see cref="FieldOverlay.StartParticleField"/> over <see cref="FieldOverlay.Slot61Field"/>.</summary>
+    [EventNative("slot61.particle_field", 0x89443a9b7d6c10e8)]
+    private void Slot61ParticleField(EventNativeCall call) => NativeEffect(call, 5, (world, a) =>
+        world.Overlay.StartParticleField(world.Overlay.Slot61Field, negateRunning: false, a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>Slot 62 toggle(task, actor), 8 sites: see <see cref="FieldOverlay.ToggleSlot62Task"/>.</summary>
+    [EventNative("slot62.toggle", 0x61fcc5b3d6c7fceb)]
+    private void Slot62Toggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot62Task(world, a[0], a[1]));
+
+    /// <summary>
+    /// Slot 62 actor_arc_mark(actor, set), 4 sites: on an actor whose flags +0x50 have bit 0x4000, sets bit 0x200 when
+    /// <c>set</c> is non-zero and clears it otherwise; other actors are left.
+    /// </summary>
+    [EventNative("slot62.arc_mark", 0x0c8940fd813b4f57)]
+    private void Slot62ArcMark(EventNativeCall call) =>
+        NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId(a[0])).MarkArc(a[1]));
+
+    /// <summary>Slot 62 routine(), 1 site: returns 1 when actor 122's x in whole map units (rounded toward zero) is below 161, otherwise 0.</summary>
+    [EventNative("slot62.actor122_west", 0xd75774b7d5a20a54)]
+    private void Slot62Actor122(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Actor(EventActor.WithId(122)).Position.X / 256 < 161 ? 1 : 0);
+
+    /// <summary>
+    /// Slot 62's chain launcher (task, key): see <see cref="FieldOverlay.StartActorChain"/>. The table is the slot data's,
+    /// read here once per call site (at the address the launcher's lui at +0x54 and addiu at +0x68 build, 0x8014EED4 in slot
+    /// 62, the one slot with the routine) and copied into the overlay on first use.
+    /// </summary>
+    [EventNative("slot62.actor_chain", 0x524389587f6c4357)]
+    private void Slot62ActorChainLauncher(EventNativeCall call)
+    {
+        var table = FieldOverlay.ReadActorChain(Slot, EventSlot.Base + (uint)Slot.BuiltAddress(call.Address + 0x54, call.Address + 0x68, 44));
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartActorChain(world, table, a[0], a[1]));
+    }
+
+    /// <summary>Slot 65 toggle(task), 3 sites: see <see cref="FieldOverlay.ToggleSlot65"/>.</summary>
+    [EventNative("slot65.toggle_clear", 0xabaebe7156b2e82a)]
+    private void Slot65ToggleR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot65(a[0]));
+
+    /// <summary>Slot 65's leader_in_actor_box(actor, mx, my, mz): see <see cref="FieldWorld.LeaderInActorBox"/>.</summary>
+    [EventNative("slot65.leader_in_actor_box", 0x835439feab5dc088)]
+    private void LeaderInActorBox(EventNativeCall call) => NativeValue(call, 4, (world, a) => world.LeaderInActorBox(a[0], a[1], a[2], a[3]));
+
+    /// <summary>Slot 65's once_task(task): see <see cref="FieldOverlay.StartSlot65Once"/>.</summary>
+    [EventNative("slot65.once_task", 0xa3b71a501b137413)]
+    private void Slot65OnceTask(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot65Once(world, a[0]));
+
+    /// <summary>
+    /// C0073(task, actor, model, point) (slot 65, 31 sites): see <see cref="FieldOverlay.StartModelEffect"/>. The point is
+    /// three halfwords at a script address (expression 0x15); one outside the slot's valid image is rejected.
+    /// </summary>
+    [EventNative("slot65.model_effect", 0xeb0ad926715dbea8)]
+    private void ModelEffect(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 4, (world, a) =>
+        {
+            int offset = EventSlot.OffsetOf((ushort)a[3]);
+            if (offset < EventSlot.ScriptStart || offset + 6 > slot.ValidLength)
+                throw new InvalidOperationException($"C0073: point {a[3]:X4} lies outside slot {slot.Index}'s valid image");
+            var point = slot.Image.Span[offset..];
+            world.Overlay.StartModelEffect(world, a[0], a[1], a[2], BinaryPrimitives.ReadInt16LittleEndian(point),
+                BinaryPrimitives.ReadInt16LittleEndian(point[2..]), BinaryPrimitives.ReadInt16LittleEndian(point[4..]));
+        });
+    }
+
+    /// <summary>C0396() (slot 65, 3 sites): see <see cref="FieldWorld.ResetOrder"/>.</summary>
+    [EventNative("slot65.order_reset", 0x579fff59b2f548cc)]
+    private void OrderReset(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ResetOrder());
+
+    /// <summary>slot66_add(task, actor, value): see <see cref="FieldOverlay.AddSlot66Actor"/>.</summary>
+    [EventNative("slot66.add_actor", 0x618bf649eed26543)]
+    private void Slot66AddActor(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.AddSlot66Actor(a[0], a[1], a[2]));
+
+    /// <summary>slot66.table_toggle(task): see <see cref="FieldOverlay.ToggleSlot66Table"/>. 12 sites.</summary>
+    [EventNative("slot66.table_toggle", 0xaa7e025b12f8c834)]
+    private void Slot66TableToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot66Table(world, a[0]));
+
+    /// <summary>Slot 66's actor_wrap_yaw(actor): see <see cref="FieldWorld.WrapActorYaw"/>; its value goes to the result register.</summary>
+    [EventNative("slot66.actor_wrap_yaw", 0xa9143b32511c0e75)]
+    private void Slot66ActorWrapYaw(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.WrapActorYaw(a[0]));
+
+    /// <summary>slot66.offset_toggle(task, value): see <see cref="FieldOverlay.ToggleSlot66Offset"/>. 2 sites.</summary>
+    [EventNative("slot66.offset_toggle", 0xf323e28b1213836f)]
+    private void Slot66OffsetToggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot66Offset(a[0], a[1]));
+
+    /// <summary>slot68.start(task, data) (1 site, a script data address): see <see cref="FieldOverlay.StartSlot68"/>.</summary>
+    [EventNative("slot68.start", 0x76c78dacdd1ab25c)]
+    private void Slot68Start(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot68(a[0], slot.ScriptData(a[1], 8, halfwords: false, "slot68.start")));
+    }
+
+    /// <summary>Slot 69's task 6 toggle (1 site): see <see cref="FieldOverlay.ToggleSlot69Task"/>.</summary>
+    [EventNative("slot69.fly_off_toggle", 0xf3ce41566ea570ee)]
+    private void Slot69Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot69Task(a[0]));
+
+    /// <summary>C0444(task) (slot 69, 2 sites): see <see cref="FieldOverlay.StartSlot69Task"/>.</summary>
+    [EventNative("slot69.task", 0x26dd12a408cd2e0e)]
+    private void Slot69Task(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot69Task(a[0]));
+
+    /// <summary>Slot 70's shell toggle (1 site, task 17): see <see cref="FieldOverlay.ToggleShell"/>, 192 points of radius 64.</summary>
+    [EventNative("slot70.shell_toggle", 0x1e6192957eb94224)]
+    private void WideShellToggle(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Overlay.ToggleShell(world, a[0], a[1], a[2], a[3], a[4], 192, 6));
+
+    /// <summary>slot70.entries_toggle(task, value): see <see cref="FieldOverlay.ToggleSlot70Entries"/>. 2 sites.</summary>
+    [EventNative("slot70.entries_toggle", 0xf83fa9e431b7e472)]
+    private void Slot70EntriesToggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot70Entries(a[0], a[1]));
+
+    /// <summary>C0166(task, a, b, c) (slot 72, 10 sites): see <see cref="FieldOverlay.StartSlot72Task"/>.</summary>
+    [EventNative("slot72.task", 0xdce58bf7fb747db1)]
+    private void Slot72Task(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.StartSlot72Task(a[0], a[1], a[2], a[3]));
+
+    /// <summary>Slot 72's word_task(task, a, b, c, d): see <see cref="FieldOverlay.StartSlot72Words"/>.</summary>
+    [EventNative("slot72.word_task", 0xcef2d85497091de7)]
+    private void Slot72WordTask(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.StartSlot72Words(a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>slot73_toggle(task, mode): see <see cref="FieldOverlay.ToggleSlot73"/>.</summary>
+    [EventNative("slot73.toggle", 0x8c5e1898bb7aeae4)]
+    private void Slot73Toggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot73(a[0], a[1]));
+
+    /// <summary>slot73.toggle(task, value): see <see cref="FieldOverlay.ToggleSlot73Task5"/>. 4 sites.</summary>
+    [EventNative("slot73.task5_toggle", 0x8e5fb97d1f9e3f35)]
+    private void Slot73Task5Toggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot73Task5(a[0], a[1]));
+
+    /// <summary>C0235(task, point) (slot 74, 6 sites): see <see cref="FieldOverlay.StartSlot74Entry"/>.</summary>
+    [EventNative("slot74.entry_task", 0xa39d16ed47173733)]
+    private void Slot74EntryTask(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot74Entry(slot, a[0], a[1]));
+    }
+
+    /// <summary>Slot 74's points toggle (2 sites, task 12): see <see cref="FieldOverlay.ToggleSlot74Points"/>; the 28 entries are read at the script address (expression 0x15).</summary>
+    [EventNative("slot74.points_toggle", 0x0ef66b23bf1147c2)]
+    private void Slot74PointsToggle(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) =>
+        {
+            var bytes = slot.ScriptData(a[1], 28 * 8, halfwords: true, "slot74.points_toggle");
+            var points = new short[28 * 4];
+            for (int i = 0; i < points.Length; i++) points[i] = BinaryPrimitives.ReadInt16LittleEndian(bytes[(2 * i)..]);
+            world.Overlay.ToggleSlot74Points(world, a[0], points);
+        });
+    }
+
+    /// <summary>Slot 76's leader restore (1 site): see <see cref="FieldOverlay.RestoreSlot76Leader"/>.</summary>
+    [EventNative("slot76.leader_restore", 0x4bde9ee66b9706ec)]
+    private void Slot76LeaderRestore(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.RestoreSlot76Leader(world));
+
+    /// <summary>Slot 76's shell toggle (10 sites, task 8): see <see cref="FieldOverlay.ToggleShell"/>, 48 points of radius 16.</summary>
+    [EventNative("slot76.shell_toggle", 0x6cbbed6cc3192d7d)]
+    private void ShellToggle(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Overlay.ToggleShell(world, a[0], a[1], a[2], a[3], a[4], 48, 4));
+
+    /// <summary>Slot 77 routine(), 1 site: byte +119 of the engine block at service-table entry 0xAC is cleared (<see cref="FieldWorld.BlockAC77"/>).</summary>
+    [EventNative("slot77.block_ac_clear", 0x839907f5be66fc6e)]
+    private void Slot77BlockClear(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.BlockAC77 = 0);
+
+    /// <summary>Slot 80 stop(task), 4 sites: clears <see cref="FieldOverlay.EffectStarted"/> and <see cref="FieldOverlay.EffectCount"/> and stops the task.</summary>
+    [EventNative("slot80.stop", 0x32ed63f1e42af891)]
+    private void Slot80Stop(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Overlay.StopSlot80Task(a[0]));
+
+    /// <summary>effect_add(task, actor): see <see cref="FieldOverlay.AddEffectActor"/>. 12 sites in slot 80.</summary>
+    [EventNative("slot80.effect_add", 0x953fe4c81773a5df)]
+    private void EffectAdd(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.AddEffectActor(world, a[0], a[1]));
+
+    /// <summary>
+    /// Slot 80's order check 0x77ccf2763d46a9ed (1 site): var[0] = 0; when slot 80's effect list is full (its count,
+    /// <see cref="FieldOverlay.EffectCount"/>, is 6), var[0] = 1 at the first entry whose actor
+    /// (<see cref="FieldOverlay.EffectActors"/>) differs from the slot's table of six halfwords and 2 when all match. The
+    /// table's address is built by the routine's fourth and fifth instructions (lui, addiu; <see cref="EventSlot.BuiltAddress"/>) and it is read from the
+    /// installed slot when the call is compiled.
+    /// </summary>
+    [EventNative("slot80.order_check", 0x77ccf2763d46a9ed)]
+    private void Slot80OrderCheck(EventNativeCall call)
+    {
+        var image = Slot.Image.Span;
+        int table = Slot.BuiltAddress(call.Address + 0x0C, call.Address + 0x10, 12);
+        var order = new short[6];
+        for (int i = 0; i < order.Length; i++) order[i] = BinaryPrimitives.ReadInt16LittleEndian(image[(table + 2 * i)..]);
+        NativeEffect(call, 0, (world, _) =>
+        {
+            world.Variables[0] = 0;
+            if (world.Overlay.EffectCount != 6) return;
+            for (int i = 0; i < order.Length; i++)
+                if (world.Overlay.EffectActors[i] != order[i]) { world.Variables[0] = 1; return; }
+            world.Variables[0] = 2;
+        });
+    }
+
+    /// <summary>Slot 81 toggle(task), 4 sites: a running task stops; otherwise it starts (no free record: nothing) and <see cref="FieldOverlay.Slot81Counter"/> clears.</summary>
+    [EventNative("slot81.toggle", 0x8fc157a63f788f05)]
+    private void Slot81Toggle(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot81Task(a[0]));
+
+    /// <summary>Slot 81's routine (8 sites, no arguments): see <see cref="FieldOverlay.SetSlot81Record"/>. Returns nothing meaningful.</summary>
+    [EventNative("slot81.record_from_var9", 0x7b42d9cd57d5d3d0)]
+    private void Slot81RecordFromVar9(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.SetSlot81Record(world));
+
+    /// <summary>slot81.stop(task): see <see cref="FieldOverlay.StopSlot81"/>. 2 sites.</summary>
+    [EventNative("slot81.stop", 0xab4e5e8949ef6eaf)]
+    private void Slot81Stop(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopSlot81(world, a[0]));
+
+    /// <summary>Slot 84's restart(task): see <see cref="FieldOverlay.RestartSlot84"/>; its value goes to the result register.</summary>
+    [EventNative("slot84.restart", 0x087f2f12fc7c55c5)]
+    private void Slot84Restart(EventNativeCall call)
+    {
+        if (Slot.Index != 84) throw Fail(EventFault.BadOperand, $"the restart routine returns slot 84's record addresses, not slot {Slot.Index}'s");
+        NativeValue(call, 1, (world, a) => world.Overlay.RestartSlot84(a[0]));
+    }
+
+    /// <summary>slot84.start(task): see <see cref="FieldOverlay.StartSlot84"/>. 2 sites.</summary>
+    [EventNative("slot84.start", 0x7cd40f3df64add59)]
+    private void Slot84Start(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot84(a[0]));
+
+    /// <summary>Slot 85 lightning_toggle(task), 8 sites: see <see cref="FieldOverlay.ToggleLightning"/>.</summary>
+    [EventNative("slot85.lightning", 0x85ac18766dfe3841)]
+    private void Slot85LightningR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleLightning(world, a[0]));
+
+    /// <summary>Slot 86 direction_to_vars(data), 50 sites: see <see cref="FieldWorld.DirectionToVariables"/> with the halfword at data + 6.</summary>
+    [EventNative("slot86.direction_vars", 0x45b2c103a15eef26)]
+    private void DirectionVariables(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 1, (world, a) => world.DirectionToVariables(FieldOverlay.DataHalfOf(slot, a[0], 3)));
+    }
+
+    /// <summary>Slot 86 row launcher(task, data), 50 sites: see <see cref="FieldOverlay.PlaceActorRow"/>.</summary>
+    [EventNative("slot86.actor_row", 0x1a3e4bab63a1bf91)]
+    private void ActorRow(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) => world.Overlay.PlaceActorRow(world, slot, a[0], a[1]));
+    }
+
+    /// <summary>slot86.toggle(task): see <see cref="FieldWorld.ToggleSlot86"/>. 3 sites.</summary>
+    [EventNative("slot86.toggle", 0x2aab68935ce7bb35)]
+    private void Slot86Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.ToggleSlot86(a[0]));
+
+    /// <summary>Slot 88 toggle(task, a, b), 2 sites: see <see cref="FieldOverlay.ToggleSlot88Task"/>.</summary>
+    [EventNative("slot88.toggle", 0xbcf75a179f27210b)]
+    private void Slot88Toggle(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.ToggleSlot88Task(a[0], a[1], a[2]));
+
+    /// <summary>slot88.point_toggle(task, a, b, c): see <see cref="FieldOverlay.ToggleSlot88Point"/>. 2 sites.</summary>
+    [EventNative("slot88.point_toggle", 0x002cfa2cc9587f80)]
+    private void Slot88PointToggle(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.ToggleSlot88Point(a[0], a[1], a[2], a[3]));
+
+    /// <summary>C0407(task) (slot 89, 3 sites): <see cref="FieldOverlay.ToggleSeeded"/> with 512.</summary>
+    [EventNative("slot89.task_toggle", 0xc1327e7535b946b4)]
+    private void Slot89TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 512));
+}

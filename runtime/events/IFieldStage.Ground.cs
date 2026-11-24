@@ -2,7 +2,7 @@
 
 namespace Wol.Games.Wild2.Events;
 
-/// <summary>Stage members the partition-2 native routines call.</summary>
+/// <summary>The ground height the slot routines ask the field scene for.</summary>
 public partial interface IFieldStage
 {
     /// <summary>
