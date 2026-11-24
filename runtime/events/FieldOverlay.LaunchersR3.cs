@@ -284,4 +284,90 @@ public sealed partial class FieldOverlay
         Slot84Word0 = 0; Slot84Word2 = 64; Slot84Word4 = 0; Slot84Word58 = 0;
         return Slot84Records + 16 * record;
     }
+
+    // ---- slots 47 and 60: toggle with a value and its counter (0xae1d38cdb7641532) ----------------------------------
+
+    /// <summary>
+    /// task_toggle_value_counted(id, value) (slots 47 and 60, 3 sites, (8, 20) and (7, 27)): stops the id if it runs;
+    /// otherwise, when a record is free, starts it and sets partition 1's per-id value word to the value and its counter
+    /// word to 0 (<see cref="TaskValue"/>, <see cref="TaskCount2"/>: the two overlay words after each other in retail).
+    /// </summary>
+    public void ToggleWithValueCounted(int id, int value)
+    {
+        if (FindTask(id) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(id) < 0) return;
+        TaskValue[IdIndex(id)] = value;
+        TaskCount2[IdIndex(id)] = 0;
+    }
+
+    // ---- slot 52: the four-value task (0x4c10b2db3098217e) ----------------------------------------------------------
+
+    /// <summary>Slot 52's second task block (0x80150B40.., apart from <see cref="Slot52Value"/>'s): a word and three halfwords for its handler.</summary>
+    public int Slot52ValueA;
+    public short Slot52ValueB, Slot52ValueC, Slot52ValueD;
+
+    /// <summary>
+    /// Slot 52's value_task(task, a, b, c, d) (3 sites, for example (17, 55, 0, -32, 16)): stops the task when it runs;
+    /// otherwise, with a free record, starts it and stores a (32 bits) and b, c, d (16 bits).
+    /// </summary>
+    public void StartSlot52Values(int task, int a, int b, int c, int d)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot52ValueA = a; Slot52ValueB = (short)b; Slot52ValueC = (short)c; Slot52ValueD = (short)d;
+    }
+
+    // ---- slot 97: the camera snapshot task (0xd640743a81e73f3f) -----------------------------------------------------
+
+    /// <summary>Slot 97's task value and the camera values it keeps, each times 16: the auxiliary target's z, the pitch target and the distance target.</summary>
+    public int Slot97Value, Slot97AuxiliaryZ, Slot97Pitch, Slot97Distance;
+
+    /// <summary>
+    /// Slot 97's camera_task(task, value) (3 sites, (11, 4) and (11, 6)): stops the task when it runs. Otherwise, with a
+    /// free record, starts it with record +0x04..+0x0C cleared, stores the value and keeps 16 × the camera's
+    /// <see cref="FieldCamera.AuxiliaryTarget"/> z (+0x8C), <see cref="FieldCamera.PitchTarget"/> (+0xA4) and
+    /// <see cref="FieldCamera.DistanceTarget"/> (+0x04).
+    /// </summary>
+    public void StartSlot97Camera(FieldWorld world, int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record < 0) return;
+        for (int word = 2; word <= 6; word++) RecordWords[record, word] = 0;
+        var camera = world.Camera;
+        Slot97AuxiliaryZ = camera.AuxiliaryTarget.Z << 4;
+        Slot97Value = value;
+        Slot97Pitch = camera.PitchTarget << 4;
+        Slot97Distance = camera.DistanceTarget << 4;
+    }
+
+    // ---- handlers ---------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The focus slide handler (fingerprint 0xd9804ae97eff7666; slots 93, 94 and 97, ids 3, 4 and 5): every frame the
+    /// camera's focus x, target and applied (<see cref="FieldCamera.FocusTarget"/>, <see cref="FieldCamera.FocusApplied"/>,
+    /// field units), grows by 4096 (16 map units); when the target passes 0x6FFFF both go back to 0x10000. It never ends
+    /// its task and reads no record.
+    /// </summary>
+    [FieldTaskHandler("camera.focus_slide", 0xd9804ae97eff7666ul)]
+    internal bool FocusSlideHandler(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        camera.FocusTarget.X += 4096;
+        camera.FocusApplied.X += 4096;
+        if (camera.FocusTarget.X > 0x6FFFF) { camera.FocusTarget.X = 0x10000; camera.FocusApplied.X = 0x10000; }
+        return true;
+    }
+
+    /// <summary>
+    /// The red screen handler (fingerprint 0x653f99c245c75c75; slots 96, 99 and 104, ids 4 and 5): every frame an opaque
+    /// flat quadrilateral (GP0 0x28) of colour (255, 0, 0) covering the field picture, (0, 0) to (320, 224), linked into
+    /// ordering-table entry 600. It never ends its task.
+    /// </summary>
+    [FieldTaskHandler("display.red_screen", 0x653f99c245c75c75ul)]
+    internal bool RedScreenHandler(FieldWorld world, int record)
+    {
+        Draws.Add(new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 320, 224, new ScreenColor(255, 0, 0), null));
+        return true;
+    }
 }

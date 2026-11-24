@@ -154,5 +154,21 @@ public partial class EventContracts
         Expect(world.Actor(122).Flags50 == 0x200 && overlay.Slot31CarryStep == -8192 && overlay.Slot31CarryQuotient == -136, "the carry task marks the actor and divides its step");
         overlay.StartSlot31Carry(world, 15, 122, -32, 60);
         Expect(world.Actor(122).Flags50 == 0, "and stopping it clears the mark");
+
+        // Field-state latch, yaw wrap, the counted toggle, the camera snapshot and the focus slide.
+        world = R3World(); world.Leader.Position.Set(0, -(3 << 8) - 1, 0);
+        Expect(world.LatchFieldState54(4) == -3072 && world is { FieldState54: 1, FieldState56: 4, FieldState5A: -3 } && world.LatchFieldState54(9) == 1
+            && world.FieldState56 == 4, "the latch is taken once");
+        world.Actor(9).RotationY = -4097 - 5;
+        Expect(world.WrapActorYaw(9) == 4090, "the yaw wraps into 0..4095");
+        overlay = world.Overlay;
+        overlay.ToggleWithValueCounted(8, 20);
+        Expect(overlay.Tasks[0] == 8 && overlay.TaskValue[8] == 20 && overlay.TaskCount2[8] == 0, "the counted toggle stores its value");
+        world.Camera.PitchTarget = 3; world.Camera.DistanceTarget = 512;
+        overlay.StartSlot97Camera(world, 11, 4);
+        Expect(overlay is { Slot97Pitch: 48, Slot97Distance: 8192, Slot97Value: 4 }, "the camera task keeps the camera values times 16");
+        world.Camera.FocusTarget.X = 0x6F000;
+        overlay.FocusSlideHandler(world, 0);
+        Expect(world.Camera.FocusTarget.X == 0x10000 && world.Camera.FocusApplied.X == 0x10000, "the focus slide wraps past 0x6FFFF");
     }
 }

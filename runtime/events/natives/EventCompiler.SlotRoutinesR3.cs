@@ -119,4 +119,60 @@ public sealed partial class EventCompiler
         if (Slot.Index != 84) throw Fail(EventFault.BadOperand, $"the restart routine returns slot 84's record addresses, not slot {Slot.Index}'s");
         NativeValue(call, 1, (world, a) => world.Overlay.RestartSlot84(a[0]));
     }
+
+    /// <summary>Slot 3's latch_54(value): see <see cref="FieldWorld.LatchFieldState54"/>; its value goes to the result register.</summary>
+    [EventNative("slot3.latch_54", 0xa672f6274649a2da)]
+    private void Slot3Latch54(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.LatchFieldState54(a[0]));
+
+    /// <summary>task_toggle_value_counted(id, value): see <see cref="FieldOverlay.ToggleWithValueCounted"/>.</summary>
+    [EventNative("task.toggle_value_counted", 0xae1d38cdb7641532)]
+    private void TaskToggleValueCounted(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleWithValueCounted(a[0], a[1]));
+
+    /// <summary>Slot 52's value_task(task, a, b, c, d): see <see cref="FieldOverlay.StartSlot52Values"/>.</summary>
+    [EventNative("slot52.value_task", 0x4c10b2db3098217e)]
+    private void Slot52ValueTask(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Overlay.StartSlot52Values(a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>
+    /// Slot 52's scenario0_second() (3 sites): the half-word G+0x18, which is scenario 0's second mark
+    /// (<see cref="ScenarioMark.Second"/> of <see cref="FieldWorld.ScenarioProgress"/>[0]), sign-extended; the value goes
+    /// to the result register.
+    /// </summary>
+    [EventNative("slot52.scenario0_second", 0x88db1efb135a5f8f)]
+    private void Slot52Scenario0Second(EventNativeCall call) => NativeValue(call, 0, (world, _) => (short)world.ScenarioProgress[0].Second);
+
+    /// <summary>Slot 66's actor_wrap_yaw(actor): see <see cref="FieldWorld.WrapActorYaw"/>; its value goes to the result register.</summary>
+    [EventNative("slot66.actor_wrap_yaw", 0xa9143b32511c0e75)]
+    private void Slot66ActorWrapYaw(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.WrapActorYaw(a[0]));
+
+    /// <summary>Slot 97's camera_task(task, value): see <see cref="FieldOverlay.StartSlot97Camera"/>.</summary>
+    [EventNative("slot97.camera_task", 0xd640743a81e73f3f)]
+    private void Slot97CameraTask(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot97Camera(world, a[0], a[1]));
+
+    /// <summary>
+    /// Slot 59's clut_line_opaque(x, y) (3 sites, (0, 484)): reads the 256 colours of VRAM line y from x, ORs 0x8000 into
+    /// every one (0 included) and loads them back, waiting for the GPU after each transfer:
+    /// <see cref="ClutOperation.SetSemiTransparent"/> on that rectangle. The routine's v0 is the GPU wait's, not modelled.
+    /// </summary>
+    [EventNative("slot59.clut_line_semi_transparent", 0x53be0cabc62ff354)]
+    private void Slot59ClutLine(EventNativeCall call) => Emit(new Instruction(world =>
+    {
+        var a = call.Evaluate(world, 2);
+        var edit = new ClutEdit((short)a[0], (short)a[1], 256, 1, ClutOperation.SetSemiTransparent);
+        return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EditClut(edit));
+    }));
+
+    /// <summary>
+    /// Slot 108's vram_pixel(x, y, r, g, b, mask) (3 sites, y 486): loads one VRAM pixel at (x, y) with the 15-bit colour
+    /// <c>mask &lt;&lt; 15 | b &lt;&lt; 10 | g &lt;&lt; 5 | r</c> and waits for the GPU: a 1 × 1 <see cref="ClutOperation.Fill"/>.
+    /// The fifth and sixth values come from the caller's stack (the call's own arguments 5 and 6).
+    /// </summary>
+    [EventNative("slot108.vram_pixel", 0x4ff7ef1e0423db32)]
+    private void Slot108VramPixel(EventNativeCall call) => Emit(new Instruction(world =>
+    {
+        var a = call.Evaluate(world, 6);
+        ushort colour = (ushort)(a[5] << 15 | a[4] << 10 | a[3] << 5 | a[2]);
+        var edit = new ClutEdit((short)a[0], (short)a[1], 1, 1, ClutOperation.Fill, colour);
+        return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EditClut(edit));
+    }));
 }

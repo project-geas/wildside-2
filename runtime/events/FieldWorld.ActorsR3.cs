@@ -107,4 +107,40 @@ public sealed partial class FieldWorld
             if (Actors[index].Id == 21) Actors[index].Word1E = 0;
         return Actors.Count > 1 ? Actors[1].Id : Actors.Count;
     }
+
+    /// <summary>
+    /// Field state (G+0x818) halfwords +0x54 (a latch), +0x56 (a value), +0x58 and +0x5A that slot 3's
+    /// <see cref="LatchFieldState54"/> writes; slot 62's chain handler reads +0x54. Meanings not established.
+    /// </summary>
+    public short FieldState54, FieldState56, FieldState58, FieldState5A;
+
+    /// <summary>
+    /// Slot 3's latch_54(value) (3 sites, values 0, 4 and 12): when <see cref="FieldState54"/> is 0 it becomes 1,
+    /// +0x56 the value, +0x5A the leader's y in map units (rounded towards zero) and +0x58 -3072; the routine then returns
+    /// -3072. Otherwise it changes nothing and returns 1 (its v0, set in the branch delay slot; the value goes to the
+    /// result register).
+    /// </summary>
+    public int LatchFieldState54(int value)
+    {
+        if (FieldState54 != 0) return 1;
+        FieldState54 = 1;
+        FieldState56 = (short)value;
+        FieldState5A = (short)(Leader.Position.Y / 256);
+        FieldState58 = -3072;
+        return -3072;
+    }
+
+    /// <summary>
+    /// Slot 66's actor_wrap_yaw(actor) (3 sites): the looked-up actor's model y rotation (<see cref="FieldActor.RotationY"/>)
+    /// becomes its remainder by 4096 (rounding towards zero) plus 4096 when negative, which is returned (the routine's
+    /// v0, as 16 bits).
+    /// </summary>
+    public int WrapActorYaw(int actor)
+    {
+        var body = Actor(actor);
+        int yaw = body.RotationY % 4096;
+        if ((short)yaw < 0) yaw += 4096;
+        body.RotationY = (short)yaw;
+        return body.RotationY;
+    }
 }
