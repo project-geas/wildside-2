@@ -72,12 +72,12 @@ public sealed partial class EventCompiler
     [EventNative("task.circle_tables", 0xe1861cf852aee2c4)]
     private void TaskCircleTables(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartCircleTables(a[0]));
 
-    /// <summary>C0083 effect_ring(task, data): see <see cref="FieldOverlay.StartRing"/>.</summary>
+    /// <summary>C0083 effect_ring(task, data): see <see cref="FieldOverlay.StartEffectRing"/>.</summary>
     [EventNative("effect.ring", 0xaa05dd50e3568ce0)]
     private void EffectRing(EventNativeCall call)
     {
         var slot = Slot;
-        NativeEffect(call, 2, (world, a) => world.Overlay.StartRing(slot, a[0], a[1]));
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartEffectRing(slot, a[0], a[1]));
     }
 
     /// <summary>

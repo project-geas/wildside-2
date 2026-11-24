@@ -107,7 +107,7 @@ public sealed partial class FieldOverlay
     // ---- actor.colour_fade ----------------------------------------------------------------------------------------------
 
     /// <summary>One model colour fade (a 16-byte overlay entry): the actor id (+0, -1 free), the step (+4), the position (+6, 0..4096) and the colours (+8, +12).</summary>
-    public sealed class ColourFade
+    public sealed class ScriptColourFade
     {
         public int Actor = -1;
         public short Step, Position;
@@ -115,13 +115,13 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>The fade entries; a slot links 6 or 32 of them (two codings of the launcher), and uses that many.</summary>
-    public readonly ColourFade[] ColourFades = MakeFades();
+    public readonly ScriptColourFade[] ScriptColourFades = MakeFades();
     public const int ColourFadeCapacity = 32;
 
-    private static ColourFade[] MakeFades()
+    private static ScriptColourFade[] MakeFades()
     {
-        var fades = new ColourFade[ColourFadeCapacity];
-        for (int i = 0; i < fades.Length; i++) fades[i] = new ColourFade();
+        var fades = new ScriptColourFade[ColourFadeCapacity];
+        for (int i = 0; i < fades.Length; i++) fades[i] = new ScriptColourFade();
         return fades;
     }
 
@@ -134,14 +134,14 @@ public sealed partial class FieldOverlay
     public void FadeColour(EventSlot slot, int entries, int task, int actor, int colours, int step)
     {
         if (FindTask(task) < 0 && StartTask(task) >= 0)
-            for (int i = 0; i < entries; i++) ColourFades[i].Actor = -1;
+            for (int i = 0; i < entries; i++) ScriptColourFades[i].Actor = -1;
         int offset = EventSlot.OffsetOf((ushort)colours);
         if (offset < EventSlot.ScriptStart || offset + 6 > slot.ValidLength)
             throw new InvalidOperationException($"fade colours at {colours:X4} lie outside slot {slot.Index}'s valid image");
         var bytes = slot.Image.Span[offset..];
         for (int i = 0; i < entries; i++)
         {
-            var fade = ColourFades[i];
+            var fade = ScriptColourFades[i];
             if (fade.Actor != -1) continue;
             fade.Actor = actor; fade.Step = (short)step; fade.Position = 0;
             fade.From = new ScreenColor(bytes[0], bytes[1], bytes[2]);
@@ -160,7 +160,7 @@ public sealed partial class FieldOverlay
     internal bool ColourFadeHandler(FieldWorld world, int record)
     {
         int active = 0;
-        foreach (var fade in ColourFades)
+        foreach (var fade in ScriptColourFades)
         {
             if (fade.Actor == -1) continue;
             var body = world.Actor(fade.Actor);
@@ -349,7 +349,7 @@ public sealed partial class FieldOverlay
     /// state 2), the four half-words the launcher copies from the script (+4..+0x0A; the handler grows the fourth), +0x0C
     /// set to 16, +0x0E (grown to 128 in state 1) and +0x1C (grown to 4096 in state 2).
     /// </summary>
-    public sealed class Ring
+    public sealed class EffectRing
     {
         public int State;
         public short X, Y, Z, Size, Spread, Alpha, Fade;
@@ -357,14 +357,14 @@ public sealed partial class FieldOverlay
 
     /// <summary>The ring task's started flag (an overlay global byte) and its entries.</summary>
     public bool RingsStarted;
-    public readonly Ring[] Rings = [new(), new(), new(), new(), new(), new()];
+    public readonly EffectRing[] Rings = [new(), new(), new(), new(), new(), new()];
 
     /// <summary>
     /// effect_ring(task, data), 26 reached sites in slot 54: unless the started flag is set, starts the task (when a record
     /// is free: sets the flag and frees the six rings); then the first free ring takes state 1 and the four half-words
     /// at <paramref name="data"/> (a script address, expression 0x15, in <paramref name="slot"/>). None free: nothing.
     /// </summary>
-    public void StartRing(EventSlot slot, int task, int data)
+    public void StartEffectRing(EventSlot slot, int task, int data)
     {
         if (!RingsStarted && StartTask(task) >= 0)
         {

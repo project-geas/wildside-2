@@ -38,10 +38,10 @@ public partial class EventContracts
         world.Actors.AddRange([new FieldActor { Id = 1 }, new FieldActor { Id = 7 }]);
         var slot = DataSlot(0x00FF, 0x0000, unchecked((short)0xFF00));
         overlay.FadeColour(slot, FieldOverlay.ColourFadeCapacity, 2, 7, 0x6000, 2048);
-        Expect(overlay.Tasks[0] == 2 && overlay.ColourFades[0] is { Actor: 7, From: { Red: 255 }, To: { Blue: 255 } }, "a fade takes its colours from the script");
+        Expect(overlay.Tasks[0] == 2 && overlay.ScriptColourFades[0] is { Actor: 7, From: { Red: 255 }, To: { Blue: 255 } }, "a fade takes its colours from the script");
         overlay.ColourFadeHandler(world, 0); overlay.ColourFadeHandler(world, 0);
         Expect(world.Actors[1] is { ShadeRed: 127, ShadeBlue: 127, ShadeCode: 0x21 }, "the colour blends by the position");
-        Expect(!overlay.ColourFadeHandler(world, 0) && world.Actors[1].ShadeBlue == 255 && overlay.ColourFades[0].Actor == -1, "at 4096 the fade ends");
+        Expect(!overlay.ColourFadeHandler(world, 0) && world.Actors[1].ShadeBlue == 255 && overlay.ScriptColourFades[0].Actor == -1, "at 4096 the fade ends");
 
         // actor.turn: the shorter of two differences per frame.
         world = new FieldWorld(); overlay = world.Overlay;
@@ -75,7 +75,7 @@ public partial class EventContracts
         world.Actors[1].Position.Set(0, 300, 0);
         overlay.StartCircleTables(5);
         Expect(overlay.CircleSines[8] == 4096 && overlay.CircleCosines[16] == -4096, "the circle tables hold sine and cosine at steps of 128");
-        overlay.StartRing(DataSlot(1, 2, 3, 4), 6, 0x6000);
+        overlay.StartEffectRing(DataSlot(1, 2, 3, 4), 6, 0x6000);
         Expect(overlay.RingsStarted && overlay.Rings[0] is { State: 1, X: 1, Size: 4, Spread: 16 }, "a ring copies its four half-words");
 
         // The plain setters.
