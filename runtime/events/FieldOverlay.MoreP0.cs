@@ -138,18 +138,12 @@ public sealed partial class FieldOverlay
 
     // ---- slot 31: picking an actor from a table (C 0xb64ec238ceddce6b) ------------------------------------------------
 
-    /// <summary>
-    /// The actor slot 31's pick routine chose last (a global halfword); -1 is none. The global lies past the slot's
-    /// valid data, so its value at load is not established; it is taken as none.
-    /// </summary>
-    public short PickedActor = -1;
-
     /// <summary>The slot image offset of the 36-byte table slot 31's pick routine copies from its globals.</summary>
     public const int PickTable = 0x571C;
 
     /// <summary>
-    /// The slot 31 pick routine(n), 16 sites: the previously picked actor (if any) gets model bytes +0x04..+0x06 = 128;
-    /// then the picked actor becomes byte n - 46 of the slot's table. An n outside the table reads the routine's stack
+    /// The slot 31 pick routine(n), 16 sites: the previously picked actor (<see cref="ShimmerActor"/>, if any) gets model
+    /// bytes +0x04..+0x06 = 128; then the picked actor becomes byte n - 46 of the slot's table. An n outside the table reads the routine's stack
     /// in retail and is rejected.
     /// </summary>
     public void PickActor(FieldWorld world, EventSlot slot, int n)
@@ -157,12 +151,12 @@ public sealed partial class FieldOverlay
         int index = (short)n - 46;
         if (index < 0 || index >= 36 || PickTable + 36 > slot.ValidLength)
             throw new InvalidOperationException($"pick {n} lies outside slot {slot.Index}'s table");
-        if (PickedActor != -1)
+        if (ShimmerActor != -1)
         {
-            var body = world.Actor(EventActor.WithId(PickedActor));
+            var body = world.Actor(EventActor.WithId(ShimmerActor));
             body.ShadeRed = 128; body.ShadeGreen = 128; body.ShadeBlue = 128;
         }
-        PickedActor = slot.Image.Span[PickTable + index];
+        ShimmerActor = slot.Image.Span[PickTable + index];
     }
 
     // ---- slot 38: actors whose colour is saved (C 0x835145839c07aea1) -------------------------------------------------

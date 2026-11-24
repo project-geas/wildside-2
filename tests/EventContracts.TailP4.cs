@@ -85,14 +85,14 @@ public partial class EventContracts
         for (int frame = 0; frame < 7; frame++) { world.ServiceByte7C = 0; overlay.Slot72Handler(world, 0); if (world.ServiceByte7C == 5) writes++; }
         Expect(writes == 2, "the periodic task writes on frames 1 and 4 of 7");
 
-        // Toggles that seed record +0x04; the picture task waits on flag 1017.
+        // Toggles that seed record +0x04; the name card waits on flag 1017.
         world = TailP4World(); overlay = world.Overlay;
         overlay.ToggleTaskWithWord4(2, 512);
         Expect(overlay.Tasks[0] == 2 && overlay.RecordWords[0, 2] == 512, "a toggle stores its record value");
-        world.Flags[1017] = 1; overlay.StartPicture(world, 9, 6);
-        Expect(overlay.Tasks[1] == 0, "no picture while flag 1017 is set");
-        world.Flags[1017] = 0; overlay.StartPicture(world, 9, 6);
-        Expect(overlay.Tasks[1] == 9 && overlay is { Picture: 6, PictureWord8: 88, PictureWord10: 32 }, "the picture task starts with its block");
+        world.Flags[1017] = 1; overlay.StartNameCard(world, 9, 6);
+        Expect(overlay.Tasks[1] == 0, "no name card while flag 1017 is set");
+        world.Flags[1017] = 0; overlay.StartNameCard(world, 9, 6);
+        Expect(overlay.Tasks[1] == 9 && overlay.NameCard is { Picture: 6, Top: 88, X: 32, Right: 1 }, "the name card starts with its block");
 
         // atan2 turns one actor to face another.
         Expect(FieldWorld.Atan2(0, 1) == 0 && FieldWorld.Atan2(1, 0) == 1024, "atan2 is in 4096ths of a turn");

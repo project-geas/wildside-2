@@ -256,18 +256,6 @@ public sealed partial class FieldOverlay
         YawActor = actor; YawSixteen = 16; YawZero = 0; YawStart = body.RotationY;
     }
 
-    // ---- slot 15 and nine more: the leader's saved position (C 0xfa6c38f9517d5fc4) ------------------------------------
-
-    /// <summary>The leader's position saved by leader_save_position, in whole map units (three global halfwords).</summary>
-    public short LeaderSavedX, LeaderSavedY, LeaderSavedZ;
-
-    /// <summary>leader_save_position(), 11 reached sites in 10 slots: the leader's position in map units, rounded toward zero.</summary>
-    public void SaveLeaderPosition(FieldWorld world)
-    {
-        var p = world.Leader.Position;
-        LeaderSavedX = (short)(p.X / 256); LeaderSavedY = (short)(p.Y / 256); LeaderSavedZ = (short)(p.Z / 256);
-    }
-
     // ---- an empty routine and task handler (C 0x4be1343fa7a2ff4c) -----------------------------------------------------
 
     /// <summary>

@@ -402,10 +402,19 @@ public sealed partial class FieldOverlay
     // ---- leader mark ---------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// A saved leader point in whole units (three overlay halfwords): a sibling routine (0xfa6c38f9517d5fc4) stores the
-    /// leader's position rounded toward zero, and leader_restore_mark (0xedcec58e105a631d) puts the leader back there.
+    /// A saved leader point in whole units (three overlay halfwords): leader_save_position (0xfa6c38f9517d5fc4,
+    /// <see cref="SaveLeaderPosition"/>) stores the leader's position rounded toward zero, and leader_restore_mark
+    /// (0xedcec58e105a631d) puts the leader back there. Both routines address the same halfwords in each of the eight
+    /// slots that link both.
     /// </summary>
     public short LeaderMarkX, LeaderMarkY, LeaderMarkZ;
+
+    /// <summary>leader_save_position(), 11 reached sites in 10 slots: <see cref="LeaderMarkX"/>… = the leader's position in map units, rounded toward zero.</summary>
+    public void SaveLeaderPosition(FieldWorld world)
+    {
+        var p = world.Leader.Position;
+        LeaderMarkX = (short)(p.X / 256); LeaderMarkY = (short)(p.Y / 256); LeaderMarkZ = (short)(p.Z / 256);
+    }
 
     // ---- more record and latch launchers -------------------------------------------------------------------------------
 

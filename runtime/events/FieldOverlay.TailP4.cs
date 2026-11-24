@@ -763,26 +763,7 @@ public sealed partial class FieldOverlay
 
     /// <summary>The overlay byte C0341 saves the character byte in.</summary>
     public byte SavedCharacterByte;
-    // ---- overlay_picture_task (13 copies), C0124 (3 copies) ------------------------------------------------------------
-
-    /// <summary>
-    /// The picture task's parameters (overlay globals): the picture (a halfword 8 bytes before the block) and the block's
-    /// six halfwords, 0, 0, 0, 1, 88 and 32 when it starts. Its handler draws the picture; what the constants are (88 and
-    /// 32 fit a screen position) is not established.
-    /// </summary>
-    public short Picture, PictureWord0, PictureWord2, PictureWord4, PictureWord6, PictureWord8, PictureWord10;
-
-    /// <summary>
-    /// overlay_picture_task(task, picture) (13 copies, 15 sites, pictures 1..24): nothing while story flag 1017 is set or
-    /// the task runs. Otherwise, when a record is free, starts it and resets the block with the picture.
-    /// </summary>
-    public void StartPicture(FieldWorld world, int task, int picture)
-    {
-        if (world.Flags[1017] != 0 || FindTask(task) >= 0) return;
-        if (StartTask(task) < 0) return;
-        PictureWord6 = 1; PictureWord4 = 0; PictureWord2 = 0; PictureWord0 = 0; PictureWord8 = 88; PictureWord10 = 32;
-        Picture = (short)picture;
-    }
+    // ---- C0124 (3 copies) ----------------------------------------------------------------------------------------------
 
     /// <summary>The block of C0124's task: two halfwords cleared on start and its two values.</summary>
     public short Slot124Word0, Slot124Word2, Slot124A, Slot124B;

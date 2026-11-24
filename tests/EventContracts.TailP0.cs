@@ -116,7 +116,7 @@ public partial class EventContracts
         // Leader position, list, fades.
         world.Leader.Position.Set(-511, 256, 300);
         world.Overlay.SaveLeaderPosition(world);
-        Expect(world.Overlay is { LeaderSavedX: -1, LeaderSavedY: 1, LeaderSavedZ: 1 }, "the leader's position is saved in map units");
+        Expect(world.Overlay is { LeaderMarkX: -1, LeaderMarkY: 1, LeaderMarkZ: 1 }, "the leader's position is saved in map units");
         world.Overlay.AddToValueList(6, 35);
         world.Overlay.AddToValueList(6, 36);
         Expect(world.Overlay.ValueList[0] == (35, 0) && world.Overlay.ValueList[1].Value == 36 && world.Overlay.ValueList[2].Value == -1, "the list fills its free entries");
@@ -143,9 +143,9 @@ public partial class EventContracts
         var picked = new FieldActor { Id = 51 };
         world = P0World(picked);
         world.Overlay.PickActor(world, pickSlot, 49);
-        Expect(world.Overlay.PickedActor == 51, "the pick takes table byte n - 46");
+        Expect(world.Overlay.ShimmerActor == 51, "the pick takes table byte n - 46");
         world.Overlay.PickActor(world, pickSlot, 46);
-        Expect(world.Overlay.PickedActor == 0 && picked is { ShadeRed: 128, ShadeGreen: 128, ShadeBlue: 128 }, "the previous pick gets its model bytes back to 128");
+        Expect(world.Overlay.ShimmerActor == 0 && picked is { ShadeRed: 128, ShadeGreen: 128, ShadeBlue: 128 }, "the previous pick gets its model bytes back to 128");
 
         // Slot 38 saved colours.
         var glowing = new FieldActor { Id = 90, ShadeRed = 7, ShadeGreen = 8, ShadeBlue = 9 };

@@ -173,12 +173,19 @@ public sealed partial class EventCompiler
     private void ActorBurst(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartBurst(world, a[0], a[1]));
 
     /// <summary>
-    /// name_card(task, picture), slot 6 (2 reached sites, task 7 picture 6): partition 2's
-    /// <see cref="FieldOverlay.StartNameCard"/>. The launcher's code (read as the user's allowed last resort) tests flag
-    /// 1017, looks for the running task, takes a free record, and stores phase 0, hold 0, columns 0 and 1, top 88, x 32
-    /// and the picture, as that method does.
+    /// name_card(task, picture): <see cref="FieldOverlay.StartNameCard"/>. The 31 fingerprints are copies of one
+    /// launcher linked into different slots (6 and 30 others), the code the same apart from link addresses: each was
+    /// checked by listing its constants and stores (flag 1017, the running-task test, a free record, then 0, 0, 0, 1, 88,
+    /// 32 and the picture into the card's block), read as the user's allowed last resort. Every copy's block is the one
+    /// the slot's name card handler (0x5d5b1e1019f17ccf) reads.
     /// </summary>
-    [EventNative("name_card", 0x6fcc76795a40639c)]
+    [EventNative("name_card",
+        0x6fcc76795a40639c, 0xf89f703e092cf5ec, 0xbd77378ada5a3af3, 0xb5ec178832639c18, 0xd336bb4298f71449, 0xc1693bfdaa823895,
+        0xafc361dc8729ccfd, 0xcbd53ac768925a39, 0x631795fb49f1a2cf, 0x1ac1bc5e3f459300, 0xd1f7583ffc17c4ed, 0x32b9636ca72e5c3f,
+        0xdb92a60dc8316560, 0xe6a8d130b9f13a47, 0x4e9940e555bf7c1f, 0x64343b141c39e9ec, 0xd53a6a5f5ba488ca, 0x3e71e633e55d3cf7,
+        0xaace510f7aafd9d0, 0x533e3b4fd3037c8a, 0xeba57638bf5106f7, 0x981458c5ae99957e, 0x0d026a1c2feb7bfa, 0xd2c5770001b39f5e,
+        0x31c56d709ad26147, 0x8286e1b0c8c699f8, 0xc6152616820b86a0, 0xa738029ce0664ca6, 0x6386b040e2ee395f, 0xe5f890d2a8c2b5e1,
+        0x82a7ee2f5e2479dd)]
     private void NameCardLauncher(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
 
     /// <summary>C0024 leader_touched_word(): see <see cref="FieldWorld.LeaderTouchedWord"/>; the value goes to the result register.</summary>

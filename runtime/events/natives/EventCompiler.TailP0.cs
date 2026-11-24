@@ -335,15 +335,6 @@ public sealed partial class EventCompiler
     private void Slot59Toggle(EventNativeCall call) =>
         NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot59Task(world, a[0]));
 
-    /// <summary>
-    /// The name card launcher(task, picture), 17 sites in 17 slots (one fingerprint per copy, the code the same apart from
-    /// link addresses): the name card launcher, <see cref="FieldOverlay.StartNameCard"/> (block +0..+10 = 0, 0, 0, 1, 88, 32 and the picture).
-    /// </summary>
-    [EventNative("display.name_card_start",
-        0xf89f703e092cf5ec, 0xbd77378ada5a3af3, 0xb5ec178832639c18, 0xd336bb4298f71449, 0xc1693bfdaa823895, 0xafc361dc8729ccfd,
-        0xcbd53ac768925a39, 0x631795fb49f1a2cf, 0x1ac1bc5e3f459300, 0xd1f7583ffc17c4ed, 0x32b9636ca72e5c3f, 0xdb92a60dc8316560,
-        0xe6a8d130b9f13a47, 0x4e9940e555bf7c1f, 0x64343b141c39e9ec, 0xd53a6a5f5ba488ca, 0x3e71e633e55d3cf7)]
-    private void Flag1017Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartNameCard(world, a[0], a[1]));
 
     /// <summary>Slot 77 routine(), 1 site: byte +119 of the engine block at service-table entry 0xAC is cleared (<see cref="FieldWorld.BlockAC77"/>).</summary>
     [EventNative("slot77.block_ac_clear", 0x839907f5be66fc6e)]
@@ -361,9 +352,9 @@ public sealed partial class EventCompiler
     [EventNative("slot58.in_area", 0x912964f34af40f7b)]
     private void Slot58InArea(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Overlay.InSlot58Area());
 
-    /// <summary>Slot 57 stop(task), 1 site: see <see cref="FieldOverlay.StopSlot57Task"/>.</summary>
-    [EventNative("slot57.stop", 0x2853c0afeded0209)]
-    private void Slot57Stop(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopSlot57Task(a[0]));
+    /// <summary>Slot 57 rotation stop(task), 1 site: see <see cref="FieldOverlay.StopCameraRotation"/>.</summary>
+    [EventNative("camera.rotate_stop", 0x2853c0afeded0209)]
+    private void CameraRotateStop(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopCameraRotation(a[0]));
 
     /// <summary>Slot 43 routine(), 1 site: see <see cref="FieldOverlay.StopAllTasks"/>.</summary>
     [EventNative("overlay.stop_all", 0xf7a5975a3cf6dbf2)]

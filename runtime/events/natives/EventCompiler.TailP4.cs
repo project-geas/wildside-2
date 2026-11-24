@@ -339,15 +339,6 @@ public sealed partial class EventCompiler
             if (world.PartyMembers[i] >= 0) return world.PartyMembers[i];
         return FieldWorld.GameStateAddress + 0x25;
     });
-    /// <summary>
-    /// overlay_picture_task(task, picture): see <see cref="FieldOverlay.StartPicture"/>. The thirteen fingerprints are
-    /// copies linked into different slots whose instructions are the same apart from slot addresses (checked by listing
-    /// each one's constants and stores: flag 1017, 1, 0, 0, 0, 88, 32).
-    /// </summary>
-    [EventNative("overlay.picture_task", 0xaace510f7aafd9d0, 0x533e3b4fd3037c8a, 0xeba57638bf5106f7, 0x981458c5ae99957e,
-        0x0d026a1c2feb7bfa, 0xd2c5770001b39f5e, 0x31c56d709ad26147, 0x8286e1b0c8c699f8, 0xc6152616820b86a0,
-        0xa738029ce0664ca6, 0x6386b040e2ee395f, 0xe5f890d2a8c2b5e1, 0x82a7ee2f5e2479dd)]
-    private void PictureTask(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartPicture(world, a[0], a[1]));
 
     /// <summary>C0124(task, a, b) (slots 19, 33, 43): see <see cref="FieldOverlay.StartSlot124Task"/>; the three fingerprints are copies (same instructions and constants).</summary>
     [EventNative("overlay.task_124", 0x30ae7126e110535c, 0xbe59d5820fd84f98, 0x96a18a811969894f)]

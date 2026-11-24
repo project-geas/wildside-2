@@ -262,10 +262,12 @@ public sealed partial class FieldOverlay
     // ---- palette mask and actor pulse (slot 31) ------------------------------------------------------------------------
 
     /// <summary>
-    /// The actor whose model colour the shimmer task (handler 0x242850d890400844, bound outside partition 2) pulses, -1
-    /// for none, and its phase (an overlay halfword pair).
+    /// The actor whose model colour the shimmer task (handler 0x242850d890400844) pulses, -1 for none, and its phase (an
+    /// overlay halfword pair; the actor at slot 31's 0x80157A94). Slot 31's pick routine (<see cref="PickActor"/>) sets
+    /// the actor and palette_mask_toggle resets it; both routines store that address. The value at load lies past the
+    /// slot's valid data and is not established; it is taken as none.
     /// </summary>
-    public short ShimmerActor, ShimmerPhase;
+    public short ShimmerActor = -1, ShimmerPhase;
 
     /// <summary>The palette rows palette_mask_toggle changes: x 0..255 of VRAM rows 480..484.</summary>
     public static readonly ClutEdit PulsePalettes = new(0, 480, 256, 5, ClutOperation.KeepSemiTransparent);

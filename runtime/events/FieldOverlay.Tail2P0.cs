@@ -94,16 +94,17 @@ public sealed partial class FieldOverlay
     /// <summary>The slot 58 area test: 1 when <see cref="Slot58A"/> is in 544..640 and <see cref="Slot58B"/> in 368..464 (unsigned range checks), otherwise 0.</summary>
     public int InSlot58Area() => (uint)(Slot58A - 544) < 97 && (uint)(Slot58B - 368) < 97 ? 1 : 0;
 
-    /// <summary>Slot 57's second global word, cleared by its stop routine.</summary>
-    public int Slot57Word2;
-
-    /// <summary>The slot 57 stop(task): the first record running the task is freed and <see cref="Slot57Word2"/> cleared; none: nothing.</summary>
-    public void StopSlot57Task(int task)
+    /// <summary>
+    /// The slot 57 rotation stop(task): the first record running the task is freed and <see cref="RotationPending"/>
+    /// cleared; none: nothing. The word it clears (slot 57 0x80152F44) is the one cam_rotate_frames counts its pending
+    /// keyframes in (read in both routines), so the next cam_rotate_frames restarts the queue.
+    /// </summary>
+    public void StopCameraRotation(int task)
     {
         int record = FindTask((short)task);
         if (record < 0) return;
         Tasks[record] = 0;
-        Slot57Word2 = 0;
+        RotationPending = 0;
     }
 
     /// <summary>The slot 43 routine: every running record is freed.</summary>
