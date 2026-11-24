@@ -62,49 +62,53 @@ public sealed partial class FieldOverlay
         if (record >= 0) RecordWords[record, 6] = 0;
     }
 
-    // ---- slot 76's task 8: a shell of points around an actor ----------------------------------------------------------
+    // ---- slots 76 and 70: a shell of points around an actor ----------------------------------------------------------
 
-    /// <summary>One of slot 76's 48 points (20 bytes at 0x8014D9B8): state (+0), +2, the centre (+4..+8, script units) and a point on a sphere of radius 16 around it (+0x0C..+0x10).</summary>
+    /// <summary>One shell point (20 bytes; slot 76's 48 at 0x8014D9B8, slot 70's 192 at 0x80150288): state (+0), +2, the centre (+4..+8, script units) and a point on a sphere around it (+0x0C..+0x10).</summary>
     public sealed class ShellPoint
     {
         public short State, Word2, X, Y, Z, SphereX, SphereY, SphereZ;
     }
 
-    public const int ShellPointCount = 48;
+    /// <summary>The most points a shell launcher fills (slot 70's 192).</summary>
+    public const int ShellPointCapacity = 192;
     public readonly ShellPoint[] ShellPoints = CreateShellPoints();
-    /// <summary>The actor (word 0x8014D9B0) and the offset from it (halfwords 0x8014DD78..0x8014DD7C) slot 76's launcher stores.</summary>
+    /// <summary>The actor (slot 76's word 0x8014D9B0, slot 70's 0x80150280) and the offset from it (the halfwords after it: 0x8014DD78.., 0x80151188..) the launcher stores.</summary>
     public int ShellActor;
     public short ShellOffsetX, ShellOffsetY, ShellOffsetZ;
 
     private static ShellPoint[] CreateShellPoints()
     {
-        var points = new ShellPoint[ShellPointCount];
+        var points = new ShellPoint[ShellPointCapacity];
         for (int i = 0; i < points.Length; i++) points[i] = new ShellPoint();
         return points;
     }
 
     /// <summary>
-    /// Slot 76's launcher 0x6cbbed6cc3192d7d (10 sites: task 8, actors 34..37, offsets (0, -24 or -16, 0)): stops the task
-    /// if it runs; otherwise, when a record is free, starts it, stores the actor and offset, and fills the 48 points:
-    /// state 1, +2 = 0, the centre = offset + the actor's position (whole script units, toward zero), and a sphere point
-    /// from two draws a, b of the game's random generator modulo 4096 (not reproduced: <see cref="FieldWorld.NextRandom"/>):
-    /// y - (16 · sin a) / 4096 and, with r = (16 · cos a) &gt;&gt; 12, x + (cos b · r) / 4096 and z - (sin b · r) / 4096,
-    /// each as <c>((c &lt;&lt; 12) ± p) &gt;&gt; 12</c> (arithmetic shifts).
+    /// The shell launchers: slot 76's 0x6cbbed6cc3192d7d (10 sites: task 8, actors 34..37, offsets (0, -24 or -16, 0); 48
+    /// points of radius 16) and slot 70's 0x1e6192957eb94224 (1 site: task 17, actor 1, (0, -32, 0); 192 points of radius
+    /// 64). Each looks the actor up and stops the task if it runs; otherwise, when a record is free, starts it, stores the
+    /// actor and offset, and fills its points: state 1, +2 = 0, the centre = offset + the actor's position (whole script
+    /// units, toward zero), and a sphere point from two draws a, b of the game's random generator modulo 4096 (not
+    /// reproduced: <see cref="FieldWorld.NextRandom"/>): y - (R · sin a) / 4096 and, with r = (R · cos a) &gt;&gt; 12,
+    /// x + (cos b · r) / 4096 and z - (sin b · r) / 4096, each as <c>((c &lt;&lt; 12) ± p) &gt;&gt; 12</c> (arithmetic
+    /// shifts; R = 1 &lt;&lt; <paramref name="radiusShift"/>).
     /// </summary>
-    public void ToggleShell(FieldWorld world, int task, int actor, int x, int y, int z)
+    public void ToggleShell(FieldWorld world, int task, int actor, int x, int y, int z, int count, int radiusShift)
     {
         var at = world.Actor(actor).Position;
         int running = FindTask(task);
         if (running >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
         ShellOffsetX = (short)x; ShellOffsetY = (short)y; ShellOffsetZ = (short)z; ShellActor = actor;
-        foreach (var point in ShellPoints)
+        for (int i = 0; i < count; i++)
         {
+            var point = ShellPoints[i];
             point.State = 1; point.Word2 = 0;
             point.X = (short)(ShellOffsetX + at.X / 256); point.Y = (short)(ShellOffsetY + at.Y / 256); point.Z = (short)(ShellOffsetZ + at.Z / 256);
             int a = world.NextRandom(32768) % 4096;
-            point.SphereY = (short)(((point.Y << 12) - (Sine(a) << 4)) >> 12);
-            int r = (Cosine(a) << 4) >> 12;
+            point.SphereY = (short)(((point.Y << 12) - (Sine(a) << radiusShift)) >> 12);
+            int r = (Cosine(a) << radiusShift) >> 12;
             int b = world.NextRandom(32768) % 4096;
             point.SphereX = (short)(((point.X << 12) + Cosine(b) * r) >> 12);
             point.SphereZ = (short)(((point.Z << 12) - Sine(b) * r) >> 12);
@@ -815,6 +819,43 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
+    /// The leader's x and z in whole script units (toward zero) that slot 59's task 22 (0x2fd1f8d191d21e56) samples
+    /// every frame into words 0x80154320 and 0x80154324; slot 59's square test reads them.
+    /// </summary>
+    public int LeaderSampleX, LeaderSampleZ;
+
+    /// <summary>
+    /// Slot 98's routine 0x013ce75c5785ff33 (1 site, no arguments): record 0 becomes (state 1, count 2, 0x801494A0,
+    /// 0x801494D0, 0x801494E0, words 0) with colour (96, 96, 128).
+    /// </summary>
+    public void SetSlot98Record() => SetEffectRecord(0, 1, 2, 0x801494A0, 0x801494D0, 0x801494E0, 0, 0, 0, new ScreenColor(96, 96, 128));
+
+    /// <summary>Slot 94's 17 points (8 bytes each at 0x8014B4F0: x, y, z) and the first bytes of its 30 entries of 22 bytes (0x8014B610).</summary>
+    public readonly short[,] Slot94Circle = new short[17, 3];
+    public readonly byte[] Slot94Items = new byte[30];
+
+    /// <summary>
+    /// Slot 94's routine 0x96b4653afe213259 (1 site, no arguments): record 0 becomes (1, 2, 0x8014AEA0, 0x8014AF00,
+    /// 0x8014AE84, -15360, 2048, 0) and record 1 (1, 2, 0x8014AED0, 0x8014AF00, 0x8014AE92, -47104, -32768, 0), both with
+    /// colour 128; var[17] = -20 and var[18] = 24; point i (0..15) is (cos(i · 256), -sin(i · 256), 0) and point 16
+    /// (cos 4096, 0, 0); the 30 entries' first bytes become 0.
+    /// </summary>
+    public void SetSlot94Effect(FieldWorld world)
+    {
+        var grey = new ScreenColor(128, 128, 128);
+        SetEffectRecord(0, 1, 2, 0x8014AEA0, 0x8014AF00, 0x8014AE84, -15360, 2048, 0, grey);
+        SetEffectRecord(1, 1, 2, 0x8014AED0, 0x8014AF00, 0x8014AE92, -47104, -32768, 0, grey);
+        world.Variables[17] = -20;
+        world.Variables[18] = 24;
+        for (int i = 0; i < 16; i++)
+        {
+            Slot94Circle[i, 0] = (short)Cosine(i << 8); Slot94Circle[i, 1] = (short)-Sine(i << 8); Slot94Circle[i, 2] = 0;
+        }
+        Slot94Circle[16, 0] = (short)Cosine(16 << 8); Slot94Circle[16, 1] = 0; Slot94Circle[16, 2] = 0;
+        Array.Clear(Slot94Items);
+    }
+
+    /// <summary>
     /// Slot 113's routine 0x790b7017d15334b3 (2 sites, choices 0 and 1): record 0 becomes (1, 4, 0x8014E534, 0x8014E59C,
     /// 0x8014E508) and record 1 (1, 1, 0x8014E534, 0x8014E5BC, 0x8014E524), colour 128, words 0 except the second, which
     /// is -29184 for choice 1. Any other choice does nothing.
@@ -826,5 +867,95 @@ public sealed partial class FieldOverlay
         var grey = new ScreenColor(128, 128, 128);
         SetEffectRecord(0, 1, 4, 0x8014E534, 0x8014E59C, 0x8014E508, 0, word, 0, grey);
         SetEffectRecord(1, 1, 1, 0x8014E534, 0x8014E5BC, 0x8014E524, 0, word, 0, grey);
+    }
+
+    /// <summary>Halfwords +0x30..+0x38 of each effect record, which slot 92's set-up fills.</summary>
+    public readonly short[,] EffectRecordHalves = new short[5, 5];
+
+    /// <summary>
+    /// Slot 92's routine 0x771cb24fee106358 (1 site, choice 0): for choice 0, records 0 and 1 become (state 5, count 6,
+    /// 0x8014BFD0, 0x8014C030, 0x8014BF98, words 0, 28672, 0), record 0 grey 64 and record 1 grey 128; their halfwords
+    /// +0x30.. become (3, 7, 15, 512, 256) and (3, 7, 15, 512, 0); and record 0's byte +0x4A becomes 128. Any other
+    /// choice does nothing.
+    /// </summary>
+    public void SetSlot92Records(int choice)
+    {
+        if (choice != 0) return;
+        SetEffectRecord(0, 5, 6, 0x8014BFD0, 0x8014C030, 0x8014BF98, 0, 28672, 0, new ScreenColor(64, 64, 64));
+        SetEffectRecord(1, 5, 6, 0x8014BFD0, 0x8014C030, 0x8014BF98, 0, 28672, 0, new ScreenColor(128, 128, 128));
+        short[] first = [3, 7, 15, 512, 256], second = [3, 7, 15, 512, 0];
+        for (int i = 0; i < 5; i++) { EffectRecordHalves[0, i] = first[i]; EffectRecordHalves[1, i] = second[i]; }
+        EffectRecordByte4A[0] = 128;
+    }
+
+    // ---- slot 52's task 10, slot 90's task 1, slot 118's task 18 -----------------------------------------------------
+
+    /// <summary>Slot 52's four entries of 12 bytes at 0x80150B80 (actor id, then four halfwords) and its word 0x80150A80.</summary>
+    public readonly short[,] Slot52Entries = new short[4, 5];
+    public int Slot52Word;
+
+    /// <summary>
+    /// Slot 52's launcher 0xe9a3fa3e7519c04e (1 site, task 10): stops the task if it runs; otherwise, when a record is
+    /// free, starts it, clears the word and fills entry i with actor 60 + i and, from draws r of the game's random
+    /// generator (not reproduced: <see cref="FieldWorld.NextRandom"/>), r % 32 + 32, r % 128, r % 32 and r % 128. The
+    /// routine looks each actor up and drops the result.
+    /// </summary>
+    public void ToggleSlot52Entries(FieldWorld world, int task)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot52Word = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            Slot52Entries[i, 0] = (short)(60 + i);
+            Slot52Entries[i, 1] = (short)(world.NextRandom(32768) % 32 + 32);
+            Slot52Entries[i, 2] = (short)(world.NextRandom(32768) % 128);
+            Slot52Entries[i, 3] = (short)(world.NextRandom(32768) % 32);
+            Slot52Entries[i, 4] = (short)(world.NextRandom(32768) % 128);
+        }
+    }
+
+    /// <summary>Slot 90's point (words 0x80148A80, 0x80148A84, 0x80148A88) for task 1.</summary>
+    public int Slot90X, Slot90Y, Slot90Z;
+
+    /// <summary>
+    /// Slot 90's launcher 0x86c6eea5ffaadb7e (1 site, task 1): stops the task if it runs; otherwise, when a record is
+    /// free, starts it and, from actor 7's position (field units), stores x, 768 and z - 24576 and sets the record's +6
+    /// to 480 and +4, +8 to the steps <c>(0x392000 - x) / 480</c> and <c>(0x2C0000 - (z - 24576)) / 480</c> (toward
+    /// zero), which reach (0x392000, 0x2C0000) in 480 frames.
+    /// </summary>
+    public void ToggleSlot90Task(FieldWorld world, int task)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record < 0) return;
+        var at = world.Actor(7).Position;
+        Slot90X = at.X; Slot90Y = 768; Slot90Z = at.Z - 24576;
+        RecordWords[record, 3] = 480;
+        RecordWords[record, 2] = (short)((0x392000 - at.X) / 480);
+        RecordWords[record, 4] = (short)((0x2C0000 - Slot90Z) / 480);
+    }
+
+    /// <summary>Slot 118's three halfwords at 0x801514C0 for task 18.</summary>
+    public short Slot118X, Slot118Y, Slot118Z;
+
+    /// <summary>
+    /// Slot 118's launcher 0xc69c3c9e42ee7f0c (1 site, task 18): the first free record (no check that the task runs)
+    /// takes the id; actor 35's shade becomes white (255, 255, 255) with <see cref="FieldActor.ShadeCode"/> 1; the
+    /// halfwords become (192, -80, 496); the record's +0x0C = 96, +0x0E = 21 and +4..+0x0A = 0. With no record free
+    /// retail writes those through a null pointer, which is not modelled.
+    /// </summary>
+    public void StartSlot118Task(FieldWorld world, int task)
+    {
+        int record = StartTask(task);
+        var actor = world.Actor(35);
+        actor.ShadeRed = 255; actor.ShadeGreen = 255; actor.ShadeBlue = 255; actor.ShadeCode = 1;
+        Slot118X = 192; Slot118Y = -80; Slot118Z = 496;
+        if (record < 0) return;
+        RecordWords[record, 6] = 96;
+        RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; RecordWords[record, 4] = 0; RecordWords[record, 5] = 0;
+        RecordWords[record, 7] = 21;
     }
 }

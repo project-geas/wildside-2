@@ -68,8 +68,8 @@ public partial class EventContracts
 
         // Slot 76: the shell sits on a sphere of radius 16 around the actor.
         world = R0World(); overlay = world.Overlay;
-        overlay.ToggleShell(world, 8, 15, 0, -24, 0);
-        Expect(overlay.Tasks[0] == 8 && overlay.ShellPoints.All(p => p.X == 10 && p.Y == -27 && p.Z == 700
+        overlay.ToggleShell(world, 8, 15, 0, -24, 0, 48, 4);
+        Expect(overlay.Tasks[0] == 8 && overlay.ShellPoints.Take(48).All(p => p.X == 10 && p.Y == -27 && p.Z == 700
             && System.Math.Abs(p.SphereX - p.X) <= 16 && System.Math.Abs(p.SphereY - p.Y) <= 17 && System.Math.Abs(p.SphereZ - p.Z) <= 16), "the shell's points circle the actor");
 
         // Slot 53, slot 35.
