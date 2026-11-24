@@ -129,4 +129,32 @@ public sealed partial class FieldWorld
     {
         FieldState64 = 1; FieldState66 = FieldState5E; FieldState68 = 4096; FieldState6A = 8; FieldState6C = 0;
     }
+    /// <summary>Field state (G+0x818) byte +0x00, which C0208 copies into an actor's bytes +0x20 and +0x21. Meaning not established.</summary>
+    public byte FieldState00;
+}
+
+public sealed partial class FieldActor
+{
+    /// <summary>Entry bytes +0x20 and +0x21: set from <see cref="FieldWorld.FieldState00"/> by C0208. Meaning not established.</summary>
+    public byte Entry20, Entry21;
+    /// <summary>
+    /// Entry bytes +0x24, +0x25, +0x26 (signed): an offset in map units that C0226 sets and the C0073 launcher adds to
+    /// the actor's position (shifted left by 8) as the origin of its effect. Meaning beyond that not established.
+    /// </summary>
+    public sbyte OffsetX, OffsetY, OffsetZ;
+    /// <summary>Entry +0x4A (s16) and byte +0x49: set to 5 and 0 by C0297 of slot 47. Meaning not established.</summary>
+    public short Entry4A;
+    public byte Entry49;
+}
+
+public sealed partial class FieldWorld
+{
+    /// <summary>
+    /// G+0xA1 + 0x7C·i: one byte of each 124-byte record of the game-state block, which C0341 swaps (8 records with
+    /// headroom; the scripts pass 1 and 2). What the records are (character records seem likely) is not established.
+    /// </summary>
+    public readonly byte[] RecordByteA1 = new byte[8];
+
+    /// <summary>The address of the game-state block G (service-table entry 0x18), which C0288 can return.</summary>
+    public const int GameStateAddress = unchecked((int)0x8011A6F0);
 }

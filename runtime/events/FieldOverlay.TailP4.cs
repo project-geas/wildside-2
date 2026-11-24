@@ -277,10 +277,22 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void StartHorizontalShake(FieldWorld world, int task, int amplitude)
     {
-        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; world.DisplayX = 0; return; }
-        int record = StartTask(task);
-        if (record < 0) throw new InvalidOperationException("C0101 found no free task record; the retail routine writes past the table");
+        int record = ToggleHorizontalShake(world, task);
+        if (record < 0) return;
         ShakeAmplitude[record] = (short)amplitude;
+    }
+
+    /// <summary>
+    /// C0167(task) (slot 36, 10 sites), and the first half of C0101: when the task runs, stops it, puts
+    /// <see cref="FieldWorld.DisplayX"/> back to 0 and returns -1; otherwise starts it in the first free record and
+    /// returns it. With no free record C0167 does nothing, while C0101 writes past the table (rejected here).
+    /// </summary>
+    public int ToggleHorizontalShake(FieldWorld world, int task, bool rejectFull = true)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; world.DisplayX = 0; return -1; }
+        int record = StartTask(task);
+        if (record < 0 && rejectFull) throw new InvalidOperationException("C0101 found no free task record; the retail routine writes past the table");
+        return record;
     }
 
     // ---- slot 26: model colour fades (C0114) ---------------------------------------------------------------------------
@@ -470,4 +482,288 @@ public sealed partial class FieldOverlay
         ObjectRed = ObjectGreen = ObjectBlue = 128;
         ObjectResource = 505; ObjectVariant = 4;
     }
+    // ---- slot 72 (C0166), slot 24 (C0189), slot 39 (C0187), slot 53 (C0207), slot 66 (C0201) ---------------------------
+
+    /// <summary>The overlay words C0166 fills (+0x00, +0x04, +0x08).</summary>
+    public int Slot72Word0, Slot72Word4, Slot72Word8;
+
+    /// <summary>
+    /// C0166(task, a, b, c) (slot 72, 10 sites): stops the task when it runs; otherwise, when a record is free, starts it
+    /// and stores a at +0x00, c at +0x04 and b at +0x08 (the scripts pass three or four arguments; a missing c is 0).
+    /// </summary>
+    public void StartSlot72Task(int task, int a, int b, int c)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot72Word0 = a; Slot72Word4 = c; Slot72Word8 = b;
+    }
+
+    /// <summary>The overlay halfwords C0189 writes: its value, a level reset to 128 and two counters cleared on start.</summary>
+    public short Slot24Value, Slot24Level, Slot24Counter, Slot24Counter2;
+
+    /// <summary>
+    /// C0189(task, value) (slot 24, 8 sites, values 0 and 1): when the task runs, the level becomes 128 and the value is
+    /// stored. Otherwise, when a record is free, starts it, clears the two counters, sets the level to 128 and stores the
+    /// value; with no free record nothing changes.
+    /// </summary>
+    public void StartSlot24Task(int task, int value)
+    {
+        if (FindTask(task) < 0)
+        {
+            if (StartTask(task) < 0) return;
+            Slot24Counter = 0; Slot24Counter2 = 0;
+        }
+        Slot24Level = 128;
+        Slot24Value = (short)value;
+    }
+
+    /// <summary>One of the eight 12-byte entries of C0187: in use, a, b, c and two halfwords cleared on start.</summary>
+    public sealed class Slot39Entry
+    {
+        public short InUse, A, Word4, B, Word8, C;
+    }
+
+    public readonly Slot39Entry[] Slot39Entries = [new(), new(), new(), new(), new(), new(), new(), new()];
+
+    /// <summary>
+    /// C0187(task, a, b, c) (slot 39, 8 sites): starts the task unless it runs, freeing the eight entries; then the first
+    /// free entry takes a, b and c (none free: nothing).
+    /// </summary>
+    public void StartSlot39Entry(int task, int a, int b, int c)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            foreach (var entry in Slot39Entries) entry.InUse = 0;
+        var free = Array.Find(Slot39Entries, entry => entry.InUse == 0);
+        if (free is null) return;
+        free.InUse = 1; free.A = (short)a; free.Word4 = 0; free.B = (short)b; free.Word8 = 0; free.C = (short)c;
+    }
+
+    /// <summary>Record halfword +0x04 of C0207's task, cleared when it starts.</summary>
+    public readonly short[] Slot53TaskWord = new short[TaskCount];
+
+    /// <summary>C0207(task) (slot 53, 8 sites): stops the task when it runs; otherwise starts it in a free record with its +0x04 cleared.</summary>
+    public void ToggleSlot53Task(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) is var record and >= 0) Slot53TaskWord[record] = 0;
+    }
+
+    /// <summary>The second overlay word and the 512 8-byte entries (first halfwords) C0201 clears besides the CLUT task's state.</summary>
+    public int ClutTaskWord2;
+    public readonly short[] ClutTaskEntries = new short[512];
+
+    /// <summary>
+    /// C0201(task, a, row) (slot 66, 8 sites): <see cref="StartClutTask"/>, and when it starts the task also clears
+    /// <see cref="ClutTaskWord2"/> and the 512 entries. Returns the record started or -1.
+    /// </summary>
+    public int StartClutPoolTask(FieldWorld world, int task, int a, int row)
+    {
+        int record = StartClutTask(world, task, a, row);
+        if (record < 0) return -1;
+        ClutTaskWord2 = 0;
+        Array.Clear(ClutTaskEntries);
+        return record;
+    }
+    // ---- slot 15 (C0249), slot 40 (C0236), slot 74 (C0235) ------------------------------------------------------------
+
+    /// <summary>C0249's parameters (+0x00, +0x04, +0x06, +0x08), a halfword cleared on start (+0x02) and its 20 halfwords at +0x34..+0x5A, cleared on start.</summary>
+    public short Slot15A, Slot15Word2, Slot15B, Slot15C, Slot15D;
+    public readonly short[] Slot15Entries = new short[20];
+
+    /// <summary>
+    /// C0249(task, a, b, c, d) (slot 15, 6 sites, for example (32, 125, -16, -48, 0)): stops the task when it runs;
+    /// otherwise, when a record is free, starts it, stores the parameters and clears the halfwords.
+    /// </summary>
+    public void StartSlot15Task(int task, int a, int b, int c, int d)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot15A = (short)a; Slot15B = (short)b; Slot15C = (short)c; Slot15D = (short)d;
+        Array.Clear(Slot15Entries);
+        Slot15Word2 = 0;
+    }
+
+    /// <summary>
+    /// Reads <paramref name="count"/> halfwords at a script address (expression 0x15) of <paramref name="slot"/>, as the
+    /// routines that take a pointer to slot data do.
+    /// </summary>
+    private static short[] SlotHalfwords(EventSlot slot, int address, int count, string routine)
+    {
+        int offset = EventSlot.OffsetOf((ushort)address);
+        if (offset < EventSlot.ScriptStart || offset + 2 * count > slot.ValidLength)
+            throw new InvalidOperationException($"{routine}: data at {address:X4} lies outside slot {slot.Index}'s valid image");
+        var values = new short[count];
+        for (int i = 0; i < count; i++) values[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[(offset + 2 * i)..]);
+        return values;
+    }
+
+    /// <summary>One of the three 36-byte entries of C0236: two 4-halfword blocks copied from slot data, then 1, 12, in use, 0x8000 and a value.</summary>
+    public sealed class Slot40Entry
+    {
+        public readonly short[] From = new short[4], To = new short[4];
+        public int Word16, Word20, InUse, Word28, Value;
+    }
+
+    public readonly Slot40Entry[] Slot40Entries = [new(), new(), new()];
+    /// <summary>The overlay halfword C0236 sets once it has started its task, and record halfword +0x04 it clears.</summary>
+    public short Slot40Started;
+    public readonly short[] Slot40TaskWord = new short[TaskCount];
+
+    /// <summary>
+    /// C0236(task, value, from, to) (slot 40, 6 sites): unless <see cref="Slot40Started"/> is set, starts the task in a
+    /// free record (clearing its +0x04), sets it and frees the three entries. The first free entry copies four halfwords
+    /// from each script address and takes 1, 12, in use, 0x8000 and the value; none free: nothing. (When the task was
+    /// already started the retail routine clears +0x04 of an uninitialised pointer; that write is not reproduced.)
+    /// </summary>
+    public void StartSlot40Entry(EventSlot slot, int task, int value, int from, int to)
+    {
+        if (Slot40Started == 0 && StartTask(task) is var record and >= 0)
+        {
+            Slot40Started = 1;
+            foreach (var entry in Slot40Entries) entry.InUse = 0;
+            Slot40TaskWord[record] = 0;
+        }
+        var free = Array.Find(Slot40Entries, entry => entry.InUse == 0);
+        if (free is null) return;
+        SlotHalfwords(slot, from, 4, "C0236").CopyTo(free.From, 0);
+        SlotHalfwords(slot, to, 4, "C0236").CopyTo(free.To, 0);
+        free.Word16 = 1; free.Word20 = 12; free.InUse = 1; free.Word28 = 0x8000; free.Value = value;
+    }
+
+    /// <summary>One of the three 44-byte entries of C0235: a point from slot data, in use, 4096, 3840, 256, two zero words, two grey colours (0x80808080) and a zero word.</summary>
+    public sealed class Slot74Entry
+    {
+        public short X, Y, Z, Word20;
+        public sbyte InUse;
+        public int Word12, Word16, Word24, Word28, Word40;
+        public uint ColourA, ColourB;
+    }
+
+    public readonly Slot74Entry[] Slot74Entries = [new(), new(), new()];
+    /// <summary>The overlay halfword C0235 sets once it has started its task.</summary>
+    public short Slot74Started;
+
+    /// <summary>
+    /// C0235(task, point) (slot 74, 6 sites): unless <see cref="Slot74Started"/> is set, starts the task in a free record,
+    /// sets it and frees the three entries. The first free entry takes the three halfwords at the script address and
+    /// its fixed start values; none free: nothing.
+    /// </summary>
+    public void StartSlot74Entry(EventSlot slot, int task, int point)
+    {
+        if (Slot74Started == 0 && StartTask(task) >= 0)
+        {
+            Slot74Started = 1;
+            foreach (var entry in Slot74Entries) entry.InUse = 0;
+        }
+        var free = Array.Find(Slot74Entries, entry => entry.InUse == 0);
+        if (free is null) return;
+        var p = SlotHalfwords(slot, point, 3, "C0235");
+        free.InUse = 1; free.X = p[0]; free.Y = p[1]; free.Z = p[2];
+        free.Word12 = 4096; free.Word16 = 3840; free.Word20 = 256; free.Word24 = 0; free.Word28 = 0;
+        free.ColourA = free.ColourB = 0x80808080; free.Word40 = 0;
+    }
+    // ---- slot 6 (C0279), slot 26 (C0260), slot 113 (C0266) ------------------------------------------------------------
+
+    /// <summary>C0279's started word, its parameters (+0x00 b, +0x02 c, +0x04 d, +0x06 a) and the first halfwords of its 32 52-byte entries.</summary>
+    public int Slot6Started;
+    public short Slot6B, Slot6C, Slot6D, Slot6A;
+    public readonly short[] Slot6Entries = new short[32];
+
+    /// <summary>
+    /// C0279(task, a, b, c, d) (slot 6, 5 sites, for example (21, 66, 0, -32, 32)): when the task runs, clears
+    /// <see cref="Slot6Started"/> (the task keeps running). Otherwise, when a record is free, starts it, sets the word,
+    /// stores the parameters and frees the 32 entries.
+    /// </summary>
+    public void StartSlot6Task(int task, int a, int b, int c, int d)
+    {
+        if (FindTask(task) >= 0) { Slot6Started = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot6Started = 1;
+        Slot6B = (short)b; Slot6C = (short)c; Slot6A = (short)a; Slot6D = (short)d;
+        Array.Clear(Slot6Entries);
+    }
+
+    /// <summary>Slot 26's overlay bit byte that C0260 ORs bits into (its handlers' own).</summary>
+    public byte Slot26Bits;
+
+    /// <summary>Record halfwords +0x04..+0x0C of C0266's task: value, random phase, 0, -180 and a random 1 or 2.</summary>
+    public readonly short[] Slot113Value = new short[TaskCount], Slot113Phase = new short[TaskCount], Slot113Word8 = new short[TaskCount],
+        Slot113Word10 = new short[TaskCount], Slot113Kind = new short[TaskCount];
+
+    /// <summary>
+    /// C0266(task, value) (slot 113, 5 sites): starts the task in the first free record (none: nothing; the routine does
+    /// not look for a running one) with +0x0C = rand % 2 + 1, +0x0A = -180, +0x04 = value, +0x06 = (rand % 32) &lt;&lt; 7
+    /// and +0x08 = 0, drawing the two random numbers in that order (<see cref="FieldWorld.NextRandom"/>; the retail
+    /// generator's sequence is not reproduced).
+    /// </summary>
+    public void StartSlot113Task(FieldWorld world, int task, int value)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        Slot113Kind[record] = (short)(world.NextRandom(2) + 1);
+        Slot113Word10[record] = -180;
+        Slot113Value[record] = (short)value;
+        Slot113Phase[record] = (short)(world.NextRandom(32) << 7);
+        Slot113Word8[record] = 0;
+    }
+    // ---- slot 34 (C0330), slot 40 (C0331), slot 47 (C0297), slot 39 (C0341) ------------------------------------------
+
+    /// <summary>The twelve 12-byte entries of C0330 (six halfwords each), cleared when it starts its task.</summary>
+    public readonly short[,] Slot34Entries = new short[12, 6];
+
+    /// <summary>C0330(task) (slot 34, 4 sites): stops the task when it runs; otherwise starts it in the first free record (none: nothing) and clears the twelve entries.</summary>
+    public void ToggleSlot34Task(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Array.Clear(Slot34Entries);
+    }
+
+    /// <summary>Record halfwords +0x04 and +0x06 of C0331's task: 30 and 2 when it starts.</summary>
+    public readonly short[] Slot40TaskFrames = new short[TaskCount], Slot40TaskStep = new short[TaskCount];
+
+    /// <summary>C0331(task) (slot 40, 4 sites): stops the task when it runs; otherwise starts it in a free record with +0x04 = 30 and +0x06 = 2.</summary>
+    public void ToggleSlot40Task(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) is var record and >= 0) { Slot40TaskFrames[record] = 30; Slot40TaskStep[record] = 2; }
+    }
+
+    /// <summary>One of the fifteen 20-byte entries of C0297: the actor (0 = free), a value, a level from four story flags and fixed start values.</summary>
+    public sealed class Slot47Entry
+    {
+        public short Actor, Value, Word4, Level, Word8, Word10, Word12, Word14;
+    }
+
+    public readonly Slot47Entry[] Slot47Entries = CreateSlot47Entries();
+    private static Slot47Entry[] CreateSlot47Entries() { var entries = new Slot47Entry[15]; for (int i = 0; i < entries.Length; i++) entries[i] = new(); return entries; }
+    /// <summary>The overlay word C0297 clears when it starts its task.</summary>
+    public int Slot47Word;
+
+    /// <summary>
+    /// C0297(task, actor, value) (slot 47, 4 sites, actors 43..46): starts the task unless it runs, freeing the fifteen
+    /// entries and clearing <see cref="Slot47Word"/>. The first free entry takes the actor and value, a level of -15
+    /// when story flag 1693 is set (else -20) plus 5 for each of flags 1694, 1695 and 1696 that is set, and 0, 6, 0, 0,
+    /// 1; then the looked-up actor's <see cref="FieldActor.Entry4A"/> becomes 5 and <see cref="FieldActor.Entry49"/> 0.
+    /// None free: nothing.
+    /// </summary>
+    public void StartSlot47Entry(FieldWorld world, int task, int actor, int value)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+        {
+            foreach (var entry in Slot47Entries) entry.Actor = 0;
+            Slot47Word = 0;
+        }
+        var free = Array.Find(Slot47Entries, entry => entry.Actor == 0);
+        if (free is null) return;
+        free.Actor = (short)actor; free.Value = (short)value; free.Word4 = 0;
+        int level = world.Flags[1693] != 0 ? -15 : -20;
+        for (int flag = 1694; flag <= 1696; flag++) if (world.Flags[flag] != 0) level += 5;
+        free.Level = (short)level; free.Word8 = 6; free.Word10 = 0; free.Word12 = 0; free.Word14 = 1;
+        var body = world.Actor(actor);
+        body.Entry4A = 5; body.Entry49 = 0;
+    }
+
+    /// <summary>The overlay byte C0341 saves the character byte in.</summary>
+    public byte SavedCharacterByte;
 }
