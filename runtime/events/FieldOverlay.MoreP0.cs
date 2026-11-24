@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// More partition-0 launcher state (see <c>FieldOverlay.TailP0.cs</c>). Each routine was read from its code (the
+/// user's allowed last resort) and is written independently.
+/// </summary>
+public sealed partial class FieldOverlay
+{
+    // ---- slot 7 and eight more: a list of three values (C 0x178b255ed025c0b4) -----------------------------------------
+
+    /// <summary>Three 4-byte entries (value, a cleared halfword); -1 marks a free entry.</summary>
+    public readonly (short Value, short Count)[] ValueList = new (short, short)[3];
+
+    /// <summary>
+    /// list_add(task, value), 10 sites in 9 slots: when the task is not running and a record is free it starts and
+    /// marks the three entries free; then (running or not) the first free entry takes the value with its count 0.
+    /// </summary>
+    public void AddToValueList(int task, int value)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            for (int i = 0; i < ValueList.Length; i++) ValueList[i].Value = -1;
+        int free = Array.FindIndex(ValueList, entry => entry.Value == -1);
+        if (free >= 0) ValueList[free] = ((short)value, 0);
+    }
+
+    // ---- slot 3 and seven more: colour fades (C 0xca3a03352cb49d49) ---------------------------------------------------
+
+    /// <summary>
+    /// One of the five 22-byte fade entries: per channel the step (+0..+4) and the current value × 128 (+6..+10), the
+    /// target bytes (+12..+14), the frames (+16), a counter (+18) and the actor (+20; -2 is free, -1 the field colour).
+    /// </summary>
+    public sealed class ColourFade
+    {
+        public short StepRed, StepGreen, StepBlue, Red, Green, Blue;
+        public byte TargetRed, TargetGreen, TargetBlue;
+        public short Frames, Counter, Actor;
+    }
+
+    /// <summary>Whether the fade task was started (a global halfword) and the five entries.</summary>
+    public short FadeStarted;
+    public readonly ColourFade[] Fades = [new(), new(), new(), new(), new()];
+
+    /// <summary>
+    /// colour_fade(task, actor, red, green, blue, frames), 21 sites in 8 slots. The first call starts the task in the
+    /// first free record and marks the five entries free (no free record: neither, and the next call tries again). The
+    /// first free entry then fades from the actor's model colour (motion player +0x1D..+0x1F), or for actor -1 from
+    /// the field colour (G+0x818 block +0x29..+0x2B), toward the target in <paramref name="frames"/> frames: each
+    /// channel keeps its value × 128 and a step ((target × 128) - value × 128) / frames, truncated. No free entry, or
+    /// frames 0, uses a stale pointer or divides by zero in retail and is rejected.
+    /// </summary>
+    public void StartColourFade(FieldWorld world, int task, int actor, int red, int green, int blue, int frames)
+    {
+        if (FadeStarted == 0 && StartTask(task) >= 0)
+        {
+            foreach (var fade in Fades) fade.Actor = -2;
+            FadeStarted = 1;
+        }
+        var entry = Array.Find(Fades, fade => fade.Actor == -2)
+            ?? throw new InvalidOperationException("colour_fade with no free fade entry writes through a stale pointer");
+        if (frames == 0) throw new InvalidOperationException("colour_fade over 0 frames divides by zero");
+        byte r = world.FieldRed, g = world.FieldGreen, b = world.FieldBlue;
+        if (actor != -1)
+        {
+            var body = world.Actor(EventActor.WithId(actor));
+            (r, g, b) = (body.ModelRed, body.ModelGreen, body.ModelBlue);
+        }
+        entry.TargetRed = (byte)red; entry.TargetGreen = (byte)green; entry.TargetBlue = (byte)blue;
+        entry.Red = (short)(r << 7); entry.Green = (short)(g << 7); entry.Blue = (short)(b << 7);
+        entry.StepRed = (short)(((red << 7) - entry.Red) / frames);
+        entry.StepGreen = (short)(((green << 7) - entry.Green) / frames);
+        entry.StepBlue = (short)(((blue << 7) - entry.Blue) / frames);
+        entry.Frames = (short)frames; entry.Counter = 0; entry.Actor = (short)actor;
+    }
+
+    // ---- slot 31: picking an actor from a table (C 0xb64ec238ceddce6b) ------------------------------------------------
+
+    /// <summary>
+    /// The actor slot 31's pick routine chose last (a global halfword); -1 is none. The global lies past the slot's
+    /// valid data, so its value at load is not established; it is taken as none.
+    /// </summary>
+    public short PickedActor = -1;
+
+    /// <summary>The slot image offset of the 36-byte table slot 31's pick routine copies from its globals.</summary>
+    public const int PickTable = 0x571C;
+
+    /// <summary>
+    /// The slot 31 pick routine(n), 16 sites: the previously picked actor (if any) gets model bytes +0x04..+0x06 = 128;
+    /// then the picked actor becomes byte n - 46 of the slot's table. An n outside the table reads the routine's stack
+    /// in retail and is rejected.
+    /// </summary>
+    public void PickActor(FieldWorld world, EventSlot slot, int n)
+    {
+        int index = (short)n - 46;
+        if (index < 0 || index >= 36 || PickTable + 36 > slot.ValidLength)
+            throw new InvalidOperationException($"pick {n} lies outside slot {slot.Index}'s table");
+        if (PickedActor != -1)
+        {
+            var body = world.Actor(EventActor.WithId(PickedActor));
+            body.Model04 = 128; body.Model05 = 128; body.Model06 = 128;
+        }
+        PickedActor = slot.Image.Span[PickTable + index];
+    }
+
+    // ---- slot 38: actors whose colour is saved (C 0x835145839c07aea1) -------------------------------------------------
+
+    /// <summary>One of the four 12-byte entries: the actor, a cleared halfword and its model bytes +0x04..+0x07 as saved.</summary>
+    public sealed class SavedColour
+    {
+        public FieldActor? Actor;
+        public short Counter;
+        public byte Byte4, Byte5, Byte6, Byte7;
+    }
+
+    /// <summary>Whether the task was started (a global halfword), the started record's count (+4) and +6, and the four entries.</summary>
+    public short SavedColourStarted, SavedColourCount, SavedColourWord6;
+    public readonly SavedColour[] SavedColours = [new(), new(), new(), new()];
+
+    /// <summary>
+    /// The slot 38 routine(task, actor), 13 sites. The first call starts the task in the first free record (setting
+    /// the started flag and the record's count to 0, and freeing the four entries) and adds the actor, raising the
+    /// count to 1. A later call finds its count through a register the routine never sets (the handler's argument
+    /// pointer, which points past the evaluated arguments at a word this model reads as 0) and writes its count there,
+    /// so it adds the actor without changing the record. Adding: model +0x07 becomes 32, the entry saves model bytes
+    /// +0x04..+0x07 and the first three are cleared. No free entry writes through a stale register and is rejected.
+    /// </summary>
+    public void SaveActorColour(FieldWorld world, int task, int actor)
+    {
+        bool first = false;
+        if (SavedColourStarted == 0)
+        {
+            int record = StartTask(task);
+            if (record < 0) throw new InvalidOperationException("the slot 38 colour routine with no free record reads past the task table");
+            SavedColourStarted = 1; SavedColourCount = 0; first = true;
+            foreach (var entry in SavedColours) entry.Actor = null;
+        }
+        var free = Array.Find(SavedColours, entry => entry.Actor is null)
+            ?? throw new InvalidOperationException("the slot 38 colour routine with no free entry writes through a stale register");
+        var body = world.Actor(EventActor.WithId((short)actor));
+        free.Actor = body;
+        body.Model07 = 32;
+        free.Byte4 = body.Model04; free.Byte5 = body.Model05; free.Byte6 = body.Model06; free.Byte7 = body.Model07;
+        free.Counter = 0;
+        body.Model04 = 0; body.Model05 = 0; body.Model06 = 0;
+        if (first) { SavedColourWord6 = 0; SavedColourCount++; }
+    }
+}
