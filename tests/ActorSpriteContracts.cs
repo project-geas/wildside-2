@@ -10,7 +10,7 @@ namespace Wol.Games.Wild2.Tests;
 
 /// <summary>
 /// Decodes every field sprite set of the installation and draws every part and plays every sequence: the nine
-/// CH0.BIN records (their shared sets through room 2's video memory, their characters' cels with their palettes) and
+/// CH0.BIN records (their shared sets through field 7's video memory, their characters' cels with their palettes) and
 /// motion banks 0–4 of all STGMAP rooms through each room's own video memory. Synthetic checks of the motion clock come
 /// first. Runs headless. Arguments: <c>--install-root=</c>.
 /// </summary>
@@ -102,7 +102,7 @@ public partial class ActorSpriteContracts : Node
     private static void Installed(RetailContent content)
     {
         var started = DateTime.UtcNow;
-        var room2 = content.Room(2);
+        var room2 = content.Room(7); // the Withered Ruins entrance
         var characters = new Tally();
         var shared = new Tally();
         for (int index = 0; index < CharacterRecord.Count; index++)
@@ -120,34 +120,31 @@ public partial class ActorSpriteContracts : Node
             for (int s = 0; s < CharacterRecord.SharedSets; s++)
                 Expect(content.Character(index).Shared[s].Parts.Count == content.Character(0).Shared[s].Parts.Count, "every record carries the same shared sets");
         Report("CH0 characters", characters);
-        Report("CH0 shared sets (room 2 video memory)", shared);
+        Report("CH0 shared sets (field 7 video memory)", shared);
 
         var banks = new Tally();
-        var perBank = new int[StageMapRoom.Banks];
-        int rooms;
+        var perBank = new int[FieldRoom.Banks];
+        int rooms = 0;
         var unfilled = new List<string>();
-        using (var file = File.OpenRead(Path.Combine(new Installation.RetailInstallation(content.GlobalRoot).DiscPath(Installation.RetailDiscs.First), StageMapRoom.File)))
+        var map = content.StageMap;
+        for (int field = 0; field < map.Count; field++)
         {
-            var starts = StageMapRoom.Starts(file);
-            rooms = starts.Length;
-            for (int index = 0; index < starts.Length; index++)
+            if (!map.IsRoom(field)) continue;
+            rooms++;
+            try
             {
-                StageMapRoom room;
-                try
-                {
-                    room = StageMapRoom.Read(file, starts, index);
-                    for (int bank = 0; bank < StageMapRoom.Banks; bank++)
-                        if (room.MotionBanks[bank] is { } set) { perBank[bank]++; Exercise(set, room.Vram, banks); }
-                    _ = room.Vram;
-                    if (room.UnfilledSlots > 0) unfilled.Add($"{index}:{room.UnfilledSlots}");
-                }
-                catch (Exception exception) { throw new InvalidOperationException($"STGMAP room {index}: {exception.Message}", exception); }
+                var room = map.Room(field);
+                for (int bank = 0; bank < FieldRoom.Banks; bank++)
+                    if (room.MotionBanks[bank] is { } set) { perBank[bank]++; Exercise(set, room.Vram, banks); }
+                _ = room.Vram;
+                if (room.UnfilledSlots > 0) unfilled.Add($"{field}:{room.UnfilledSlots}");
             }
+            catch (Exception exception) { throw new InvalidOperationException($"field {field}: {exception.Message}", exception); }
         }
-        Expect(rooms == 1159, $"STGMAP.BIN holds 1,159 rooms, not {rooms}");
-        Expect(content.Room(2).MotionBanks[1]!.Sequences.Count == 149, "room 2's bank 1 has 149 sequences");
-        var motion = new ActorMotionBanks(content.Room(2), content.Character(CharacterRecord.Ashley));
-        Expect(motion.Resolve(1099).Sequence == 99 && ReferenceEquals(motion.Resolve(1099).Set, content.Room(2).MotionBanks[1]), "motion 1099 is bank 1 sequence 99");
+        Expect(rooms == 1179, $"STGMAP.BIN holds 1,179 rooms, not {rooms}");
+        Expect(content.Room(7).MotionBanks[1]!.Sequences.Count == 149, "field 7's bank 1 has 149 sequences");
+        var motion = new ActorMotionBanks(content.Room(7), content.Character(CharacterRecord.Ashley));
+        Expect(motion.Resolve(1099).Sequence == 99 && ReferenceEquals(motion.Resolve(1099).Set, content.Room(7).MotionBanks[1]), "motion 1099 is bank 1 sequence 99");
         Expect(ReferenceEquals(motion.Resolve(19008).Set, content.Character(0).Character), "bank 19 is the leader's own set");
         GD.Print($"STGMAP: {rooms} rooms; rooms with bank 0..4: {string.Join(", ", perBank)}; rooms with slots they hold no page for: {string.Join(" ", unfilled)}");
         Report("STGMAP motion banks", banks);

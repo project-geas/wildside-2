@@ -41,8 +41,8 @@ public sealed partial class EventCompiler
         if ((actor.Flags50 & 0x4000) != 0) actor.Flags50 |= 0x200;
     });
 
-    /// <summary>C0269 actor_clear_box_size(actor): the actor's box size (<see cref="FieldActor.BoxSizeX"/>…) to 0. 5 sites.</summary>
-    [EventNative("actor_clear_box_size", 0xe44fc85712b27b59)]
+    /// <summary>C0269 actor_clear_box_size(actor): the actor's box size (<see cref="FieldActor.BoxSizeX"/>…) to 0. 5 sites; its copy C0623 (slot 5, 1 site, actor 70) does the same.</summary>
+    [EventNative("actor_clear_box_size", 0xe44fc85712b27b59, 0x52ab3774f2423031)]
     private void ActorClearBoxSize(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
         var actor = world.Actor(a[0]);

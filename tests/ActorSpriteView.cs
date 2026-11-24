@@ -10,7 +10,7 @@ namespace Wol.Games.Wild2.Tests;
 
 /// <summary>
 /// Shows field actors playing motions by number, as the footage of the Withered Ruins entrance shows them: Ashley (her
-/// own set, bank 19) standing, walking and running, and a Musketeer of room 2 (motions 1099 and 1101–1103) standing. Each sprite is
+/// own set, bank 19) standing, walking and running, and a Musketeer of field 7 (the Withered Ruins entrance) (motions 1099 and 1101–1103) standing. Each sprite is
 /// drawn 4 times its pixel size. Needs a rendering display (<c>gamescope --backend headless</c>); <c>--capture=DIR</c>
 /// saves the screen at set game frames. Arguments: <c>--install-root=</c>. Run with <c>--fixed-fps 60</c>.
 /// </summary>
@@ -28,7 +28,7 @@ public partial class ActorSpriteView : Node2D
         var content = GetNode<RetailContent>("/root/RetailContent");
         if (!content.Installed) { GD.PrintErr("ACTOR_SPRITE_VIEW_FAILED: " + content.Failure); GetTree().Quit(1); return; }
         RenderingServer.SetDefaultClearColor(new Color(0.16f, 0.16f, 0.2f));
-        var banks = new ActorMotionBanks(content.Room(2), content.Character(CharacterRecord.Ashley));
+        var banks = new ActorMotionBanks(content.Room(7), content.Character(CharacterRecord.Ashley));
         // Ashley facing the camera (her sequence 8 blinks), running (26), walking (16, 18); the Musketeer of the ruins
         // standing with his back to the camera (1099, the ruins actor records' motion) and turned step by step towards it
         // (1101–1103; 1101 to 1103 blink).

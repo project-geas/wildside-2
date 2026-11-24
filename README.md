@@ -137,6 +137,31 @@ godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-r
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
 ```
 
+## Field rooms
+
+A field is chosen by number: opcode 0x0D (`field.enter`) names an event slot (-1 keeps the running one) and a field.
+`gameplay/field/StageMap.cs` reads the field table from the installed `EXE/WILDARM2.EXE` (16-bit offsets in 4 KiB units
+into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the Withered Ruins entrance, 51 Lilka's house,
+72 the T'Bok exterior and 77 its stable. How each fact was established is in the doc comments.
+
+- `FieldRoom` is the one reader of a room: its sections, header, video memory slots and `FieldVram` (colour rows and
+  LZSS pages), motion banks 0–4 (sections 4–8, see "Field actors"), models (section 17, `RoomModels`) and mesh.
+- `RoomMesh`: section 19, a grid of 128-unit cells of GPU polygon records (four vertex indices, colours, texture
+  coordinates with the colour table and texture page).
+- `runtime/field/FieldRoomView.cs` draws a room: one VRAM texture, a shader (`FieldRoom.gdshaderinc`) that samples it
+  as the GPU does (4- and 8-bit colour tables, 15-bit texels, colour 0 transparent, texture times colour / 128, the
+  four semi-transparency modes on texels with bit 15), back faces culled. Opaque untextured flat primitives are taken
+  for editing markers and not drawn.
+- `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
+  projection distance measured from footage (H = 560 on a 240-line screen).
+
+```sh
+# Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).
+godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation
+# A room through the room view and camera rig, saved as a 640x480 picture.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=7 --focus=288,-16,160 --capture=/tmp/wa2-field7.png
+```
+
 ## Field actors
 
 Field characters are 2D sprites made of textured quads, not 3D models; an actor looks like whatever motion it plays,
@@ -148,9 +173,9 @@ character and its pose. The decoders are in `gameplay/field/`; how each fact was
   four signed corner offsets from the foot point; mirrored poses are stored mirrored). Keys switch whole frames.
 - `CharacterRecord`: `SYS/CH0.BIN`, nine records of 0x21000 bytes loaded at 0x801D8000: seven shared sets, the
   party's palettes, the cels and the character's own set. Records 0, 1 and 2 are Ashley, Brad and Lilka.
-- `StageMapRoom`: an `STG/STGMAP.BIN` room's video memory slots, colour rows (section 20) and LZSS pages (21 on),
-  drawn into `FieldVram`, and its motion banks 0–4 (sections 4–8), which hold the room's NPCs (room 2's bank 1: the
-  ruins' kidnappers, Tony and the Musketeers, sequences 99–103 the Musketeer standing; room 57's bank 1: the T'Bok
+- `FieldRoom` (see "Field rooms"): an `STG/STGMAP.BIN` room's video memory slots, colour rows (section 20) and LZSS
+  pages (21 on), drawn into `FieldVram`, and its motion banks 0–4 (sections 4–8), which hold the room's NPCs (field 7's bank 1: the
+  ruins' kidnappers, Tony and the Musketeers, sequences 99–103 the Musketeer standing; field 77's bank 1: the T'Bok
   villagers, Merrill and the dog, as a puppy and grown; its bank 4: Brad, Ashley, Lilka and Tim as NPCs).
 - `ActorMotionBanks` resolves a motion: banks 0–4 the room's, 10–16 the character record's shared sets, 19 the
   leader's own set. `SpriteMotionClock` plays a sequence.

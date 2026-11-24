@@ -6,7 +6,7 @@ using Wol.Engine.Imaging;
 namespace Wol.Games.Wild2.Field;
 
 /// <summary>
-/// The PlayStation's 1024 by 512 halfwords of video memory as a field room fills it (<see cref="StageMapRoom.Vram"/>),
+/// The PlayStation's 1024 by 512 halfwords of video memory as a field room fills it (<see cref="FieldRoom.Vram"/>),
 /// and the GPU's texel fetch through a texture page and a colour table. Sprite parts drawn from video memory are
 /// rasterised here (<see cref="Picture"/>).
 /// </summary>
@@ -29,6 +29,23 @@ public sealed class FieldVram : ISpritePictures
     }
 
     public ushort this[int x, int y] => _words[y * Width + x];
+
+    /// <summary>All of video memory as little-endian halfwords, row by row (1024 × 512 × 2 bytes).</summary>
+    public byte[] ToBytes()
+    {
+        var bytes = new byte[_words.Length * 2];
+        Buffer.BlockCopy(_words, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    /// <summary>Whether any halfword of the 64 by 256 texture page at (<paramref name="x"/>, <paramref name="y"/>) is not 0.</summary>
+    public bool PageHolds(int x, int y)
+    {
+        for (int row = y; row < y + 256 && row < Height; row++)
+            for (int column = x; column < x + 64 && column < Width; column++)
+                if (_words[row * Width + column] != 0) return true;
+        return false;
+    }
 
     /// <summary>
     /// The colour the GPU fetches for texel (<paramref name="u"/>, <paramref name="v"/>) of the texture page word

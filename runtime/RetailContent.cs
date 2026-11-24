@@ -40,7 +40,8 @@ public partial class RetailContent : Node
         _menuSkin = null;
         _menuText = null;
         _characters = null;
-        _roomStarts = null;
+        _stageMap?.Dispose();
+        _stageMap = null;
         _rooms.Clear();
         _characterSelect = null;
         _prologues = null;
@@ -64,8 +65,8 @@ public partial class RetailContent : Node
         System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), MenuText.File)));
 
     private CharacterRecord?[]? _characters;
-    private int[]? _roomStarts;
-    private readonly Dictionary<int, StageMapRoom> _rooms = new();
+    private StageMap? _stageMap;
+    private readonly Dictionary<int, FieldRoom> _rooms = new();
 
     private string DiscFile(string file) => System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), file);
 
@@ -76,23 +77,14 @@ public partial class RetailContent : Node
         return _characters[index] ??= CharacterRecord.Decode(System.IO.File.ReadAllBytes(DiscFile(CharacterRecord.File)), index);
     }
 
-    /// <summary>Room <paramref name="index"/> of the installed STGMAP.BIN, read on first use.</summary>
-    public StageMapRoom Room(int index)
-    {
-        if (_rooms.TryGetValue(index, out var room)) return room;
-        using var file = System.IO.File.OpenRead(DiscFile(StageMapRoom.File));
-        _roomStarts ??= StageMapRoom.Starts(file);
-        return _rooms[index] = StageMapRoom.Read(file, _roomStarts, index);
-    }
+    /// <summary>The installed STGMAP.BIN with the field table of the installed WILDARM2.EXE, opened on first use.</summary>
+    public StageMap StageMap => _stageMap ??= StageMap.Open(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First));
 
-    /// <summary>The number of rooms in the installed STGMAP.BIN (1,159 on the retail disc).</summary>
-    public int RoomCount
+    /// <summary>Field room <paramref name="field"/> (the field number event opcode 0x0D enters), decoded on first use.</summary>
+    public FieldRoom Room(int field)
     {
-        get
-        {
-            if (_roomStarts is null) { using var file = System.IO.File.OpenRead(DiscFile(StageMapRoom.File)); _roomStarts = StageMapRoom.Starts(file); }
-            return _roomStarts.Length;
-        }
+        if (_rooms.TryGetValue(field, out var room)) return room;
+        return _rooms[field] = StageMap.Room(field);
     }
 
     private CharacterSelectArt? _characterSelect;

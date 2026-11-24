@@ -14,7 +14,7 @@ public readonly record struct ActorMotionSource(SpriteSet Set, int Sequence, ISp
 /// <remarks>
 /// <para>The executable loads banks below 10 as resource 400 + bank and the others as resource 490 + bank (opcode 0x1A's
 /// handler); its resource lookup (the code, the user's allowed last resort) maps ids 400–499 to the room's section
-/// table (<see cref="StageMapRoom"/>: bank 0–4 is section 4–8) and ids 500–999 to the pointer table of the loaded
+/// table (<see cref="FieldRoom"/>: bank 0–4 is section 4–8) and ids 500–999 to the pointer table of the loaded
 /// character record (<see cref="CharacterRecord"/>, id − 500): banks 10–16 are the record's seven shared sets and bank 19
 /// the character's own set. Banks 17 and 18 would name the palettes and the cels, and 5–9 room sections that hold no sprite
 /// sets; no actor record names them.</para>
@@ -29,16 +29,16 @@ public sealed class ActorMotionBanks
 {
     public const int SharedFirstBank = 10, CharacterBank = 19;
 
-    public StageMapRoom Room { get; }
+    public FieldRoom Room { get; }
     /// <summary>The character record loaded for the leader.</summary>
     public CharacterRecord Leader { get; }
 
-    public ActorMotionBanks(StageMapRoom room, CharacterRecord leader) { Room = room; Leader = leader; }
+    public ActorMotionBanks(FieldRoom room, CharacterRecord leader) { Room = room; Leader = leader; }
 
     /// <summary>The bank's set and where its pixels are, or null when the bank is empty or names no set.</summary>
     public (SpriteSet Set, ISpritePictures Pictures)? Bank(int bank) => bank switch
     {
-        >= 0 and < StageMapRoom.Banks => Room.MotionBanks[bank] is { } set ? (set, Room.Vram) : null,
+        >= 0 and < FieldRoom.Banks => Room.MotionBanks[bank] is { } set ? (set, Room.Vram) : null,
         >= SharedFirstBank and < SharedFirstBank + CharacterRecord.SharedSets => (Leader.Shared[bank - SharedFirstBank], Room.Vram),
         CharacterBank => (Leader.Character, Leader),
         _ => null,
