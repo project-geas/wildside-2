@@ -80,7 +80,7 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0104 room_actors_3(), slot 3 (19 sites): when flag 110 is set: with flag 111, actor 85's
-    /// <see cref="FieldActor.Word1E"/> is cleared; otherwise by the scenario's room (<see cref="FieldWorld.ScenarioRooms"/>):
+    /// <see cref="FieldActor.Word1E"/> is cleared; otherwise by the scenario's second progress half-word (<see cref="ScenarioMark.Second"/>, signed):
     /// 197 clears actor 86's, 200 actor 60's, and 186 places three actors at fixed points (field units × 256):
     /// (0x50800, -8192, 0x32800), (0x4C000, -8192, 0x30800) and (0x4F000, -8192, 0x30000). The three actor ids are a
     /// table of three halfwords in the slot's data, whose address the routine builds with its second and sixth
@@ -101,7 +101,7 @@ public sealed partial class EventCompiler
         {
             if (world.Flags[110] == 0) return;
             if (world.Flags[111] != 0) { world.Actor(85).Word1E = 0; return; }
-            switch (world.ScenarioRooms[world.Scenario])
+            switch ((short)world.ScenarioProgress[world.Scenario].Second)
             {
                 case 197: world.Actor(86).Word1E = 0; break;
                 case 200: world.Actor(60).Word1E = 0; break;

@@ -211,10 +211,13 @@ public sealed partial class FieldWorld
 
 
     /// <summary>
-    /// Two half-words per scenario (four scenarios: the game keeps two arrays of four half-words). Their meaning is not
-    /// established. Every retail store sits next to a change of the music pair and stores numbers of the same range,
-    /// some with bit 15 set, so they are probably the scenario's own music: slot 1 stores (1, 0x8020) and later
-    /// (1, 32), slot 24 (24, 0x8046), slot 72 (0x8046, 253).
+    /// Two half-words per scenario (four scenarios: the game keeps two arrays of four half-words, <see cref="ScenarioMark.First"/>
+    /// at G+0x10 + 2s and <see cref="ScenarioMark.Second"/> at G+0x18 + 2s, as scenario.mark stores them). Their meaning is
+    /// not established. Every retail store sits next to a change of the music pair and stores numbers of the same range,
+    /// some with bit 15 set: slot 1 stores (1, 0x8020) and later (1, 32), slot 24 (24, 0x8046), slot 72 (0x8046, 253).
+    /// Room routines read the current scenario's second half-word (signed) and compare it with numbers such as 186, 197
+    /// and 200 (slot 3's room_actors_3), 197, 200 and 204 (slot 4) or 494 (the slot 36 effect check) to choose what to
+    /// set up.
     /// </summary>
     public readonly ScenarioMark[] ScenarioProgress = [new(), new(), new(), new()];
 
