@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// Task launchers and handlers of the fourth native partition: the camera chase, the model colour fades, the actor
+/// turns, the actor sequences, the level task and the scanline tint. Each behaviour was established by reading the
+/// launcher's and the handler's code (the user's allowed last resort) and is written independently; offsets name the
+/// record or overlay global each member stands for, for cross-reference.
+/// </summary>
+public sealed partial class FieldOverlay
+{
+    // ---- camera.chase_actor ---------------------------------------------------------------------------------------------
+
+    /// <summary>The camera chase: the actor (record +0x0E), its frames (+0x0A), frames done (+0x0C) and the eased mode's angle step (+0x04).</summary>
+    public short ChaseActor, ChaseFrames, ChaseDone, ChaseRate;
+    /// <summary>
+    /// Overlay globals of the chase: +0x00..+0x08 the per-frame step (modes 0 and 1) or the end point (mode 2), field
+    /// units; +0x0C..+0x14 the start point (mode 2); +0x18..+0x1C the offset from the actor in script units; +0x1E the mode.
+    /// </summary>
+    public readonly FieldPoint ChaseStep = new(), ChaseStart = new();
+    public short ChaseX, ChaseY, ChaseZ, ChaseMode;
+
+    /// <summary>
+    /// cam_chase_actor(task, actor, frames, mode, dx, dy, dz), 81 reached sites in 21 slots. A running task is stopped.
+    /// Otherwise the task starts in the first free record, and the camera's focus target is moved toward the actor's
+    /// position plus the offset (script units): mode 2 eases along a quarter sine from the current focus target to that
+    /// point; any other mode keeps a per-frame step of (point - focus target) / frames. Actor -1 is the leader; any other
+    /// value is an id.
+    /// </summary>
+    /// <remarks>With no free record the retail routine writes the record's fields over its own globals; here nothing
+    /// starts. A frame count of 0 divides by zero in retail and is rejected.</remarks>
+    public void ChaseCamera(FieldWorld world, int task, int actor, int frames, int mode, int x, int y, int z)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        if ((short)frames == 0) throw new InvalidOperationException("cam_chase_actor with 0 frames divides by zero");
+        if (StartTask(task) < 0) return;
+        var point = ChasePoint(world, actor);
+        var focus = world.Camera.FocusTarget;
+        ChaseFrames = (short)frames; ChaseDone = 0; ChaseActor = (short)actor;
+        ChaseMode = (short)mode;
+        int ex = point.X + ((short)x << 8), ey = point.Y + ((short)y << 8), ez = point.Z + ((short)z << 8);
+        if ((short)mode == 2)
+        {
+            ChaseRate = (short)(1024 / (short)frames);
+            ChaseStep.Set(ex, ey, ez);
+            ChaseStart.CopyFrom(focus);
+            return;
+        }
+        ChaseStep.Set((ex - focus.X) / (short)frames, (ey - focus.Y) / (short)frames, (ez - focus.Z) / (short)frames);
+        ChaseX = (short)x; ChaseY = (short)y; ChaseZ = (short)z;
+    }
+
+    private static FieldPoint ChasePoint(FieldWorld world, int actor) =>
+        world.Actor(actor == -1 ? EventActor.Leader : EventActor.WithId(actor)).Position;
+
+    /// <summary>
+    /// The cam_chase_actor handler. Mode 0 recomputes the step toward the actor every frame and adds it to the focus
+    /// target, never ending (the camera follows until the task is stopped). Mode 1 adds the launch step for its frames.
+    /// Mode 2 sets the focus target to <c>(start * (4096 - s) + end * s) / 4096</c> with s the sine of
+    /// <c>rate * done</c> (4096ths of a turn), so the last frame stops short of the end. Modes 1 and 2 then end the task
+    /// with var[0] = 0. Other modes do nothing. Only the target moves; the camera eases the applied focus after it.
+    /// Sine is computed exactly and rounded, as the other camera tasks do; the retail sine table is not reproduced.
+    /// </summary>
+    [FieldTaskHandler("camera.chase_actor", 0x770563fba5a59b5eul)]
+    internal bool CameraChaseHandler(FieldWorld world, int record)
+    {
+        var focus = world.Camera.FocusTarget;
+        switch (ChaseMode)
+        {
+            case 0:
+            {
+                var point = ChasePoint(world, ChaseActor);
+                ChaseStep.Set((point.X + (ChaseX << 8) - focus.X) / ChaseFrames, (point.Y + (ChaseY << 8) - focus.Y) / ChaseFrames,
+                    (point.Z + (ChaseZ << 8) - focus.Z) / ChaseFrames);
+                focus.Set(focus.X + ChaseStep.X, focus.Y + ChaseStep.Y, focus.Z + ChaseStep.Z);
+                return true;
+            }
+            case 1:
+                if (ChaseDone >= ChaseFrames) break;
+                focus.Set(focus.X + ChaseStep.X, focus.Y + ChaseStep.Y, focus.Z + ChaseStep.Z);
+                ChaseDone++;
+                return true;
+            case 2:
+            {
+                if (ChaseDone >= ChaseFrames) break;
+                short angle = (short)((ushort)ChaseRate * (ushort)ChaseDone);
+                int s = (int)Math.Round(Math.Sin(angle * Math.PI / 2048) * 4096), rest = 4096 - s;
+                focus.Set(unchecked(ChaseStart.X * rest + ChaseStep.X * s) / 4096, unchecked(ChaseStart.Y * rest + ChaseStep.Y * s) / 4096,
+                    unchecked(ChaseStart.Z * rest + ChaseStep.Z * s) / 4096);
+                ChaseDone++;
+                return true;
+            }
+            default:
+                return true;
+        }
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    // ---- actor.colour_fade ----------------------------------------------------------------------------------------------
+
+    /// <summary>One model colour fade (a 16-byte overlay entry): the actor id (+0, -1 free), the step (+4), the position (+6, 0..4096) and the colours (+8, +12).</summary>
+    public sealed class ColourFade
+    {
+        public int Actor = -1;
+        public short Step, Position;
+        public ScreenColor From, To;
+    }
+
+    /// <summary>The fade entries; a slot links 6 or 32 of them (two codings of the launcher), and uses that many.</summary>
+    public readonly ColourFade[] ColourFades = MakeFades();
+    public const int ColourFadeCapacity = 32;
+
+    private static ColourFade[] MakeFades()
+    {
+        var fades = new ColourFade[ColourFadeCapacity];
+        for (int i = 0; i < fades.Length; i++) fades[i] = new ColourFade();
+        return fades;
+    }
+
+    /// <summary>
+    /// actor_colour_fade(task, actor, colours, step): starts the task unless it runs, freeing the first
+    /// <paramref name="entries"/> fades when it starts; then the first free one of them fades <paramref name="actor"/>'s
+    /// model colour from the first three bytes at <paramref name="colours"/> (a script address, expression 0x15, in
+    /// <paramref name="slot"/>) to the next three, by <paramref name="step"/> 4096ths per frame. None free: nothing.
+    /// </summary>
+    public void FadeColour(EventSlot slot, int entries, int task, int actor, int colours, int step)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            for (int i = 0; i < entries; i++) ColourFades[i].Actor = -1;
+        int offset = EventSlot.OffsetOf((ushort)colours);
+        if (offset < EventSlot.ScriptStart || offset + 6 > slot.ValidLength)
+            throw new InvalidOperationException($"fade colours at {colours:X4} lie outside slot {slot.Index}'s valid image");
+        var bytes = slot.Image.Span[offset..];
+        for (int i = 0; i < entries; i++)
+        {
+            var fade = ColourFades[i];
+            if (fade.Actor != -1) continue;
+            fade.Actor = actor; fade.Step = (short)step; fade.Position = 0;
+            fade.From = new ScreenColor(bytes[0], bytes[1], bytes[2]);
+            fade.To = new ScreenColor(bytes[3], bytes[4], bytes[5]);
+            return;
+        }
+    }
+
+    /// <summary>
+    /// The 32-entry actor_colour_fade handler. For each fade: the actor's <see cref="FieldActor.BodyRed"/>, green and blue
+    /// become <c>((4096 - p) * from + p * to) / 4096</c> clamped to 0..255, and <see cref="FieldActor.BodyCode"/> 0x21;
+    /// then a fade at 4096 is freed, otherwise p grows by the step (clamped to 0..4096). On the first frame with no fade
+    /// left after this the task ends with var[0] = 0.
+    /// </summary>
+    [FieldTaskHandler("actor.colour_fade", 0x1293f8425c0a9b70ul)]
+    internal bool ColourFadeHandler(FieldWorld world, int record)
+    {
+        int active = 0;
+        foreach (var fade in ColourFades)
+        {
+            if (fade.Actor == -1) continue;
+            var body = world.Actor(fade.Actor);
+            int p = fade.Position, rest = 4096 - p;
+            body.BodyRed = Channel(fade.From.Red, fade.To.Red);
+            body.BodyGreen = Channel(fade.From.Green, fade.To.Green);
+            body.BodyBlue = Channel(fade.From.Blue, fade.To.Blue);
+            body.BodyCode = 0x21;
+            if (fade.Position == 4096) { fade.Actor = -1; continue; }
+            fade.Position = (short)Math.Clamp((int)(short)(fade.Position + fade.Step), 0, 4096);
+            active++;
+
+            byte Channel(byte from, byte to) => (byte)Math.Clamp((rest * from + p * to) / 4096, 0, 255);
+        }
+        if (active > 0) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    // ---- actor.turn ---------------------------------------------------------------------------------------------------
+
+    /// <summary>A turn in a task record: the actor (+4), the axis (+6), the step per frame (+8), the frames (+10) and frames done (+12).</summary>
+    public readonly record struct ActorTurn(short Actor, short Axis, short Step, short Frames, short Done);
+    public readonly ActorTurn[] Turns = new ActorTurn[TaskCount];
+
+    /// <summary>
+    /// actor_turn(task, actor, axis, angle, frames), 33 reached sites in 10 slots: starts the task in the first free
+    /// record (it never looks for a running one) and stores the turn of the actor's model rotation on
+    /// <paramref name="axis"/> (0 x, 1 y, 2 z, the low byte) toward <paramref name="angle"/>: of the two differences
+    /// <c>angle - r</c> and <c>angle - 4095 - r</c> (16 bits each), the one smaller in size, divided by the frames.
+    /// Another axis stores no step. The retail routine writes past the records when none is free; here nothing starts.
+    /// </summary>
+    public void TurnActor(FieldWorld world, int task, int actor, int axis, int angle, int frames)
+    {
+        var body = world.Actor((short)actor);
+        int record = StartTask(task);
+        if (record < 0) return;
+        short kind = (short)(axis & 0xFF), step = 0;
+        if (kind is 0 or 1 or 2)
+        {
+            if ((short)frames == 0) throw new InvalidOperationException("actor_turn with 0 frames divides by zero");
+            int current = (ushort)(kind == 0 ? body.RotationX : kind == 1 ? body.RotationY : body.RotationZ);
+            short direct = (short)(angle - current), other = (short)(angle - 4095 - current);
+            step = (short)((Math.Abs((int)direct) < Math.Abs((int)other) ? direct : other) / (short)frames);
+        }
+        Turns[record] = new ActorTurn((short)actor, kind, step, (short)frames, 0);
+    }
+
+    // ---- actor.sequence -----------------------------------------------------------------------------------------------
+
+    /// <summary>The actor sequence globals: the mode (+0), two counters the launcher clears (+2, +4), the actor (+6) and the data (+8, a script address).</summary>
+    public short SequenceMode, SequenceCounterA, SequenceCounterB, SequenceActor;
+    public int SequenceData;
+
+    /// <summary>
+    /// actor_sequence(task, actor, mode, data), 42 reached sites in 36 slots: toggles the task; starting stores the mode
+    /// and the actor, clears the two counters, and for modes 1 to 4 (the four the handler runs) stores the data
+    /// address. Script context: every site passes a constant actor and mode 1 to 4 with a script address
+    /// (expression 0x15), for example slot 7's (19, 197, 1, …).
+    /// </summary>
+    public void SequenceActorTask(int task, int actor, int mode, int data)
+    {
+        if (ToggleTask(task) < 0) return;
+        SequenceMode = (short)mode; SequenceCounterA = 0; SequenceCounterB = 0; SequenceActor = (short)actor;
+        if (SequenceMode is >= 1 and <= 4) SequenceData = data;
+    }
+
+    // ---- task.level ---------------------------------------------------------------------------------------------------
+
+    /// <summary>The level task's globals: the direction it was started with (16 bits) and the level, 4096 or 0.</summary>
+    public short LevelDirection, Level;
+
+    /// <summary>
+    /// task_level(task, direction), 27 reached sites in 19 slots: toggles the task; starting stores the direction and
+    /// the level 4096 for a non-zero direction (0 otherwise), and sets completion bit 1. The slot's own handler runs
+    /// the effect (each slot links a different one).
+    /// </summary>
+    public void StartLevelTask(int task, int direction)
+    {
+        if (ToggleTask(task) < 0) return;
+        LevelDirection = (short)direction;
+        Level = (short)((short)direction != 0 ? 4096 : 0);
+        SetBit(1);
+    }
+
+    // ---- display.scanline_tint ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// An overlay global word that effect_level sets and the slot's effect handler reads (slot 7: the scanline tint;
+    /// other slots link other handlers that read their own copy). Scripts set 0..4096.
+    /// </summary>
+    public int EffectLevel;
+
+    /// <summary>
+    /// The slot 7 scanline tint handler, drawn every frame until the task is stopped: a full-screen 320 × 224 rectangle
+    /// of green <c>(level * 128) &gt;&gt; 12</c> blended by addition, then 112 one-pixel lines from x 0 to 320 on every
+    /// even line 0..222 of green <c>(level * 64) &gt;&gt; 12</c> blended by subtraction. The colour is written as
+    /// <c>(v &gt;&gt; 12) &lt;&lt; 8</c>, so a value past 255 carries into blue. The drawing order is the order the
+    /// primitives sit in the ordering table: each is put at the head of the same list, so the last linked draws first.
+    /// </summary>
+    [FieldTaskHandler("display.scanline_tint", 0xd7097c498a793627ul)]
+    internal bool ScanlineTintHandler(FieldWorld world, int record)
+    {
+        var drawing = world.TaskPrimitives;
+        drawing.Add(new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 320, 224, Colour(EffectLevel << 7), ScreenBlend.Add));
+        var line = Colour(EffectLevel << 6);
+        for (short y = 222; y >= 0; y -= 2) drawing.Add(new TaskPrimitive(TaskPrimitiveKind.Line, 0, y, 320, y, line, ScreenBlend.Subtract));
+        return true;
+
+        static ScreenColor Colour(int scaled)
+        {
+            int word = (scaled >> 12) << 8;
+            return new ScreenColor((byte)word, (byte)(word >> 8), (byte)(word >> 16));
+        }
+    }
+}
+
+/// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
+public enum TaskPrimitiveKind : byte
+{
+    /// <summary>A flat rectangle at (X0, Y0) of size X1 × Y1.</summary>
+    Rectangle,
+    /// <summary>A flat one-pixel line from (X0, Y0) to (X1, Y1).</summary>
+    Line,
+}
+
+/// <summary>
+/// One flat 2D primitive a task handler draws over the field this frame, in screen pixels of the 320 × 224 field
+/// picture, with its colour and semi-transparency rule (null: opaque).
+/// </summary>
+public readonly record struct TaskPrimitive(TaskPrimitiveKind Kind, short X0, short Y0, short X1, short Y1, ScreenColor Colour, ScreenBlend? Blend);
+
+public sealed partial class FieldWorld
+{
+    /// <summary>
+    /// The primitives the task handlers drew this frame, in drawing order. The field scene clears it before
+    /// <see cref="FieldOverlay.RunTasks"/> and draws it over the field after.
+    /// </summary>
+    public readonly List<TaskPrimitive> TaskPrimitives = new();
+}
+
+public sealed partial class FieldActor
+{
+    /// <summary>
+    /// Model +0x04..+0x06: a colour the model colour fades write, and +0x07, which they set to 0x21. What the colour
+    /// does on the model is not established.
+    /// </summary>
+    public byte BodyRed, BodyGreen, BodyBlue, BodyCode;
+
+    /// <summary>
+    /// Model +0x18, +0x1A, +0x1C (s16), written by actor_model_offset. Their meaning is not established; scripts write
+    /// small signed values (-128..64) on one axis at a time, as for an offset.
+    /// </summary>
+    public short ModelOffsetX, ModelOffsetY, ModelOffsetZ;
+}
