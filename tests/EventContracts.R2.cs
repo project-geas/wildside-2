@@ -159,5 +159,24 @@ public partial class EventContracts
         for (int i = 0; i < 122 + 64 + 1; i++) overlay.Slot97ObjectRampHandler(new FieldWorld(), 0);
         Expect(overlay.RecordWords[0, 2] == 1 && overlay.ObjectBytes47[2, 0] == 256 - 128 && overlay.ObjectFlags[1] == 1 && overlay.ObjectFlags[2] == 0,
             "mode 0's first phase darkens object 2 and swaps it for object 1");
+
+        // Toggles: slot 38 writes its words when it stops too; slot 105 negates a running id; slot 81's stop.
+        overlay = new FieldOverlay();
+        overlay.ToggleSlot38Words(21, 47, 0, 1, -1);
+        overlay.ToggleSlot38Words(21, 5, 6, 7, 8);
+        Expect(overlay.Tasks[0] == 0 && overlay.Slot38Word0 == 5 && overlay.Slot38Word14 == 8, "slot 38's words are stored when the toggle stops");
+        overlay.StartSlot105(4); overlay.StartSlot105(4);
+        Expect(overlay.Tasks[0] == -4, "slot 105's launcher negates a running id");
+        world = new FieldWorld();
+        world.Overlay.Slot81Counter = 3; world.Flags[1242] = 1;
+        world.Overlay.StopSlot81(world, 4);
+        Expect(world.Overlay.Slot81Counter == 3 && world.Flags[1242] == 1, "slot 81's stop does nothing when the task is not running");
+        world.Overlay.StartTask(4);
+        world.Overlay.StopSlot81(world, 4);
+        Expect(world.Overlay.Tasks[0] == 0 && world.Overlay.Slot81Counter == 0 && world.Flags[1242] == 0, "slot 81's stop clears its counter and flag 1242");
+        world.Leader.Position.Set(239 << 8, 0, 471 << 8);
+        Expect(world.LeaderInSlot33Area() == 1, "slot 33's area includes x 239, z 471");
+        world.Leader.Position.Set(239 << 8, 0, 472 << 8);
+        Expect(world.LeaderInSlot33Area() == 0, "slot 33's area ends at z 471");
     }
 }
