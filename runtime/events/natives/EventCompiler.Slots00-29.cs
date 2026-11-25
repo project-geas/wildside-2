@@ -236,9 +236,19 @@ public sealed partial class EventCompiler
     [EventNative("slot24.start", 0x78718fcfc7cf79c8)]
     private void Slot24Start(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot24WordTask(a[0], a[1]));
 
-    /// <summary>C0189(task, value) (slot 24, 8 sites): see <see cref="FieldOverlay.StartSlot24Task"/>.</summary>
+    /// <summary>C0189(task, value) (slot 24, 8 sites): see <see cref="FieldOverlay.StartSlot24Sway"/>; the routine at
+    /// 0x8014C548 is sway X's, the one at 0x8014C400 sway Z's (the same code over their own globals).</summary>
     [EventNative("slot24.task", 0x76bc6b3c723971e3)]
-    private void Slot24Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot24Task(a[0], a[1]));
+    private void Slot24Task(EventNativeCall call)
+    {
+        bool z = call.Address switch
+        {
+            0x8014C400 => true,
+            0x8014C548 => false,
+            _ => throw Fail(EventFault.BadOperand, $"slot24.task at {call.Address:X8} is neither sway launcher"),
+        };
+        NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot24Sway(z ? world.Overlay.Slot24SwayZ : world.Overlay.Slot24SwayX, a[0], a[1]));
+    }
 
     /// <summary>
     /// Slot 24's drifting actors toggle (4 sites, task 22): see <see cref="FieldOverlay.ToggleDriftingActors"/>; when it

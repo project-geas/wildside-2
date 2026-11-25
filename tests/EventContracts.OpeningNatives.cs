@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Events;
 
 namespace Wol.Games.Wild2.Tests;
@@ -56,16 +57,18 @@ public partial class EventContracts
         world.Dash.Start(12);
         Expect(world.Dash is { Mode: 1, Direction: 12, Length: 4096, Speed: 8, Phase: 0 }, "a scripted dash starts with mode 1, length 4096 and speed 8");
 
-        // Motion offsets walk the keyframe lengths.
-        var actor = new FieldActor { Id = 3, MotionKeyframes = [10, 5, 20], KeyframeFramesLeft = 7, Keyframe = 2 };
-        (int, int) Offset(int frames) { actor.OffsetMotion(frames); return (actor.Keyframe, actor.KeyframeFramesLeft); }
-        Expect(Offset(0) == (0, 7), "no offset: keyframe 0, frames left untouched");
-        Expect(Offset(4) == (0, 6), "an offset inside the first keyframe");
-        Expect(Offset(10) == (0, 0), "an offset at the end of a keyframe stays in it");
-        Expect(Offset(13) == (1, 2), "an offset into the second keyframe");
-        Expect(Offset(30) == (2, 5), "an offset into the third keyframe");
-        try { actor.OffsetMotion(36); Expect(false, "an offset past the motion faults"); }
-        catch (InvalidOperationException) { Expect(true, "an offset past the motion faults"); }
+        // Motion offsets walk the keys' lengths (the scene's motion clock applies them).
+        int[] lengths = [10, 5, 20];
+        Expect(SpriteMotionClock.OffsetIn(lengths, 0, 7) == (0, 7), "no offset: key 0, frames left untouched");
+        Expect(SpriteMotionClock.OffsetIn(lengths, 4, 7) == (0, 6), "an offset inside the first key");
+        Expect(SpriteMotionClock.OffsetIn(lengths, 10, 7) == (0, 0), "an offset at the end of a key stays in it");
+        Expect(SpriteMotionClock.OffsetIn(lengths, 13, 7) == (1, 2), "an offset into the second key");
+        Expect(SpriteMotionClock.OffsetIn(lengths, 30, 7) == (2, 5), "an offset into the third key");
+        try { SpriteMotionClock.OffsetIn(lengths, 36, 7); Expect(false, "an offset past the motion is refused"); }
+        catch (InvalidOperationException) { Expect(true, "an offset past the motion is refused"); }
+        var offsetActor = new FieldActor { Id = 3 };
+        offsetActor.MotionOffset = 18;
+        Expect(offsetActor.MotionOffset == 18, "the routine leaves the offset for the scene's motion clock");
 
         // Sides compare whole map units, rounded towards zero; placement treats actor 0 as the player.
         var origin = new FieldPoint();
@@ -76,8 +79,8 @@ public partial class EventContracts
         world.Leader.Position.Set(-10, 0, 0);
         var reference = new FieldPoint(); reference.Set(-300, 0, 600);
         Expect(world.SideOf(reference) == 2, "negative positions round towards zero");
-        world.Actors.Add(new FieldActor { Id = 0 }); world.Actors.Add(actor);
-        Expect(world.PlacementOf(0) == world.Leader.Position && world.PlacementOf(3) == actor.Position && world.PlacementOf(9) == world.Actors[0].Position,
+        world.Actors.Add(new FieldActor { Id = 0 }); world.Actors.Add(offsetActor);
+        Expect(world.PlacementOf(0) == world.Leader.Position && world.PlacementOf(3) == offsetActor.Position && world.PlacementOf(9) == world.Actors[0].Position,
             "placement names the player for 0, otherwise the looked-up actor");
 
         // The behaviours are registered under their names.

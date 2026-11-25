@@ -10,12 +10,12 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class EventCompiler
 {
     /// <summary>
-    /// <c>actor_motion_offset(actor, frames)</c>: see <see cref="FieldActor.OffsetMotion"/>. Script context: slot 2
+    /// <c>actor_motion_offset(actor, frames)</c>: see <see cref="FieldActor.MotionOffset"/>. Script context: slot 2
     /// +0x5BD8..+0x5C80 gives fifteen T'Bok villagers offsets of 0 to 40 frames one after another, and slot 24 +0x268E
     /// gives actors 58 and 52 the same 18, so idle motions do not run in step.
     /// </summary>
     [EventNative("actor.motion_offset", 0xf2e1f59c6feac73d)]
-    private void ActorMotionOffset(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(a[0]).OffsetMotion(a[1]));
+    private void ActorMotionOffset(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(a[0]).MotionOffset = a[1]);
 
     /// <summary>
     /// <c>actor_toggle_anim_4000(actor)</c>: toggles bit 0x4000 of <see cref="FieldActor.Animation"/>. Script context:

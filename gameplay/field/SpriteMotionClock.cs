@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 
 namespace Wol.Games.Wild2.Field;
 
@@ -41,6 +42,42 @@ public sealed class SpriteMotionClock
         _left = Set.Keys[Key].Ticks;
         Ended = Set.Keys[Key].Holds;
         Loops = 0;
+    }
+
+    /// <summary>
+    /// Restarts the sequence <paramref name="frames"/> game frames in, as the motion player's offset routine does
+    /// (actor_motion_offset; read as the user's allowed last resort): see <see cref="OffsetIn"/>.
+    /// </summary>
+    public void Offset(int frames)
+    {
+        var sequence = Set.Sequences[Sequence];
+        var ticks = new int[sequence.KeyCount];
+        for (int k = 0; k < ticks.Length; k++) ticks[k] = Set.Keys[sequence.FirstKey + k].Ticks;
+        var (key, left) = OffsetIn(ticks, frames, _left);
+        Key = sequence.FirstKey + key;
+        _left = left;
+        Ended = Set.Keys[Key].Holds;
+        Loops = 0;
+    }
+
+    /// <summary>
+    /// The key and its frames left <paramref name="frames"/> frames into keys of lengths <paramref name="ticks"/>: no
+    /// offset is key 0 with <paramref name="left"/> kept; otherwise the first key whose end lies at or after the offset,
+    /// with the frames from the offset to that end. The routine has no bound and runs off its keys past the end; that
+    /// is refused here.
+    /// </summary>
+    public static (int Key, int Left) OffsetIn(IReadOnlyList<int> ticks, int frames, int left)
+    {
+        int key = 0;
+        while (frames > 0)
+        {
+            if (key >= ticks.Count) throw new InvalidOperationException($"an offset runs past the {ticks.Count} keys of the motion.");
+            left = ticks[key] - frames;
+            if (ticks[key] >= frames) break;
+            frames -= ticks[key];
+            key++;
+        }
+        return (key, left);
     }
 
     /// <summary>One game frame.</summary>
