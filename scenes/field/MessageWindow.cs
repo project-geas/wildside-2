@@ -37,7 +37,11 @@ public enum MessagePhase : byte
 /// skin's edge rows; the first line's glyph cells start at x 19 and y 173.5, and lines are 17.25 apart (the footage's
 /// first ink rows 349, 383 and 418 at 640 by 480; text is placed on the doubled grid, so a half line is one 640-line row). A mode-3
 /// rectangle names the text area: slot 25's black window for Lilka's sister, rectangle (20, 24, 280, 64), covers
-/// (10, 25)–(310, 91), so the window is the rectangle widened by 10 on each side.</para>
+/// (10, 25)–(310, 91), so the window is the rectangle widened by 10 on each side. The instant marble boxes (tutorials,
+/// item banners) do not follow that rule: see <see cref="BoxWindow"/>.</para>
+/// <para>Instant windows (<see cref="MessageWindowStyle.Instant"/>) appear with their first line one game frame after
+/// the opcode (<see cref="FieldMessage.InstantDelay"/>) and release <see cref="FieldMessage.InstantReleaseFrames"/>
+/// after their last page.</para>
 /// <para>The first line of the first page is the speaker's name, drawn green, when the window is anchored to an
 /// actor or the second line opens with a quote mark (<c>@</c> or <c>(</c>): the truck's "Commander", "Musketeer A"
 /// and the choice +0x2984's "Ashley" (a party name, anchor 0) are green in the footage, and later pages have no name

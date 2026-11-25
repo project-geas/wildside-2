@@ -60,10 +60,12 @@ public enum LeaderBlock : byte
 /// the leader's direction of travel is the mean of its facing and the pad's direction, so a turn takes a frame on the
 /// way; the field state's "oops" word is set at a floor edge above a drop.</para>
 /// <para><b>Not established</b> (the executable's decision over the probes was not read): a step goes ahead when the
-/// probes along the direction (at the step, 16 and 8) all find ground no more than <see cref="Drop"/> below the leader;
-/// otherwise it slides along whichever 45° side passes the same test alone (a wall met at an angle), and stops when
-/// neither or both pass. A drop stops the leader with <see cref="Oops"/> set. These choices give the footage's stops at
-/// the entrance's walls; the drop height is a guess.</para>
+/// probes along the direction (at the step, 16 and 8) all find ground less than <see cref="Drop"/> below the leader;
+/// otherwise it slides along whichever 45° side passes the same test alone (a wall or edge met at an angle), and stops
+/// when neither or both pass; a drop that stops it sets <see cref="Oops"/>. These choices give the footage's stops at
+/// the entrance's walls. The drop: in the footage's first "oops" (longplay 494.5 s, field 13) Ashley stops at the edge
+/// of the middle platform, 32 units above the floor around it, so a floor 32 below is a drop; smaller drops are not
+/// established.</para>
 /// </remarks>
 public sealed class LeaderMovement
 {
@@ -75,7 +77,7 @@ public sealed class LeaderMovement
     public const int DashStart = 3 << 8;
     /// <summary>The dash's gain a frame: a third of a unit (24.8).</summary>
     public const int DashAcceleration = 0x55;
-    /// <summary>The largest step down the leader takes; a lower floor ahead is a drop.</summary>
+    /// <summary>A floor this far or further below the leader ahead is a drop (see the remarks).</summary>
     public const int Drop = 32;
     /// <summary>A scripted dash's length in game frames when nothing stops it first (an assumption: Length 4096 / 256).</summary>
     public const int ScriptedDashFrames = 16;
@@ -196,8 +198,7 @@ public sealed class LeaderMovement
             var (px, pz) = Probe(x, z, angle, length, probe);
             if (obstacle?.Invoke(px, pz) == true) return LeaderBlock.Wall;
             if (room.Ground(px, y, pz, RoomCollision.MoveReach) is not int ground) return LeaderBlock.Wall;
-            if (ground - y >= Drop) return LeaderBlock.Drop;
-        }
+            if (ground - y >= Drop) return LeaderBlock.Drop;        }
         return LeaderBlock.None;
     }
 }

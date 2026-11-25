@@ -161,7 +161,9 @@ public partial class FieldRouteContracts : Node
                 {
                     var at = host.World.Leader.Position;
                     int lx = at.X >> 8, lz = at.Z >> 8;
-                    while (next < path.Count - 1 && Math.Abs(path[next].X - lx) <= 8 && Math.Abs(path[next].Z - lz) <= 8) next++;
+                    // A waypoint counts as reached within a step (4 units), so the leader does not cut a corner onto a wall top it cannot
+                    // leave (field 30's stair balustrade, 16 above the walkway, and a floor 32 below it: a drop).
+                    while (next < path.Count - 1 && Math.Abs(path[next].X - lx) <= 4 && Math.Abs(path[next].Z - lz) <= 4) next++;
                     var (tx, tz) = path[next];
                     double angle = Math.Atan2(tx - lx, tz - lz) * 16 / Math.Tau;
                     int direction = ((int)Math.Round(angle / 2) * 2 + 16 + ((host.World.Camera.YawApplied + 128) >> 8)) & 15;

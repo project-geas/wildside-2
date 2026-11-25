@@ -245,34 +245,47 @@ public partial class FieldControlContracts : Node
     }
 
     /// <summary>
-    /// The ledge lesson (entry 137): walking up (+z) from (240, 0, 240) the leader climbs to the edge at (240, -37, 332), 37 units above the floor ahead, and stops
-    /// there in the oops state; the watch (task 13) starts the lesson. Footage (longplay 494.5–507 s, in field 13, the same
-    /// entry): the frame after the leader stops at the edge the camera closes in (pitch 512, the yaw of the leader's
-    /// facing, distance 384), the next the box appears with its first line; the leader stays at the edge while the
-    /// narration is up; 4 game frames after its last page the camera is back, the leader walks 16 game frames away from
-    /// the edge and stands 8 turned back towards it, then the player has control.
+    /// The ledge lesson (entry 137), where the footage shows it (longplay 494.5–507 s): field 13's middle platform, 32
+    /// units above the floor round it. Field 7 has no edge the player reaches in the footage (its upper ring has railings;
+    /// the drops the room's collision offers are on the braziers' pedestals, which the leader should not climb), so the
+    /// lesson is driven where retail first teaches it; the watch (task 13) the ruins' entry 0 started runs on. Footage:
+    /// the frame after the leader stops at the edge the camera closes in (pitch 512, a yaw from the leader's facing,
+    /// distance 384), the next the box appears with its first line; the leader stays at the edge while the narration is
+    /// up; 4 game frames after its last page the camera is back, the leader turns and walks away from the edge for 16
+    /// game frames and stands 8 turned back towards it, then the player has control.
     /// </summary>
     private async System.Threading.Tasks.Task Ledge(FieldHost host)
     {
         var world = host.World;
         var leader = world.Leader;
-        // Field 13, where the footage's lesson happens, entered straight away on its middle platform (y -32) beside the
-        // fallen Musketeer's place (record 68 at (240, -32, 128)); the slot, and with it the watch, stay as they are.
-        static ActorCoordinate At(int value) => new(ActorCoordinateKind.Value, value);
-        host.EnterField(new FieldEntry(null, 13, At(200), At(-32), At(128), new ActorFacing(ActorFacingKind.Direction, 12)));
-        Walk(host, FieldPad.None, 2);
-        Expect(world.Overlay.FindTask(13) >= 0 && world.Flags[1015] == 0 && host.HasControl, "in field 13 the watch still runs and the player has control");
-        host.PadOverride = new FieldPad(12, false, false);
+        // Field 13, where the footage's lesson happens: entry 14 (a way into it, record 14's area) walks the leader out
+        // and enters it at (96, 0, 144); the leader is then put on its middle platform (y -32) beside the fallen
+        // Musketeer's place (record 68 at (240, -32, 128)), as in the footage.
+        int loaded = -1;
+        host.FieldLoaded += field => loaded = field;
+        world.RequestEvent(14, -1, -1);
+        host.PadOverride = FieldPad.None;
+        for (int i = 0; i < 60 * 10 && (loaded != 13 || !host.HasControl); i++)
+        {
+            host.Frame();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+        }
+        host.PadOverride = null;
+        Expect(loaded == 13 && host.HasControl && world.Overlay.FindTask(13) >= 0 && world.Flags[1015] == 0,
+            $"entry 14 leads into field 13 (loaded {loaded}), where the watch runs and the player has control ({host.HasControl}, watch {world.Overlay.FindTask(13)})");
+        leader.Position.Set(240 << 8, -32 << 8, 128 << 8);
+        Walk(host, FieldPad.None, 1);
+        host.PadOverride = new FieldPad(8, false, false);
         long stopped = -1, oops = -1, started = -1, camera = -1, page = -1;
-        int lastX0 = leader.Position.X;
+        int lastZ0 = leader.Position.Z;
         (int X, int Y, int Z) edge = default;
         for (int i = 0; i < 600 && page < 0; i++)
         {
             host.Frame();
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
             if (host.Frames % 2 != 0) continue;
-            if (stopped < 0 && leader.Position.X == lastX0 && host.HasControl) { stopped = host.Frames; edge = (leader.Position.X, leader.Position.Y, leader.Position.Z); }
-            lastX0 = leader.Position.X;
+            if (stopped < 0 && leader.Position.Z == lastZ0 && host.HasControl) { stopped = host.Frames; edge = (leader.Position.X, leader.Position.Y, leader.Position.Z); }
+            lastZ0 = leader.Position.Z;
             if (oops < 0 && world.LeaderOops != 0) oops = host.Frames;
             if (started < 0 && host.Runtime.Status(137) != FlowStatus.Idle) started = host.Frames;
             if (camera < 0 && world.Camera.DistanceApplied == 384) camera = host.Frames;
@@ -282,7 +295,7 @@ public partial class FieldControlContracts : Node
         await Save(host, "control_ledge");
         GD.Print($"SCENE_LEDGE: the leader stops at ({edge.X >> 8}, {edge.Y >> 8}, {edge.Z >> 8}) facing {world.FieldWord5E} at frame {stopped}, oops at {oops}; "
             + $"entry 137 at {started}, camera {world.Camera.PitchApplied}/{world.Camera.YawApplied}/{world.Camera.DistanceApplied} at {camera}, the box with its first line at {page}");
-        Expect(stopped > 0 && oops == stopped && world.FieldWord5E == 12, "the leader stops at the edge in the oops state, facing its walk (field word +0x5E)");
+        Expect(stopped > 0 && oops == stopped && world.FieldWord5E == 8, "the leader stops at the edge in the oops state, facing its walk (field word +0x5E)");
         Expect(started == oops + 2 && camera == started, "the next game frame the lesson starts and the camera closes in");
         Expect(page == camera + FieldMessage.InstantDelay && host.Messages.Window == new Rect2I(20, 163, 280, 66),
             $"one game frame later the box appears at the screen's bottom with its first line (page at {page}, window {host.Messages.Window})");
@@ -314,12 +327,13 @@ public partial class FieldControlContracts : Node
         GD.Print($"SCENE_LEDGE: {texts} pages; the box goes at {closed}, the camera is back at {back}, the leader walks away {walking}–{walked} to "
             + $"({leader.Position.X >> 8}, {leader.Position.Y >> 8}, {leader.Position.Z >> 8}) and faces {leader.Facing}; control at {control}; flag 1015 {world.Flags[1015]}");
         Expect(texts == 3 && back == closed + 8 && world.Camera.PitchApplied == 512 && world.Camera.YawApplied == 0, $"three pages, and the camera is back 4 game frames after the box goes ({back - closed})");
-        Expect(moves == 16 && walked - walking == 2 * 15 && leader.Position.X - edge.X > 40, $"the leader walks away from the edge for 16 game frames ({moves})");
-        Expect(control - walked >= 2 * 8 && leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 12 }, "then stands turned back towards it until the player has control");
+        // 16 ticks of the list; the first turns her round (LeaderMovement: a half turn goes halfway, sideways or not at all where that is blocked), as the footage's Ashley turns before she walks.
+        Expect(moves is 15 or 16 && walked - walking == 2 * (moves - 1) && leader.Position.Z - edge.Z > 40, $"the leader turns, then walks away from the edge for the rest of 16 game frames ({moves})");
+        Expect(control - walked >= 2 * 8 && leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 8 }, "then stands turned back towards it until the player has control");
         Expect(world.Flags[1015] == 1 && world.Overlay.FindTask(13) < 0, "flag 1015 is set and the watch has ended");
         // A second oops is not taught again.
-        leader.Position.Set(200 << 8, -32 << 8, 128 << 8);
-        host.PadOverride = new FieldPad(12, false, false);
+        leader.Position.Set(240 << 8, -32 << 8, 128 << 8);
+        host.PadOverride = new FieldPad(8, false, false);
         for (int i = 0; i < 120; i++) host.Frame();
         host.PadOverride = null;
         Expect(world.LeaderOops != 0 && host.Runtime.Status(137) is FlowStatus.Complete or FlowStatus.Cancelled && host.HasControl, "a second oops does not start the lesson");

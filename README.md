@@ -270,9 +270,13 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
   measured on the footage (Withered Ruins, 276–316 s). Scripted dashes (player.dash, player.dash_forward) run without
   control and clear the dash mode when they end. The leader shows its running group (26) while dashing.
 - Collision: the executable's thirteen probes ahead (at the step's length, 16 and 8 units, 0°, ±45°, ±90°) on the
-  room's ground with a 32-unit reach. A step goes on when the probes along its direction find ground no more than 32
-  below; otherwise it slides 45° to the side that passes, or stops; a drop sets `FieldWorld.LeaderOops`. Actors with
-  a box size (`FieldActor.BoxSizeX/Z`) block.
+  room's ground with a 32-unit reach. A step goes on when the probes along its direction find ground less than 32
+  below; at a wall it slides 45° to the side that passes, or stops; a drop (32 or more, the footage's first "oops" at
+  field 13's platform) stops it without sliding and holds `FieldWorld.LeaderOops`, with the facing in
+  `FieldWorld.FieldWord5E`. Actors with a box size (`FieldActor.BoxSizeX/Z`) block.
+- Scripted input: the leader's step list (opcode 0x1B on actor 0) is its input under the same rules, not a move of
+  its own: each item's low nibble is a field direction, and bit 4 turns the leader without walking (slot 23's ledge
+  lesson pushes Ashley against the edge through its narration, then walks her 16 frames back and turns her round).
 - Camera: while not held (`FieldWorld.CameraHeld`), the focus is the leader, as the footage keeps it on screen. A new
   room starts from pitch 512, yaw 0, distance 512.
 - Talk and touch: Cross starts the nearest talk record (an actor, or an object's marker) within 32 units and 45° of
@@ -281,8 +285,10 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
   stand at their markers when a room is entered or a slot takes over (the ruins' Musketeers).
 
 ```sh
-# Ashley's prologue to the ruins, then the pad: walking and dash speeds, the camera, the walls, a Musketeer's talk and
-# the corridor's touch area. --capture=DIR (rendering display) saves the entrance, a walk and the talk.
+# Ashley's prologue to the ruins, then the pad: walking and dash speeds, the camera, the walls, the corridor's touch area
+# with Ashley's refusal, every talk of field 7 (Musketeers 60, 61 with both answers, 63's three lines, the Health
+# Official's rest) and the ledge lesson in field 13, timed against the footage. --capture=DIR (rendering display) saves
+# the entrance, a walk, the talk and the lesson's box.
 godot-dotnet --headless --audio-driver Dummy --path . res://tests/field_control_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_control_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-control
 ```
