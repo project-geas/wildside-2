@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using Godot;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Scenes.Field;
+using Wol.Games.Wild2.Title;
+
+namespace Wol.Games.Wild2.Tests;
+
+/// <summary>
+/// Plays each prologue (Ashley's slot 70, Brad's slot 24, Lilka's slot 1) from New Game as the game starts it, pressing
+/// Cross on every message window a second after it waits and confirming the default names, until the player first has
+/// control. A fault anywhere on the way (an unresolved native, a task handler with no behaviour, …) fails the check with
+/// its slot, frame and message. Arguments: <c>--install-root=</c>; <c>--prologue=ashley|brad|lilka</c> plays one.
+/// </summary>
+public partial class PrologueContracts : Node
+{
+    private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
+
+    /// <summary>The most game frames a prologue may take to give control (ten minutes).</summary>
+    private const long FrameLimit = 60L * 600;
+
+    public override void _Ready() => CallDeferred(MethodName.Run);
+
+    private void Run()
+    {
+        var content = GetNode<RetailContent>("/root/RetailContent");
+        if (!content.Installed) { GD.PrintErr("PROLOGUE_CONTRACTS_FAILED: " + content.Failure); GetTree().Quit(1); return; }
+        string only = "";
+        foreach (string argument in OS.GetCmdlineUserArgs())
+            if (argument.StartsWith("--prologue=", StringComparison.Ordinal)) only = argument["--prologue=".Length..].ToLowerInvariant();
+        var failures = new List<string>();
+        foreach (var character in new[] { Protagonist.Ashley, Protagonist.Brad, Protagonist.Lilka })
+        {
+            if (only.Length > 0 && !string.Equals(only, character.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
+            string? failure = Play(content, character);
+            if (failure != null) failures.Add(failure);
+        }
+        if (failures.Count > 0)
+        {
+            foreach (var failure in failures) GD.PrintErr("PROLOGUE_FAILED: " + failure);
+            GetTree().Quit(1);
+            return;
+        }
+        GD.Print("PROLOGUE_CONTRACTS_OK: every prologue plays from New Game to the player's control without a fault");
+        GetTree().Quit(0);
+    }
+
+    /// <summary>Plays <paramref name="character"/>'s prologue; null when it reaches control, otherwise what stopped it.</summary>
+    private string? Play(RetailContent content, Protagonist character)
+    {
+        var start = content.Prologues[(int)character];
+        var scene = new FieldScene();
+        AddChild(scene);
+        try
+        {
+            var host = scene.Host;
+            host.Manual = true;
+            host.OutputSize = new Vector2I(640, 480);
+            scene.Begin(start);
+            host.PadOverride = FieldPad.None;
+            long awaiting = -1, naming = -1;
+            var slots = new List<int>();
+            for (long i = 0; i < FrameLimit; i++)
+            {
+                host.Frame();
+                scene.Driver.Advance();
+                if (host.Slot is { } slot && (slots.Count == 0 || slots[^1] != slot.Index)) slots.Add(slot.Index);
+                if (host.Fault != null)
+                    return $"{character} (slot {start.Slot}): fault at frame {host.Frames} in slot {host.Slot?.Index} after slots {string.Join(" ", slots)}: {host.Fault.Message}";
+                if (host.HasControl)
+                {
+                    GD.Print($"PROLOGUE_{character.ToString().ToUpperInvariant()}: control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, after slots {string.Join(" ", slots)}");
+                    return null;
+                }
+                if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { host.Messages.Press(Cross); awaiting = -1; } }
+                else awaiting = -1;
+                if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
+                {
+                    if (naming < 0) naming = host.Frames;
+                    else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
+                    else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
+                }
+            }
+            return $"{character} (slot {start.Slot}): no control after {FrameLimit} frames (slot {host.Slot?.Index}, frame {host.Frames}, slots {string.Join(" ", slots)})";
+        }
+        catch (Exception error)
+        {
+            return $"{character} (slot {start.Slot}): {error.GetType().Name}: {error.Message}";
+        }
+        finally
+        {
+            RemoveChild(scene);
+            scene.QueueFree();
+        }
+    }
+}

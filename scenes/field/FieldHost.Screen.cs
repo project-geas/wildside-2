@@ -92,7 +92,6 @@ public partial class FieldHost
             _tintBlue = Toward(_tintBlue, _tintCommand.Target.Blue, _tintCommand.Step);
         }
         _field.Modulate = new Color(_tintRed / 128f, _tintGreen / 128f, _tintBlue / 128f);
-        Layout();
         var offset = new Vector2(World.DisplayX * 2, World.DisplayY * 2);
         _field.Position = offset * LayoutScale;  // the room's picture and the actor sprites, in output pixels
         _draws.Position = offset;              // in the original layout

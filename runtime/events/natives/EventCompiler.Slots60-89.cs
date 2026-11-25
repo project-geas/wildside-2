@@ -264,7 +264,7 @@ public sealed partial class EventCompiler
     private void DirectionVariables(EventNativeCall call)
     {
         var slot = Slot;
-        NativeEffect(call, 1, (world, a) => world.DirectionToVariables(FieldOverlay.DataHalfOf(slot, a[0], 3)));
+        NativeEffect(call, 1, (world, a) => world.DirectionToVariables(world.Overlay.DataHalfOf(slot, a[0], 3)));
     }
 
     /// <summary>Slot 86 row launcher(task, data), 50 sites: see <see cref="FieldOverlay.PlaceActorRow"/>.</summary>
@@ -290,4 +290,9 @@ public sealed partial class EventCompiler
     /// <summary>C0407(task) (slot 89, 3 sites): <see cref="FieldOverlay.ToggleSeeded"/> with 512.</summary>
     [EventNative("slot89.task_toggle", 0xc1327e7535b946b4)]
     private void Slot89TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0], 512));
+
+    /// <summary>Slot 70's task start(task) (1 site, Ashley's prologue): see <see cref="FieldOverlay.StartSlot70Task"/>.
+    /// Code read as the user's allowed last resort.</summary>
+    [EventNative("slot70.task_start", 0x7e7f72730fefc652)]
+    private void Slot70TaskStart(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot70Task(a[0]));
 }

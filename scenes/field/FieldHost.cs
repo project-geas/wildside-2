@@ -299,6 +299,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
 
     public override void _Process(double delta)
     {
+        Layout();  // every display frame, so a resized window is followed while the field waits, pauses or a battle is up
         if (!Manual && Runtime != null && Fault == null && Battle == null) Frame();
     }
 

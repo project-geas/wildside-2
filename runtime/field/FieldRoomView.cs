@@ -78,6 +78,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
 
     /// <summary>The room's video memory as a texture (see <see cref="IFieldRoom.Vram"/>), shared by the room's materials.</summary>
     public Texture2D? Vram { get; private set; }
+    private FieldVram? _vram;
 
     /// <summary>
     /// The field host's room seam (opcode 0x0D): a field number loads and shows that field's room; an entry without one
@@ -96,8 +97,20 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// <summary>Opcode 0x20. The room's marker table (resource 203) is not decoded yet: the request does nothing.</summary>
     public void UseMarker(in FieldMarker marker) { }
 
-    /// <summary>A colour-table edit. The room's colour rows are uploaded once with the room; edits are not applied yet.</summary>
-    public void EditClut(in ClutEdit edit) { }
+    /// <summary>A colour-table edit, applied to the room's video memory and its texture before the next frame is drawn.</summary>
+    public void EditClut(in ClutEdit edit)
+    {
+        if (_vram is not { } vram || Vram is not ImageTexture texture) return;
+        for (int line = 0; line < edit.Height; line++)
+            for (int column = 0; column < edit.Width; column++)
+            {
+                int x = edit.X + column, y = edit.Y + line;
+                if (x < 0 || y < 0 || x >= FieldVram.Width || y >= FieldVram.Height) continue;
+                vram[x, y] = edit.Operation == ClutOperation.CopyRows ? vram[x, edit.SourceY + line] : edit.Apply(vram[x, y]);
+            }
+        // The same texture object stays in use everywhere (room, sprites, task draws), so it is updated in place.
+        texture.Update(Image.CreateFromData(FieldVram.Width, FieldVram.Height, false, Image.Format.Rg8, vram.ToBytes()));
+    }
 
     /// <summary>
     /// The ground height under a point (service-table entry 0x58): the room's collision with the mode as its reach
@@ -118,7 +131,10 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         _models.Clear();
         _depthModels.Clear();
         Room = room;
-        Vram = VramTexture(room.Vram);
+        // A copy: the scripts' colour edits change the room shown, not the loaded room that a later entry starts from.
+        _vram = new FieldVram();
+        _vram.Upload(0, 0, FieldVram.Width, FieldVram.Height, room.Vram.ToBytes());
+        Vram = VramTexture(_vram);
         if (room.Mesh is { } mesh) ShowMesh(mesh.Vertices, mesh.Primitives);
     }
 
@@ -131,6 +147,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         _instance?.QueueFree();
         _instance = null;
         Room = null;
+        _vram = vram;
         Vram = VramTexture(vram);
         ShowMesh(vertices, primitives);
     }

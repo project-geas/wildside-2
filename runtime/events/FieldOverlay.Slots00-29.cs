@@ -502,20 +502,25 @@ public sealed partial class FieldOverlay
     /// the lesson on the "oops" action at a ledge (slot 23 +0x01FBA's narration) and set flag 1015, which keeps their
     /// launcher (<c>task.start_unless_1015</c>) from starting the watch again.
     /// </summary>
-    private static readonly Dictionary<int, int> OopsLessons = new() { [23] = 137, [25] = 140 };
+    private static int OopsLesson(int slot) => slot switch
+    {
+        23 => 137, 24 => 84, 25 => 140,
+        _ => throw new InvalidOperationException($"slot {slot} has no oops lesson entry"),
+    };
 
     /// <summary>
     /// The watch for the leader's first "oops" (slot 23's task 13, 0x80bb9ccb21fbe993; slot 25's task 24,
-    /// 0xeae77825b4a7d41a; the same instructions with the slot's own entry number): every frame, once
+    /// 0xeae77825b4a7d41a; slot 24's task 24, 0x1cd4e9333a2b4d20, entry 84, in Brad's prologue; the same instructions
+    /// with the slot's own entry number): every frame, once
     /// the leader is in the "oops" state (<see cref="Wol.Games.Wild2.Field.LeaderState.Oops"/>), it requests the slot's lesson entry as an event with no flag and no actor
     /// (<see cref="FieldWorld.RequestEvent"/>) and ends; until then it waits.
     /// </summary>
-    [FieldTaskHandler("slot23.oops_watch", 0x80bb9ccb21fbe993ul, 0xeae77825b4a7d41aul)]
+    [FieldTaskHandler("slot23.oops_watch", 0x80bb9ccb21fbe993ul, 0xeae77825b4a7d41aul, 0x1cd4e9333a2b4d20ul)]
     internal bool OopsWatchHandler(FieldWorld world, int record)
     {
         if (world.LeaderState.Oops == 0) return true;
         var slot = RunningSlot ?? throw new InvalidOperationException("the oops watch runs outside RunTasks");
-        world.RequestEvent(OopsLessons[slot.Index], -1, -1);
+        world.RequestEvent(OopsLesson(slot.Index), -1, -1);
         return false;
     }
 
@@ -604,7 +609,7 @@ public sealed partial class FieldOverlay
     // ---- slot 23's gates (object handler 5) ----------------------------------------------------------------------------
 
     /// <summary>The flag that opens each of slot 23's gates, by the gate's actor id (records 104, 106, 108, 110).</summary>
-    private static readonly Dictionary<int, int> Slot23GateFlags = new() { [104] = 103, [106] = 104, [108] = 105, [110] = 106 };
+    private static int Slot23GateFlag(int gate) => gate switch { 104 => 103, 106 => 104, 108 => 105, 110 => 106, _ => 0 };
 
     /// <summary>
     /// Slot 23's handler 5 (0x05907c2a48bcea3b), the gates of the Withered Ruins (object records 104, 106, 108, 110,
@@ -624,7 +629,7 @@ public sealed partial class FieldOverlay
         switch (gate.Byte49)
         {
             case 0:
-                if (world.Flags[Slot23GateFlags.GetValueOrDefault(gate.Id, 0)] == 0) break;
+                if (world.Flags[Slot23GateFlag(gate.Id)] == 0) break;
                 gate.Byte49 = 1; gate.Word4A = 256; gate.Byte59 = 0;
                 break;
             case 1:
@@ -869,21 +874,16 @@ public sealed partial class FieldOverlay
     // ---- slot 27: actor yaw into a parameter block (0x195f67b1cd53c8e1) ---------------------------------------------
 
     /// <summary>
-    /// Halfword +0x0A of slot 27's 22-byte parameter blocks (script data named by its u16 script address, expression
-    /// 0x15) as <see cref="CopyYawToBlock"/> wrote it; a reader of a block takes +0x0A from here when present and from the
-    /// slot data otherwise. Slot 27 hands the block at 0x91A8 to its effect launcher (0xc35afb05ed254f85) right after each
-    /// write, which copies +0x08..+0x0C as the effect's rotation.
-    /// </summary>
-    public readonly Dictionary<ushort, short> BlockYaw = new();
-
-    /// <summary>
     /// actor_yaw_to_block(actor, block) (slot 27, 17 sites, actors 84..136): the looked-up actor's model y rotation
     /// (<see cref="FieldActor.RotationY"/>) becomes +0x0A of the block, and is returned zero-extended (the routine's v0).
     /// </summary>
-    public int CopyYawToBlock(FieldWorld world, int actor, int block)
+    /// <remarks>The block is one of slot 27's 22-byte parameter blocks in its script data (u16 script address,
+    /// expression 0x15); slot 27 hands the block at 0x91A8 to its effect launcher (0xc35afb05ed254f85) right after each
+    /// write, which copies +0x08..+0x0C as the effect's rotation.</remarks>
+    public int CopyYawToBlock(FieldWorld world, EventSlot slot, int actor, int block)
     {
         short yaw = world.Actor(actor).RotationY;
-        BlockYaw[(ushort)block] = yaw;
+        WriteScriptHalf(slot, block + 0x0A, yaw);
         return (ushort)yaw;
     }
 

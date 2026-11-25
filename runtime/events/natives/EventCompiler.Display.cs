@@ -116,7 +116,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 112's render point (2 sites, opcode 0x12): see <see cref="FieldWorld.PlaceRenderPointB"/>; its value goes to the result register.</summary>
     [EventNative("render.place_point_b", 0x0c8cde645015eec5)]
-    private void RenderPlacePointB(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointB(a[0], a[1], a[2]));
+    private void RenderPlacePointB(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointB(a[0], a[1], a[2], 0));
 
     /// <summary>
     /// spark_fountain(task) (2 sites, slots 3 and 4, task 13): see <see cref="FieldOverlay.StartSparks"/>; its handler

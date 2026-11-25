@@ -40,9 +40,9 @@ public partial class EventContracts
         // Render point B: an explicit point returns -1; x = -1 takes model 0's anchor.
         world = R0World();
         world.RenderAnchorX[0] = 300; world.RenderAnchorZ[0] = -2;
-        Expect(world.PlaceRenderPointB(0, -300, -200) == -1 && world is { RenderPointBX: 0, RenderPointBY: -300, RenderPointBZ: -200, Render15136: 2 },
+        Expect(world.PlaceRenderPointB(0, -300, -200, 0) == -1 && world is { RenderPointBX: 0, RenderPointBY: -300, RenderPointBZ: -200, Render15136: 2 },
             "render point B takes the arguments");
-        Expect(world.PlaceRenderPointB(-1, 5, 0) == 0xFFFE && world is { RenderPointBX: 300, RenderPointBY: 5, RenderPointBZ: -2 },
+        Expect(world.PlaceRenderPointB(-1, 5, 0, 0) == 0xFFFE && world is { RenderPointBX: 300, RenderPointBY: 5, RenderPointBZ: -2 },
             "x = -1 takes the anchor and returns its z as an unsigned halfword");
 
         // Slot 4: the split and the record.
