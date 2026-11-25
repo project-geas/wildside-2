@@ -125,10 +125,14 @@ public partial class RetailContent : Node
     public string EnemyName(int unit) => EnemyNames[unit] ?? $"unit {unit}";
 
     private DefaultNames? _defaultNames;
+    private ItemNames? _itemNames;
     private SystemPictures? _systemPictures;
 
     /// <summary>The retail default names, read from the installed UTIL.OVR on first use.</summary>
     public DefaultNames DefaultNames => _defaultNames ??= DefaultNames.Decode(System.IO.File.ReadAllBytes(DiscFile(DefaultNames.File)));
+
+    /// <summary>The items' names, read from the installed WILDARM2.EXE on first use.</summary>
+    public ItemNames ItemNames => _itemNames ??= ItemNames.Decode(Executable);
 
     /// <summary>The system pictures (font, icons, faces), decoded from the installed SY0.BIN on first use.</summary>
     public SystemPictures SystemPictures => _systemPictures ??= SystemPictures.Decode(System.IO.File.ReadAllBytes(DiscFile(SystemPictures.File)));

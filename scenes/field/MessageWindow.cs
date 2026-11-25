@@ -357,20 +357,22 @@ public partial class MessageWindow : Node2D
         return time;
     }
 
-    private string Text(MessageLine line)
+    /// <summary>The text a line draws, its names and numbers filled in.</summary>
+    internal string Text(MessageLine line)
     {
         var text = new StringBuilder();
         foreach (var run in line.Runs) text.Append(Text(run));
         return text.ToString();
     }
 
-    /// <summary>What a run writes: its glyphs, a name from the world's name table, or a number.</summary>
+    /// <summary>What a run writes: its glyphs, a name from the world's name table, an item's name, or a number.</summary>
     private string Text(MessageRun run) => run switch
     {
         MessageGlyphs glyphs => glyphs.Text,
         MessagePartyName name => FieldWorld.NameText(_world.CharacterNames[name.Member]),
         MessageCharacterName name => FieldWorld.NameText(_world.Names[name.Name]),
         MessageNumber number => number.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        MessageItemName item => _world.ItemNames?[_world.Variables[item.Slot]] ?? "",
         _ => "",
     };
 }

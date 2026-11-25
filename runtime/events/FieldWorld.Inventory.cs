@@ -20,6 +20,9 @@ public sealed partial class FieldWorld
     /// <summary>The most of one item the bag holds.</summary>
     public const int MaximumItemCount = 99;
 
+    /// <summary>The items' names (text code <c>06 n</c>), from the installation; null until the field is given them.</summary>
+    public Wol.Games.Wild2.Field.ItemNames? ItemNames { get; set; }
+
     /// <summary>How many of each item the party carries.</summary>
     public readonly int[] ItemCounts = new int[ItemNumbers];
 

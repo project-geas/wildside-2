@@ -66,6 +66,7 @@ public partial class FieldScene : Control
         var world = new FieldWorld();
         world.BeginPrologue(start);
         world.ResetNames(_content.DefaultNames);
+        world.ItemNames = _content.ItemNames;
         Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), world, _art);
     }
 
