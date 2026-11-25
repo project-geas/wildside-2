@@ -507,13 +507,13 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// The watch for the leader's first "oops" (slot 23's task 13, 0x80bb9ccb21fbe993; slot 25's task 24,
     /// 0xeae77825b4a7d41a; the same instructions with the slot's own entry number): every frame, once
-    /// <see cref="FieldWorld.LeaderOops"/> is set, it requests the slot's lesson entry as an event with no flag and no actor
+    /// the leader is in the "oops" state (<see cref="Wol.Games.Wild2.Field.LeaderState.Oops"/>), it requests the slot's lesson entry as an event with no flag and no actor
     /// (<see cref="FieldWorld.RequestEvent"/>) and ends; until then it waits.
     /// </summary>
     [FieldTaskHandler("slot23.oops_watch", 0x80bb9ccb21fbe993ul, 0xeae77825b4a7d41aul)]
     internal bool OopsWatchHandler(FieldWorld world, int record)
     {
-        if (world.LeaderOops == 0) return true;
+        if (world.LeaderState.Oops == 0) return true;
         var slot = RunningSlot ?? throw new InvalidOperationException("the oops watch runs outside RunTasks");
         world.RequestEvent(OopsLessons[slot.Index], -1, -1);
         return false;

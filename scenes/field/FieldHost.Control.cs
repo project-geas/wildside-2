@@ -78,24 +78,32 @@ public partial class FieldHost
 
     private bool ControlAllowed() =>
         ControlEnabled && _fieldStarted && (_event < 0 || Runtime.Status(_event) is FlowStatus.Complete or FlowStatus.Cancelled)
+        && Runtime.Status(_initProgram) is FlowStatus.Complete or FlowStatus.Cancelled
         && World.EventRequests.Count == 0 && Messages.Phase == MessagePhase.Closed && _systemScreen == null && !FadeRunning
-        && _waits.Count == 0 && _handOver == null && _transition == null;
+        && _waits.Count == 0 && _handOver == null && _transition == null && !Movement.InAir;
+
+    /// <summary>The game flags the movement obeys (see <see cref="LeaderRules"/>).</summary>
+    private LeaderRules Rules => new(World.Flags[1015] != 0, World.Flags[971] != 0, World.Flags[982] != 0);
 
     /// <summary>One game frame of player control (see the remarks), after the tasks and the event service.</summary>
     private void ControlFrame()
     {
         var leader = World.Leader;
         var dash = World.Dash;
+        Movement.State = World.LeaderState;
         // The pad is read every frame, so a Cross held from a closing window is not a new press.
         var read = ReadPad();
-        if (dash.Mode != 0 && dash.Length != 0 && !Movement.ScriptedDash) Movement.StartScriptedDash(dash.Direction);
+        if (dash.Mode != 0 && dash.Length != 0 && !Movement.ScriptedDash && !Movement.InAir && !_dashInAir) Movement.StartScriptedDash(dash.Direction);
         var listed = ListedInput();
         bool scripted = Movement.ScriptedDash || listed != null;
+        // A leap or a fall runs on its own, with or without control.
+        bool flying = Movement.InAir;
         HasControl = !scripted && ControlAllowed();
-        if (!HasControl && !scripted)
+        if (!HasControl && !scripted && !flying)
         {
             if (_hadControl) Movement.Stop();
             _hadControl = false;
+            FallOutFrame();
             return;
         }
         if (HasControl && !_hadControl)
@@ -106,19 +114,27 @@ public partial class FieldHost
             foreach (var (record, x, y, z) in Areas(EventTrigger.Touch)) if (InArea(x, y, z)) _inside.Add(record);
         }
         _hadControl = HasControl;
+        bool wasOops = Movement.Oops;
         var pad = HasControl ? read : listed is { TurnOnly: false } input ? new FieldPad(input.Direction, false, false) : FieldPad.None;
         int px = leader.Position.X, py = leader.Position.Y, pz = leader.Position.Z;
         var collision = _room.Room?.Collision;
         if (listed is { TurnOnly: true, Direction: >= 0 } turn) Movement.Facing = turn.Direction;
         // A step list's directions are the field's (yaw 0), not the screen's.
-        Movement.Step(ref px, ref py, ref pz, pad, listed != null ? 0 : World.Camera.YawApplied, collision, Obstacle);
+        Movement.Step(ref px, ref py, ref pz, pad, listed != null ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash });
         leader.Position.Set(px, py, pz);
-        if (listed is { TurnOnly: true, Direction: >= 0 }) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
-        if (Movement.Speed > 0 || pad.Direction >= 0) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
-        // The oops state holds while the last step stopped at a drop, with the direction the leader faces there.
-        World.LeaderOops = (short)(Movement.Oops ? 1 : 0);
-        if (Movement.Oops) World.FieldWord5E = (short)Movement.Facing;
-        if (scripted)
+        var state = World.LeaderState;
+        int? faced = state.Air != 0 ? state.AirDirection : state.Oops != 0 ? state.OopsFacing : null;
+        if (faced is int over) leader.Facing = new ActorFacing(ActorFacingKind.Direction, over & 15);
+        else if (listed is { TurnOnly: true, Direction: >= 0 }) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
+        else if (Movement.Speed > 0 || pad.Direction >= 0) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
+        if (Movement.Sound != LeaderSound.None)
+            foreach (var (sound, effect) in new[] { (LeaderSound.Oops, 2), (LeaderSound.Jump, 3), (LeaderSound.Land, 4) })
+                if ((Movement.Sound & sound) != 0) PlaySound(effect, LeaderEffectOptions);
+        // A dash that leaves the ground keeps its mode until the leader has landed: slot 23's entry 8 starts a dash as
+        // Ashley hangs above field 13 and polls its mode while the screen brightens (16 frames, footage 439.77 s).
+        if (Movement.InAir) { if (dash.Mode != 0) _dashInAir = true; }
+        else if (_dashInAir) { _dashInAir = false; dash.Mode = 0; }
+        else if (scripted)
         {
             if (!Movement.ScriptedDash) dash.Mode = 0;
         }
@@ -130,7 +146,8 @@ public partial class FieldHost
             if (pad.Direction >= 0) dash.Direction = pad.Direction;
         }
         if ((World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
-        if (!HasControl) return;
+        FallOutFrame();
+        if (!HasControl || wasOops || Movement.Oops || Movement.InAir) return;
         if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, -1, actor); return; }
         foreach (var (record, x, y, z) in Areas(EventTrigger.Touch))
         {
@@ -139,6 +156,69 @@ public partial class FieldHost
             else if (!inside) _inside.Remove(record);
         }
     }
+
+    /// <summary>The 0x1C options of the leader's sounds: the executable asks for effects 2, 3 and 4 with option 0x10.</summary>
+    public const int LeaderEffectOptions = 0x10;
+
+    /// <summary>The fall that darkens the screen (see <see cref="FallOutFrame"/>): subtracted white, 8 a frame.</summary>
+    private static readonly ScreenFade FallOutFade = new(new ScreenColor(0, 0, 0), new ScreenColor(255, 255, 255), ScreenBlend.Subtract, 8);
+
+    /// <summary>The fall's darkening level at which the room restarts (the fade routine's progress byte reaching 0x80).</summary>
+    private const int FallOutRestartLevel = 128;
+
+    /// <summary>The flags the executable clears when it restarts a room after a fall (and then sets 966).</summary>
+    private static readonly int[] FallOutClears = [962, 966, 967, 963, 970, 979, 975];
+
+    /// <summary>Raised when a fall out of the room restarts it, with the field number.</summary>
+    public event Action<int>? FellOut;
+
+    private bool _fallFade, _dashInAir;
+
+    /// <summary>
+    /// A fall out of the room (<see cref="LeaderState.FallOut"/>), as the executable's field code runs it (0x800565F4,
+    /// read as the user's allowed last resort): on the fall's 15th frame (its count reaching
+    /// <see cref="LeaderMovement.FallOutFadeFrame"/>) the screen starts to darken, white subtracted 8 a frame; once the
+    /// fade is half done (its level 128, 16 frames later: the executable waits on the fade routine's progress byte
+    /// reaching 0x80) the leader goes back where it entered the room, turned as it entered, flags 962, 963, 966, 967,
+    /// 970, 975 and 979 are cleared, flag 966 is set, and the room restarts on a black screen: it loads again and the
+    /// slot's init script runs (slot 23's init starts entry 8 when flag 966 is set in field 12: the fall into field 13).
+    /// Footage (longplay, field 12's pit): Ashley flails and drops out of sight from 436.77 s; the brightest pixel falls
+    /// by 8 a frame from 437.23 s (14 frames later) and the screen is black at 437.77 s, 16 frames after that, with the
+    /// brightest pixel still at 122. Not established: what brightens the screen after a restart no script handles; the
+    /// fall's darkening is undone here at its own rate.
+    /// </summary>
+    private void FallOutFrame()
+    {
+        if (_fallRestart && Runtime.Status(_initProgram) is FlowStatus.Complete or FlowStatus.Cancelled && !_roomInit)
+        {
+            _fallRestart = false;
+            if (_fadeCommand == (FallOutFade with { Step = 255 })) Fade(FallOutFade with { From = FallOutFade.To, To = FallOutFade.From });
+        }
+        var state = World.LeaderState;
+        if (state.FallOut == 0) return;
+        if (!_fallFade && state.FallFrames >= LeaderMovement.FallOutFadeFrame + 1)
+        {
+            _fallFade = true;
+            Fade(FallOutFade);
+            return;
+        }
+        if (!_fallFade || _fadeRed < FallOutRestartLevel || _room.Room is not { } room) return;
+        _fallFade = false;
+        Fade(FallOutFade with { Step = 255 });
+        state.ClearAir(); state.ClearOops();
+        Movement.Stop();
+        foreach (int flag in FallOutClears) World.Flags[flag] = 0;
+        World.Flags[966] = 1;
+        var entered = _roomEntry;
+        LoadField(new FieldEntry(null, room.Index, new ActorCoordinate(ActorCoordinateKind.Value, entered.X >> 8),
+            new ActorCoordinate(ActorCoordinateKind.Value, entered.Y >> 8), new ActorCoordinate(ActorCoordinateKind.Value, entered.Z >> 8), _roomFacing));
+        FieldLoaded?.Invoke(room.Index);
+        FellOut?.Invoke(room.Index);
+        _fallRestart = true;
+    }
+
+    /// <summary>Set by a fall's restart; the frame after the init has run, a darkening no script took over is undone.</summary>
+    private bool _fallRestart;
 
     /// <summary>
     /// The leader's scripted input from its step list (opcode 0x1B on actor 0), or null when it runs none or is between

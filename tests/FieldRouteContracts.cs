@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Wol.Engine.Flow;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Runtime;
@@ -116,15 +117,10 @@ public partial class FieldRouteContracts : Node
                 }
                 await Save(host, $"route_{leg:00}_field{room.Index}");
             }
-            // Where the route stops: the footage's leader next walks into the pit at the long hall's north end and falls
-            // (437.6 s), and the field changes to 13 with entry 8's scene. The pit's floor lies 96 units below the hall.
-            var pit = scene.Room.Room!.Collision!.Ground(320, -96, 600, 128);
-            Expect(scene.Room.Room.Index == 12 && pit == 0, $"the long hall's pit floor lies at 0, 96 below the hall ({pit})");
-            GD.Print("ROUTE_STOP: field 12 at its north end (footage 428.3 s). Next the footage's leader walks into the pit north of the " +
-                "Musketeer (437.6 s) and falls to field 13 (entry 8). Falling is not implemented: the movement stops at a floor edge " +
-                "above a drop, and what lets the leader fall there (and sets what slot 23's init tests, flag 966 with var[12] = 12, " +
-                "to start entry 8) is not established.");
-            GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))})");
+            var pit = scene.Room.Room!.Collision!.Ground(320, -96, 600, 128, out ushort pitFloor);
+            Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
+            await Fall(scene, () => battle);
+            GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13");
             GetTree().Quit(0);
         }
         catch (Exception error)
@@ -132,6 +128,93 @@ public partial class FieldRouteContracts : Node
             GD.PrintErr("ROUTE_CONTRACTS_FAILED: " + error);
             GetTree().Quit(1);
         }
+    }
+
+    /// <summary>
+    /// The fall into field 13 (footage 436.77–440.3 s): the leader walks by the pad through the gap in the pit's 16-unit rim north of Musketeer 67 (x 288–352)
+    /// (past Musketeer 67), then up the screen into the pit. Checked against the footage and the executable's rules: the
+    /// leader falls without the "oops" (the pit's floor is an untextured face), flailing; the screen starts to darken on
+    /// the fall's 15th frame (footage: 14 frames after the flail) and the room restarts 16 frames later (footage: black
+    /// 16 frames after the darkening began); slot 23's init then runs entry 8 (flag 966, var[12] = 12), which enters
+    /// field 13 on the black screen, puts Ashley 256 units above its floor, brightens the screen in 16 frames (footage
+    /// 439.77–440.27 s) and lets her drop onto the floor; the player has control once she has landed.
+    /// </summary>
+    private async System.Threading.Tasks.Task Fall(FieldScene scene, Func<BattleRequest?> battle)
+    {
+        var host = scene.Host;
+        var state = host.World.LeaderState;
+        var approach = new RoomMarker(320, -96, 528, -1);
+        var path = Path(scene, approach, -1);
+        int next = 0, frame = 0, walked = 0, fell = -1, fadeAt = -1, restartAt = -1, field13At = -1, brightAt = -1, landedAt = -1, controlAt = -1;
+        int pose = -1, landedY = 0, brightStep = -1;
+        bool flailed = false, oops = false, entry8 = false, pushing = false;
+        void Restarted(int field) { if (restartAt < 0) restartAt = frame; }
+        void Loaded(int field) { if (field == 13 && field13At < 0) field13At = frame; }
+        host.FellOut += Restarted;
+        host.FieldLoaded += Loaded;
+        try
+        {
+            for (; frame < 30 * 60; frame++)
+            {
+                var pad = FieldPad.None;
+                if (fell < 0 && host.HasControl)
+                {
+                    var at = host.World.Leader.Position;
+                    int lx = at.X >> 8, lz = at.Z >> 8;
+                    while (next < path.Count - 1 && Math.Abs(path[next].X - lx) <= 4 && Math.Abs(path[next].Z - lz) <= 4) next++;
+                    pushing |= next >= path.Count - 1 && Math.Abs(path[^1].X - lx) <= 8 && Math.Abs(path[^1].Z - lz) <= 8;
+                    if (pushing) pad = new FieldPad(0, false, false);
+                    else
+                    {
+                        var (tx, tz) = path[next];
+                        double angle = Math.Atan2(tx - lx, tz - lz) * 16 / Math.Tau;
+                        pad = new FieldPad(((int)Math.Round(angle / 2) * 2 + 16) & 15, false, false);
+                    }
+                    walked++;
+                }
+                host.PadOverride = pad;
+                for (int half = 0; half < 2; half++)
+                {
+                    host.Frame();
+                    scene.Driver.Advance();
+                    if (host.Fault != null) throw new InvalidOperationException($"the field faulted in field {scene.Room.Room!.Index}: {host.Fault.Message}");
+                    if (battle() is { } request) throw new InvalidOperationException($"ROUTE_STOP: a battle was requested ({request}); there is no battle system yet");
+                }
+                oops |= state.Oops != 0;
+                if (fell < 0 && state.Air != 0) fell = frame;
+                if (fell >= 0 && restartAt < 0 && scene.Actors.Showing(host.World.Leader) is { } shown)
+                {
+                    pose = shown.Sequence;
+                    flailed |= shown.Sequence is >= FieldActors.LeaderFlail and < FieldActors.LeaderFlail + 5;
+                }
+                if (fadeAt < 0 && fell >= 0 && host.FadeCommand is { Blend: ScreenBlend.Subtract, Step: 8 }) fadeAt = frame;
+                entry8 |= host.World.Flags[982] != 0;
+                if (field13At >= 0 && brightAt < 0 && host.FadeColour is not { Red: 255 }) { brightAt = frame; brightStep = host.FadeCommand?.Step ?? 0; }
+                if (field13At >= 0 && landedAt < 0 && state.Air == LeaderMovement.Landed) { landedAt = frame; landedY = host.World.Leader.Position.Y >> 8; }
+                if (landedAt >= 0 && host.HasControl) { controlAt = frame; break; }
+            }
+        }
+        finally
+        {
+            host.FellOut -= Restarted;
+            host.FieldLoaded -= Loaded;
+            host.PadOverride = null;
+        }
+        var leader = host.World.Leader.Position;
+        GD.Print($"ROUTE_FALL: walked {walked} game frames to the pit's edge; the fall began at frame {fell} (oops {oops}), pose {pose} (flailing {flailed}); " +
+            $"darkening from {fadeAt} ({fadeAt - fell} after; footage 14), restart at {restartAt} ({restartAt - fadeAt} after; footage 16); field 13 at {field13At}, " +
+            $"brightening from {brightAt} ({brightAt - restartAt} black; footage 60, two disc reads), landed at {landedAt} on y {landedY} ({landedAt - brightAt} after the brightening began; footage about 12), " +
+            $"control at {controlAt}; leader at ({leader.X >> 8}, {leader.Y >> 8}, {leader.Z >> 8}) in field {scene.Room.Room!.Index}");
+        Expect(fell >= 0 && !oops, "the leader walks into the pit and falls without the oops (its floor is an untextured face)");
+        Expect(flailed, "the leader flails as it falls (its set's 51..55)");
+        Expect(fadeAt - fell == LeaderMovement.FallOutFadeFrame + 1, "the screen starts to darken on the fall's 15th frame (footage: 14–15 frames after the flail)");
+        Expect(restartAt - fadeAt == 16, "the room restarts once the darkening is half done, 16 frames on (footage: black 16 frames after it began)");
+        Expect(entry8, "the restart's init script runs entry 8 (flag 966 in field 12), which sets flag 982");
+        Expect(field13At >= restartAt && scene.Room.Room!.Index == 13 && host.Slot.Index == 23, "entry 8 enters field 13");
+        Expect(brightAt > field13At && brightStep == 16, $"field 13 brightens by 16 a frame (footage 439.77–440.27 s; step {brightStep})");
+        Expect(landedAt > brightAt && landedY == -32, $"Ashley drops onto the floor at -32 as the screen brightens ({landedY})");
+        Expect(controlAt > landedAt && host.World.Flags[982] == 0 && host.World.Flags[966] != 0, "the player has control in field 13 once she has landed");
+        await Save(host, "route_fall_field13");
     }
 
     /// <summary>What one room change took, in game frames, and the facing the leader walked out with.</summary>

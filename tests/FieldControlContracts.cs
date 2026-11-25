@@ -286,20 +286,20 @@ public partial class FieldControlContracts : Node
             if (host.Frames % 2 != 0) continue;
             if (stopped < 0 && leader.Position.Z == lastZ0 && host.HasControl) { stopped = host.Frames; edge = (leader.Position.X, leader.Position.Y, leader.Position.Z); }
             lastZ0 = leader.Position.Z;
-            if (oops < 0 && world.LeaderOops != 0) oops = host.Frames;
+            if (oops < 0 && world.LeaderState.Oops != 0) oops = host.Frames;
             if (started < 0 && host.Runtime.Status(137) != FlowStatus.Idle) started = host.Frames;
             if (camera < 0 && world.Camera.DistanceApplied == 384) camera = host.Frames;
             if (page < 0 && host.Messages.PageShown == 0) page = host.Frames;
         }
         host.PadOverride = null;
         await Save(host, "control_ledge");
-        GD.Print($"SCENE_LEDGE: the leader stops at ({edge.X >> 8}, {edge.Y >> 8}, {edge.Z >> 8}) facing {world.FieldWord5E} at frame {stopped}, oops at {oops}; "
+        GD.Print($"SCENE_LEDGE: the leader stops at ({edge.X >> 8}, {edge.Y >> 8}, {edge.Z >> 8}) facing {world.LeaderState.OopsFacing} at frame {stopped}, oops at {oops}; "
             + $"entry 137 at {started}, camera {world.Camera.PitchApplied}/{world.Camera.YawApplied}/{world.Camera.DistanceApplied} at {camera}, the box with its first line at {page}");
-        Expect(stopped > 0 && oops == stopped && world.FieldWord5E == 8, "the leader stops at the edge in the oops state, facing its walk (field word +0x5E)");
+        Expect(stopped > 0 && oops == stopped && world.LeaderState.OopsFacing == 8, "the leader stops at the edge in the oops state, facing its walk (field word +0x5E)");
         Expect(started == oops + 2 && camera == started, "the next game frame the lesson starts and the camera closes in");
         Expect(page == camera + FieldMessage.InstantDelay && host.Messages.Window == new Rect2I(20, 163, 280, 66),
             $"one game frame later the box appears at the screen's bottom with its first line (page at {page}, window {host.Messages.Window})");
-        Expect(world.Camera.PitchApplied == 512 && world.Camera.YawApplied == ((2560 - 256 * world.FieldWord5E) & 4095) && world.Camera.DistanceApplied == 384, "the lesson's camera: pitch 512, distance 384, the yaw +0x03EEC computes from the facing");
+        Expect(world.Camera.PitchApplied == 512 && world.Camera.YawApplied == ((2560 - 256 * world.LeaderState.OopsFacing) & 4095) && world.Camera.DistanceApplied == 384, "the lesson's camera: pitch 512, distance 384, the yaw +0x03EEC computes from the facing");
         // Answer the narration; the leader pushes at the edge without leaving it.
         host.PadOverride = FieldPad.None;
         long awaiting = -1, closed = -1, back = -1, walking = -1, walked = -1, control = -1;
@@ -336,7 +336,7 @@ public partial class FieldControlContracts : Node
         host.PadOverride = new FieldPad(8, false, false);
         for (int i = 0; i < 120; i++) host.Frame();
         host.PadOverride = null;
-        Expect(world.LeaderOops != 0 && host.Runtime.Status(137) is FlowStatus.Complete or FlowStatus.Cancelled && host.HasControl, "a second oops does not start the lesson");
+        Expect(world.LeaderState.Oops != 0 && host.Runtime.Status(137) is FlowStatus.Complete or FlowStatus.Cancelled && host.HasControl, "a second oops does not start the lesson");
         GD.Print("SCENE_LEDGE_OK: the lesson's timing, its camera and the leader's input match the footage; a second oops is not taught again");
     }
 

@@ -64,11 +64,22 @@ public partial class FieldActors : Node2D, IFieldActors
     private GuidedMove? _guided;
     private int _yaw;
     private bool _running;
+    /// <summary>The leader's pose group this frame instead of standing or walking, or -1.</summary>
+    private int _leaderPose = -1;
 
     /// <summary>The leader's own motions are in bank 19; standing is sequence = direction, walking starts at 16.</summary>
     public const int LeaderWalk = 16;
     /// <summary>The leader's running group (26..30), shown while it dashes at the dash record's speed 8 or more.</summary>
     public const int LeaderRun = 26;
+    /// <summary>
+    /// The leader's poses of the "oops" state and of a leap, groups of five in Ashley's set (CH0 record 0, bank 19),
+    /// chosen by inspecting the set's frames against the footage (the executable's choice of motion was not read):
+    /// 61..65 loop four keys of 6 frames, leaning forward with the arms out, the footage's "oops" (longplay 494.5–505 s,
+    /// field 13); 41..45 hold one frame each, a leap with the legs drawn up (the jump); 51..55 loop two keys of 2 frames,
+    /// the arms flung up, the footage's fall into field 12's pit (436.8–437.2 s); 46..50 hold a crouch with the arms out,
+    /// the footage's landing in field 13 (440.3 s), also the jump's crouch before the leap.
+    /// </summary>
+    public const int LeaderOops = 61, LeaderLeap = 41, LeaderFlail = 51, LeaderCrouch = 46;
 
     /// <summary>The sprite drawn for <paramref name="actor"/>, or null.</summary>
     public ActorSprite? SpriteOf(FieldActor actor) => _views.TryGetValue(actor, out var view) ? view.Sprite : null;
@@ -173,6 +184,13 @@ public partial class FieldActors : Node2D, IFieldActors
         if (_guided is { } guided) Guide(world, guided);
         int yaw = _yaw = world.Camera.YawApplied;
         _running = world.Dash.Mode != 0 && world.Dash.Speed >= 8;
+        var state = world.LeaderState;
+        _leaderPose = state.Oops != 0 ? LeaderOops
+            : state.Air == LeaderMovement.Landed ? LeaderCrouch
+            : state.Air != LeaderMovement.Airborne ? -1
+            : state.AirCounter < LeaderMovement.WindUpFrames ? LeaderCrouch
+            : state.FallOut != 0 || state.AirHold || state.AirVelocity >= LeaderMovement.StraightFall ? LeaderFlail
+            : LeaderLeap;
         foreach (var (actor, view) in _views)
         {
             if (view.Clock is { } running && !view.Paused) running.Advance();
@@ -211,7 +229,12 @@ public partial class FieldActors : Node2D, IFieldActors
             bool moving = actor.Position.X != view.LastX || actor.Position.Z != view.LastZ;
             view.LastX = actor.Position.X; view.LastZ = actor.Position.Z;
             bank = ActorMotionBanks.CharacterBank;
-            if (moving)
+            if (_leaderPose >= 0)
+            {
+                var (offset, mirror) = Directional(relative);
+                sequence = _leaderPose + offset; mirrored = mirror;
+            }
+            else if (moving)
             {
                 var (offset, mirror) = Directional(relative);
                 sequence = (_running ? LeaderRun : LeaderWalk) + offset; mirrored = mirror;
