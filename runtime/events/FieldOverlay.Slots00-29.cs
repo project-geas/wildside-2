@@ -601,6 +601,49 @@ public sealed partial class FieldOverlay
         return false;
     }
 
+    // ---- slot 23's gates (object handler 5) ----------------------------------------------------------------------------
+
+    /// <summary>The flag that opens each of slot 23's gates, by the gate's actor id (records 104, 106, 108, 110).</summary>
+    private static readonly Dictionary<int, int> Slot23GateFlags = new() { [104] = 103, [106] = 104, [108] = 105, [110] = 106 };
+
+    /// <summary>
+    /// Slot 23's handler 5 (0x05907c2a48bcea3b), the gates of the Withered Ruins (object records 104, 106, 108, 110,
+    /// model 5; <see cref="RunObjects"/>), over the gate's entry: its state (+0x49, <see cref="FieldActor.Byte49"/>), a
+    /// speed or count (+0x4A, <see cref="FieldActor.Word4A"/>) and a frame count (+0x59, <see cref="FieldActor.Byte59"/>).
+    /// State 0 waits for the gate's flag (103, 104, 105 or 106 for gates 104, 106, 108 and 110), then starts state 1
+    /// with the speed 256 and the count 0. State 1 moves the gate along z by the speed (24.8) for 5 frames, then holds it
+    /// 5 frames, and starts state 2: the gate rises a unit a frame while +0x4A counts, and after its 49th frame it is
+    /// put away (+0x1E = 0) and var[0] becomes 0, which the opening scene waits for (slot 23 +0x0173E with 0). An
+    /// unknown gate id opens on flag 0. Established from the handler's code (the user's allowed last resort); footage:
+    /// field 13's gate jolts and rises into the ceiling after the knife hits the switch (longplay 469.3–471.8 s).
+    /// </summary>
+    [FieldTaskHandler("slot23.gate", 0x05907c2a48bcea3bul)]
+    internal bool Slot23GateHandler(FieldWorld world, int index)
+    {
+        var gate = world.Actors[index];
+        switch (gate.Byte49)
+        {
+            case 0:
+                if (world.Flags[Slot23GateFlags.GetValueOrDefault(gate.Id, 0)] == 0) break;
+                gate.Byte49 = 1; gate.Word4A = 256; gate.Byte59 = 0;
+                break;
+            case 1:
+                gate.Position.Z += gate.Word4A;
+                gate.Byte59++;
+                if (gate.Byte59 == 5) gate.Word4A = 0;
+                if (gate.Byte59 == 10) gate.Byte49 = 2;
+                break;
+            case 2:
+                gate.Position.Y -= 256;
+                gate.Word4A++;
+                if (gate.Word4A < 49) break;
+                gate.Word1E = 0;
+                world.Variables[0] = 0;
+                break;
+        }
+        return true;
+    }
+
     // ---- slot 24's task 22: 32 actors set adrift -------------------------------------------------------------------------
 
     /// <summary>One of slot 24's 32 entries (24 bytes at 0x801535D8): the actor (+0, a pointer to its table entry, here its id), words +4 and +8, and halfwords +0x10, +0x12 and +0x14.</summary>

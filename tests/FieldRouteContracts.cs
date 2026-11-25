@@ -349,7 +349,14 @@ public partial class FieldRouteContracts : Node
 
     /// <summary>
     /// Field 13's fallen Musketeer (record 68, entry 68; footage 440.3–492 s): the leader walks up to him by the pad and
-    /// presses Cross; the scene runs with every window answered after a second.
+    /// presses Cross, and the scene runs with every window answered a second after it waits. The footage's windows open
+    /// at 443.2 ("Hey. Wake up!"), 447.7, 456.9, 461.5, 465.2 ("Whoa!!"), 474.4 ("Hey rookie"), 482.6 (the knife) and
+    /// 490.3 s ("OK, I'll give it a try."); the player answered them at their own pace, so only the gaps the script
+    /// makes are compared: from a window's close to the next one's opening (footage 1.7, 0.9, 1.3 and 0.8 s for the first
+    /// four, 3.8 s from "Hey rookie" to the knife's lesson across the tool window, 1.2 s to "OK"), and the knife's flight,
+    /// the burst and the gate from "Whoa!!" to "Hey rookie" (footage 9.2 s from its opening). Checked: the scene's
+    /// windows in order, the knife hitting the switch (flag 12, the switch's model 4), the gate rising and put away
+    /// (flag 104), the tool given, and control back.
     /// </summary>
     private async System.Threading.Tasks.Task WakeUp(FieldScene scene)
     {
@@ -357,7 +364,6 @@ public partial class FieldRouteContracts : Node
         var world = host.World;
         var musketeer = world.Actors.FirstOrDefault(actor => actor.Id == 68 && !ReferenceEquals(actor, world.Leader))
             ?? throw new InvalidOperationException("field 13 has no actor of record 68");
-        int start = host.Frames is var f ? (int)f : 0;
         for (int i = 0; i < 300 && host.LastTalk is not (68, _); i++)
         {
             var at = world.Leader.Position;
@@ -367,10 +373,62 @@ public partial class FieldRouteContracts : Node
             FieldControlContracts.Walk(host, new FieldPad(direction, false, near && i % 2 == 1), 1);
         }
         Expect(host.LastTalk is (68, _), $"Cross by the fallen Musketeer starts his talk (record 68; {host.LastTalk})");
-        long talked = host.Frames;
-        var shown = FieldControlContracts.Converse(host, 0);
-        foreach (var (frame, message) in shown) GD.Print($"ROUTE_SCENE 68: +{(frame - talked) / 60.0:0.00} s: {FieldControlContracts.Plain(message)}");
-        GD.Print($"ROUTE_SCENE 68: control at +{(host.Frames - talked) / 60.0:0.00} s; fault {host.Fault?.Message}");
+        var gate = world.Actors.First(actor => actor.Id == 106 && !ReferenceEquals(actor, world.Leader));
+        int gateY = gate.Position.Y >> 8, gateTop = gateY;
+        bool gateGone = false;
+        long thrown = -1, burst = -1, hit = -1, opening = -1, rising = -1, gone = -1;
+        long talked = host.Frames, awaiting = -1;
+        var windows = new List<(long Open, long Close, string Text)>();
+        FieldMessage? last = null;
+        host.PadOverride = FieldPad.None;
+        for (int i = 0; i < 60 * 90 && (i < 4 || !host.HasControl); i++)
+        {
+            host.Frame();
+            scene.Driver.Advance();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: {battle.Description}");
+            gateTop = Math.Min(gateTop, gate.Position.Y >> 8);
+            if (thrown < 0 && world.Overlay.Tasks.Contains((short)10)) thrown = host.Frames;
+            if (burst < 0 && thrown >= 0 && world.Overlay.Slot23KnifePhase == 1) burst = host.Frames;
+            if (hit < 0 && world.Flags[12] != 0) hit = host.Frames;
+            if (opening < 0 && world.Flags[104] != 0) opening = host.Frames;
+            if (rising < 0 && gate.Byte49 == 2) rising = host.Frames;
+            if (gone < 0 && gate.Word1E == 0) gone = host.Frames;
+            gateGone |= gate.Word1E == 0 && !scene.Room.Objects.Any(o => o.Record == 106);
+            var message = host.Messages.Phase == MessagePhase.Closed ? null : host.Messages.Message;
+            if (!ReferenceEquals(message, last))
+            {
+                if (last != null) windows[^1] = windows[^1] with { Close = host.Frames };
+                if (message != null) windows.Add((host.Frames, -1, FieldControlContracts.Plain(message)));
+                last = message;
+            }
+            if (!host.Messages.AwaitingButton) { awaiting = -1; continue; }
+            if (awaiting < 0) { awaiting = host.Frames; continue; }
+            if (host.Frames - awaiting < 60) continue;
+            host.Messages.Press(new InputEventAction { Action = "ps_cross", Pressed = true });
+            awaiting = -1;
+        }
+        host.PadOverride = null;
+        double S(long frames) => frames / 60.0;
+        foreach (var (open, close, text) in windows)
+            GD.Print($"ROUTE_SCENE 68: +{S(open - talked):0.00}–{S(close - talked):0.00} s: {text}");
+        GD.Print($"ROUTE_SCENE 68: control at +{S(host.Frames - talked):0.00} s; the gate rose from y {gateY} to {gateTop} and was put away {gateGone}; flags 12 {world.Flags[12]}, 104 {world.Flags[104]}");
+        string[] openings = ["Hey. Wake up!", "A new recruit", "Take it easy", "We can't do that", "Whoa!!", "Hey rookie", "acquired.", "The knife can be thrown", "I'll give it a try"];
+        Expect(windows.Count == openings.Length && windows.Zip(openings).All(pair => pair.First.Text.Contains(pair.Second, StringComparison.Ordinal)),
+            $"the scene's windows come in the footage's order ({string.Join(" || ", windows.Select(w => w.Text))})");
+        double Gap(int from) => S(windows[from + 1].Open - windows[from].Close);
+        (int From, double Footage)[] gaps = [(0, 1.7), (1, 0.9), (2, 1.3), (3, 0.8), (7, 1.2)];
+        foreach (var (from, footage) in gaps)
+            GD.Print($"ROUTE_SCENE_GAP: \"{openings[from]}\" closes to \"{openings[from + 1]}\" opening: {Gap(from):0.00} s (footage {footage:0.0} s)");
+        long whoa = windows.Count > 4 ? windows[4].Open : talked;
+        GD.Print($"ROUTE_SCENE_KNIFE: from \"Whoa!!\" opening: the knife thrown +{S(thrown - whoa):0.00} s (footage 1.3), its burst +{S(burst - whoa):0.00}, " +
+            $"the switch's flag 12 +{S(hit - whoa):0.00} (footage: the switch turns orange 2.5), flag 104 +{S(opening - whoa):0.00}, the gate rises +{S(rising - whoa):0.00} (footage 4.1) " +
+            $"and is put away +{S(gone - whoa):0.00} (footage 6.6), \"Hey rookie\" +{S(windows.Count > 5 ? windows[5].Open - whoa : 0):0.00} (footage 9.2)");
+        double knifeToLesson =S(windows[7].Open - windows[5].Close), whoaToRookie = S(windows[5].Open - windows[4].Open);
+        GD.Print($"ROUTE_SCENE_GAP: \"Hey rookie\" closes to the knife's lesson: {knifeToLesson:0.00} s (footage 3.8 s, the tool window answered at the player's pace); \"Whoa!!\" opens to \"Hey rookie\": {whoaToRookie:0.00} s (footage 9.2 s)");
+        Expect(world.Flags[12] != 0 && scene.Room.Objects.Any(o => o.Record == 105 && o.Model == 4), "the knife hit the switch: flag 12 and the switch's model 4");
+        Expect(world.Flags[104] != 0 && gateTop <= gateY - 48 && gateGone, $"the gate rose 49 units and was put away (from {gateY} to {gateTop})");
+        Expect(host.HasControl, "the player has control after the scene");
         await Save(host, "route_wake_up");
     }
 

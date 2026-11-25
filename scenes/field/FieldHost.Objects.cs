@@ -39,8 +39,22 @@ public partial class FieldHost
         _objects.Clear();
         if (_room.Room is { } room && Slot != null)
             foreach (var marker in room.Markers)
-                if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record].ModelShown(flag => World.Flags[flag] != 0) is int model and >= 0)
+            {
+                if (marker.Record >= Slot.Records.Length) continue;
+                var record = Slot.Records[marker.Record];
+                // An object of the actor table is drawn where its entry is while it is active (+0x1E): slot 23's gates
+                // rise and are put away by their handler (FieldOverlay.Slot23GateHandler), the footage's gate in field
+                // 13 while its +0x02 flag (12) is already set (longplay 469–472 s).
+                var actor = (record.Kind & 0x80) != 0 ? World.Actors.Find(a => a.Id == marker.Record && !ReferenceEquals(a, World.Leader)) : null;
+                if (actor != null)
+                {
+                    if (actor.Word1E == 0) continue;
+                    int shown = record.StateFlag >= 0 && World.Flags[record.StateFlag] != 0 ? record.AltModel : record.Model;
+                    if (shown >= 0) _objects.Add(new RoomObject(marker.Record, actor.Position.X >> 8, actor.Position.Y >> 8, actor.Position.Z >> 8, shown));
+                }
+                else if (record.ModelShown(flag => World.Flags[flag] != 0) is int model and >= 0)
                     _objects.Add(new RoomObject(marker.Record, marker.X, marker.Y, marker.Z, model));
+            }
         _room.ShowObjects(_objects);
     }
 }

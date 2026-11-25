@@ -87,6 +87,34 @@ public sealed partial class FieldOverlay
                     $"{(fingerprint is { } f ? f.ToString("x16") : "(none)")}, which has no behaviour.");
             if (!step(this, world, record) && Tasks[record] == id) Tasks[record] = 0;
         }
+        RunObjects(world, slot);
+    }
+
+    /// <summary>
+    /// The objects' handlers, after the tasks: every object of the actor table (an entry placed from a record of kind bit
+    /// 7) that is active (<see cref="FieldActor.Word1E"/> not 0) and whose record's +0x08 has bit 0x40 runs the handler
+    /// its low four bits select in the slot's handler table, the same table the task ids index, with the actor's table
+    /// index in place of a task record (its return value is not used). Read from the handlers' code (the user's allowed
+    /// last resort): slot 23's handler 5 serves exactly the actors 104, 106, 108 and 110, whose records hold +0x08 =
+    /// 0x45, and takes the actor's entry; it ends by clearing the entry's +0x1E, after which retail no longer runs it (it
+    /// would otherwise clear var[0] every frame). The executable's own loop over the objects was not read; that it runs
+    /// after the tasks is an assumption.
+    /// </summary>
+    private void RunObjects(FieldWorld world, EventSlot slot)
+    {
+        for (int index = 0; index < world.Actors.Count; index++)
+        {
+            var actor = world.Actors[index];
+            if (actor.Word1E == 0 || actor.Id >= slot.Records.Length || ReferenceEquals(actor, world.Leader)) continue;
+            var record = slot.Records[actor.Id];
+            if ((record.Kind & 0x80) == 0 || (record.Flags & 0x40) == 0) continue;
+            int id = record.Flags & 0x0F;
+            ulong? fingerprint = TaskHandlerFingerprint(slot, id);
+            if (fingerprint is not { } known || !Handlers.Steps.TryGetValue(known, out var step))
+                throw new InvalidOperationException($"STGEVT slot {slot.Index} object {actor.Id} (record +0x08 0x{record.Flags:x2}) runs handler " +
+                    $"{(fingerprint is { } f ? f.ToString("x16") : "(none)")}, which has no behaviour.");
+            step(this, world, index);
+        }
     }
 
     /// <summary>Starts <paramref name="id"/> in the first free record, as every launcher's allocate scan does; -1 when none is free.</summary>

@@ -320,6 +320,8 @@ public partial class FieldHost
             if ((record.Kind & 0xC0) == 0 || record.Model < 0 || World.Actors.Exists(actor => actor.Id == marker.Record && !ReferenceEquals(actor, World.Leader))) continue;
             int y = room.Collision?.Ground(marker.X, marker.Y, marker.Z, RoomCollision.MoveReach) ?? marker.Y;
             var added = new FieldActor { Id = (byte)marker.Record, ObjectFlag = (record.Kind & 0x80) != 0 ? record.HideFlag : (short)-1 };
+            // An object is active (+0x1E) unless its +0x02 flag is already set as it joins: an opened gate stays away.
+            if ((record.Kind & 0x80) != 0) added.Word1E = (short)(record.HideFlag >= 0 && World.Flags[record.HideFlag] != 0 ? 0 : 1);
             added.Position.Set(marker.X << 8, y << 8, marker.Z << 8);
             World.Actors.Add(added);
             _actors.Add(added, record);
