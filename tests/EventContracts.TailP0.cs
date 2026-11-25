@@ -11,7 +11,8 @@ namespace Wol.Games.Wild2.Tests;
 /// </summary>
 public partial class EventContracts
 {
-    private static FieldWorld P0World(params FieldActor[] actors)
+    /// <summary>A world whose actor table is entry 0 (id 0) followed by <paramref name="actors"/>.</summary>
+    private static FieldWorld ActorWorld(params FieldActor[] actors)
     {
         var world = new FieldWorld();
         world.Actors.Add(new FieldActor { Id = 0 });
@@ -22,7 +23,7 @@ public partial class EventContracts
     private void TailP0Checks()
     {
         // Direction to variables.
-        var world = P0World();
+        var world = ActorWorld();
         world.Variables[3] = 9; world.Variables[4] = 9;
         world.DirectionToVariables(3);
         Expect(world.Variables[3] == -1 && world.Variables[4] == 0, "direction 3 is a step of -x");
@@ -34,7 +35,7 @@ public partial class EventContracts
         // The slot 86 row: two of sixteen actors placed along +x.
         var rows = new FieldActor[16];
         for (int i = 0; i < 16; i++) rows[i] = new FieldActor { Id = (byte)(164 + i), Word1E = 0xFF, ShadeCode = 2 };
-        world = P0World(rows);
+        world = ActorWorld(rows);
         world.Overlay.PlaceActorRow(world, slot, 5, 0x6000);
         Expect(world.Overlay.Tasks[0] == 5, "the row launcher starts its task");
         Expect(rows[1].Position is { X: (10 + 32) << 8, Y: 20 << 8, Z: 30 << 8 } && rows[1].RotationY == 512 && rows[1].Word1E == 0xFE && rows[1].ShadeCode == 0x23,
@@ -47,7 +48,7 @@ public partial class EventContracts
         // Hops.
         var hopper = new FieldActor { Id = 44 };
         hopper.Position.Set(0, 0x300, 0);
-        world = P0World(hopper);
+        world = ActorWorld(hopper);
         world.Overlay.StartCountedHop(world, 14, 44, 16, 1, 8);
         var hop = world.Overlay.Hops[0];
         Expect(world.Overlay.Tasks[0] == 14 && world.Overlay.HopCount == 1 && hop.Step == 256 && hop.Amplitude == -4096 && hop.BaseY == 0x300 && hop.Count == 1 && (hopper.Flags50 & 0x200) != 0,
@@ -58,7 +59,7 @@ public partial class EventContracts
         catch (InvalidOperationException) { Expect(true, "a hop with step 0 faults"); }
 
         // The slot 40 value toggle.
-        world = P0World();
+        world = ActorWorld();
         world.Overlay.ToggleState[3] = 9;
         world.Overlay.ToggleSlot40Value(19, 30);
         Expect(world.Overlay.Tasks[0] == 19 && world.Overlay.ToggleValue == 30 && world.Overlay.ToggleState[3] == 0, "the toggle starts with its value and clears its state");
@@ -68,7 +69,7 @@ public partial class EventContracts
         // The position stack.
         var mover = new FieldActor { Id = 36 };
         mover.Position.Set(-300, 512, 1000);
-        world = P0World(mover);
+        world = ActorWorld(mover);
         world.Overlay.PushPosition(mover);
         mover.Position.Set(0, 0, 0);
         world.Overlay.PopPosition(mover);
@@ -89,7 +90,7 @@ public partial class EventContracts
         Expect(move is { Active: 1, ToX: 5, ToY: 6, ToZ: 7 }, "an absolute move ends at the given point");
 
         // The slot 59 table.
-        world = P0World();
+        world = ActorWorld();
         world.Overlay.PutTriple(17, 222, 256, 2);
         world.Overlay.PutTriple(17, 223, 1, 1);
         Expect(world.Overlay.Tasks[0] == 17 && world.Overlay.Triples[0] == (222, 256, 2) && world.Overlay.Triples[1].Key == 223 && world.Overlay.Triples[2].Key == -1,
@@ -99,7 +100,7 @@ public partial class EventContracts
 
         // Slot 45 turns and counter.
         var turner = new FieldActor { Id = 35 };
-        world = P0World(turner);
+        world = ActorWorld(turner);
         world.Overlay.StartTurn(world, 20, 35);
         Expect(world.Overlay.TurnStarted && world.Overlay.Turns[0].Actor == 35 && world.Overlay.Turns[1].Actor == -1 && turner.RotationY == 512, "a turn takes the first free entry and sets yaw 512");
         world.Overlay.StartCounter(19, 43);
@@ -121,7 +122,7 @@ public partial class EventContracts
         world.Overlay.AddToValueList(6, 36);
         Expect(world.Overlay.ValueList[0] == (35, 0) && world.Overlay.ValueList[1].Value == 36 && world.Overlay.ValueList[2].Value == -1, "the list fills its free entries");
         var tinted = new FieldActor { Id = 50, ModelRed = 128, ModelGreen = 0, ModelBlue = 64 };
-        world = P0World(tinted);
+        world = ActorWorld(tinted);
         world.Overlay.StartScaledColourFade(world, 15, 50, 0, 128, 64, 8);
         var fade = world.Overlay.ScaledColourFades[0];
         Expect(fade is { Red: 128 << 7, StepRed: -(128 << 7) / 8, StepGreen: (128 << 7) / 8, StepBlue: 0, Frames: 8, Actor: 50 } && world.Overlay.ScaledColourFades[1].Actor == -2,
@@ -141,7 +142,7 @@ public partial class EventContracts
         image[FieldOverlay.PickTable + 3] = 51;
         var pickSlot = new EventSlot(31, image);
         var picked = new FieldActor { Id = 51 };
-        world = P0World(picked);
+        world = ActorWorld(picked);
         world.Overlay.PickActor(world, pickSlot, 49);
         Expect(world.Overlay.ShimmerActor == 51, "the pick takes table byte n - 46");
         world.Overlay.PickActor(world, pickSlot, 46);
@@ -149,7 +150,7 @@ public partial class EventContracts
 
         // Slot 38 saved colours.
         var glowing = new FieldActor { Id = 90, ShadeRed = 7, ShadeGreen = 8, ShadeBlue = 9 };
-        world = P0World(glowing, new FieldActor { Id = 120 });
+        world = ActorWorld(glowing, new FieldActor { Id = 120 });
         world.Overlay.SaveActorColour(world, 3, 90);
         world.Overlay.SaveActorColour(world, 3, 120);
         Expect(world.Overlay.SavedColours[0] is { Byte4: 7, Byte5: 8, Byte6: 9, Byte7: 32 } && glowing is { ShadeRed: 0, ShadeCode: 32 }
@@ -157,7 +158,7 @@ public partial class EventContracts
             "the colour routine saves the model bytes after setting +0x07 to 32; only the first call counts");
 
         // Slot 54, 62, 59, 51, 26.
-        world = P0World(new FieldActor { Id = 17, Byte49 = 5, Word4A = 6 });
+        world = ActorWorld(new FieldActor { Id = 17, Byte49 = 5, Word4A = 6 });
         world.Overlay.StartSlot54Task(16, 10, 0x5758);
         Expect(world.Overlay is { Slot54Value: 10, Slot54Word4: 1024, Slot54Word8: 128, Slot54Data: 0x5758 }, "slot 54 starts with its globals");
         world.Overlay.StartSlot54Task(16, 99, 0);
@@ -166,7 +167,7 @@ public partial class EventContracts
         Expect(world.Overlay.Tasks[1] == 6 && world.Actors[1] is { Byte49: 0, Word4A: 0 }, "the slot 62 toggle clears the actor's +0x49 and +0x4A");
         var jumper = new FieldActor { Id = 222, Flags50 = 0x4000 };
         jumper.Position.Set(256 * 3, 0, 256 * 4);
-        world = P0World(jumper);
+        world = ActorWorld(jumper);
         world.Overlay.StartPointJump(world, 4, 222, 80, -32, 400);
         Expect(world.Overlay is { PointJumpStep: 195, PointJumpFrames: 192, PointJumpFromX: 3, PointJumpFromZ: 4, PointJumpToY: -32 } && (jumper.Flags50 & 0x200) != 0,
             "the slot 59 jump stores its start, end and step 195");
@@ -178,7 +179,7 @@ public partial class EventContracts
         Expect(world.Overlay.Slot26Count == 2 && world.Overlay.Slot26Groups[1].Value == 50 && world.Overlay.Tasks[2] == 20, "slot 26 fills two groups at most");
 
         // Toggles with record parameters.
-        world = P0World();
+        world = ActorWorld();
         world.Overlay.StartSlot31Timer(world, 23, 31);
         Expect(world.Variables[6] == 1 && world.Overlay.RecordWords[0, 2] == 15, "the slot 31 timer gives its record half the frames");
         world.Flags[1247] = 1;
@@ -188,7 +189,7 @@ public partial class EventContracts
         Expect(world.Overlay.RecordWords[1, 3] == 256, "the slot 113 toggle starts with +6 = 256");
 
         // Slot 52 negative restart.
-        world = P0World();
+        world = ActorWorld();
         world.Overlay.StartSlot52Task(14, 81, 1, 2, 3);
         world.Overlay.StartSlot52Task(-14, 0, 0, 0, 0);
         Expect(world.Overlay.Tasks[0] == -14 && world.Overlay.Slot52Scale == 4096 && world.Overlay.Slot52C == 3, "a negative task restarts the record with a negative id");
@@ -220,7 +221,7 @@ public partial class EventContracts
         Expect(marked.Flags == 0x10040 && (marked.Flags50 & 0x10) != 0, "the slot 14 set ors high << 16 | low");
         marked.ChangeFlagsSwapped(1, 1, 0x40, 0x10);
         Expect(marked.Flags == 0 && (marked.Flags50 & 0x10) == 0, "the slot 14 clear takes the halves the other way round");
-        world = P0World();
+        world = ActorWorld();
         var locked = new FieldActor { Byte59 = 2 };
         world.Overlay.MarkSlot32(locked);
         Expect(locked.Byte59 == 2, "the slot 32 mark leaves 2");
@@ -266,7 +267,7 @@ public partial class EventContracts
         Expect(world.Overlay.StartSlot19AngleTask(world, 7, 1) == 1 && world.Overlay.Slot19Angle == 2048, "the slot 19 routine returns whether the leader is below actor 83 in z");
 
         // The colour grid.
-        world = P0World();
+        world = ActorWorld();
         world.Overlay.ToggleColourGrid(world, 21);
         var cell = world.Overlay.ColourGrid[2, 1];
         Expect(world.Overlay.Tasks[0] == 21 && cell.Kind == 16 && cell.Speed is >= 16 and < 32 && cell.Angle is >= 0 and < 4096
@@ -278,7 +279,7 @@ public partial class EventContracts
         Expect(world.Overlay.Tasks[0] == 0, "a second call stops the grid task");
 
         // Name card start, record toggles and small starts.
-        world = P0World();
+        world = ActorWorld();
         world.Overlay.StartNameCard(world, 4, 6);
         Expect(world.Overlay.NameCard is { Top: 88, X: 32, Right: 1, Picture: 6 }, "the name card launcher fills its block");
         world.Overlay.ToggleSlot93Task(world, 2, 0);

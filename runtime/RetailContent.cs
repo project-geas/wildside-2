@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Formats;
 using Wol.Games.Wild2.Installation;
+using Wol.Games.Wild2.Sound;
 using Wol.Games.Wild2.Title;
 
 namespace Wol.Games.Wild2.Runtime;
@@ -38,6 +40,8 @@ public partial class RetailContent : Node
         _title = null;
         _menuSkin = null;
         _menuText = null;
+        _stage = null;
+        _titleSound = null;
     }
 
     private TitleArt? _title;
@@ -56,6 +60,20 @@ public partial class RetailContent : Node
     /// <summary>The start menu's words, read from the installed WILDARM2.EXE on first use.</summary>
     public MenuText MenuText => _menuText ??= MenuText.Decode(System.IO.File.ReadAllBytes(
         System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), MenuText.File)));
+
+    private StageArchive? _stage;
+    private SoundImage? _titleSound;
+
+    /// <summary>The installed STGMAP.BIN's numbered entries (rooms and the field's sound), indexed from WILDARM2.EXE.</summary>
+    public StageArchive Stage => _stage ??= StageArchive.Open(System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, StageArchive.Executable)),
+        System.IO.Path.Combine(DiscOne, StageArchive.File));
+
+    /// <summary>The title's sound image (SYS/TIT.BIN): the title theme, its bank and the menu's sound effects.</summary>
+    public SoundImage TitleSound => _titleSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, TitleSoundFile)));
+
+    public const string TitleSoundFile = "SYS/TIT.BIN";
+
+    private string DiscOne => new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First);
 
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>

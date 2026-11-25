@@ -64,10 +64,10 @@ public partial class EventContracts
             Call("CaptureScreen", new ScreenCapture(new ScreenRect(214, 0, 106, 224), new ScreenRect(0, 0, 320, 224), 1)), Call("StopScreenCapture"));
 
         // 0x22: -1 keeps an entry; the script waits for the load.
-        var world = new FieldWorld { MusicData = 5 };
+        var world = new FieldWorld { EffectBank = 5 };
         Gives(Present(Main().B(0x22).H(38).H(-1).B(0x22).H(-1).H(599).B(0x00), world), "0x22",
-            Call("LoadSoundSets", new SoundSets(5, 38, MusicKept: true, SoundKept: false)), Call("LoadSoundSets", new SoundSets(599, 38, MusicKept: false, SoundKept: true)));
-        Expect(world.MusicData == 599 && world.SoundData == 38, "0x22 sets the music data (second operand) and the second entry (first operand)");
+            Call("LoadSoundSets", new SoundSets(38, 5, MusicKept: false, EffectsKept: true)), Call("LoadSoundSets", new SoundSets(38, 599, MusicKept: true, EffectsKept: false)));
+        Expect(world.EffectBank == 599 && world.MusicBank == 38, "0x22 sets the music entry (first operand) and the effect entry (second operand)");
 
         // 0x02 ends the event, even inside a subroutine.
         world = Run(Main().B(0x01).To("sub").Set(c => c.Imm(1), c => c.Var(0)).B(0x00)

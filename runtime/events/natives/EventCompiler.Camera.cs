@@ -7,6 +7,10 @@ namespace Wol.Games.Wild2.Events;
 /// reading the routine's code (the user's allowed last resort, local disassembly from the native survey) and is
 /// written independently as state changes of <see cref="FieldCamera"/>. Survey clusters are named for cross-reference.
 /// </summary>
+using Instruction = Wol.Engine.Flow.FlowInstruction<Wol.Games.Wild2.Events.FieldWorld, Wol.Games.Wild2.Events.EventCommand>;
+using System.Buffers.Binary;
+using System;
+using Wol.Engine.Flow;
 public sealed partial class EventCompiler
 {
     /// <summary>C0001 cam_set_angles(pitch, yaw, distance, ease): see <see cref="FieldCamera.SetAngles"/>. 1,348 sites in 113 slots.</summary>
@@ -61,4 +65,54 @@ public sealed partial class EventCompiler
     /// <summary>C0046 cam_pop_angles(flags): see <see cref="FieldOverlay.PopAngles"/>.</summary>
     [EventNative("cam_pop_angles", 0x488b68afc124138a)]
     private void CameraPopAngles(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.PopAngles(world.Camera, a[0]));
+}
+
+public sealed partial class EventCompiler
+{
+    /// <summary>Slot 56 cam_save(), 4 sites: see <see cref="FieldOverlay.SaveCamera"/>.</summary>
+    [EventNative("camera.save", 0xccdc5edb1cded005)]
+    private void CameraSave(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.SaveCamera(world.Camera));
+
+    /// <summary>Slot 56 cam_restore(), 4 sites: see <see cref="FieldOverlay.RestoreCamera"/>.</summary>
+    [EventNative("camera.restore", 0xc7af57c9ccb21c17)]
+    private void CameraRestore(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.RestoreCamera(world.Camera));
+
+    /// <summary>Slot 57 rotation stop(task), 1 site: see <see cref="FieldOverlay.StopCameraRotation"/>.</summary>
+    [EventNative("camera.rotate_stop", 0x2853c0afeded0209)]
+    private void CameraRotateStop(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopCameraRotation(a[0]));
+
+    /// <summary>C0534 cam_chase_actor(task, actor, frames, mode, dx, dy, dz): see <see cref="FieldOverlay.ChaseCamera"/>.</summary>
+    [EventNative("camera.chase_actor", 0x6339131d9edf10ca)]
+    private void CameraChaseActor(EventNativeCall call) =>
+        NativeEffect(call, 7, (world, a) => world.Overlay.ChaseCamera(world, a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
+
+    /// <summary>C0100 cam_shift(task, dx, dy, dz, frames): see <see cref="FieldOverlay.ShiftCamera"/>.</summary>
+    [EventNative("camera.shift", 0x7121b75c4f03c50d)]
+    private void CameraShift(EventNativeCall call) =>
+        NativeEffect(call, 5, (world, a) => world.Overlay.ShiftCamera(a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>
+    /// camera_path(task, keys) (4 sites in slots 2, 3, 66 and 70): see <see cref="FieldOverlay.StartCameraPath"/>. The
+    /// keys are read at the script address (expression 0x15): a count n, n keys of six halfwords and the speed, when the
+    /// task starts, as the routine reads them.
+    /// </summary>
+    [EventNative("camera.path_start", 0xf52c107c18a7e056)]
+    private void CameraPathStart(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 2, (world, a) =>
+        {
+            if (world.Overlay.FindTask(a[0]) >= 0) return;
+            int count = Math.Clamp((int)BinaryPrimitives.ReadInt16LittleEndian(slot.ScriptData(a[1], 2, halfwords: true, "camera.path_start")), 0, FieldOverlay.CameraPathCapacity);
+            var bytes = slot.ScriptData(a[1], 2 * (2 + 6 * count), halfwords: true, "camera.path_start");
+            var path = new short[2 + 6 * count];
+            for (int i = 0; i < path.Length; i++) path[i] = BinaryPrimitives.ReadInt16LittleEndian(bytes[(2 * i)..]);
+            world.Overlay.StartCameraPath(a[0], path);
+        });
+    }
+
+    /// <summary>camera.glide(task, actor, frames, mode): see <see cref="FieldOverlay.ToggleGlide"/>. 9 sites in slot 3.</summary>
+    [EventNative("camera.glide", 0x4eb01062b9cca4d3)]
+    private void CameraGlide(EventNativeCall call) =>
+        NativeEffect(call, 4, (world, a) => world.Overlay.ToggleGlide(world, a[0], a[1], a[2], a[3]));
 }

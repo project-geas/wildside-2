@@ -69,6 +69,7 @@ public partial class TitleContracts : Node
     {
         yield return 2;
         Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "the title comes first, without the movie");
+        Expect(_title.Audio.MusicKey == TitleSequence.ThemeKey, "the title theme (TIT.BIN) plays on the title screen");
         Capture("1_press_start");
         var runs = new List<int>();
         bool last = _title.PushStartShown;
@@ -114,10 +115,11 @@ public partial class TitleContracts : Node
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 90;
         Expect(_title.Screen == "opening" && _title.Movie.IsPlaying(), "Yes plays the opening movie");
+        Expect(_title.Audio.MusicKey == "", "the title theme stops for the movie");
         Capture("6_opening");
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
         Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "Start skips the movie back to the title");
-        GD.Print("TITLE_CONTRACTS_OK: title first, 30-frame PUSH START BUTTON blink, start menu movement and wrap, settings window, new game question, movie and skip");
+        GD.Print("TITLE_CONTRACTS_OK: title first, 30-frame PUSH START BUTTON blink, start menu movement and wrap, settings window, new game question, movie and skip, title theme");
         SetProcess(false);
         GetTree().Quit(0);
     }

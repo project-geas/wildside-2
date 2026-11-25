@@ -326,3 +326,481 @@ public sealed partial class FieldOverlay
         return false;
     }
 }
+
+public sealed partial class FieldOverlay
+{
+    // The keyed camera path of slots 2, 3, 66 and 70 (launcher 0xf52c107c18a7e056, handler 0x5095d2188fa25769).
+    // Established by reading both routines (the user's allowed last resort) and written independently; offsets are slot
+    // 2's block at 0x80154208 (six 256-byte key arrays, then +0x600 progress, +0x604 speed, +0x606 end, +0x608 count).
+    /// <summary>The most keys an array holds (256 bytes of time and value words).</summary>
+    public const int CameraPathCapacity = 32;
+
+    /// <summary>The key times (each array holds the same times), in 4096ths of the path.</summary>
+    public readonly int[] CameraPathTimes = new int[CameraPathCapacity];
+    /// <summary>The key values: focus x, y, z (field units), yaw, pitch and distance.</summary>
+    public readonly int[,] CameraPathValues = new int[6, CameraPathCapacity];
+    /// <summary>The progress (word +0x600), the speed (+0x604) and end (+0x606) per frame, and the key count (+0x608).</summary>
+    public int CameraPathProgress;
+    public short CameraPathSpeed, CameraPathEnd, CameraPathCount;
+
+    /// <summary>
+    /// camera_path(task, keys) (4 sites, one each in slots 2, 3, 66 and 70): unless the task runs, starts it in the first
+    /// free record (none: nothing) and reads the path at the script address: a count n, then n keys of six halfwords
+    /// (focus x, y, z in script units, stored shifted left by 8; yaw, pitch and distance), then the speed. Key k's time is <c>(4096 / (n - 1)) * k</c> held to
+    /// 0..4095, the last key's 4096; the end is <c>(4096 / (n - 1)) * (n - 2)</c>, the second last key's time, and the
+    /// progress starts at 0. More keys than the arrays hold would overwrite the next array in retail; that is rejected.
+    /// </summary>
+    public void StartCameraPath(int task, ReadOnlySpan<short> path)
+    {
+        if (FindTask(task) >= 0 || StartTask(task) < 0) return;
+        int count = path[0];
+        if (count < 2 || count > CameraPathCapacity) throw new InvalidOperationException($"a camera path of {count} keys is outside 2..{CameraPathCapacity}");
+        CameraPathCount = (short)count;
+        int step = 4096 / (count - 1);
+        for (int k = 0; k < count; k++)
+        {
+            CameraPathTimes[k] = k == count - 1 ? 4096 : Math.Clamp(step * k, 0, 4095);
+            for (int v = 0; v < 6; v++) CameraPathValues[v, k] = v < 3 ? path[1 + 6 * k + v] << 8 : path[1 + 6 * k + v];
+        }
+        CameraPathSpeed = path[1 + 6 * count];
+        CameraPathEnd = (short)(step * (count - 2));
+        CameraPathProgress = 0;
+    }
+
+    /// <summary>
+    /// The camera path handler: each of the six values at the progress, through the quadratic that passes through the
+    /// keys before and after it (<see cref="CameraPathValue"/>), goes to both the target and the applied camera: the
+    /// focus, the yaw, the pitch and the distance. Then the progress grows by the speed, held to 0..end; on reaching the
+    /// end var[0] becomes 0 and the task ends.
+    /// </summary>
+    [FieldTaskHandler("camera.path", 0x5095d2188fa25769ul)]
+    internal bool CameraPathHandler(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        int x = CameraPathValue(0), y = CameraPathValue(1), z = CameraPathValue(2);
+        camera.FocusApplied.X = camera.FocusTarget.X = x;
+        camera.FocusApplied.Y = camera.FocusTarget.Y = y;
+        camera.FocusApplied.Z = camera.FocusTarget.Z = z;
+        int yaw = CameraPathValue(3), pitch = CameraPathValue(4), distance = CameraPathValue(5);
+        camera.YawTarget = camera.YawApplied = (short)yaw;
+        camera.PitchTarget = camera.PitchApplied = (short)pitch;
+        camera.DistanceTarget = camera.DistanceApplied = (short)distance;
+        int progress = CameraPathProgress + CameraPathSpeed;
+        CameraPathProgress = progress < 0 ? 0 : Math.Min(progress, (int)CameraPathEnd);
+        if (CameraPathProgress != CameraPathEnd) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Value array <paramref name="array"/> at the progress t: the first key i with t below its time, and the Lagrange
+    /// quadratic through keys i - 1, i and i + 1, each term computed as the routine does in 32-bit integers (products
+    /// wrap, divisions round toward zero, left to right). At the end the progress equals key n - 2's time, where the
+    /// routine's formula (which reads past the last key) reduces exactly to key n - 2's value, which is returned.
+    /// </summary>
+    private int CameraPathValue(int array)
+    {
+        int t = CameraPathProgress, count = CameraPathCount;
+        int i = 0;
+        while (i < count && t >= CameraPathTimes[i]) i++;
+        if (i == 0 || i >= count) throw new InvalidOperationException($"the camera path's progress {t} lies outside its keys");
+        if (i + 1 >= count) return CameraPathValues[array, i - 1];
+        int t0 = CameraPathTimes[i - 1], t1 = CameraPathTimes[i], t2 = CameraPathTimes[i + 1];
+        int v0 = CameraPathValues[array, i - 1], v1 = CameraPathValues[array, i], v2 = CameraPathValues[array, i + 1];
+        int first = unchecked(v0 * (t - t1)) / (t0 - t1);
+        first = unchecked(first * (t - t2)) / (t0 - t2);
+        int second = unchecked(v1 * (t - t0)) / (t1 - t0);
+        second = unchecked(second * (t - t2)) / (t1 - t2);
+        int third = unchecked(v2 * (t - t0)) / (t2 - t0);
+        third = unchecked(third * (t - t1)) / (t2 - t1);
+        return first + second + third;
+    }
+
+    // ---- actor.sequence (C0056) camera sequence ------------------------------------------------------------------------
+
+    /// <summary>
+    /// The handler of actor.sequence (<see cref="SequenceActorTask"/>), 36 slots: a scripted camera move around
+    /// <see cref="SequenceActor"/>, chosen by <see cref="SequenceMode"/> (1 to 4; any other mode does nothing and the
+    /// task runs on). <see cref="SequenceCounterA"/> is the phase and <see cref="SequenceCounterB"/> the phase's frame
+    /// counter or its blend t (0..4096). The data (<see cref="SequenceData"/>, a script address) holds s16 values: the
+    /// focus offsets (script units) at +0, +2, +4, the angles (pitch, yaw, distance) at +8, +10, +12, the end angles at
+    /// +16, +18, +20 and a 32-bit rise at +24. Every frame of a phase calls cam_focus_actor(actor, 0, …) and
+    /// cam_set_angles(…, 0) (the slot's own copies, bound as <see cref="FieldWorld.FocusCamera"/> and
+    /// <see cref="FieldCamera.SetAngles"/>):
+    /// <list type="bullet">
+    /// <item>mode 1: hold the start for 121 frames; then t rises by 32 a frame, the focus y is offset by t·rise/4096,
+    /// pitch and distance blend to their ends and the yaw turns by 9t/8;</item>
+    /// <item>mode 2: hold for 61 frames; then t rises by 64 and the focus y is offset by -t·rise/4096 (angles not set);
+    /// then 81 frames with no call; then t rises by 64 again and the three angles blend from start to end (focus not
+    /// set);</item>
+    /// <item>mode 3: hold for 181 frames; then t rises by 64, the focus y rises by t·rise/4096, pitch and distance blend
+    /// and the yaw turns by t/8;</item>
+    /// <item>mode 4: four held shots of 81, 61, 61 and 31 frames, shot k with its focus at +16k and angles at +16k + 8;
+    /// then t rises by 128 from the fourth shot: focus y offset by t·(32-bit at +72)/4096 and the angles blend to
+    /// +64, +66, +68.</item>
+    /// </list>
+    /// A blend whose t reaches 4096 advances the phase and, except mode 2's focus rise, ends the task. A held phase counts its frame after the calls
+    /// and advances when the count reaches the length (the counter is then cleared). Blends are
+    /// ((4096 - t)·start + t·end) / 4096 with an arithmetic shift, products taken in 32 bits.
+    /// </summary>
+    [FieldTaskHandler("camera.sequence", 0xe846945056ac6b1aul)]
+    internal bool CameraSequenceHandler(FieldWorld world, int record)
+    {
+        var slot = RunningSlot ?? throw new InvalidOperationException("the camera sequence handler runs outside RunTasks");
+        short D(int byteOffset) => DataHalfOf(slot, SequenceData, byteOffset / 2);
+        int Word(int byteOffset) => (ushort)D(byteOffset) | D(byteOffset + 2) << 16;
+        void Focus(int at, int dy = 0) => world.FocusCamera(SequenceActor, 0, D(at), D(at + 2) + dy, D(at + 4));
+        void Angles(int at) => world.Camera.SetAngles(D(at), D(at + 2), D(at + 4), 0);
+        int Blend(int start, int end, int t) => ((4096 - t) * D(start) + t * D(end)) >> 12;
+        bool Hold(int length)
+        {
+            SequenceCounterB++;
+            if (SequenceCounterB < length) return false;
+            SequenceCounterB = 0; SequenceCounterA++;
+            return false;
+        }
+        int Rise(int step) => SequenceCounterB = (short)Math.Clamp((int)(short)(SequenceCounterB + step), 0, 4096);
+        bool Finish()
+        {
+            if (SequenceCounterB != 4096) return false;
+            SequenceCounterB = 0; SequenceCounterA++;
+            return true;
+        }
+
+        bool done = false;
+        switch (SequenceMode)
+        {
+            case 1:
+                if (SequenceCounterA == 0) { Focus(0); Angles(8); Hold(121); }
+                else if (SequenceCounterA == 1)
+                {
+                    int t = Rise(32);
+                    Focus(0, t * Word(24) >> 12);
+                    world.Camera.SetAngles(Blend(8, 16, t), D(10) + (9 * t >> 3), Blend(12, 20, t), 0);
+                    done = Finish();
+                }
+                break;
+            case 2:
+                if (SequenceCounterA == 0) { Focus(0); Angles(8); Hold(61); }
+                else if (SequenceCounterA == 1) { int t = Rise(64); Focus(0, -(t * Word(24) >> 12)); Finish(); }
+                else if (SequenceCounterA == 2) Hold(81);
+                else if (SequenceCounterA == 3)
+                {
+                    int t = Rise(64);
+                    world.Camera.SetAngles(Blend(8, 16, t), Blend(10, 18, t), Blend(12, 20, t), 0);
+                    done = Finish();
+                }
+                break;
+            case 3:
+                if (SequenceCounterA == 0) { Focus(0); Angles(8); Hold(181); }
+                else if (SequenceCounterA == 1)
+                {
+                    int t = Rise(64);
+                    Focus(0, t * Word(24) >> 12);
+                    world.Camera.SetAngles(Blend(8, 16, t), D(10) + (t >> 3), Blend(12, 20, t), 0);
+                    done = Finish();
+                }
+                break;
+            case 4:
+                switch (SequenceCounterA)
+                {
+                    case 0: Focus(0); Angles(8); Hold(81); break;
+                    case 1: Focus(16); Angles(24); Hold(61); break;
+                    case 2: Focus(32); Angles(40); Hold(61); break;
+                    case 3: Focus(48); Angles(56); Hold(31); break;
+                    case 4:
+                        int t = Rise(128);
+                        Focus(48, t * Word(72) >> 12);
+                        world.Camera.SetAngles(Blend(56, 64, t), Blend(58, 66, t), Blend(60, 68, t), 0);
+                        done = Finish();
+                        break;
+                }
+                break;
+        }
+        return !done;
+    }
+
+    // ---- slot 3's camera glide -----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The glide's step per frame (0x80157578, +4, +8: the camera focus target's x, y and z, in field units) and its
+    /// mode (+0x0C, s16): 0 follows the actor, otherwise the glide ends after its frames.
+    /// </summary>
+    public int GlideStepX, GlideStepY, GlideStepZ;
+    public short GlideMode;
+
+    /// <summary>
+    /// The slot 3 glide launcher (0x4eb01062b9cca4d3; 9 sites, task 12): stops the task when it runs. Otherwise it starts
+    /// it in the first free record; the record's +0x0A = <paramref name="frames"/>, +0x0C = 0 and +0x0E =
+    /// <paramref name="actor"/> (with no free record retail writes them past the table, which is not modelled);
+    /// <see cref="GlideMode"/> = <paramref name="mode"/> and the step is (the actor's position - the focus target) /
+    /// frames per axis, toward zero, with frames taken as 16 bits. Actor -1 is the leader here.
+    /// </summary>
+    public void ToggleGlide(FieldWorld world, int task, int actor, int frames, int mode)
+    {
+        int record = FindTask(task);
+        if (record >= 0) { Tasks[record] = 0; return; }
+        record = StartTask(task);
+        var at = actor == -1 ? world.Leader.Position : world.Actor(actor).Position;
+        if (record >= 0)
+        {
+            RecordWords[record, 5] = (short)frames; RecordWords[record, 6] = 0; RecordWords[record, 7] = (short)actor;
+        }
+        GlideMode = (short)mode;
+        var focus = world.Camera.FocusTarget;
+        GlideStepX = (at.X - focus.X) / (short)frames;
+        GlideStepY = (at.Y - focus.Y) / (short)frames;
+        GlideStepZ = (at.Z - focus.Z) / (short)frames;
+    }
+
+    /// <summary>
+    /// The glide handler (slot 3 task 12). It looks the record's actor (+0x0E) up in the table, so -1 names entry 0 here.
+    /// In mode 0 the step is computed again from that actor every frame and added to the focus target, and the task
+    /// never ends: the focus closes 1/frames of the distance per frame. Otherwise, while the count (+0x0C) is below the
+    /// frames (+0x0A), the step is added and the count grows; at the end the task ends and var[0] = 0.
+    /// </summary>
+    [FieldTaskHandler("camera.glide", 0x13fa8788a478e865ul)]
+    internal bool GlideHandler(FieldWorld world, int record)
+    {
+        var at = world.Actor(RecordWords[record, 7]).Position;
+        var focus = world.Camera.FocusTarget;
+        if (GlideMode == 0)
+        {
+            short frames = RecordWords[record, 5];
+            GlideStepX = (at.X - focus.X) / frames;
+            GlideStepY = (at.Y - focus.Y) / frames;
+            GlideStepZ = (at.Z - focus.Z) / frames;
+        }
+        else if (RecordWords[record, 6] >= RecordWords[record, 5])
+        {
+            Tasks[record] = 0;
+            world.Variables[0] = 0;
+            return false;
+        }
+        else RecordWords[record, 6]++;
+        focus.Set(focus.X + GlideStepX, focus.Y + GlideStepY, focus.Z + GlideStepZ);
+        return true;
+    }
+
+    // ---- slot 97: the camera snapshot task (0xd640743a81e73f3f) -----------------------------------------------------
+
+    /// <summary>Slot 97's task value and the camera values it keeps, each times 16: the auxiliary target's z, the pitch target and the distance target.</summary>
+    public int Slot97Value, Slot97AuxiliaryZ, Slot97Pitch, Slot97Distance;
+
+    /// <summary>
+    /// Slot 97's camera_task(task, value) (3 sites, (11, 4) and (11, 6)): stops the task when it runs. Otherwise, with a
+    /// free record, starts it with record +0x04..+0x0C cleared, stores the value and keeps 16 × the camera's
+    /// <see cref="FieldCamera.AuxiliaryTarget"/> z (+0x8C), <see cref="FieldCamera.PitchTarget"/> (+0xA4) and
+    /// <see cref="FieldCamera.DistanceTarget"/> (+0x04).
+    /// </summary>
+    public void StartSlot97Camera(FieldWorld world, int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record < 0) return;
+        for (int word = 2; word <= 6; word++) RecordWords[record, word] = 0;
+        var camera = world.Camera;
+        Slot97AuxiliaryZ = camera.AuxiliaryTarget.Z << 4;
+        Slot97Value = value;
+        Slot97Pitch = camera.PitchTarget << 4;
+        Slot97Distance = camera.DistanceTarget << 4;
+    }
+
+    /// <summary>
+    /// The focus slide handler (fingerprint 0xd9804ae97eff7666; slots 93, 94 and 97, ids 3, 4 and 5): every frame the
+    /// camera's focus x, target and applied (<see cref="FieldCamera.FocusTarget"/>, <see cref="FieldCamera.FocusApplied"/>,
+    /// field units), grows by 4096 (16 map units); when the target passes 0x6FFFF both go back to 0x10000. It never ends
+    /// its task and reads no record.
+    /// </summary>
+    [FieldTaskHandler("camera.focus_slide", 0xd9804ae97eff7666ul)]
+    internal bool FocusSlideHandler(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        camera.FocusTarget.X += 4096;
+        camera.FocusApplied.X += 4096;
+        if (camera.FocusTarget.X > 0x6FFFF) { camera.FocusTarget.X = 0x10000; camera.FocusApplied.X = 0x10000; }
+        return true;
+    }
+
+    // ---- slot 56: saving and restoring the camera (C 0xccdc5edb1cded005, 0xc7af57c9ccb21c17) --------------------------
+
+    /// <summary>The camera targets slot 56 saved: pitch, yaw, distance and the focus in map units.</summary>
+    public short SavedCameraPitch, SavedCameraYaw, SavedCameraDistance, SavedFocusX, SavedFocusY, SavedFocusZ;
+
+    /// <summary>cam_save(), 4 sites: the pitch, yaw and distance targets and the focus target in map units (rounded toward zero).</summary>
+    public void SaveCamera(FieldCamera camera)
+    {
+        SavedCameraPitch = camera.PitchTarget; SavedCameraYaw = camera.YawTarget; SavedCameraDistance = camera.DistanceTarget;
+        SavedFocusX = (short)(camera.FocusTarget.X / 256); SavedFocusY = (short)(camera.FocusTarget.Y / 256); SavedFocusZ = (short)(camera.FocusTarget.Z / 256);
+    }
+
+    /// <summary>cam_restore(), 4 sites: the saved pitch, yaw and distance become both target and applied; the saved focus becomes the focus target only.</summary>
+    public void RestoreCamera(FieldCamera camera)
+    {
+        camera.PitchTarget = camera.PitchApplied = SavedCameraPitch;
+        camera.YawTarget = camera.YawApplied = SavedCameraYaw;
+        camera.DistanceTarget = camera.DistanceApplied = SavedCameraDistance;
+        camera.FocusTarget.Set(SavedFocusX << 8, SavedFocusY << 8, SavedFocusZ << 8);
+    }
+
+    /// <summary>Slot 1's two global words: a counter cleared on start and the value given.</summary>
+    public int Slot1Counter, Slot1Value;
+
+    /// <summary>The slot 1 toggle(task, value), 4 sites: a running task stops; otherwise, when a record is free, it starts with the counter 0 and the value.</summary>
+    public void ToggleSlot1Task(int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot1Counter = 0; Slot1Value = value;
+    }
+
+    // ---- camera.chase_actor ---------------------------------------------------------------------------------------------
+
+    /// <summary>The chase's record words (<see cref="RecordWords"/>): the eased mode's angle step (+0x04), its frames (+0x0A), frames done (+0x0C) and the actor (+0x0E).</summary>
+    private const int ChaseRate = 2, ChaseFrames = 5, ChaseDone = 6, ChaseActor = 7;
+    /// <summary>
+    /// Overlay globals of the chase: +0x00..+0x08 the per-frame step (modes 0 and 1) or the end point (mode 2), field
+    /// units; +0x0C..+0x14 the start point (mode 2); +0x18..+0x1C the offset from the actor in script units; +0x1E the mode.
+    /// </summary>
+    public readonly FieldPoint ChaseStep = new(), ChaseStart = new();
+    public short ChaseX, ChaseY, ChaseZ, ChaseMode;
+
+    /// <summary>
+    /// cam_chase_actor(task, actor, frames, mode, dx, dy, dz), 81 reached sites in 21 slots. A running task is stopped.
+    /// Otherwise the task starts in the first free record, and the camera's focus target is moved toward the actor's
+    /// position plus the offset (script units): mode 2 eases along a quarter sine from the current focus target to that
+    /// point; any other mode keeps a per-frame step of (point - focus target) / frames. Actor -1 is the leader; any other
+    /// value is an id.
+    /// </summary>
+    /// <remarks>With no free record the retail routine writes the record's fields over its own globals; here nothing
+    /// starts. A frame count of 0 divides by zero in retail and is rejected.</remarks>
+    public void ChaseCamera(FieldWorld world, int task, int actor, int frames, int mode, int x, int y, int z)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        if ((short)frames == 0) throw new InvalidOperationException("cam_chase_actor with 0 frames divides by zero");
+        int record = StartTask(task);
+        if (record < 0) return;
+        var point = ChasePoint(world, actor);
+        var focus = world.Camera.FocusTarget;
+        RecordWords[record, ChaseFrames] = (short)frames; RecordWords[record, ChaseDone] = 0; RecordWords[record, ChaseActor] = (short)actor;
+        ChaseMode = (short)mode;
+        int ex = point.X + ((short)x << 8), ey = point.Y + ((short)y << 8), ez = point.Z + ((short)z << 8);
+        if ((short)mode == 2)
+        {
+            RecordWords[record, ChaseRate] = (short)(1024 / (short)frames);
+            ChaseStep.Set(ex, ey, ez);
+            ChaseStart.CopyFrom(focus);
+            return;
+        }
+        ChaseStep.Set((ex - focus.X) / (short)frames, (ey - focus.Y) / (short)frames, (ez - focus.Z) / (short)frames);
+        ChaseX = (short)x; ChaseY = (short)y; ChaseZ = (short)z;
+    }
+
+    private static FieldPoint ChasePoint(FieldWorld world, int actor) =>
+        world.Actor(actor == -1 ? EventActor.Leader : EventActor.WithId(actor)).Position;
+
+    /// <summary>
+    /// The cam_chase_actor handler. Mode 0 recomputes the step toward the actor every frame and adds it to the focus
+    /// target, never ending (the camera follows until the task is stopped). Mode 1 adds the launch step for its frames.
+    /// Mode 2 sets the focus target to <c>(start * (4096 - s) + end * s) / 4096</c> with s the sine of
+    /// <c>rate * done</c> (4096ths of a turn), so the last frame stops short of the end. Modes 1 and 2 then end the task
+    /// with var[0] = 0. Other modes do nothing. Only the target moves; the camera eases the applied focus after it.
+    /// Sine is the shared <see cref="Sine"/>.
+    /// </summary>
+    [FieldTaskHandler("camera.chase_actor", 0x770563fba5a59b5eul)]
+    internal bool CameraChaseHandler(FieldWorld world, int record)
+    {
+        var focus = world.Camera.FocusTarget;
+        short frames = RecordWords[record, ChaseFrames];
+        ref short done = ref RecordWords[record, ChaseDone];
+        switch (ChaseMode)
+        {
+            case 0:
+            {
+                var point = ChasePoint(world, RecordWords[record, ChaseActor]);
+                ChaseStep.Set((point.X + (ChaseX << 8) - focus.X) / frames, (point.Y + (ChaseY << 8) - focus.Y) / frames,
+                    (point.Z + (ChaseZ << 8) - focus.Z) / frames);
+                focus.Set(focus.X + ChaseStep.X, focus.Y + ChaseStep.Y, focus.Z + ChaseStep.Z);
+                return true;
+            }
+            case 1:
+                if (done >= frames) break;
+                focus.Set(focus.X + ChaseStep.X, focus.Y + ChaseStep.Y, focus.Z + ChaseStep.Z);
+                done++;
+                return true;
+            case 2:
+            {
+                if (done >= frames) break;
+                short angle = (short)((ushort)RecordWords[record, ChaseRate] * (ushort)done);
+                int s = Sine(angle), rest = 4096 - s;
+                focus.Set(unchecked(ChaseStart.X * rest + ChaseStep.X * s) / 4096, unchecked(ChaseStart.Y * rest + ChaseStep.Y * s) / 4096,
+                    unchecked(ChaseStart.Z * rest + ChaseStep.Z * s) / 4096);
+                done++;
+                return true;
+            }
+            default:
+                return true;
+        }
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    // ---- actor.sequence -----------------------------------------------------------------------------------------------
+
+    /// <summary>The actor sequence globals: the mode (+0), two counters the launcher clears (+2, +4), the actor (+6) and the data (+8, a script address).</summary>
+    public short SequenceMode, SequenceCounterA, SequenceCounterB, SequenceActor;
+    public int SequenceData;
+
+    /// <summary>
+    /// actor_sequence(task, actor, mode, data), 42 reached sites in 36 slots: toggles the task; starting stores the mode
+    /// and the actor, clears the two counters, and for modes 1 to 4 (the four the handler runs) stores the data
+    /// address. Script context: every site passes a constant actor and mode 1 to 4 with a script address
+    /// (expression 0x15), for example slot 7's (19, 197, 1, …).
+    /// </summary>
+    public void SequenceActorTask(int task, int actor, int mode, int data)
+    {
+        if (ToggleTask(task) < 0) return;
+        SequenceMode = (short)mode; SequenceCounterA = 0; SequenceCounterB = 0; SequenceActor = (short)actor;
+        if (SequenceMode is >= 1 and <= 4) SequenceData = data;
+    }
+
+    // ---- camera.shift -------------------------------------------------------------------------------------------------
+
+    /// <summary>The camera shift's per-frame step (overlay globals, field units); its frames and frames done are record words +0x0A and +0x0C (<see cref="RecordWords"/>).</summary>
+    public readonly FieldPoint ShiftStep = new();
+
+    /// <summary>
+    /// cam_shift(task, dx, dy, dz, frames), 20 reached sites in 5 slots: a running task is stopped; otherwise the task
+    /// starts in the first free record and the step becomes <c>(d &lt;&lt; 8) / frames</c> per axis (d taken as 16
+    /// bits), so the focus target moves by (dx, dy, dz) script units over the frames. The step is stored even when no
+    /// record is free (retail then also writes the record's fields over its globals, which is not reproduced).
+    /// </summary>
+    public void ShiftCamera(int task, int x, int y, int z, int frames)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if ((short)frames == 0) throw new InvalidOperationException("cam_shift with 0 frames divides by zero");
+        if (record >= 0) { RecordWords[record, 5] = (short)frames; RecordWords[record, 6] = 0; }
+        ShiftStep.Set(((short)x << 8) / (short)frames, ((short)y << 8) / (short)frames, ((short)z << 8) / (short)frames);
+    }
+
+    /// <summary>
+    /// The cam_shift handler (two codings): while frames done are below the frames, the step is added to the focus
+    /// target and the count grows; on the frame after, the task ends with var[1] = 0.
+    /// </summary>
+    [FieldTaskHandler("camera.shift", 0x38fa61ad40bb2568ul, 0xb5e6ee0f369bb630ul)]
+    internal bool CameraShiftHandler(FieldWorld world, int record)
+    {
+        if (RecordWords[record, 6] < RecordWords[record, 5])
+        {
+            var focus = world.Camera.FocusTarget;
+            focus.Set(focus.X + ShiftStep.X, focus.Y + ShiftStep.Y, focus.Z + ShiftStep.Z);
+            RecordWords[record, 6]++;
+            return true;
+        }
+        world.Variables[1] = 0;
+        return false;
+    }
+}

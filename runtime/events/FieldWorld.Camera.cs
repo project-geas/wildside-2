@@ -3,6 +3,7 @@
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>A point in field space: three 32-bit coordinates with 8 fractional bits (script units are shifted left by 8).</summary>
+using System;
 public sealed class FieldPoint
 {
     public int X, Y, Z;
@@ -22,7 +23,7 @@ public sealed class FieldPoint
 /// cam_set_focus, cam_set_ease, cam_is_settled, cam_angles_to_vars and cam_push/pop_angles. The per-frame easing
 /// itself runs in the executable and is not reproduced here: the field scene that renders the camera owns it.
 /// </remarks>
-public sealed class FieldCamera
+public sealed partial class FieldCamera
 {
     /// <summary>+0x04 (s16): the camera's distance from its focus, target. cam_set_angles writes 512 for -2.</summary>
     public short DistanceTarget;
@@ -32,6 +33,11 @@ public sealed class FieldCamera
     public short PositionEase;
     /// <summary>+0x0A (s16): the easing divisor of the angles and distance.</summary>
     public short AngleEase;
+    /// <summary>
+    /// +0x14, +0x18, +0x1C (32-bit words): a point whose low halfwords slot 17's flake launcher reads as script units
+    /// when field mode bit 2 is clear (it takes the focus target in map units otherwise). Its meaning is not established.
+    /// </summary>
+    public readonly FieldPoint Point14 = new();
     /// <summary>+0x34..+0x3C: the point the camera looks at, target.</summary>
     public readonly FieldPoint FocusTarget = new();
     /// <summary>+0x44..+0x4C: the focus applied.</summary>
@@ -127,4 +133,10 @@ public sealed partial class FieldWorld
 {
     /// <summary>The field camera the native camera routines drive.</summary>
     public readonly FieldCamera Camera = new();
+}
+
+public sealed partial class FieldCamera
+{
+    /// <summary>+0xB7 (byte): slot 86's toggle clears it when it stops its task. Its meaning is not established.</summary>
+    public byte ByteB7;
 }

@@ -1,0 +1,937 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Wol.Games.Wild2.Events;
+
+/// <summary>
+/// Slot-specific launchers, handlers and overlay state of slots 0 to 29, in slot order. Each was established by
+/// reading the routine's code (the user's allowed last resort) and is written independently; overlay addresses are the
+/// slot's own, for cross-reference.
+/// </summary>
+public sealed partial class FieldOverlay
+{
+    // ---- slot 2's task 8 ----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 2's globals for task 8: 0x80153544 (<see cref="Slot2Value"/>), the script addresses 0x8015353C
+    /// (<see cref="Slot2Address353C"/>) and 0x80153538 (<see cref="Slot2Address3538"/>), 0x80154168 (<see cref="Slot2Period"/>), 0x80153748 (<see cref="Slot2Scale"/>, the sixth argument
+    /// shifted left by 8), 0x8015415C (<see cref="Slot2Step"/>) and the cleared words 0x80154164, 0x801541C4 and
+    /// 0x80153540.
+    /// </summary>
+    public int Slot2Value, Slot2Address353C, Slot2Address3538, Slot2Period, Slot2Scale, Slot2Step, Slot2Word4164, Slot2Word41C4, Slot2Word3540;
+
+    /// <summary>
+    /// Slot 2's launcher 0x166845c98c73f513 (1 site: 8, 32, two script addresses, 192, 4): the first free record (no
+    /// check that the task runs) takes the id, and the globals take the value, the two script addresses, the period, the scale <c>sixth &lt;&lt; 8</c>, the step <c>scale / (2048 / period)</c> (C
+    /// divisions) and three zeros. No free record: nothing.
+    /// </summary>
+    public void StartSlot2Task(int task, int value, int addressA, int addressB, int period, int sixth)
+    {
+        if (StartTask(task) < 0) return;
+        int scale = sixth << 8;
+        Slot2Value = value; Slot2Address353C = addressA; Slot2Address3538 = addressB; Slot2Period = period; Slot2Scale = scale;
+        Slot2Step = scale / (2048 / period);
+        Slot2Word4164 = 0; Slot2Word41C4 = 0; Slot2Word3540 = 0;
+    }
+
+    // ---- slot 2 and 27 data channels -------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One of the four channels (16 bytes each; slot 2: 0x80154818) the channel launcher fills for the task 13 handler
+    /// of slot 2 and task 22 of slot 27 (bound elsewhere): three words (+0x00, +0x04, +0x08) that all take a script
+    /// data address, bytes +0x0C and +0x0D, and +0x0E, 1 while the channel is in use.
+    /// </summary>
+    public sealed class DataChannel
+    {
+        public int Word0, Word4, Word8;
+        public byte Byte12, Byte13;
+        public short Live;
+    }
+
+    public readonly DataChannel[] DataChannels = [new(), new(), new(), new()];
+
+    /// <summary>
+    /// The channel launcher (0x491056a578e596f3; 4 sites in slots 2 and 27): unless the task runs, it starts in the first
+    /// free record and then (only then) every channel's +0x0E clears. Channel <paramref name="channel"/> (any number:
+    /// retail indexes past the four without a check, which faults here) then, for a non-zero script data address
+    /// (expression 0x15, kept as its u16 value), takes it in its three words with +0x0C and +0x0D = 0 and +0x0E = 1;
+    /// address 0 only clears its +0x0E.
+    /// </summary>
+    public void SetDataChannel(int task, int channel, int address)
+    {
+        if (FindTask(task) < 0 && StartTask(task) >= 0)
+            foreach (var each in DataChannels) each.Live = 0;
+        if (channel < 0 || channel >= DataChannels.Length)
+            throw new InvalidOperationException($"data channel {channel} lies outside the four");
+        var target = DataChannels[channel];
+        if (address == 0) { target.Live = 0; return; }
+        target.Live = 1; target.Word8 = target.Word4 = target.Word0 = address; target.Byte13 = 0; target.Byte12 = 0;
+    }
+
+    // ---- slot 3's task 18 -----------------------------------------------------------------------------------------------
+
+    /// <summary>Slot 3's four words 0x80157594..0x801575A0, which the task 18 launcher clears.</summary>
+    public readonly int[] Slot3Words = new int[4];
+    /// <summary>Slot 3's halfwords 0x80157520..0x80157526, which the task 18 launcher sets to 0, 500, 1500 and 1000.</summary>
+    public readonly short[] Slot3Halves = new short[4];
+
+    /// <summary>
+    /// Slot 3's launcher 0x43c08f200c819218 (2 sites, task 18): stops the task if it runs; otherwise starts it in the
+    /// first free record, clears <see cref="Slot3Words"/>, sets <see cref="Slot3Halves"/> to 0, 500, 1500, 1000 and the
+    /// record's +0x0C to 0. With no record free retail writes that last halfword past the table, which is not modelled.
+    /// </summary>
+    public void ToggleSlot3Task(int task)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Array.Clear(Slot3Words);
+        Slot3Halves[0] = 0; Slot3Halves[1] = 500; Slot3Halves[2] = 1500; Slot3Halves[3] = 1000;
+        if (record >= 0) RecordWords[record, 6] = 0;
+    }
+
+    // ---- slot 3's level ramp ---------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 3's task 14 globals (0x801574B8): the record the launcher started (+0x00, s16), a level (+0x04; 0x1FE00 is
+    /// 255 in 1/512ths), its step per frame (+0x08) and a frame count (+0x0C, s16). The handler is bound elsewhere.
+    /// </summary>
+    public short RampRecord, RampHold;
+    public int RampLevel, RampStep;
+
+    /// <summary>
+    /// The slot 3 ramp launcher (0x7e313eb3fd6c696e; 8 sites, task 14): stops the task when it runs. Otherwise it starts
+    /// it in the first free record (storing the record's index in <see cref="RampRecord"/>); with no free record retail
+    /// writes the record words past the table, which is not modelled. <see cref="RampLevel"/> = 0x1FE00 when
+    /// <paramref name="rising"/> is 0, else 0; <see cref="RampStep"/> = 0x1FE00 / (s16)<paramref name="frames"/>
+    /// (frames 0, which a script passes, gives the hardware's quotient -1). A hold of -1 (as 16 bits) stores
+    /// <see cref="RampHold"/> = frames and record +0x04 = 0; another stores the hold and +0x04 = frames - hold. Then
+    /// +0x06 = frames and +0x08 = rising.
+    /// </summary>
+    public void ToggleRamp(int task, int rising, int frames, int hold)
+    {
+        int record = FindTask(task);
+        if (record >= 0) { Tasks[record] = 0; return; }
+        record = StartTask(task);
+        if (record >= 0) RampRecord = (short)record;
+        RampLevel = rising == 0 ? 0x1FE00 : 0;
+        RampStep = (short)frames == 0 ? -1 : 0x1FE00 / (short)frames;
+        int start;
+        if ((short)hold == -1) { RampHold = (short)frames; start = 0; }
+        else { RampHold = (short)hold; start = frames - hold; }
+        if (record < 0) return;
+        RecordWords[record, 2] = (short)start; RecordWords[record, 3] = (short)frames; RecordWords[record, 4] = (short)rising;
+    }
+
+    // ---- slot 4's task 14 ----------------------------------------------------------------------------------------------
+
+    /// <summary>Slot 4's block at 0x80159428 for task 14: the record index (+0), two words (+4, +8) and a halfword (+0x0C).</summary>
+    public short Slot4Record;
+    public int Slot4Word4, Slot4Word8;
+    public short Slot4WordC;
+
+    /// <summary>
+    /// Slot 4's launcher 0x0bc68a1986836a11 (1 site: 14, 1, 60, 10): stops the task if it runs. Otherwise starts it in the
+    /// first free record and stores the record's index in <see cref="Slot4Record"/>; the block's +4 becomes 0x1FE00 when
+    /// <paramref name="flag"/> is 0 and 0 otherwise, +8 becomes <c>0x1FE00 / total</c> (16-bit total); with a 16-bit
+    /// <paramref name="split"/> of -1, +0x0C = total and the record's +4 = 0, otherwise +0x0C = split and +4 =
+    /// total - split; the record's +6 = total and +8 = flag. With no record free, retail writes those record halfwords
+    /// over the block itself, which is not modelled.
+    /// </summary>
+    public void ToggleSlot4Task(int task, int flag, int total, int split)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record >= 0) Slot4Record = (short)record;
+        Slot4Word4 = flag == 0 ? 0x1FE00 : 0;
+        Slot4Word8 = 0x1FE00 / (short)total;
+        Slot4WordC = (short)((short)split == -1 ? total : split);
+        if (record < 0) return;
+        RecordWords[record, 2] = (short)((short)split == -1 ? 0 : total - split);
+        RecordWords[record, 3] = (short)total;
+        RecordWords[record, 4] = (short)flag;
+    }
+
+    // ---- slot 4's task 1: screen points ------------------------------------------------------------------------------
+
+    /// <summary>Slot 4's 64 screen points (4 bytes each at 0x80159558): x in 0..319 and y in 0..199.</summary>
+    public readonly short[] Slot4PointX = new short[64], Slot4PointY = new short[64];
+    /// <summary>Slot 4's 20 halfwords at 0x801591C0, which its task 1 launcher fills with constants (four groups of five).</summary>
+    public readonly short[] Slot4Table = new short[20];
+
+    private static readonly short[] Slot4TableValues =
+        [2880, 0, -260, 208, 10, 2560, 0, -234, 156, 30, 2240, 0, -260, 156, 40, 1280, 0, -312, 234, 45];
+
+    /// <summary>
+    /// Slot 4's launcher 0x471bfca04a115275 (2 sites, task 1): when the task runs it stops it and puts the three
+    /// service-0x9C halfwords (<see cref="FieldWorld.Level9C"/>, <see cref="FieldWorld.Block9C0A"/>,
+    /// <see cref="FieldWorld.Block9C0E"/>) back to 128. Otherwise it starts it in the first free record with +4 = 0, draws
+    /// the 64 screen points (x = r % 320, y = r % 200 from the game's random generator, not reproduced:
+    /// <see cref="FieldWorld.NextRandom"/>), fills the table with its constants and clears the record's +4 and +6. With no
+    /// record free retail writes those halfwords through a null pointer, which is not modelled.
+    /// </summary>
+    public void ToggleSlot4Points(FieldWorld world, int task)
+    {
+        int running = FindTask(task);
+        if (running >= 0)
+        {
+            Tasks[running] = 0;
+            world.Level9C = 128; world.Block9C0A = 128; world.Block9C0E = 128;
+            return;
+        }
+        int record = StartTask(task);
+        if (record >= 0) RecordWords[record, 2] = 0;
+        for (int i = 0; i < Slot4PointX.Length; i++)
+        {
+            Slot4PointX[i] = (short)(world.NextRandom(32768) % 320);
+            Slot4PointY[i] = (short)(world.NextRandom(32768) % 200);
+        }
+        Slot4TableValues.CopyTo(Slot4Table, 0);
+        if (record >= 0) { RecordWords[record, 2] = 0; RecordWords[record, 3] = 0; }
+    }
+
+    /// <summary>C0279's started word, its parameters (+0x00 b, +0x02 c, +0x04 d, +0x06 a) and the first halfwords of its 32 52-byte entries.</summary>
+    public int Slot6Started;
+
+    public short Slot6B, Slot6C, Slot6D, Slot6A;
+
+    public readonly short[] Slot6Entries = new short[32];
+
+    /// <summary>
+    /// C0279(task, a, b, c, d) (slot 6, 5 sites, for example (21, 66, 0, -32, 32)): when the task runs, clears
+    /// <see cref="Slot6Started"/> (the task keeps running). Otherwise, when a record is free, starts it, sets the word,
+    /// stores the parameters and frees the 32 entries.
+    /// </summary>
+    public void StartSlot6Task(int task, int a, int b, int c, int d)
+    {
+        if (FindTask(task) >= 0) { Slot6Started = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot6Started = 1;
+        Slot6B = (short)b; Slot6C = (short)c; Slot6A = (short)a; Slot6D = (short)d;
+        Array.Clear(Slot6Entries);
+    }
+
+    /// <summary>Slot 7's five halfwords at 0x8015968C for task 30.</summary>
+    public readonly short[] Slot7Values = new short[5];
+
+    /// <summary>
+    /// Slot 7's launcher 0x12cdc206929b0f4c (1 site: 30, 97, 0, 4096, 256): the first free record (no check that the
+    /// task runs) takes the id and the halfwords take the four values and 0. No free record: nothing.
+    /// </summary>
+    public void StartSlot7Task(int task, int a, int b, int c, int d)
+    {
+        if (StartTask(task) < 0) return;
+        Slot7Values[0] = (short)a; Slot7Values[1] = (short)b; Slot7Values[2] = (short)c; Slot7Values[3] = (short)d; Slot7Values[4] = 0;
+    }
+
+    /// <summary>C0249's parameters (+0x00, +0x04, +0x06, +0x08), a halfword cleared on start (+0x02) and its 20 halfwords at +0x34..+0x5A, cleared on start.</summary>
+    public short Slot15A, Slot15Word2, Slot15B, Slot15C, Slot15D;
+
+    public readonly short[] Slot15Entries = new short[20];
+
+    /// <summary>
+    /// C0249(task, a, b, c, d) (slot 15, 6 sites, for example (32, 125, -16, -48, 0)): stops the task when it runs;
+    /// otherwise, when a record is free, starts it, stores the parameters and clears the halfwords.
+    /// </summary>
+    public void StartSlot15Task(int task, int a, int b, int c, int d)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot15A = (short)a; Slot15B = (short)b; Slot15C = (short)c; Slot15D = (short)d;
+        Array.Clear(Slot15Entries);
+        Slot15Word2 = 0;
+    }
+
+    /// <summary>C0484's parameters: a word cleared on start, the start point (map units), 0, 2048, eight phases and eight steps, and its last argument.</summary>
+    public int Slot15Word, Slot15PhaseWord12, Slot15Scale, Slot15Value;
+
+    public short Slot15X, Slot15Y, Slot15Z;
+
+    public readonly int[] Slot15Phases = new int[8], Slot15Steps = new int[8];
+
+    /// <summary>
+    /// C0484(task, actor, dx, dy, dz, value) (slot 15, 2 sites): stops the task when it runs. Otherwise, when a record is
+    /// free, starts it: the point is the looked-up actor's position in map units (rounded towards zero) plus the offset,
+    /// +0x0C = 0, +0x10 = 2048, phase i = (rand % 4096) + 512·i from one random number, step i = 32 for even i and -32
+    /// for odd i, and the value is stored.
+    /// </summary>
+    public void StartSlot15Effect(FieldWorld world, int task, int actor, int dx, int dy, int dz, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        var body = world.Actor(actor);
+        Slot15Word = 0;
+        Slot15X = (short)(body.Position.X / 256 + dx); Slot15Y = (short)(body.Position.Y / 256 + dy); Slot15Z = (short)(body.Position.Z / 256 + dz);
+        Slot15PhaseWord12 = 0; Slot15Scale = 2048;
+        int phase = world.NextRandom(4096);
+        for (int i = 0; i < 8; i++) { Slot15Phases[i] = phase + 512 * i; Slot15Steps[i] = (i & 1) != 0 ? -32 : 32; }
+        Slot15Value = value;
+    }
+
+    /// <summary>The actor C0352 stores for its task.</summary>
+    public int Slot16Actor;
+
+    /// <summary>
+    /// C0352(task, actor) (slot 16, 3 sites): when a record is free (the routine does not look for a running one), starts
+    /// the task, stores the actor and sets the looked-up actor's model colour (<see cref="FieldActor.ModelRed"/>…) to 0.
+    /// </summary>
+    public void StartSlot16Task(FieldWorld world, int task, int actor)
+    {
+        var body = world.Actor(actor);
+        if (StartTask(task) < 0) return;
+        Slot16Actor = actor;
+        body.ModelRed = body.ModelGreen = body.ModelBlue = 0;
+    }
+
+    // ---- slot 17's actor task ----------------------------------------------------------------------------------------------
+
+    /// <summary>Slot 17's task 6 globals (0x80159DD8, 0x80159DDC, 0x80159DE0): the actor, a word the launcher clears and the actor's height in whole units.</summary>
+    public int Slot17Actor, Slot17Word, Slot17Height;
+
+    /// <summary>
+    /// The slot 17 launcher (0x920ccea43aff25cc; 4 sites, task 6, actor 104): when the task runs its record's id becomes
+    /// -task (the handler then runs as task |id|, the same handler, and sees the negative id). Otherwise, when a record
+    /// is free, it starts the task, stores the actor, clears <see cref="Slot17Word"/>, stores the actor's y divided by
+    /// 256 toward zero, and clears <see cref="FieldActor.MotionWord20"/> of the actor's motion player.
+    /// </summary>
+    public void StartSlot17Actor(FieldWorld world, int task, int actor)
+    {
+        int record = FindTask(task);
+        if (record >= 0) { Tasks[record] = (short)-task; return; }
+        if (StartTask(task) < 0) return;
+        Slot17Actor = actor; Slot17Word = 0;
+        Slot17Height = world.Actor(actor).Position.Y / 256;
+        world.Actor(Slot17Actor).MotionWord20 = 0;
+    }
+
+    // ---- slot 17: the value task (0xbc0762cc17718b4c) ---------------------------------------------------------------
+
+    /// <summary>Slot 17's value task globals (a block apart from <see cref="Slot17Value"/>'s): the value (+0x00) and two words cleared on start (+0x04, +0x08).</summary>
+    public int Slot17TaskValue, Slot17TaskWord4, Slot17TaskWord8;
+
+    /// <summary>
+    /// Slot 17's value_task(task, value) (4 sites, (5, 98)): a running task's record takes the id -task (its handler
+    /// runs on with |id|, and sees the sign). Otherwise, with a free record, starts the task, stores the value (32 bits)
+    /// and clears the two words.
+    /// </summary>
+    public void StartSlot17Value(int task, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = (short)-task; return; }
+        if (StartTask(task) < 0) return;
+        Slot17TaskValue = value; Slot17TaskWord4 = 0; Slot17TaskWord8 = 0;
+    }
+
+    /// <summary>Slot 17's two global words: a counter cleared on start and the value given.</summary>
+    public int Slot17Counter, Slot17Value;
+
+    /// <summary>
+    /// The slot 17 toggle(task, value), 4 sites: looks actor 106 up (and discards it), then a running task stops;
+    /// otherwise, when a record is free, it starts with the counter 0 and the value.
+    /// </summary>
+    public void ToggleSlot17Task(FieldWorld world, int task, int value)
+    {
+        world.Actor(EventActor.WithId(106));
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot17Counter = 0; Slot17Value = value;
+    }
+
+    /// <summary>Slot 18's six halfwords at 0x80150AB8 for task 2.</summary>
+    public readonly short[] Slot18Values = new short[6];
+
+    /// <summary>
+    /// Slot 18's launcher 0x812ddf5e8eda82c7 (1 site, task 2): unless the task runs, starts it in the first free record
+    /// (none: nothing) and sets the halfwords to (0, 0, 0, 1, 88, 32).
+    /// </summary>
+    public void StartSlot18Task(int task)
+    {
+        if (FindTask(task) >= 0 || StartTask(task) < 0) return;
+        Slot18Values[0] = 0; Slot18Values[1] = 0; Slot18Values[2] = 0; Slot18Values[3] = 1; Slot18Values[4] = 88; Slot18Values[5] = 32;
+    }
+
+    /// <summary>The first halfwords of slot 19's twenty 12-byte entries (0x80153E18), which C0571 frees; read by its task's handler (0x2ac46c97844f6cd6).</summary>
+    public readonly short[] Slot19Entries12 = new short[20];
+
+    /// <summary>
+    /// C0571(task) (slot 19, 2 sites, task 15): stops the task when it runs. Otherwise starts it in a free record, frees
+    /// the twenty entries and clears the record's halfwords +0x04..+0x0E. With no free record the entries are still
+    /// freed (the retail routine then writes the record's halfwords through a null pointer, which is not modelled).
+    /// </summary>
+    public void StartSlot19Entries(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Array.Clear(Slot19Entries12);
+        if (record < 0) return;
+        for (int word = 2; word < 8; word++) RecordWords[record, word] = 0;
+    }
+
+    /// <summary>Slot 19's six global bytes, cleared when its toggle starts.</summary>
+    public readonly byte[] Slot19Bytes = new byte[6];
+
+    /// <summary>The slot 19 toggle(task), 4 sites: a running task stops; otherwise it starts (no free record: no start) and the six bytes clear.</summary>
+    public void ToggleSlot19Task(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        StartTask(task);
+        Array.Clear(Slot19Bytes);
+    }
+
+    /// <summary>Slot 19's flag byte and the parameters +4..+10 its angle routine fills.</summary>
+    public short Slot19Angle, Slot19Speed, Slot19Scale, Slot19Counter, Slot19Phase;
+
+    public byte Slot19Flag;
+
+    /// <summary>
+    /// The slot 19 routine(task, angle), 2 sites (task 7): while the task's latch (<see cref="TaskLatch"/>; slot 19's
+    /// halfword 0x80153B2A, which task_stop_unlatch(7) clears) is clear, starts the task in the first free record and
+    /// sets the latch (no free record: neither). Every call sets the flag byte, +4 = angle × 2048 (16 bits), +6 = 80,
+    /// +8 = 16384, +10 = 0 and +2 = 0, and returns 1 when the leader's z is below actor 83's, otherwise 0.
+    /// </summary>
+    public int StartSlot19AngleTask(FieldWorld world, int task, int angle)
+    {
+        if (TaskLatch[IdIndex(task)] == 0 && StartTask(task) >= 0) TaskLatch[IdIndex(task)] = 1;
+        Slot19Flag = 1;
+        Slot19Angle = (short)(angle << 11); Slot19Speed = 80; Slot19Counter = 0; Slot19Scale = 16384; Slot19Phase = 0;
+        return world.Leader.Position.Z < world.Actor(EventActor.WithId(83)).Position.Z ? 1 : 0;
+    }
+
+    /// <summary>One of the four 12-byte entries of C0513 (+0x02 + 12i): an actor and five values.</summary>
+    public sealed class Slot19Entry
+    {
+        public short Actor, A, B, Index, C;
+        public sbyte Mark;
+    }
+
+    public readonly Slot19Entry[] Slot19Entries = [new(), new(), new(), new()];
+
+    /// <summary>The byte C0513 sets before its entries.</summary>
+    public byte Slot19Active;
+
+    /// <summary>
+    /// C0513(task) (slot 19, 2 sites): stops the task when it runs. Otherwise starts it when a record is free (clearing
+    /// record +0x06), and in either case sets up the four entries for actors 41..44 (480, 1, i + 1, 3008, mark -1; the
+    /// last one 851 and no mark) and poses those actors: <see cref="FieldActor.RotationX"/> 4096, box offset y and z 32, and
+    /// box size y and z swapped (<see cref="FieldActor.BoxSizeY"/>, <see cref="FieldActor.BoxSizeZ"/>).
+    /// </summary>
+    public void StartSlot19Task(FieldWorld world, int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        Slot19Active = 1;
+        for (int i = 0; i < 4; i++)
+        {
+            var entry = Slot19Entries[i];
+            entry.Actor = (short)(41 + i); entry.A = (short)(i == 3 ? 851 : 480); entry.B = 1; entry.Index = (short)(i + 1); entry.C = 3008;
+            if (i < 3) entry.Mark = -1;
+        }
+        foreach (var entry in Slot19Entries)
+        {
+            var actor = world.Actor(entry.Actor);
+            actor.RotationX = 4096;
+            actor.BoxOffsetY = actor.BoxOffsetZ = 32;
+            (actor.BoxSizeY, actor.BoxSizeZ) = (actor.BoxSizeZ, actor.BoxSizeY);
+        }
+        if (record >= 0) RecordWords[record, 3] = 0;
+    }
+
+    // ---- slot 22's drift (0x1240ec35be5efeb1, 0x3d27937cc578377b) -----------------------------------------------------
+
+    /// <summary>
+    /// Slot 22's drift state (overlay globals): a velocity in script units per frame, the three actors it moves, a step
+    /// added to the rate at each beat, the phase (beats at 4096) and the rate the phase grows by.
+    /// </summary>
+    public short DriftX, DriftY, DriftZ, DriftStep, DriftPhase, DriftRate;
+    public readonly short[] DriftActors = new short[3];
+
+    /// <summary>drift_velocity(x, y, z) (0x1240ec35be5efeb1, 35 sites in slot 22): the drift velocity.</summary>
+    public void SetDrift(int x, int y, int z) { DriftX = (short)x; DriftY = (short)y; DriftZ = (short)z; }
+
+    /// <summary>
+    /// drift_toggle(task, fast, step) (0x3d27937cc578377b, 12 sites in slot 22): stops the task if it runs. Otherwise
+    /// starts it (when a record is free) and, whether or not one was, sets the actors to 22, 23 and 24, the phase to 4096
+    /// and the step and rate: rate 64 and step <paramref name="step"/>, or with <paramref name="fast"/> rate 512 and step
+    /// -<paramref name="step"/>. Its handler (task 6, fingerprint 0x5e942c833fe51139) moves the three actors.
+    /// </summary>
+    public void ToggleDrift(int task, int fast, int step)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        StartTask(task);
+        DriftActors[0] = 22; DriftActors[1] = 23; DriftActors[2] = 24;
+        DriftStep = 40; DriftPhase = 4096; DriftRate = 64;
+        if (fast != 0) { DriftRate = 512; DriftStep = (short)-step; }
+        else DriftStep = (short)step;
+    }
+
+    // ---- slot 22's drift handler (launchers above) -----------------------------------------------------------
+
+    /// <summary>
+    /// The drift handler (slot 22, task 6; its launchers are <see cref="SetDrift"/> and <see cref="ToggleDrift"/>). Each
+    /// frame: when the phase has reached 4096 it restarts at 0, the rate grows by the step (capped at 512, with no lower
+    /// bound) and <see cref="FieldWorld.ServiceByte7C"/> is set to 38; otherwise the phase grows by the rate. Then each of the
+    /// three actors moves by the velocity (script units, shifted left by 8). The task runs until it is stopped.
+    /// </summary>
+    [FieldTaskHandler("slot22.drift", 0x5e942c833fe51139ul)]
+    internal bool DriftHandler(FieldWorld world, int record)
+    {
+        if (DriftPhase >= 4096)
+        {
+            DriftPhase = 0;
+            DriftRate = (short)(DriftRate + DriftStep);
+            world.ServiceByte7C = 38;
+            if (DriftRate >= 512) DriftRate = 512;
+        }
+        else DriftPhase = (short)(DriftPhase + DriftRate);
+        foreach (short id in DriftActors)
+        {
+            var position = world.Actor(id).Position;
+            position.Set(position.X + (DriftX << 8), position.Y + (DriftY << 8), position.Z + (DriftZ << 8));
+        }
+        return true;
+    }
+
+    // ---- slot 24's task 22: 32 actors set adrift -------------------------------------------------------------------------
+
+    /// <summary>One of slot 24's 32 entries (24 bytes at 0x801535D8): the actor (+0, a pointer to its table entry, here its id), words +4 and +8, and halfwords +0x10, +0x12 and +0x14.</summary>
+    public sealed class DriftingActor
+    {
+        public int Actor, Word4, Word8;
+        public short Word10, Word12, Word14;
+    }
+
+    public readonly DriftingActor[] DriftingActors = CreateDriftingActors();
+    /// <summary>The word after the entries (0x801538D8), which the launcher clears.</summary>
+    public int DriftingWord;
+
+    private static DriftingActor[] CreateDriftingActors()
+    {
+        var entries = new DriftingActor[32];
+        for (int i = 0; i < entries.Length; i++) entries[i] = new DriftingActor();
+        return entries;
+    }
+
+    /// <summary>
+    /// Slot 24's launcher 0x4c4136b03c694046 (4 sites, task 22): stops the task if it runs; otherwise, when a record is
+    /// free, starts it and sets actor 85's scale to 2200 on every axis; entry i takes actor 86 + i (each scaled to 1024,
+    /// rotation (0, 2048, 0), model offset 0) with +0x10 = r % 384 + 64, +0x12 = 16 - r % 128, +0x14 = 0, +4 = r % 128 and
+    /// +8 = 0 (r fresh draws of the game's random generator in that order, not reproduced:
+    /// <see cref="FieldWorld.NextRandom"/>); the word after the entries becomes 0. Returns whether it started the task: then it also makes colour-table row 4
+    /// semi-transparent (every colour but 0; the caller presents the edit).
+    /// </summary>
+    public bool ToggleDriftingActors(FieldWorld world, int task)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return false; }
+        if (StartTask(task) < 0) return false;
+        var big = world.Actor(85);
+        big.ScaleX = big.ScaleY = big.ScaleZ = 2200;
+        for (int i = 0; i < DriftingActors.Length; i++)
+        {
+            var entry = DriftingActors[i];
+            var actor = world.Actor(86 + i);
+            entry.Actor = 86 + i;
+            entry.Word10 = (short)(world.NextRandom(32768) % 384 + 64);
+            entry.Word12 = (short)(16 - world.NextRandom(32768) % 128);
+            entry.Word14 = 0;
+            actor.ScaleX = actor.ScaleY = actor.ScaleZ = 1024;
+            actor.RotationX = 0; actor.RotationY = 2048; actor.RotationZ = 0;
+            actor.ModelOffsetX = 0; actor.ModelOffsetY = 0; actor.ModelOffsetZ = 0;
+            entry.Word4 = world.NextRandom(32768) % 128;
+            entry.Word8 = 0;
+        }
+        DriftingWord = 0;
+        return true;
+    }
+
+    // ---- slot 24: the hinge task (0xe6417d53cb715185) ---------------------------------------------------------------
+
+    /// <summary>Slot 24's overlay word that <see cref="StartHinge"/> clears for its handler.</summary>
+    public int HingeWord;
+
+    /// <summary>
+    /// Slot 24's hinge(task) (6 sites, task 28): stops the task when it runs. Otherwise, when a record is free, starts it,
+    /// sets the model x rotation (<see cref="FieldActor.RotationX"/>) of actors 73 and 74 to 0 and clears
+    /// <see cref="HingeWord"/>.
+    /// </summary>
+    public void StartHinge(FieldWorld world, int task)
+    {
+        var first = world.Actor(73); var second = world.Actor(74);
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        first.RotationX = 0;
+        HingeWord = 0;
+        second.RotationX = 0;
+    }
+
+    /// <summary>
+    /// C0556(task) (slot 24, 2 sites, task 18): starts the task in a free record without checking whether it runs,
+    /// with its halfword +0x02 set to 1 and +0x0A cleared. None free: nothing.
+    /// </summary>
+    public void StartSlot24Task(int task)
+    {
+        int record = StartTask(task);
+        if (record < 0) return;
+        RecordWords[record, 1] = 1; RecordWords[record, 5] = 0;
+    }
+
+    /// <summary>Slot 24's global word, stored by its start routine.</summary>
+    public int Slot24Word;
+
+    /// <summary>The slot 24 start(task, value): the first free record starts the task and the value is stored; no free record: neither.</summary>
+    public void StartSlot24WordTask(int task, int value)
+    {
+        if (StartTask(task) >= 0) Slot24Word = value;
+    }
+
+    /// <summary>The overlay halfwords C0189 writes: its value, a level reset to 128 and two counters cleared on start.</summary>
+    public short Slot24Value, Slot24Level, Slot24Counter, Slot24Counter2;
+
+    /// <summary>
+    /// C0189(task, value) (slot 24, 8 sites, values 0 and 1): when the task runs, the level becomes 128 and the value is
+    /// stored. Otherwise, when a record is free, starts it, clears the two counters, sets the level to 128 and stores the
+    /// value; with no free record nothing changes.
+    /// </summary>
+    public void StartSlot24Task(int task, int value)
+    {
+        if (FindTask(task) < 0)
+        {
+            if (StartTask(task) < 0) return;
+            Slot24Counter = 0; Slot24Counter2 = 0;
+        }
+        Slot24Level = 128;
+        Slot24Value = (short)value;
+    }
+
+    /// <summary>Slot 25's four global bytes, which its routine clears.</summary>
+    public readonly byte[] Slot25Bytes = new byte[4];
+
+    // ---- slot 26's groups ------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The slot 26 group release (0xd81c05327eeac4d9; 7 sites): every one of the two <see cref="Slot26Groups"/> whose
+    /// value equals <paramref name="value"/> (as 16 bits) gets value -1 and its seven marks cleared; the count of groups
+    /// in use is not changed. The routine returns 0.
+    /// </summary>
+    public int ReleaseSlot26Group(int value)
+    {
+        foreach (var group in Slot26Groups)
+        {
+            if (group.Value != (short)value) continue;
+            group.Value = -1;
+            Array.Clear(group.Marks);
+        }
+        return 0;
+    }
+
+    /// <summary>One of slot 26's two 12-byte entries: the actor (+0, -1 free), b (+2), a·256 (+4), 0 (+6) and the actor's y (+8).</summary>
+    public sealed class Slot26Entry
+    {
+        public short Actor, Word2, Word4, Word6;
+        public int Y;
+    }
+
+    public readonly Slot26Entry[] Slot26Entries = [new(), new()];
+
+    /// <summary>The task id slot 26's routine started (an overlay halfword; never cleared by it).</summary>
+    public short Slot26Task;
+
+    /// <summary>
+    /// Slot 26 add(task, actor, a, b) (0xe29386f35745521c), 3 sites. Task -2 stops the record running the stored id and
+    /// returns when there is one. Otherwise (and for -2 when none runs), when no id is stored the first free record
+    /// starts the task, the id is stored and both entries are freed (none free: neither); then the first free entry, if
+    /// any, takes the actor, b, a·256 (16 bits), 0 and the actor's y.
+    /// </summary>
+    public void AddSlot26(FieldWorld world, int task, int actor, int a, int b)
+    {
+        if (task == -2 && FindTask(Slot26Task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (Slot26Task == 0 && StartTask(task) >= 0)
+        {
+            Slot26Task = (short)task;
+            foreach (var free in Slot26Entries) free.Actor = -1;
+        }
+        var entry = Array.Find(Slot26Entries, candidate => candidate.Actor == -1);
+        if (entry is null) return;
+        entry.Actor = (short)actor; entry.Word2 = (short)b; entry.Word4 = (short)(a << 8); entry.Word6 = 0;
+        entry.Y = world.Actor((short)actor).Position.Y;
+    }
+
+    // ---- slot 26: two groups (C 0x64ae41d116014019) -------------------------------------------------------------------
+
+    /// <summary>One of slot 26's two 116-byte groups: a counter (+0), a value (+2; -1 when unset) and seven cleared bytes (+4 + 16k).</summary>
+    public sealed class Slot26Group
+    {
+        public short Counter, Value;
+        public readonly byte[] Marks = new byte[7];
+    }
+
+    /// <summary>The number of groups in use (a global byte) and the two groups.</summary>
+    public byte Slot26Count;
+    public readonly Slot26Group[] Slot26Groups = [new(), new()];
+
+    /// <summary>
+    /// The slot 26 routine(task, value), 7 sites. With no group in use it starts the task in the first free record (none:
+    /// no start) and resets both groups (value -1, marks cleared). Then, while fewer than two are in use, the next takes
+    /// the value with its counter 0.
+    /// </summary>
+    public void AddSlot26Group(int task, int value)
+    {
+        if (Slot26Count == 0)
+        {
+            StartTask(task);
+            foreach (var group in Slot26Groups) { group.Value = -1; Array.Clear(group.Marks); }
+        }
+        if (Slot26Count >= 2) return;
+        var next = Slot26Groups[Slot26Count];
+        next.Value = (short)value; next.Counter = 0;
+        Slot26Count++;
+    }
+
+    /// <summary>
+    /// The overlay bit byte C0260 ORs bits into (its handlers' own): slot 26's 0x801578E4 and slot 31's 0x80157B12, the
+    /// byte slot 31's task 6 launcher clears (<see cref="ToggleSlot31Task"/>; a store/load scan of the routines). One
+    /// owner for both, since a slot's overlay holds only that slot's copy.
+    /// </summary>
+    public byte SetBitsByte;
+
+    // ---- slot 27's task 10 -----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 27's launcher 0xf05985965a6802f7 (2 sites, task 10): stops the task if it runs. Otherwise starts it in the
+    /// first free record (none: no record) and sets actor 83 up from actor 116: its position is actor 116's less 4096
+    /// (16 script units) along x and y, its scale 1536 on every axis and its <see cref="FieldActor.RotationY"/> 896.
+    /// </summary>
+    public void ToggleSlot27Task(FieldWorld world, int task)
+    {
+        var target = world.Actor(83);
+        var source = world.Actor(116);
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; return; }
+        StartTask(task);
+        target.Position.Set(source.Position.X - 4096, source.Position.Y - 4096, source.Position.Z);
+        target.ScaleX = target.ScaleY = target.ScaleZ = 1536;
+        target.RotationY = 896;
+    }
+
+    // ---- slot 27: actor yaw into a parameter block (0x195f67b1cd53c8e1) ---------------------------------------------
+
+    /// <summary>
+    /// Halfword +0x0A of slot 27's 22-byte parameter blocks (script data named by its u16 script address, expression
+    /// 0x15) as <see cref="CopyYawToBlock"/> wrote it; a reader of a block takes +0x0A from here when present and from the
+    /// slot data otherwise. Slot 27 hands the block at 0x91A8 to its effect launcher (0xc35afb05ed254f85) right after each
+    /// write, which copies +0x08..+0x0C as the effect's rotation.
+    /// </summary>
+    public readonly Dictionary<ushort, short> BlockYaw = new();
+
+    /// <summary>
+    /// actor_yaw_to_block(actor, block) (slot 27, 17 sites, actors 84..136): the looked-up actor's model y rotation
+    /// (<see cref="FieldActor.RotationY"/>) becomes +0x0A of the block, and is returned zero-extended (the routine's v0).
+    /// </summary>
+    public int CopyYawToBlock(FieldWorld world, int actor, int block)
+    {
+        short yaw = world.Actor(actor).RotationY;
+        BlockYaw[(ushort)block] = yaw;
+        return (ushort)yaw;
+    }
+
+    // ---- slot 27: following an actor's yaw (C 0x4e0788b5d2f211ea) -----------------------------------------------------
+
+    /// <summary>Slot 27: the actor (a global word), a halfword set to 16, a word cleared and the actor's yaw when the task started.</summary>
+    public int YawActor, YawSixteen, YawZero, YawStart;
+
+    /// <summary>
+    /// The slot 27 routine(task, actor), 18 reached sites: when the task is not running and a record is free, starts
+    /// it and stores the actor, 16, 0 and the actor's model yaw. Otherwise nothing.
+    /// </summary>
+    public void StartYawTask(FieldWorld world, int task, int actor)
+    {
+        var body = world.Actor(EventActor.WithId(actor));
+        if (FindTask(task) >= 0 || StartTask(task) < 0) return;
+        YawActor = actor; YawSixteen = 16; YawZero = 0; YawStart = body.RotationY;
+    }
+
+    // ---- slot 28's three actors and emitters -------------------------------------------------------------------------------
+
+    /// <summary>Slot 28's three actor entries (84 bytes apart from 0x80151C84): the actor id (+0), a halfword (+2) and a byte (+6).</summary>
+    public readonly (short Actor, short Word2, byte Byte6)[] Slot28Actors = new (short, short, byte)[3];
+
+    /// <summary>
+    /// Slot 28's three 1,460-byte blocks (1,460 bytes apart from 0x80152B38, to 0x80153C54): halfwords +0, +4, +6 and
+    /// +8, bytes +0x0A and +0x0B. Not the same memory as the particle emitter's <see cref="Slot28Emitters"/> (three
+    /// 12-byte entries at 0x80151F38), its pool (0x80152580..0x80152A30) or <see cref="Slot28Burst"/>
+    /// (0x80151FE0..0x80152580); checked against the addresses each routine builds.
+    /// </summary>
+    public readonly (short Word0, short Word4, short Word6, short Word8, byte Byte10, byte Byte11)[] Slot28Blocks = new (short, short, short, short, byte, byte)[3];
+
+    /// <summary>
+    /// The slot 28 launcher (0x46b18bf99ec6de4a; 4 sites, task 2): stops the task when it
+    /// runs. Otherwise, when a record is free, it starts the task; the actor entries become actors 50, 53 and 56 with
+    /// +2 and +6 cleared, and the blocks (106, 122, 2), (423, 335, 64) and (435, 271, 16) as (+0, +4, n) with +6 = 10,
+    /// +8 = n, +0x0A = n and +0x0B = 0. With no free record nothing changes.
+    /// </summary>
+    public void ToggleSlot28(int task)
+    {
+        int record = FindTask(task);
+        if (record >= 0) { Tasks[record] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot28Actors[0] = (50, 0, 0); Slot28Actors[1] = (53, 0, 0); Slot28Actors[2] = (56, 0, 0);
+        Slot28Blocks[0] = (106, 122, 10, 2, 2, 0);
+        Slot28Blocks[1] = (423, 335, 10, 64, 64, 0);
+        Slot28Blocks[2] = (435, 271, 10, 16, 16, 0);
+    }
+
+    // Slot 28's particle emitter and the box contact test its block routine uses. Established from the
+    // routines' code (the user's allowed last resort) and written independently.
+    /// <summary>
+    /// One emitter pattern of slot 28's data (a 12-byte entry of the table at 0x80151844): how many particles it starts
+    /// (+0x00) and, for each, a signed (x, y, z) offset in map units from the table of byte triplets at 0x801519E4 that
+    /// its +0x08 indexes. The compiler reads the patterns from the installed slot.
+    /// </summary>
+    public sealed record EmitterPattern(short Count, sbyte[] Offsets);
+
+    /// <summary>
+    /// One of slot 28's three 12-byte emitter entries (0x80151F38). Its in-use byte (+0x00) is
+    /// <see cref="EntryBytes12"/>, which C0123 also clears; here are +0x01 (a timer-like byte, 6 on start), the
+    /// pattern (+0x02), the particle count (+0x04) and the first particle in <see cref="Slot28Particles"/> (+0x08, a
+    /// pointer in retail).
+    /// </summary>
+    public sealed class Slot28Emitter
+    {
+        public byte Byte1, Pattern;
+        public short Count;
+        public int First;
+    }
+
+    /// <summary>One of the 50 particles of slot 28's pool (24 bytes from 0x80152580): a point in map units and the halfwords and bytes the emitter seeds.</summary>
+    public sealed class Slot28Particle
+    {
+        public short X, Y, Z, Word6, Word8, WordC, WordE, Word10, Word12;
+        public byte Byte14, Byte15, Byte16;
+    }
+
+    public const int Slot28PoolSize = 50;
+    public readonly Slot28Emitter[] Slot28Emitters = [new(), new(), new()];
+    public readonly Slot28Particle[] Slot28Particles = MakeSlot28Particles();
+    /// <summary>The emitter's started word (0x80151B3C) and the number of pool particles handed out (0x80151B38).</summary>
+    public int Slot28EmitterStarted, Slot28PoolUsed;
+
+    private static Slot28Particle[] MakeSlot28Particles()
+    {
+        var particles = new Slot28Particle[Slot28PoolSize];
+        for (int i = 0; i < particles.Length; i++) particles[i] = new Slot28Particle();
+        return particles;
+    }
+
+    /// <summary>
+    /// Slot 28's emitter (the routine C0172 calls at 0x801492A4): unless started, starts <paramref name="task"/> in a
+    /// free record, frees the three entries, marks it started and empties the pool (no record free: none of this).
+    /// Then, when the pool has room for the pattern (used + count &lt; 50) and an entry is free, the entry takes the
+    /// pattern, its count and the next <c>count</c> pool particles; each particle starts at the actor's position
+    /// (shifted right by 8, an arithmetic shift) plus its offset, with +0x06 = 5, +0x08 = 20, +0x10 = 128, +0x16 = 128
+    /// and the rest 0.
+    /// </summary>
+    public void StartSlot28Emitter(FieldWorld world, int task, int actor, int pattern, EmitterPattern data)
+    {
+        if (Slot28EmitterStarted == 0 && StartTask(task) >= 0)
+        {
+            Array.Clear(EntryBytes12);
+            Slot28EmitterStarted = 1;
+            Slot28PoolUsed = 0;
+        }
+        if (Slot28PoolUsed + data.Count >= Slot28PoolSize) return;
+        int entry = Array.IndexOf(EntryBytes12, (byte)0);
+        if (entry < 0) return;
+        var at = world.Actor(actor).Position;
+        var emitter = Slot28Emitters[entry];
+        EntryBytes12[entry] = 1; emitter.Byte1 = 6; emitter.Pattern = (byte)pattern; emitter.Count = data.Count; emitter.First = Slot28PoolUsed;
+        Slot28PoolUsed += data.Count;
+        for (int i = 0; i < data.Count; i++)
+        {
+            var particle = Slot28Particles[emitter.First + i];
+            particle.X = (short)((at.X >> 8) + data.Offsets[3 * i]);
+            particle.Y = (short)((at.Y >> 8) + data.Offsets[3 * i + 1]);
+            particle.Z = (short)((at.Z >> 8) + data.Offsets[3 * i + 2]);
+            particle.Word6 = 5; particle.Word8 = 20; particle.WordC = 0; particle.WordE = 0; particle.Word10 = 128; particle.Word12 = 0;
+            particle.Byte14 = 0; particle.Byte15 = 0; particle.Byte16 = 128;
+        }
+    }
+
+    // ---- slot 28: burst handler (0x089bdbf25e3eab32) over R4's Slot28Burst --------------------------------------------
+
+    /// <summary>
+    /// The handler of slot 28's burst (<see cref="StartSlot28Burst"/>), with the record's phase (+4), count (+6) and
+    /// frames (+8). Phase 0: for 11 frames the display's x offset gains the low byte of shake halfword count &amp; 1, then
+    /// phase 1 starts with the shake halfwords -1, 1, -1, 1; phase 1: 6 frames of that shake, then every frame the
+    /// display offset is put back to 0, 0. Every frame each of the 24 particles is drawn as object resource 501 on a
+    /// circle (x and z gain radius/64 times the cosine and sine of 170 × its index), its radius grows by its step and it
+    /// climbs. Then, once the frames have passed 40, the task ends and the started halfword clears; otherwise they count.
+    /// </summary>
+    [FieldTaskHandler("slot28.burst", 0x089bdbf25e3eab32ul)]
+    internal bool Slot28BurstHandler(FieldWorld world, int record)
+    {
+        short phase = RecordWords[record, 2], count = RecordWords[record, 3];
+        if (phase == 0 && count >= 11)
+        {
+            RecordWords[record, 2] = 1; RecordWords[record, 3] = 0;
+            Slot28BurstShake[0] = -1; Slot28BurstShake[1] = 1; Slot28BurstShake[2] = -1; Slot28BurstShake[3] = 1;
+        }
+        else if (phase == 1 && count >= 6) { world.DisplayX = 0; world.DisplayY = 0; }
+        else if (phase is 0 or 1)
+        {
+            world.DisplayX = (sbyte)(world.DisplayX + (sbyte)Slot28BurstShake[count & 1]);
+            RecordWords[record, 3]++;
+        }
+        for (int i = 0; i < Slot28Burst.Length; i++)
+        {
+            var particle = Slot28Burst[i];
+            int angle = i * 170, radius = particle.Radius >> 6;
+            Draws.Add(new TaskObject(Slot35BurstResource, (short)((particle.X >> 6) + (radius * Cosine(angle) >> 12)), (short)(particle.Y >> 6),
+                (short)((particle.Z >> 6) + (radius * Sine(angle) >> 12)), new ScreenColor(particle.Red, particle.Green, particle.Blue)));
+            particle.Radius = (short)(particle.Radius + particle.RadiusStep);
+            particle.Y += particle.Climb;
+        }
+        if (RecordWords[record, 4] >= 41) { Slot28BurstStarted = 0; return false; }
+        RecordWords[record, 4]++;
+        return true;
+    }
+
+    /// <summary>Slot 28's overlay globals: an actor halfword (+0) and eight marks (+10 + 8k).</summary>
+    public short Slot28Actor;
+
+    public readonly short[] Slot28Marks = new short[8];
+
+    /// <summary>
+    /// Slot 28 start(task, actor, unused) (0x4dd9e413c24f4756), 3 sites: the record running the task, or else the first
+    /// free one (which then takes the id at +0 and +14), gets +4..+12 cleared; the eight marks become -1 and the actor is
+    /// stored. With no record the retail routine clears halfwords at address 4, not modelled. Task -2 reads a register
+    /// the routine never set (no retail site passes it); it faults here.
+    /// </summary>
+    public void StartSlot28(int task, int actor)
+    {
+        if (task == -2) throw new InvalidOperationException("slot 28's start with task -2 reads an unset register");
+        int record = FindTask(task);
+        if (record < 0 && (record = StartTask(task)) >= 0) RecordWords[record, 7] = (short)task;
+        Array.Fill(Slot28Marks, (short)-1);
+        Slot28Actor = (short)actor;
+        if (record < 0) return;
+        for (int word = 2; word <= 6; word++) RecordWords[record, word] = 0;
+    }
+
+    /// <summary>
+    /// Reads <paramref name="count"/> halfwords at a script address (expression 0x15) of <paramref name="slot"/>, as the
+    /// routines that take a pointer to slot data do.
+    /// </summary>
+    private static short[] SlotHalfwords(EventSlot slot, int address, int count, string routine)
+    {
+        int offset = EventSlot.OffsetOf((ushort)address);
+        if (offset < EventSlot.ScriptStart || offset + 2 * count > slot.ValidLength)
+            throw new InvalidOperationException($"{routine}: data at {address:X4} lies outside slot {slot.Index}'s valid image");
+        var values = new short[count];
+        for (int i = 0; i < count; i++) values[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[(offset + 2 * i)..]);
+        return values;
+    }
+}

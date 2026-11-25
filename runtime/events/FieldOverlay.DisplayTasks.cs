@@ -4,9 +4,12 @@ using System;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// The display tasks: the two screen shakes. Established by reading their launchers and handlers (the user's allowed
-/// last resort) and written independently.
+/// The display tasks: screen shakes, the name card, colour-table (VRAM) tasks, the scanline tint, pulses, banner strips
+/// and the picture waver. Each was established by reading the launcher's and the handler's code (the user's allowed
+/// last resort) and is written independently.
 /// </summary>
+using System.Buffers.Binary;
+using System.Collections.Generic;
 public sealed partial class FieldOverlay
 {
     // ---- display.shake (C0011) -----------------------------------------------------------------------------------------
@@ -132,4 +135,398 @@ public sealed partial class FieldWorld
     /// field scene shifts the picture by it.
     /// </summary>
     public sbyte DisplayX, DisplayY;
+}
+
+public sealed partial class FieldOverlay
+{
+    /// <summary>
+    /// The level rise handler (0x383dfffc67e8c817; slot 25 task 19, slot 50 task 2): <see cref="EffectLevel"/> (the word
+    /// effect_level sets, which the slot's effect handler draws by) grows by 384; once above 3072 it sets var[0] to 0,
+    /// and once above 4096 the task ends. So the level rises over a few frames and the script, waiting on var[0], resumes
+    /// a frame or two before the end.
+    /// </summary>
+    [FieldTaskHandler("display.level_rise", 0x383dfffc67e8c817ul)]
+    internal bool LevelRiseHandler(FieldWorld world, int record)
+    {
+        EffectLevel += 384;
+        if (EffectLevel > 3072) world.Variables[0] = 0;
+        if (EffectLevel <= 4096) return true;
+        Tasks[record] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// The handler of C0124's task (<see cref="StartSlot124Task"/>; 8 slots), a wavering picture. On its first frame
+    /// (<see cref="Slot124Word0"/> 0) it sets that word and copies the displayed 320 × 224 picture (the frame buffer at
+    /// VRAM y 0, or 224 when <see cref="FieldWorld.HandlerPhase"/> is not 0) to VRAM (<see cref="Slot124A"/>,
+    /// <see cref="Slot124B"/>) (<see cref="PictureCopy"/>). Every frame it then clamps the strength
+    /// (<see cref="Slot124Word2"/>) to 0..4096, takes a width <c>w = (15 × strength + 4096) &gt;&gt; 12</c> (1..16) and
+    /// draws the captured picture back with each of its 224 lines shifted by <c>rand % w - w / 2</c> pixels (the game's
+    /// generator, which is not reproduced: <see cref="FieldWorld.NextRandom"/> stands in) over a black backdrop
+    /// (<see cref="ShiftedPicture"/>); then the strength grows by 96. The task runs until it is stopped.
+    /// </summary>
+    [FieldTaskHandler("display.waver", 0x5c933211b357f921ul)]
+    internal bool WaverHandler(FieldWorld world, int record)
+    {
+        if (Slot124Word0 == 0)
+        {
+            Slot124Word0 = 1;
+            Draws.Add(new PictureCopy((short)(world.HandlerPhase != 0 ? 224 : 0), Slot124A, Slot124B));
+        }
+        Slot124Word2 = (short)Math.Clamp((int)Slot124Word2, 0, 4096);
+        int width = (Slot124Word2 * 15 + 4096) >> 12;
+        var offsets = new sbyte[ShiftedPicture.Lines];
+        for (int line = 0; line < offsets.Length; line++) offsets[line] = (sbyte)(world.NextRandom(32768) % width - width / 2);
+        Draws.Add(new ShiftedPicture(Slot124A, Slot124B, offsets));
+        Slot124Word2 += 96;
+        return true;
+    }
+
+    // ---- slots 32, 46, 47: the CLUT task with two words (0x2e73a42ad92c65e0) ----------------------------------------
+
+    /// <summary>The overlay word after <see cref="ClutTaskWord"/> that this copy of the launcher also clears.</summary>
+    public int ClutTaskWord4;
+
+    /// <summary>
+    /// vram_copy_task with two words (task, a, row) (slots 32, 46 and 47, 6 sites, row 4): <see cref="StartClutTask"/>,
+    /// and when it starts the task also clears <see cref="ClutTaskWord4"/>. Its code is C0041's with a second cleared
+    /// word; the caller marks the colour table the same way.
+    /// </summary>
+    public int StartClutTaskTwoWords(FieldWorld world, int task, int a, int row)
+    {
+        int record = StartClutTask(world, task, a, row);
+        if (record >= 0) ClutTaskWord4 = 0;
+        return record;
+    }
+
+    /// <summary>
+    /// The red screen handler (fingerprint 0x653f99c245c75c75; slots 96, 99 and 104, ids 4 and 5): every frame an opaque
+    /// flat quadrilateral (GP0 0x28) of colour (255, 0, 0) covering the field picture, (0, 0) to (320, 224), linked into
+    /// ordering-table entry 600. It never ends its task.
+    /// </summary>
+    [FieldTaskHandler("display.red_screen", 0x653f99c245c75c75ul)]
+    internal bool RedScreenHandler(FieldWorld world, int record)
+    {
+        Draws.Add(new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 320, 224, new ScreenColor(255, 0, 0), null));
+        return true;
+    }
+
+    // ---- pulse (0xb5fcc2c6cf63c873, handler 0xfdc6e3b8b17e4d86) --------------------------------------------------------
+
+    /// <summary>The pulse task's phase in 4096ths of a turn (an overlay halfword).</summary>
+    public short PulsePhase;
+
+    /// <summary>
+    /// pulse_toggle(task) (0xb5fcc2c6cf63c873, slots 10, 17 and 49): stops the task if it runs and puts
+    /// <see cref="FieldWorld.Level9C"/> back to 128; otherwise starts it (when a record is free) with the phase at 0. In
+    /// slot 17 the same launcher starts another handler (task 11), whose word the phase is.
+    /// </summary>
+    public void TogglePulse(FieldWorld world, int task)
+    {
+        int running = FindTask(task);
+        if (running >= 0) { Tasks[running] = 0; world.Level9C = 128; return; }
+        if (StartTask(task) >= 0) PulsePhase = 0;
+    }
+
+    /// <summary>
+    /// The pulse handler (slots 10 and 49): <see cref="FieldWorld.Level9C"/> = 128 + 127·|sin(phase)| / 4096 (rounded
+    /// toward zero), then the phase grows by 96. It runs until it is stopped.
+    /// </summary>
+    [FieldTaskHandler("display.pulse", 0xfdc6e3b8b17e4d86ul)]
+    internal bool PulseHandler(FieldWorld world, int record)
+    {
+        world.Level9C = (short)(Math.Abs(Sine(PulsePhase)) * 127 / 4096 + 128);
+        PulsePhase = (short)(PulsePhase + 96);
+        return true;
+    }
+
+    // ---- name card -----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The name card's overlay globals: <see cref="Phase"/> (0 revealing, 1 hiding), <see cref="Hold"/> frames, the
+    /// strip's <see cref="Left"/> and <see cref="Right"/> texture columns, its <see cref="Top"/> and <see cref="X"/>
+    /// screen offset, and the <see cref="Picture"/> that selects its texture page and palette.
+    /// </summary>
+    public sealed class NameCardState
+    {
+        public short Phase, Hold, Left, Right, Top, X, Picture;
+    }
+
+    public readonly NameCardState NameCard = new();
+
+    /// <summary>The story flag that, when set, keeps the name card from starting.</summary>
+    public const int NameCardFlag = 1017;
+
+    /// <summary>
+    /// The name card launcher's behaviour (its own fingerprint, 0x6fcc76795a40639c in slot 6, is bound outside
+    /// bound elsewhere; this is the state it leaves): unless flag 1017 is set or the task runs, starts the task with phase 0,
+    /// hold 0, columns 0..1, top 88, x 32 and the picture.
+    /// </summary>
+    public void StartNameCard(FieldWorld world, int task, int picture)
+    {
+        if (world.Flags[NameCardFlag] != 0 || FindTask(task) >= 0 || StartTask(task) < 0) return;
+        NameCard.Phase = 0; NameCard.Hold = 0; NameCard.Left = 0; NameCard.Right = 1; NameCard.Top = 88; NameCard.X = 32;
+        NameCard.Picture = (short)picture;
+    }
+
+    /// <summary>
+    /// The name card handler, in 76 slots: a 4-bit texture strip 48 rows high, columns <see cref="NameCardState.Left"/>
+    /// to <see cref="NameCardState.Right"/> of texture page x = (picture + 5) &amp; 15 (page y 0), palette row 480 +
+    /// picture, drawn at (X + column, Top) with additive blending (rule 1) and colour 0x80. A 24-column gouraud strip
+    /// fades its moving edge: from 0x80 to black past the right edge while revealing, from black to 0x80 before the
+    /// left edge while hiding. Each frame after drawing: revealing, the right column grows by 3 until it reaches 225,
+    /// then 31 frames hold, then phase 1 starts with the left column at 30; hiding, the left column grows by 6 until it
+    /// reaches 251, and then the task ends.
+    /// </summary>
+    /// <remarks>Script context: slot 6 +0x9DFB and +0x9EA3 start it with picture 6 as a room is entered; the strip
+    /// appearing left to right, holding about a second and wiping away matches an area-name caption.</remarks>
+    [FieldTaskHandler("display.name_card", 0x5d5b1e1019f17ccful)]
+    internal bool NameCardHandler(FieldWorld world, int record)
+    {
+        var card = NameCard;
+        ushort page = (ushort)(((card.Picture + 5) & 0xF) | 0x20);
+        ushort clut = (ushort)((ushort)(card.Picture + 480) << 6);
+        short left = (short)(card.Left + card.X), right = (short)(card.Right + card.X), top = card.Top, bottom = (short)(card.Top + 48);
+        byte u0 = (byte)card.Left, u1 = (byte)card.Right;
+        const byte Lit = 0x80;
+        OverlayQuad edge = card.Phase == 0
+            ? new(new(right, top, u1, 0, Lit, Lit, Lit), new((short)(right + 24), top, (byte)(u1 + 24), 0, 0, 0, 0),
+                  new(right, bottom, u1, 48, Lit, Lit, Lit), new((short)(right + 24), bottom, (byte)(u1 + 24), 48, 0, 0, 0), page, clut, true)
+            : new(new((short)(left - 24), top, (byte)(u0 - 24), 0, 0, 0, 0), new(left, top, u0, 0, Lit, Lit, Lit),
+                  new((short)(left - 24), bottom, (byte)(u0 - 24), 48, 0, 0, 0), new(left, bottom, u0, 48, Lit, Lit, Lit), page, clut, true);
+        Draws.Add(edge);
+        Draws.Add(new OverlayQuad(new(left, top, u0, 0, Lit, Lit, Lit), new(right, top, u1, 0, Lit, Lit, Lit),
+            new(left, bottom, u0, 48, Lit, Lit, Lit), new(right, bottom, u1, 48, Lit, Lit, Lit), page, clut, false));
+
+        if (card.Phase == 0)
+        {
+            if (card.Right < 225) card.Right += 3;
+            else if (card.Hold < 31) card.Hold++;
+            else { card.Phase = 1; card.Hold = 0; card.Left = 30; }
+        }
+        else if (card.Phase == 1)
+        {
+            if (card.Left < 251) card.Left += 6;
+            else { card.Phase = 2; Tasks[record] = 0; return false; }
+        }
+        return true;
+    }
+
+    // ---- palette mask and actor pulse (slot 31) ------------------------------------------------------------------------
+
+    /// <summary>
+    /// The actor whose model colour the shimmer task (handler 0x242850d890400844) pulses, -1 for none, and its phase (an
+    /// overlay halfword pair; the actor at slot 31's 0x80157A94). Slot 31's pick routine (<see cref="PickActor"/>) sets
+    /// the actor and palette_mask_toggle resets it; both routines store that address. The value at load lies past the
+    /// slot's valid data and is not established; it is taken as none.
+    /// </summary>
+    public short ShimmerActor = -1, ShimmerPhase;
+
+    /// <summary>The palette rows palette_mask_toggle changes: x 0..255 of VRAM rows 480..484.</summary>
+    public static readonly ClutEdit PulsePalettes = new(0, 480, 256, 5, ClutOperation.KeepSemiTransparent);
+
+    /// <summary>
+    /// palette_mask_toggle(task), slot 31 (26 sites, all task 18): stops the task if it runs and returns false;
+    /// otherwise starts it (none free: the id is not written, the rest still happens), sets <see cref="ShimmerActor"/> to
+    /// -1 and <see cref="ShimmerPhase"/> to 0, and returns true: the caller then masks <see cref="PulsePalettes"/>.
+    /// </summary>
+    public bool TogglePalettePulse(int task)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return false; }
+        StartTask(task);
+        ShimmerActor = -1; ShimmerPhase = 0;
+        return true;
+    }
+
+    // ---- task.level ---------------------------------------------------------------------------------------------------
+
+    /// <summary>The level task's globals: the direction it was started with (16 bits) and the level, 4096 or 0.</summary>
+    public short LevelDirection, Level;
+
+    /// <summary>
+    /// task_level(task, direction), 27 reached sites in 19 slots: toggles the task; starting stores the direction and
+    /// the level 4096 for a non-zero direction (0 otherwise), and sets completion bit 1. The slot's own handler runs
+    /// the effect (each slot links a different one).
+    /// </summary>
+    public void StartLevelTask(int task, int direction)
+    {
+        if (ToggleTask(task) < 0) return;
+        LevelDirection = (short)direction;
+        Level = (short)((short)direction != 0 ? 4096 : 0);
+        SetBit(1);
+    }
+
+    // ---- display.scanline_tint ----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// An overlay global word that effect_level sets and the slot's effect handler reads (slot 7: the scanline tint;
+    /// other slots link other handlers that read their own copy). Scripts set 0..4096.
+    /// </summary>
+    public int EffectLevel;
+
+    /// <summary>
+    /// The slot 7 scanline tint handler, drawn every frame until the task is stopped: a full-screen 320 × 224 rectangle
+    /// of green <c>(level * 128) &gt;&gt; 12</c> blended by addition, then 112 one-pixel lines from x 0 to 320 on every
+    /// even line 0..222 of green <c>(level * 64) &gt;&gt; 12</c> blended by subtraction. The colour is written as
+    /// <c>(v &gt;&gt; 12) &lt;&lt; 8</c>, so a value past 255 carries into blue. The drawing order is the order the
+    /// primitives sit in the ordering table: each is put at the head of the same list, so the last linked draws first.
+    /// </summary>
+    [FieldTaskHandler("display.scanline_tint", 0xd7097c498a793627ul)]
+    internal bool ScanlineTintHandler(FieldWorld world, int record)
+    {
+        var drawing = Draws;
+        drawing.Add(new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 320, 224, Colour(EffectLevel << 7), ScreenBlend.Add));
+        var line = Colour(EffectLevel << 6);
+        for (short y = 222; y >= 0; y -= 2) drawing.Add(new TaskPrimitive(TaskPrimitiveKind.Line, 0, y, 320, y, line, ScreenBlend.Subtract));
+        return true;
+
+        static ScreenColor Colour(int scaled)
+        {
+            int word = (scaled >> 12) << 8;
+            return new ScreenColor((byte)word, (byte)(word >> 8), (byte)(word >> 16));
+        }
+    }
+
+    // ---- display.clut_task (C0041) -------------------------------------------------------------------------------------
+
+
+    /// <summary>An overlay word the CLUT launcher clears when it starts its task (its handler's own; meaning not established).</summary>
+    public int ClutTaskWord;
+
+    /// <summary>
+    /// vram_copy_task(task, a, row) (C0041, 66 sites): stops the task when it runs and returns -1. Otherwise starts it in
+    /// a free record (none: -1), sets var[0] to 0, stores the arguments and a counter of 0 in the record, clears
+    /// <see cref="ClutTaskWord"/> and returns the record; the caller then marks the colour table at VRAM row 480 + row
+    /// semi-transparent (<see cref="ClutEdit"/>).
+    /// </summary>
+    public int StartClutTask(FieldWorld world, int task, int a, int row)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return -1; }
+        int record = StartTask(task);
+        if (record < 0) return -1;
+        world.Variables[0] = 0;
+        RecordWords[record, 2] = (short)a; RecordWords[record, 3] = (short)row; RecordWords[record, 4] = 0;
+        ClutTaskWord = 0;
+        return record;
+    }
+
+    // ---- slot 38: horizontal shake (C0101) -----------------------------------------------------------------------------
+
+
+    /// <summary>
+    /// C0101(task, amplitude) (slot 38, 20 sites, amplitudes 1..4): when the task runs, stops it and puts the display's x
+    /// offset (<see cref="FieldWorld.DisplayX"/>) back to 0. Otherwise starts it in the first free record and stores the
+    /// amplitude there (with no free record the retail routine writes past the table; that is rejected here).
+    /// </summary>
+    public void StartHorizontalShake(FieldWorld world, int task, int amplitude)
+    {
+        int record = ToggleHorizontalShake(world, task);
+        if (record < 0) return;
+        RecordWords[record, 5] = (short)amplitude;
+    }
+
+    /// <summary>
+    /// C0167(task) (slot 36, 10 sites), and the first half of C0101: when the task runs, stops it, puts
+    /// <see cref="FieldWorld.DisplayX"/> back to 0 and returns -1; otherwise starts it in the first free record and
+    /// returns it. With no free record C0167 does nothing, while C0101 writes past the table (rejected here).
+    /// </summary>
+    public int ToggleHorizontalShake(FieldWorld world, int task, bool rejectFull = true)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; world.DisplayX = 0; return -1; }
+        int record = StartTask(task);
+        if (record < 0 && rejectFull) throw new InvalidOperationException("C0101 found no free task record; the retail routine writes past the table");
+        return record;
+    }
+
+    // ---- slot 1: banner strips (C0171) ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One of the 29 12-byte strips of C0171: x (+0x00, 8 pixels apart), two halfwords cleared on start (+0x02, +0x06),
+    /// a copy of x (+0x04) and two colour-table words (+0x08, +0x0A) of the form 0x120 | n.
+    /// </summary>
+    public sealed class Strip
+    {
+        public short X, Word2, X4, Word6, ClutA, ClutB;
+    }
+
+    public const int StripCount = 29;
+    public readonly Strip[] Strips = CreateStrips();
+    private static Strip[] CreateStrips() { var strips = new Strip[StripCount]; for (int i = 0; i < StripCount; i++) strips[i] = new(); return strips; }
+
+    /// <summary>C0171's two keyframes of nine halfwords (+0x00 and +0x18 of its block), each with a present mark and a word cleared on load.</summary>
+    public readonly short[] StripKeyA = new short[9], StripKeyB = new short[9];
+    public short StripKeyAPresent, StripKeyBPresent;
+    public int StripKeyAWord, StripKeyBWord;
+    /// <summary>C0171's colour bytes (+0x30..+0x32) and its value (+0x34).</summary>
+    public byte StripRed, StripGreen, StripBlue;
+    public int StripValue;
+
+    /// <summary>
+    /// C0171(task, keyA, keyB, red, green, blue, value) (slot 1, 10 sites): stops the task when it runs. Otherwise, when
+    /// a record is free, starts it and resets the 29 strips (x = 8i, colour tables 0x120 | ((value + 5) &amp; 15) and
+    /// 0x120 | ((value + 9) &amp; 15)), stores the colour and value, and loads each keyframe from nine halfwords at the
+    /// script address given (expression 0x15) in <paramref name="slot"/>, marking it present; an address of 0 marks it
+    /// absent.
+    /// </summary>
+    public void StartStrips(EventSlot slot, int task, int keyA, int keyB, int red, int green, int blue, int value)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        short clutA = (short)(((value + 5) & 15) | 0x120), clutB = (short)(((value + 9) & 15) | 0x120);
+        for (int i = 0; i < StripCount; i++)
+        {
+            var strip = Strips[i];
+            strip.X = strip.X4 = (short)(i * 8); strip.Word2 = strip.Word6 = 0; strip.ClutA = clutA; strip.ClutB = clutB;
+        }
+        StripRed = (byte)red; StripGreen = (byte)green; StripBlue = (byte)blue; StripValue = value;
+        StripKeyAPresent = Load(StripKeyA, keyA); StripKeyAWord = 0;
+        StripKeyBPresent = Load(StripKeyB, keyB); StripKeyBWord = 0;
+
+        short Load(short[] key, int address)
+        {
+            if (address == 0) return 0;
+            int offset = EventSlot.OffsetOf((ushort)address);
+            if (offset < EventSlot.ScriptStart || offset + 18 > slot.ValidLength)
+                throw new InvalidOperationException($"C0171 keyframe {address:X4} lies outside slot {slot.Index}'s valid image");
+            for (int i = 0; i < key.Length; i++) key[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[(offset + 2 * i)..]);
+            return 1;
+        }
+    }
+
+    // ---- C0124 (3 copies) ----------------------------------------------------------------------------------------------
+
+    /// <summary>The block of C0124's task: two halfwords cleared on start and its two values.</summary>
+    public short Slot124Word0, Slot124Word2, Slot124A, Slot124B;
+
+    /// <summary>
+    /// C0124(task, a, b) (3 copies, 6 sites, always (task, 320, 256)): stops the task when it runs. Otherwise, when a
+    /// record is free, starts it, stores the values and clears story flag 1845.
+    /// </summary>
+    public void StartSlot124Task(FieldWorld world, int task, int a, int b)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot124Word0 = 0; Slot124Word2 = 0; Slot124A = (short)a; Slot124B = (short)b;
+        world.Flags[1845] = 0;
+    }
+
+    /// <summary>
+    /// The handler of C0101's task (slot 38): adds the record's amplitude (+0x0A) times -1 when
+    /// <see cref="FieldWorld.HandlerPhase"/> is 0, or +1 when it is 1, to the display's x offset (a byte, wrapping); the
+    /// task runs until C0101 stops it. Established from the handler's code (the user's allowed last resort): it indexes
+    /// a two-entry table {-1, 1} on its stack with the dispatcher's third argument; any other value reads past the table
+    /// and is rejected here.
+    /// </summary>
+    [FieldTaskHandler("display.shake_x", 0xa288b0321934044aul)]
+    internal bool HorizontalShakeHandler(FieldWorld world, int record)
+    {
+        int sign = world.HandlerPhase switch
+        {
+            0 => -1,
+            1 => 1,
+            _ => throw new InvalidOperationException($"the slot 38 shake handler indexes {{-1, 1}} with {world.HandlerPhase}"),
+        };
+        world.DisplayX = (sbyte)(world.DisplayX + sign * RecordWords[record, 5]);
+        return true;
+    }
 }
