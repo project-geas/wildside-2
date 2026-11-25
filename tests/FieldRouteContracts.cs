@@ -74,6 +74,7 @@ public partial class FieldRouteContracts : Node
             AddChild(scene);
             var host = scene.Host;
             host.Manual = true;
+            host.OutputSize = new Vector2I(640, 480);  // the pixel checks compare the original 640 by 480 picture
             BattleRequest? battle = null;
             host.BattleRequested += request => battle ??= request;
             scene.Begin(content.Prologues[(int)Protagonist.Ashley]);
@@ -810,7 +811,7 @@ public partial class FieldRouteContracts : Node
     private async System.Threading.Tasks.Task<Image> Grab(FieldHost host)
     {
         for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var image = host.Screen.GetTexture().GetImage();
+        var image = host.Picture();
         if (host.Screen.UseHdr2D)
         {
             image.Convert(Image.Format.Rgbaf);

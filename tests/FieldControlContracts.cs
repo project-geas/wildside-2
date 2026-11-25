@@ -51,6 +51,7 @@ public partial class FieldControlContracts : Node
             AddChild(scene);
             var host = scene.Host;
             host.Manual = true;
+            host.OutputSize = new Vector2I(640, 480);  // the pixel checks compare the original 640 by 480 picture
             scene.Begin(content.Prologues[(int)Protagonist.Ashley]);
             ToControl(scene);
             var world = host.World;
@@ -139,6 +140,7 @@ public partial class FieldControlContracts : Node
             Expect(host.HasControl && backZ == 11 * 4 && leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 0 },
                 $"record 1 walks Ashley 12 game frames back up the corridor, facing the room ({backZ} units, {leader.Facing})");
             await Scenes(host);
+            await Widescreen(host);
             GD.Print($"CONTROL_CONTRACTS_OK: {_checks} checks; field 7 under the pad: walking, the dash, the walls, the corridor's touch area with its refusal, "
                 + "every talk (Musketeers 60, 61 with both answers, 63's three lines, the Health Official's rest) and the ledge lesson");
             GetTree().Quit(0);
@@ -395,12 +397,35 @@ public partial class FieldControlContracts : Node
         throw new InvalidOperationException($"the player never took control (slot {host.Slot.Index}, frame {host.Frames})");
     }
 
+    /// <summary>
+    /// The field at a 16:9 output: the 3D picture fills it, and the original 640 by 480 layout (sprites, windows) stands
+    /// in a centred 4:3 area at 1.5 times its size; the picture of that area is still the 640 by 480 picture.
+    /// </summary>
+    private async System.Threading.Tasks.Task Widescreen(FieldHost host)
+    {
+        host.OutputSize = new Vector2I(1280, 720);
+        for (int i = 0; i < 4; i++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+        Expect(host.Screen.Size == new Vector2I(1280, 720) && host.ViewSize == new Vector2(1280, 720)
+            && Mathf.IsEqualApprox(host.LayoutScale, 1.5f) && host.LayoutOrigin.IsEqualApprox(new Vector2(160, 0)),
+            $"a 1280 by 720 output renders the field at its size with the layout 1.5 times in a centred 4:3 area ({host.Screen.Size}, {host.ViewSize}, {host.LayoutScale}, {host.LayoutOrigin})");
+        Expect(host.Picture().GetSize() == new Vector2I(640, 480), "the layout's picture is still 640 by 480");
+        if (_capture.Length > 0)
+        {
+            var image = host.Screen.GetTexture().GetImage();
+            image.Convert(Image.Format.Rgba8);
+            System.IO.Directory.CreateDirectory(_capture);
+            image.SavePng(System.IO.Path.Combine(_capture, "control_widescreen.png"));
+        }
+        GD.Print("CONTROL_WIDESCREEN: the field fills a 1280 by 720 output, its layout 1.5 times in the centre");
+        host.OutputSize = new Vector2I(640, 480);
+    }
+
     private async System.Threading.Tasks.Task Save(FieldHost host, string name)
     {
         if (_capture.Length == 0) return;
         System.IO.Directory.CreateDirectory(_capture);
         for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var image = host.Screen.GetTexture().GetImage();
+        var image = host.Picture();
         image.Convert(Image.Format.Rgba8);
         string path = System.IO.Path.Combine(_capture, name + ".png");
         image.SavePng(path);

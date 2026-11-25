@@ -101,6 +101,7 @@ public partial class FieldContracts : Node
         var scene = new FieldScene();
         AddChild(scene);
         scene.Host.Manual = true;
+        scene.Host.OutputSize = new Vector2I(640, 480);  // the pixel checks compare the original 640 by 480 picture
         scene.Host.SlotEntered += slot => _timeline.Add((scene.Host.Frames, $"slot {slot}", -1, -1));
         scene.Host.BattleRequested += battle => _timeline.Add((scene.Host.Frames, $"battle {battle.Formation}", -1, -1));
         scene.Host.Framed += () =>
@@ -430,7 +431,7 @@ public partial class FieldContracts : Node
     private async System.Threading.Tasks.Task<Image> Grab(FieldHost host)
     {
         for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var image = host.Screen.GetTexture().GetImage();
+        var image = host.Picture();
         if (host.Screen.UseHdr2D)
         {
             image.Convert(Image.Format.Rgbaf);

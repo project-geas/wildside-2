@@ -46,7 +46,9 @@ namespace Wol.Games.Wild2.Scenes.Field;
 public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCommand>
 {
     private SubViewport _screen = null!, _view = null!;
-    private Node2D _field = null!, _actorLayer = null!;
+    private Node2D _field = null!, _actorLayer = null!, _world = null!, _hud = null!, _windows = null!;
+    private ColorRect _backdrop = null!;
+    private TextureRect _viewRect = null!;
     private TaskDrawLayer _fieldDraws = null!, _draws = null!;
     private ColorRect _fade = null!;
     private TextureRect _capture = null!;
@@ -80,6 +82,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public EncounterSignView Sign { get; private set; } = null!;
     /// <summary>The composed 640 by 480 screen.</summary>
     public SubViewport Screen => _screen;
+    /// <summary>The windows' layer, in the original screen's 640 by 480 layout (the name entry screen goes here).</summary>
+    public Node2D Windows => _windows;
     public MessageWindow Messages { get; private set; } = null!;
     public FieldWorld World { get; private set; } = null!;
     public EventSlot Slot { get; private set; } = null!;
@@ -111,41 +115,104 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
+        // The picture is rendered at the output's resolution (Layout) and fills the host whatever its aspect ratio.
         _screen = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
-        var frame = new AspectRatioContainer { Ratio = 4f / 3f, StretchMode = AspectRatioContainer.StretchModeEnum.Fit, AnchorRight = 1, AnchorBottom = 1 };
-        AddChild(frame);
-        frame.AddChild(new TextureRect
+        AddChild(new TextureRect
         {
-            Texture = _screen.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            Texture = _screen.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, AnchorRight = 1, AnchorBottom = 1,
             StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear,
         });
-        _screen.AddChild(new ColorRect { Color = Colors.Black, Size = new Vector2(640, 480) });
+        _backdrop = new ColorRect { Color = Colors.Black };
+        _screen.AddChild(_backdrop);
         _view = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, OwnWorld3D = true };
         _screen.AddChild(_view);
+        // The field: the 3D picture over the whole output, and the 2D placed in it (task draws, sprites, the encounter
+        // sign) in the original screen's layout (_world), all shifted by the display offset and tinted with the room.
         _field = new Node2D();
         _screen.AddChild(_field);
-        _field.AddChild(new TextureRect { Texture = _view.GetTexture(), Size = new Vector2(640, 480) });
+        _viewRect = new TextureRect { Texture = _view.GetTexture() };
+        _field.AddChild(_viewRect);
+        _world = new Node2D();
+        _field.AddChild(_world);
         _fieldDraws = new TaskDrawLayer(this, projected: true);
-        _field.AddChild(_fieldDraws);
+        _world.AddChild(_fieldDraws);
         _actorLayer = new Node2D { Scale = new Vector2(2, 2), TextureFilter = TextureFilterEnum.Nearest };
-        _field.AddChild(_actorLayer);
+        _world.AddChild(_actorLayer);
         Sign = new EncounterSignView();
-        _field.AddChild(Sign);
+        _world.AddChild(Sign);
+        // Over the field: the screen draws, the gem, the captured picture and the windows in the original layout (_hud),
+        // and the fades over the whole output.
+        _hud = new Node2D();
+        _screen.AddChild(_hud);
         _draws = new TaskDrawLayer(this, projected: false);
-        _screen.AddChild(_draws);
+        _hud.AddChild(_draws);
         Gem = new ControlGem();
-        _screen.AddChild(Gem);
-        _fade = new ColorRect { Size = new Vector2(640, 480), Visible = false, Material = new CanvasItemMaterial() };
+        _hud.AddChild(Gem);
+        _fade = new ColorRect { Visible = false, Material = new CanvasItemMaterial() };
         _screen.AddChild(_fade);
         _capture = new TextureRect { Visible = false, TextureFilter = TextureFilterEnum.Nearest };
-        _screen.AddChild(_capture);
-        _transitionFade = new ColorRect { Size = new Vector2(640, 480), Visible = false, Color = Colors.Black,
+        _hud.AddChild(_capture);
+        _transitionFade = new ColorRect { Visible = false, Color = Colors.Black,
             Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub } };
         _screen.AddChild(_transitionFade);
+        _windows = new Node2D();
+        _screen.AddChild(_windows);
         Messages = new MessageWindow();
-        _screen.AddChild(Messages);
+        _windows.AddChild(Messages);
+        Layout();
     }
+
+    /// <summary>
+    /// The output's size: <see cref="OutputSize"/> when set (the pixel checks pin 640 by 480), otherwise the window's
+    /// pixel size times the render scale the player chose (DisplaySettings).
+    /// </summary>
+    public Vector2I Output
+    {
+        get
+        {
+            if (OutputSize is { } fixedSize) return fixedSize;
+            var window = GetWindow().Size;
+            float scale = GetNodeOrNull<Wol.Engine.Display.DisplaySettings>("/root/DisplaySettings")?.RenderScale ?? 1f;
+            return new Vector2I(Math.Max(1, (int)(window.X * scale)), Math.Max(1, (int)(window.Y * scale)));
+        }
+    }
+
+    /// <summary>A fixed output size instead of the window's (null: follow the window).</summary>
+    public Vector2I? OutputSize { get; set; }
+
+    /// <summary>The original screen's 640 by 480 area in the output: its top-left and its scale (a 4:3 area as large as
+    /// fits, centred).</summary>
+    public Vector2 LayoutOrigin { get; private set; }
+    public float LayoutScale { get; private set; } = 1;
+
+    /// <summary>Sizes the picture to the output and places the original screen's layout in it.</summary>
+    private void Layout()
+    {
+        var output = Output;
+        if (_screen.Size != output) { _screen.Size = output; _view.Size = output; }
+        var size = new Vector2(output.X, output.Y);
+        _backdrop.Size = size; _viewRect.Size = size; _fade.Size = size; _transitionFade.Size = size;
+        LayoutScale = Math.Min(output.X / 640f, output.Y / 480f);
+        LayoutOrigin = (size - new Vector2(640, 480) * LayoutScale) / 2;
+        _world.Position = LayoutOrigin; _world.Scale = new Vector2(LayoutScale, LayoutScale);
+        _hud.Position = LayoutOrigin; _hud.Scale = new Vector2(LayoutScale, LayoutScale);
+        _windows.Position = LayoutOrigin; _windows.Scale = new Vector2(LayoutScale, LayoutScale);
+    }
+
+    /// <summary>The original screen's 640 by 480 area of the picture as an image (for the checks).</summary>
+    public Image Picture()
+    {
+        var image = _screen.GetTexture().GetImage();
+        var area = new Rect2I((Vector2I)LayoutOrigin.Round(), (Vector2I)(new Vector2(640, 480) * LayoutScale).Round());
+        if (area.Position != Vector2I.Zero || area.Size != image.GetSize()) image = image.GetRegion(area);
+        if (image.GetSize() != new Vector2I(640, 480)) image.Resize(640, 480, Image.Interpolation.Bilinear);
+        return image;
+    }
+
+    /// <summary>The 3D picture's top-left in the output (it moves with the display offset) and its size.</summary>
+    public Vector2 ViewOrigin => _field.Position;
+    public Vector2 ViewSize => _viewRect.Size;
 
     /// <summary>Plugs in the room, actor, camera and (optional) sound nodes' seams. Call before <see cref="Load"/>.</summary>
     public void Attach(IFieldRoom room, IFieldActors actors, IFieldCamera camera, IFieldSound? sound)

@@ -39,7 +39,7 @@ public partial class ActorSprite : Node2D
     private static readonly Shader?[] Shaders = new Shader?[5];
     private Texture2D? _depth;
     private float _distance, _rise;
-    private Vector2 _origin;
+    private Vector2 _origin, _viewSize = new(640, 480);
 
     /// <summary>How far, in field units, the room may stand in front of a sprite's foot point and still not hide it: a
     /// sprite's floor and the ground at its feet stand about as near as its foot point.</summary>
@@ -66,11 +66,12 @@ public partial class ActorSprite : Node2D
     /// Hides the sprite's texels behind the room: <paramref name="depth"/> is the room's depth picture (null: none),
     /// <paramref name="distance"/> the foot point's camera distance in field units, <paramref name="rise"/> how that
     /// distance changes for each canvas pixel up the sprite (the sprite stands upright, so with the camera looking down
-    /// its upper texels are nearer) and <paramref name="origin"/> the room picture's top-left on this canvas.
+    /// its upper texels are nearer), <paramref name="origin"/> the room picture's top-left on this canvas and
+    /// <paramref name="viewSize"/> its size there.
     /// </summary>
-    public void Occlude(Texture2D? depth, float distance, float rise, Vector2 origin)
+    public void Occlude(Texture2D? depth, float distance, float rise, Vector2 origin, Vector2 viewSize)
     {
-        _depth = depth; _distance = distance; _rise = rise; _origin = origin;
+        _depth = depth; _distance = distance; _rise = rise; _origin = origin; _viewSize = viewSize;
         for (int i = 0; i < _materials.Length; i++) if (_materials[i] is { } material) Apply(material);
         if (depth != null && Material == null) Material = MaterialOf(-1);
     }
@@ -83,6 +84,7 @@ public partial class ActorSprite : Node2D
         material.SetShaderParameter("rise", _rise);
         material.SetShaderParameter("anchor_y", GlobalPosition.Y);
         material.SetShaderParameter("origin", _origin);
+        material.SetShaderParameter("view_size", _viewSize);
     }
 
     /// <summary>This sprite's material for blend rule <paramref name="rule"/> (-1: the opaque texels).</summary>
@@ -100,6 +102,7 @@ public partial class ActorSprite : Node2D
                 uniform float rise;
                 uniform float anchor_y;
                 uniform vec2 origin;
+                uniform vec2 view_size;
                 varying vec2 at;
                 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
                 void fragment()
@@ -107,7 +110,7 @@ public partial class ActorSprite : Node2D
                     // COLOR arrives as the texel times the vertex colour, as the default canvas shader draws it.
                     if (occluded)
                     {
-                        vec4 d = texture(room_depth, (at - origin) / vec2(640.0, 480.0));
+                        vec4 d = texture(room_depth, (at - origin) / view_size);
                         float near = (d.r * 255.0 + d.g) / 255.0;
                         if (near > 0.0 && (1.0 - near) * {{Wol.Games.Wild2.Runtime.Field.FieldRoomView.DepthRange:0.0}} < distance + (anchor_y - at.y) * rise - {{DepthBias:0.0}}) discard;
                     }

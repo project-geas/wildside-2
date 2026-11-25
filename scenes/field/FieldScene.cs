@@ -45,9 +45,10 @@ public partial class FieldScene : Control
         Host.Stage.AddChild(Camera);
         Camera.Current = true;
         Actors = new FieldActors { RoomDepth = Room.Depth };
+        Actors.RoomPicture = () => (Host.ViewOrigin, Host.ViewSize);
         Host.ActorLayer.AddChild(Actors);
         NameEntry = new NameEntryScreen();
-        Host.Screen.AddChild(NameEntry);
+        Host.Windows.AddChild(NameEntry);
         Driver = new SoundDriver { Name = "Sound" };
         AddChild(Driver);
         Driver.Boot(_content.Executable);
