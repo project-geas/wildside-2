@@ -52,10 +52,10 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     public void EditClut(in ClutEdit edit) { }
 
     /// <summary>
-    /// The ground height under a point. The room's collision is not decoded yet, so the point's own height is
-    /// returned: a script that settles an actor on the ground leaves it where it stands.
+    /// The ground height under a point (service-table entry 0x58): the room's collision with the mode as its reach
+    /// (<see cref="RoomCollision.Ground(int, int, int, int)"/>); where there is no ground, the point's own height.
     /// </summary>
-    public int GroundHeight(int x, int y, int z, int mode) => y;
+    public int GroundHeight(int x, int y, int z, int mode) => Room?.Collision?.Ground(x, y, z, System.Math.Abs(mode)) ?? y;
 
     /// <summary>A field-space point in this node's space.</summary>
     public static Vector3 Place(float x, float y, float z) => new Vector3(x, -y, -z) * UnitScale;

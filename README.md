@@ -222,7 +222,15 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
 - `FieldRoom` is the one reader of a room: its sections, header, video memory slots and `FieldVram` (colour rows and
   LZSS pages), motion banks 0–4 (sections 4–8, see "Field actors"), models (section 17, `RoomModels`) and mesh.
 - `RoomMesh`: section 19, a grid of 128-unit cells of GPU polygon records (four vertex indices, colours, texture
-  coordinates with the colour table and texture page).
+  coordinates with the colour table and texture page). Each primitive carries a collision attribute, the halfword
+  after its third texture coordinate (0x4000 for untextured ones); bit 0x40 takes it out of the collision.
+- `RoomCollision`: the room's collision is its mesh (no section holds other collision data). The ground under a
+  point is the highest collidable face over it in the x–z plane (the stored winding seen from above) that is not
+  wholly more than the reach above the point; no face within reach is a wall. These rules are the executable's ground
+  query (service-table entry 0x58, the user's allowed last resort); 104 of the 106 rooms' header start points stand
+  on it. The untextured flat "marker" faces are collision faces (wall tops, ledges).
+- `RoomMarker`: section 3, the marker table (resource 203): (x, y, z, record) entries placing the slot's P2 records
+  in the room (field 7: the Musketeers 60–63, the four ways out 1, 2, 4, 6, the six brazier flames 112).
 - `runtime/field/FieldRoomView.cs` draws a room: one VRAM texture, a shader (`FieldRoom.gdshaderinc`) that samples it
   as the GPU does (4- and 8-bit colour tables, 15-bit texels, colour 0 transparent, texture times colour / 128, the
   four semi-transparency modes on texels with bit 15), back faces culled. Opaque untextured flat primitives are taken
@@ -235,6 +243,36 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
 godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation
 # A room through the room view and camera rig, saved as a 640x480 picture.
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=7 --focus=288,-16,160 --capture=/tmp/wa2-field7.png
+```
+
+## Player control
+
+`scenes/field/FieldHost.Control.cs` runs the leader under the pad once a game frame, after the tasks and the event
+service, with the rules in `gameplay/field/LeaderMovement.cs`. The player has control when `FieldHost.ControlEnabled`
+is set, entry 0 has started, no event runs or is queued, and no window, game screen, fade or wait holds the field;
+`HasControl` reports it, so a script hand-over needs nothing more than its event ending.
+
+- Movement: the d-pad gives one of eight screen directions, turned into the field by the camera's yaw; the direction of
+  travel is the mean of the facing and the pad's, so a turn takes a frame. Walking is 4 units a game frame and the dash
+  (Circle held; the dash record of `FieldWorld.Dash`, mode 1, speed 8) gains a third of a unit a frame up to 8, both
+  measured on the footage (Withered Ruins, 276–316 s). Scripted dashes (player.dash, player.dash_forward) run without
+  control and clear the dash mode when they end. The leader shows its running group (26) while dashing.
+- Collision: the executable's thirteen probes ahead (at the step's length, 16 and 8 units, 0°, ±45°, ±90°) on the
+  room's ground with a 32-unit reach. A step goes on when the probes along its direction find ground no more than 32
+  below; otherwise it slides 45° to the side that passes, or stops; a drop sets `FieldWorld.LeaderOops`. Actors with
+  a box size (`FieldActor.BoxSizeX/Z`) block.
+- Camera: while not held (`FieldWorld.CameraHeld`), the focus is the leader, as the footage keeps it on screen. A new
+  room starts from pitch 512, yaw 0, distance 512.
+- Talk and touch: Cross starts the nearest talk record (an actor, or an object's marker) within 32 units and 45° of
+  the facing; entering the 64-unit square around a touch record's marker starts it. Both go through
+  `FieldWorld.RequestEvent` (the record's entry, the actor as the running actor). The room's actor records with a motion
+  stand at their markers when a room is entered or a slot takes over (the ruins' Musketeers).
+
+```sh
+# Ashley's prologue to the ruins, then the pad: walking and dash speeds, the camera, the walls, a Musketeer's talk and
+# the corridor's touch area. --capture=DIR (rendering display) saves the entrance, a walk and the talk.
+godot-dotnet --headless --audio-driver Dummy --path . res://tests/field_control_contracts.tscn -- --install-root=/path/to/installation
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_control_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-control
 ```
 
 ## Field actors
