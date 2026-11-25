@@ -6,7 +6,7 @@ namespace Wol.Games.Wild2.Events;
 
 /// <summary>
 /// Field scene control: halting the event (0x02), game screens and modes (0x16, 0x27), actors (0x17, 0x18, 0x1F),
-/// room changes (0x1E), markers (0x20), scene objects (0x23, 0x24, 0x25) and world objects (0x29).
+/// battle requests (0x1E), markers (0x20), scene objects (0x23, 0x24, 0x25) and world objects (0x29).
 /// </summary>
 /// <remarks>
 /// <b>How these were established.</b> Data inspection fixed the operand layouts and the values' ranges; the retail
@@ -83,21 +83,25 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
-    /// 0x1E s8 entrance, s16 room, u8 mode: changes the field to <c>room</c> at <c>entrance</c> (<see cref="RoomChange"/>)
-    /// and continues next frame.
+    /// 0x1E s8 flags, s16 formation, u8 mode: requests a battle with enemy formation <c>formation</c>
+    /// (<see cref="BattleRequest"/>) and continues next frame.
     /// </summary>
     /// <remarks>
-    /// <b>Code</b>: the handler passes the room to the routine that looks it up in the EXE's six-byte room table and
-    /// stores room, entrance and mode in the field's transition request, then raises the room-change bit. <b>Data</b>
-    /// (112 sites): <c>1E 40 46 00 00</c> (entrance 64 of room 70) and <c>1E 40 47 00 00</c> in many slots; the mode
-    /// is 0 or 1 and its meaning is not established. The operand order is s8, s16, u8, not two u16.
+    /// <b>Code</b> (read as the allowed last resort by the room-renderer work, not re-read here): the handler, 0x80077EA0,
+    /// passes the s16 to 0x800747B0, which indexes a table of 6-byte records at 0x80024B8C in WILDARM2.EXE (file
+    /// 0x14268) holding three 9/10-bit ids and two 3-bit counts, then sets bit 0x20 of the game state word at
+    /// 0x800F5F1C. That reads as an encounter: the record is a formation (enemy ids and counts) and the bit starts a
+    /// battle. It was earlier taken for a room change; field changes are opcode 0x0D's. <b>Data</b> (112 sites):
+    /// <c>1E 40 46 00 00</c> and <c>1E 40 47 00 00</c> (formations 70 and 71) in many slots; the table has records
+    /// there (70: <c>0a 33 40 c0 00 08</c>). The first byte (0x40 or 0xF0) and the mode (0 or 1) are not established.
+    /// Not verified against footage of a scripted battle yet.
     /// </remarks>
-    [EventOpcode(0x1E, "room.change")]
-    private void ChangeRoom()
+    [EventOpcode(0x1E, "battle.request")]
+    private void RequestBattle()
     {
-        int entrance = (sbyte)U8();
-        var change = new RoomChange(S16(), entrance, U8());
-        Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.ChangeRoom(change))));
+        int flags = (sbyte)U8();
+        var request = new BattleRequest(S16(), flags, U8());
+        Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.RequestBattle(request))));
         Emit(new Instruction(FlowOperation.Delay, 1));
     }
 

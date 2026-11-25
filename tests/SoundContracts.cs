@@ -49,11 +49,11 @@ public partial class SoundContracts : Node
                 Count(totals, $"BATLSND.BIN+{at:X}", SoundImage.Decode(battle.AsSpan(at)));
                 battleImages++;
             }
-            var archive = content.Stage;
+            var archive = content.StageMap;
             int stageImages = 0, musicEntries = 0, effectEntries = 0;
             for (int entry = 0; entry < archive.Count; entry++)
             {
-                var bytes = archive.Entry(entry);
+                var bytes = archive.Read(entry);
                 if (bytes.Length < 0x30 || !SoundBank.IsHeader(bytes.AsSpan(0x20))) continue;
                 var image = SoundImage.Decode(bytes);
                 Count(totals, $"STGMAP entry {entry}", image);
@@ -63,15 +63,15 @@ public partial class SoundContracts : Node
             }
             Expect(battleImages == 15 && stageImages == 281, $"15 battle and 281 field sound images (found {battleImages} and {stageImages})");
             foreach (int effects in new[] { 1, 8, 262, 469, 470, 471, 537, 599 })
-                Expect(SoundImage.Decode(archive.Entry(effects)).EffectBank != null, $"entry {effects} (G+0x0A) is a sound-effect bank");
+                Expect(SoundImage.Decode(archive.Read(effects)).EffectBank != null, $"entry {effects} (G+0x0A) is a sound-effect bank");
             foreach (int music in new[] { 2, 9, 38, 251, 263 })
-                Expect(SoundImage.Decode(archive.Entry(music)).Sequences.Count > 0, $"entry {music} (G+0x08) is a music entry");
+                Expect(SoundImage.Decode(archive.Read(music)).Sequences.Count > 0, $"entry {music} (G+0x08) is a music entry");
             GD.Print($"SOUND_DECODE_OK: {totals.Images} images ({musicEntries} music and {effectEntries} effect entries in STGMAP.BIN, {battleImages} in BATLSND.BIN), "
                 + $"{totals.Banks} banks, {totals.Programs} programs, {totals.Regions} regions ({totals.Noise} noise), {totals.Blocks} ADPCM blocks walked, {totals.Effects} effect scripts "
                 + $"({totals.EffectEvents} events), {totals.Sequences} sequences ({totals.Looping} looping, {totals.SequenceEvents} events)");
 
             // The Withered Ruins theme: entry 9 (loaded with effect entry 8 by slot 70 +0x1E0F before the ruins).
-            var ruins = SoundImage.Decode(archive.Entry(9));
+            var ruins = SoundImage.Decode(archive.Read(9));
             var theme = ruins.Sequences[0];
             double loop = (theme.Seconds(theme.LoopEnd) - theme.Seconds(theme.LoopStart)) * SoundDriver.TempoClock;
             var clock = Stopwatch.StartNew();
@@ -108,7 +108,7 @@ public partial class SoundContracts : Node
                 stream.SaveToWav(Path.Combine(renderDir, "ruins.wav"));
                 var title = SoundImage.Decode(File.ReadAllBytes(Path.Combine(disc, "SYS/TIT.BIN")));
                 SoundRenderer.Render(SoundDriver.Sequence(title.Sequences[0], title.MusicBank!)).SaveToWav(Path.Combine(renderDir, "title.wav"));
-                var effects = SoundImage.Decode(archive.Entry(469)).EffectBank!;
+                var effects = SoundImage.Decode(archive.Read(469)).EffectBank!;
                 for (int sound = 0; sound < 8; sound++)
                     SoundRenderer.Render(SoundDriver.Effect(effects.Effects[sound], effects)).SaveToWav(Path.Combine(renderDir, $"effect469_{sound}.wav"));
                 // --render=ENTRY:SEQUENCE,... renders more STGMAP.BIN pieces, for comparing with footage.
@@ -118,7 +118,7 @@ public partial class SoundContracts : Node
                     foreach (string piece in argument["--render=".Length..].Split(','))
                     {
                         string[] parts = piece.Split(':');
-                        var image = SoundImage.Decode(archive.Entry(int.Parse(parts[0])));
+                        var image = SoundImage.Decode(archive.Read(int.Parse(parts[0])));
                         SoundRenderer.Render(SoundDriver.Sequence(image.Sequences[int.Parse(parts[1])], image.MusicBank!))
                             .SaveToWav(Path.Combine(renderDir, $"music{parts[0]}_{parts[1]}.wav"));
                     }

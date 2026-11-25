@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
 using Godot;
 using Wol.Engine.Audio;
 using Wol.Engine.Ui;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Scenes.Field;
 using Wol.Games.Wild2.Sound;
 using Wol.Games.Wild2.Title;
 
@@ -11,13 +14,17 @@ namespace Wol.Games.Wild2.Scenes.Title;
 
 /// <summary>
 /// The title sequence: the title screen with PUSH START BUTTON, then the start menu (<see cref="StartMenu"/>), whose New
-/// Game plays disc 1's opening movie. Everything shown comes from the installed disc: the movie plays from its raw
-/// sectors through the engine's STR player, and the title picture and its PUSH START BUTTON sprite are decoded from
-/// OPENING.EXE (<see cref="TitleArt"/>). The title is the PlayStation's 640 by 480 screen.
+/// Game plays disc 1's opening movie and then CHARACTER SELECT (<see cref="CharacterSelect"/>). The chosen character's
+/// <see cref="PrologueStart"/> is the sequence's result (<see cref="NewGameStarted"/>, <see cref="Started"/>), and the
+/// title hands over to the field (<see cref="FieldScene.Begin"/>: <c>FieldWorld.BeginPrologue</c>, the default names and
+/// <c>FieldHost.Load</c> of the prologue's slot), which takes the title's place (<see cref="FieldStarted"/>). Everything shown comes from the installed disc:
+/// the movie plays from its raw sectors through the engine's STR player, the title picture and its PUSH START BUTTON
+/// sprite are decoded from OPENING.EXE (<see cref="TitleArt"/>) and the character select's pictures from UTIL.OVR
+/// (<see cref="CharacterSelectArt"/>). The title is the PlayStation's 640 by 480 screen.
 /// </summary>
 /// <remarks>
-/// The title, PUSH START BUTTON and the start menu match retail footage. Still to come: the company logos before the
-/// title, and the character select that follows the movie; until then the movie returns to the title.
+/// The title, PUSH START BUTTON, the start menu and the character select match retail footage. Start skips the movie
+/// to the character select. Still to come: the company logos before the title.
 /// </remarks>
 public partial class TitleSequence : Control
 {
@@ -29,7 +36,7 @@ public partial class TitleSequence : Control
     private const int PushStartTop = 362, BlinkFrames = 30;
     private const float PushStartStretch = 4f / 3f;
 
-    private enum Stage { Opening, PressStart, Menu }
+    private enum Stage { Opening, PressStart, Menu, CharacterSelect, Started }
     private Stage _stage;
     private RetailContent _content = null!;
     private SubViewport _screen = null!;
@@ -37,16 +44,29 @@ public partial class TitleSequence : Control
     private Node2D _title = null!;
     private Sprite2D _pushStart = null!;
     private StartMenu _menu = null!;
+    private CharacterSelect _select = null!;
     private SettingsDialog _settings = null!;
     private AudioDirector _audio = null!;
     private AudioStreamWav? _theme;
     private int _frame;
 
-    /// <summary>The screen currently presented (opening, press_start, menu), for the checks.</summary>
-    public string Screen => _stage switch { Stage.Opening => "opening", Stage.PressStart => "press_start", _ => "menu" };
+    /// <summary>Raised when the character select's choice is made, with the prologue it starts.</summary>
+    public event Action<PrologueStart>? NewGameStarted;
+    /// <summary>Raised when the field has taken the title's place, with the field scene that runs the new game.</summary>
+    public event Action<FieldScene>? FieldStarted;
+    /// <summary>The prologue the character select chose, once it has.</summary>
+    public PrologueStart? Started { get; private set; }
+
+    /// <summary>The screen currently presented (opening, press_start, menu, character_select, started), for the checks.</summary>
+    public string Screen => _stage switch
+    {
+        Stage.Opening => "opening", Stage.PressStart => "press_start", Stage.Menu => "menu",
+        Stage.CharacterSelect => "character_select", _ => "started",
+    };
     public bool PushStartShown => _pushStart.Visible;
     public bool SettingsOpen => _settings.Visible;
     public StartMenu Menu => _menu;
+    public CharacterSelect Select => _select;
     public VideoStreamPlayer Movie => _movie;
     public SettingsDialog Settings => _settings;
     /// <summary>The title's sound, for the checks: the title theme plays on the title screen and its menu.</summary>
@@ -75,7 +95,7 @@ public partial class TitleSequence : Control
         stream.File = System.IO.Path.Combine(new RetailInstallation(_content.GlobalRoot).DiscPath(RetailDiscs.First), OpeningMovie);
         _movie = new VideoStreamPlayer { Stream = stream, Expand = true, Visible = false };
         _screen.AddChild(_movie);
-        _movie.Finished += ShowPressStart;
+        _movie.Finished += ShowCharacterSelect;
 
         var art = _content.Title;
         var picture = ImageTexture.CreateFromImage(RetailContent.ImageOf(art.Screen));
@@ -96,12 +116,36 @@ public partial class TitleSequence : Control
         _menu.NewGameConfirmed += PlayOpening;
         _menu.SettingsChosen += () => _settings.PopupCentered();
         _menu.Closed += ShowPressStart;
+        _select = new CharacterSelect { Visible = false };
+        _select.Setup(_content.CharacterSelect);
+        _screen.AddChild(_select);
+        _select.Chosen += start =>
+        {
+            _stage = Stage.Started;
+            Started = start;
+            NewGameStarted?.Invoke(start);
+            HandOff(start);
+        };
         _settings = new SettingsDialog { Name = "Settings", Visible = false };
         AddChild(_settings);
         _audio = new AudioDirector { Name = "Audio" };
         AddChild(_audio);
 
         ShowPressStart();
+    }
+
+    /// <summary>
+    /// The new game leaves the title: a <see cref="FieldScene"/> takes the title's place in the tree (and as the current
+    /// scene when the title is it) and begins the chosen prologue; the title is freed.
+    /// </summary>
+    private void HandOff(PrologueStart start)
+    {
+        var field = new FieldScene { Name = "Field" };
+        GetParent().AddChild(field);
+        if (GetTree().CurrentScene == this) GetTree().CurrentScene = field;
+        field.Begin(start);
+        FieldStarted?.Invoke(field);
+        QueueFree();
     }
 
     public override void _Process(double delta)
@@ -119,7 +163,7 @@ public partial class TitleSequence : Control
             case Stage.Opening when input.IsActionPressed("ps_start"):
                 Handled();
                 _movie.Stop();
-                ShowPressStart();
+                ShowCharacterSelect();
                 break;
             case Stage.PressStart when input.IsActionPressed("ps_start") || input.IsActionPressed("ps_cross"):
                 Handled();
@@ -128,6 +172,7 @@ public partial class TitleSequence : Control
                 _menu.Open();
                 break;
             case Stage.Menu when _menu.Press(input):
+            case Stage.CharacterSelect when _select.Press(input):
                 Handled();
                 break;
         }
@@ -151,6 +196,23 @@ public partial class TitleSequence : Control
         }
     }
 
+    /// <summary>
+    /// After the movie: CHARACTER SELECT on every character. A new game has started no prologue; the field returns
+    /// here with <see cref="OpenCharacterSelect"/> and the characters still to play.
+    /// </summary>
+    private void ShowCharacterSelect() => OpenCharacterSelect(_content.Prologues);
+
+    /// <summary>Opens CHARACTER SELECT on <paramref name="choices"/> (see <see cref="PrologueStart.Remaining"/>).</summary>
+    public void OpenCharacterSelect(IReadOnlyList<PrologueStart> choices)
+    {
+        _stage = Stage.CharacterSelect;
+        Started = null;
+        _movie.Visible = false;
+        _title.Visible = false;
+        _menu.Visible = false;
+        _select.Open(choices);
+    }
+
     private void ShowPressStart()
     {
         _stage = Stage.PressStart;
@@ -158,6 +220,7 @@ public partial class TitleSequence : Control
         _movie.Visible = false;
         _title.Visible = true;
         _menu.Visible = false;
+        _select.Visible = false;
         _pushStart.Visible = true;
         PlayTheme();
     }

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Formats;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Sound;
@@ -40,40 +41,82 @@ public partial class RetailContent : Node
         _title = null;
         _menuSkin = null;
         _menuText = null;
-        _stage = null;
         _titleSound = null;
+        _characters = null;
+        _stageMap?.Dispose();
+        _stageMap = null;
+        _rooms.Clear();
+        _characterSelect = null;
+        _prologues = null;
+        _defaultNames = null;
+        _systemPictures = null;
     }
+
+    /// <summary>The path of <paramref name="file"/> on the installed disc 1: the one path every installed file is read through.</summary>
+    private string DiscFile(string file) => System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), file);
 
     private TitleArt? _title;
 
     /// <summary>The title screen's pictures, decoded from the installed disc 1 the first time they are asked for.</summary>
-    public TitleArt Title => _title ??= TitleArt.Decode(System.IO.File.ReadAllBytes(
-        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), TitleArt.File)));
+    public TitleArt Title => _title ??= TitleArt.Decode(System.IO.File.ReadAllBytes(DiscFile(TitleArt.File)));
 
     private WindowSkin? _menuSkin;
     private MenuText? _menuText;
 
     /// <summary>The start menu's window skin, decoded from the installed WICON.BIN on first use.</summary>
-    public WindowSkin MenuSkin => _menuSkin ??= WindowSkin.Decode(System.IO.File.ReadAllBytes(
-        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), WindowSkin.File)), WindowSkin.StartMenu);
+    public WindowSkin MenuSkin => _menuSkin ??= WindowSkin.Decode(System.IO.File.ReadAllBytes(DiscFile(WindowSkin.File)), WindowSkin.StartMenu);
 
     /// <summary>The start menu's words, read from the installed WILDARM2.EXE on first use.</summary>
-    public MenuText MenuText => _menuText ??= MenuText.Decode(System.IO.File.ReadAllBytes(
-        System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), MenuText.File)));
+    public MenuText MenuText => _menuText ??= MenuText.Decode(System.IO.File.ReadAllBytes(DiscFile(MenuText.File)));
 
-    private StageArchive? _stage;
+    private CharacterRecord?[]? _characters;
+    private StageMap? _stageMap;
+    private readonly Dictionary<int, FieldRoom> _rooms = new();
+
     private SoundImage? _titleSound;
 
-    /// <summary>The installed STGMAP.BIN's numbered entries (rooms and the field's sound), indexed from WILDARM2.EXE.</summary>
-    public StageArchive Stage => _stage ??= StageArchive.Open(System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, StageArchive.Executable)),
-        System.IO.Path.Combine(DiscOne, StageArchive.File));
-
     /// <summary>The title's sound image (SYS/TIT.BIN): the title theme, its bank and the menu's sound effects.</summary>
-    public SoundImage TitleSound => _titleSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, TitleSoundFile)));
+    public SoundImage TitleSound => _titleSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(DiscFile(TitleSoundFile)));
 
     public const string TitleSoundFile = "SYS/TIT.BIN";
 
-    private string DiscOne => new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First);
+    /// <summary>Record <paramref name="index"/> of the installed CH0.BIN (a playable character's field sprites), decoded on first use.</summary>
+    public CharacterRecord Character(int index)
+    {
+        _characters ??= new CharacterRecord?[CharacterRecord.Count];
+        return _characters[index] ??= CharacterRecord.Decode(System.IO.File.ReadAllBytes(DiscFile(CharacterRecord.File)), index);
+    }
+
+    /// <summary>
+    /// The installed STGMAP.BIN with the field table of the installed WILDARM2.EXE, opened on first use: its numbered
+    /// entries are the field rooms and the field's sound images.
+    /// </summary>
+    public StageMap StageMap => _stageMap ??= new StageMap(DiscFile(StageMap.File), System.IO.File.ReadAllBytes(DiscFile(StageMap.ExecutableFile)));
+
+    /// <summary>Field room <paramref name="field"/> (the field number event opcode 0x0D enters), decoded on first use.</summary>
+    public FieldRoom Room(int field)
+    {
+        if (_rooms.TryGetValue(field, out var room)) return room;
+        return _rooms[field] = StageMap.Room(field);
+    }
+
+    private DefaultNames? _defaultNames;
+    private SystemPictures? _systemPictures;
+
+    /// <summary>The retail default names, read from the installed UTIL.OVR on first use.</summary>
+    public DefaultNames DefaultNames => _defaultNames ??= DefaultNames.Decode(System.IO.File.ReadAllBytes(DiscFile(DefaultNames.File)));
+
+    /// <summary>The system pictures (font, icons, faces), decoded from the installed SY0.BIN on first use.</summary>
+    public SystemPictures SystemPictures => _systemPictures ??= SystemPictures.Decode(System.IO.File.ReadAllBytes(DiscFile(SystemPictures.File)));
+
+    private CharacterSelectArt? _characterSelect;
+    private IReadOnlyList<PrologueStart>? _prologues;
+
+    /// <summary>The CHARACTER SELECT pictures, decoded from the installed UTIL.OVR on first use.</summary>
+    public CharacterSelectArt CharacterSelect => _characterSelect ??= CharacterSelectArt.Decode(System.IO.File.ReadAllBytes(DiscFile(CharacterSelectArt.File)));
+
+    /// <summary>The three prologue starts, read from the installed WILDARM2.EXE on first use.</summary>
+    public IReadOnlyList<PrologueStart> Prologues => _prologues ??= PrologueStart.Decode(System.IO.File.ReadAllBytes(DiscFile(PrologueStart.File)));
 
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>

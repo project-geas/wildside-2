@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Buffers.Binary;
+using System.Text;
+using Godot;
+using Wol.Engine.Audio;
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Installation;
+using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Runtime.Field;
+using Wol.Games.Wild2.Title;
+
+namespace Wol.Games.Wild2.Scenes.Field;
+
+/// <summary>
+/// The field as the game runs it: the <see cref="FieldHost"/> with its seams plugged in (the room view, the camera rig,
+/// the actor layer and the field's sound, <see cref="FieldSound"/> on the engine's <see cref="AudioDirector"/>) and the game screens the scripts open over it (opcode 0x16: the name entry). The title
+/// sequence hands a new game over to it with <see cref="Begin"/>.
+/// </summary>
+public partial class FieldScene : Control
+{
+    private RetailContent _content = null!;
+    private WindowArt _art = null!;
+
+    public FieldHost Host { get; private set; } = null!;
+    public FieldRoomView Room { get; private set; } = null!;
+    public FieldCameraRig Camera { get; private set; } = null!;
+    public FieldActors Actors { get; private set; } = null!;
+    public NameEntryScreen NameEntry { get; private set; } = null!;
+    public AudioDirector Audio { get; private set; } = null!;
+    public FieldSound Sound { get; private set; } = null!;
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        _content = GetNode<RetailContent>("/root/RetailContent");
+        _art = new WindowArt(_content.Title, _content.MenuSkin);
+        Host = new FieldHost();
+        AddChild(Host);
+        Room = new FieldRoomView { Content = _content };
+        Host.Stage.AddChild(Room);
+        Camera = new FieldCameraRig();
+        Host.Stage.AddChild(Camera);
+        Camera.Current = true;
+        Actors = new FieldActors();
+        Host.ActorLayer.AddChild(Actors);
+        NameEntry = new NameEntryScreen();
+        Host.Screen.AddChild(NameEntry);
+        Audio = new AudioDirector { Name = "Audio" };
+        AddChild(Audio);
+        Sound = new FieldSound(Audio, _content.StageMap);
+        Host.Attach(Room, Actors, Camera, Sound);
+        Host.SystemScreenOpened += OpenScreen;
+        NameEntry.Closed += CloseNameEntry;
+        Host.Framed += NameEntry.Frame;
+        Host.Framed += Audio.AdvancePresentation;
+    }
+
+    /// <summary>
+    /// Starts a new game on the prologue CHARACTER SELECT chose: the world begins the prologue
+    /// (<see cref="FieldWorld.BeginPrologue"/>) with the retail default names, and the host loads the prologue's slot.
+    /// </summary>
+    public void Begin(PrologueStart start)
+    {
+        var world = new FieldWorld();
+        world.BeginPrologue(start);
+        world.ResetNames(_content.DefaultNames);
+        Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), world, _art);
+    }
+
+    public override void _UnhandledInput(InputEvent input)
+    {
+        if (NameEntry.Press(input)) GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Opcode 0x16: screen 0 with a character or person request is the name entry; the others are not built yet and leave the field waiting.</summary>
+    private void OpenScreen(SystemScreen screen)
+    {
+        if (screen.Kind == 0 && Wol.Games.Wild2.Field.NameEntry.Decode(screen.Second) is var (bank, index))
+        {
+            var names = bank == NameBank.Character ? Host.World.CharacterNames : Host.World.Names;
+            var defaults = bank == NameBank.Character ? _content.DefaultNames.CharacterNames : _content.DefaultNames.PersonNames;
+            string current = FieldWorld.NameText(names[index]);
+            string fallback = index < defaults.Count ? Encoding.ASCII.GetString(defaults[index]) : "";
+            NameEntry.Open(_art, new NameEntry(bank, index, current, fallback), Prompt(screen.First), _content.SystemPictures);
+            return;
+        }
+        GD.PrintErr($"FIELD_SCREEN: game screen {screen} is not built yet; the field waits for it.");
+    }
+
+    /// <summary>OK on the name entry: the name is stored and the field resumes.</summary>
+    private void CloseNameEntry(NameEntry entry)
+    {
+        var names = entry.Bank == NameBank.Character ? Host.World.CharacterNames : Host.World.Names;
+        FieldWorld.SetName(names[entry.Index], Encoding.ASCII.GetBytes(entry.Name));
+        Host.CloseSystemScreen();
+    }
+
+    /// <summary>
+    /// The prompt var[1] names: a script address of a pool pointer (a 32-bit address in the slot image) to the text,
+    /// whose name codes (05 n, 0A n) print the names as messages do.
+    /// </summary>
+    private string Prompt(int address)
+    {
+        var image = Host.Slot.Image.Span;
+        int at = EventSlot.OffsetOf((ushort)address);
+        int text = (int)(BinaryPrimitives.ReadUInt32LittleEndian(image[at..]) - EventSlot.Base);
+        var prompt = new StringBuilder();
+        for (int i = text; i < image.Length && image[i] != 0; i++)
+        {
+            byte b = image[i];
+            if (b is 0x05 or 0x0A && i + 1 < image.Length)
+            {
+                int n = Convert.ToInt32(((char)image[++i]).ToString(), 16);
+                prompt.Append(FieldWorld.NameText(b == 0x05 ? Host.World.CharacterNames[n] : Host.World.Names[n]));
+            }
+            else if (b >= 0x20 && b < 0x7F) prompt.Append((char)b);
+        }
+        return prompt.ToString();
+    }
+}

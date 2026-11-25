@@ -22,23 +22,31 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class EventCompiler
 {
     /// <summary>
-    /// 0x0D s16 variant, s16 field, s16 x, s16 y, s16 z, s8 facing: the leader enters a field. A field of -1 places
-    /// the leader in this field; otherwise the field (map) is loaded with the leader at the position (3,466 of 3,477
-    /// uses load a field). A coordinate of -2 takes the remembered one (see <see cref="ActorCoordinateKind.Remembered"/>).
+    /// 0x0D s16 slot, s16 field, s16 x, s16 y, s16 z, s8 facing: the leader enters a field. A slot of -1 keeps the
+    /// running event slot; otherwise that slot's programs take over (<see cref="FieldEntry.Slot"/>). A field of -1
+    /// places the leader in this field; otherwise the field (map) is loaded with the leader at the position (3,466 of
+    /// 3,477 uses load a field). A coordinate of -2 takes the remembered one (see <see cref="ActorCoordinateKind.Remembered"/>).
     /// A facing of -1 keeps the leader's; otherwise its low seven bits are a direction (the handler restores a
     /// remembered facing for -2, which no script uses, so that is rejected). A position whose axes are all 0 or -2
     /// makes the instruction do nothing (one retail use, at (0, 0, 0)).
     /// </summary>
+    /// <remarks>
+    /// The first operand was read as a "variant" handed to the field loader; it is the event slot. Slot 70 (Ashley's
+    /// prologue) enters (23, 7) at +0x1E1F after the camp briefing, and the footage then shows the Withered Ruins, slot
+    /// 23's scenes, in field 7 (longplay 4:38); it enters (72, 254) at +0x22BC, and slot 72 holds the scenes the footage
+    /// shows next; its other entries keep the slot (-1) and change field (252 the truck outside, 249 inside, 253 the
+    /// camp). The prologue start table pairs slot 70 with 252, the field of its first 0x0D.
+    /// </remarks>
     [EventOpcode(0x0D, "field.enter")]
     private void EnterField()
     {
-        short variant = S16(), field = S16(), x = S16(), y = S16(), z = S16();
+        short slot = S16(), field = S16(), x = S16(), y = S16(), z = S16();
         sbyte facing = (sbyte)U8();
         if (facing == -2) throw Fail(EventFault.BadOperand, "0x0D restores a remembered facing");
         if (field < -1) throw Fail(EventFault.BadOperand, $"0x0D field {field}");
         if (x is 0 or -2 && y is 0 or -2 && z is 0 or -2) return;
         ActorCoordinate Axis(short value) => value == -2 ? new ActorCoordinate(ActorCoordinateKind.Remembered) : new ActorCoordinate(ActorCoordinateKind.Value, value);
-        var entry = new FieldEntry(field == -1 ? null : field, variant < 0 ? null : variant, Axis(x), Axis(y), Axis(z),
+        var entry = new FieldEntry(slot < 0 ? null : slot, field == -1 ? null : field, Axis(x), Axis(y), Axis(z),
             facing == -1 ? ActorFacing.Keep : new ActorFacing(ActorFacingKind.Direction, facing & 0x7F));
         Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EnterField(entry))));
     }

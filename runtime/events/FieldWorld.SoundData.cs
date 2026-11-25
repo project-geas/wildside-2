@@ -3,7 +3,7 @@
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// The field's sound data: the two STGMAP.BIN sound entries (<see cref="Wol.Games.Wild2.Formats.StageArchive"/>) the
+/// The field's sound data: the two STGMAP.BIN sound entries (<see cref="Wol.Games.Wild2.Field.StageMap"/>) the
 /// field has loaded. Their one owner: opcode 0x22 and the natives set_music_a and set_music_pair
 /// (natives/EventCompiler.Game.cs) all write these two fields.
 /// </summary>

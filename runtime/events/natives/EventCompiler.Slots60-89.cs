@@ -142,9 +142,9 @@ public sealed partial class EventCompiler
     private void WideShellToggle(EventNativeCall call) =>
         NativeEffect(call, 5, (world, a) => world.Overlay.ToggleShell(world, a[0], a[1], a[2], a[3], a[4], 192, 6));
 
-    /// <summary>slot70.entries_toggle(task, value): see <see cref="FieldOverlay.ToggleSlot70Entries"/>. 2 sites.</summary>
-    [EventNative("slot70.entries_toggle", 0xf83fa9e431b7e472)]
-    private void Slot70EntriesToggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot70Entries(a[0], a[1]));
+    /// <summary>slot70.dust_trail(task, actor) (2 sites): see <see cref="FieldOverlay.ToggleDustTrail"/>.</summary>
+    [EventNative("slot70.dust_trail", 0xf83fa9e431b7e472)]
+    private void DustTrail(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleDustTrail(a[0], a[1]));
 
     /// <summary>C0166(task, a, b, c) (slot 72, 10 sites): see <see cref="FieldOverlay.StartSlot72Task"/>.</summary>
     [EventNative("slot72.task", 0xdce58bf7fb747db1)]

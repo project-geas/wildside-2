@@ -86,9 +86,9 @@ public partial class EventContracts
             Call("ShowActor", EventActor.WithId(5), true), Call("ShowActor", EventActor.Current, false), Call("ShowActor", EventActor.Leader, true),
             Call("ShowActor", EventActor.WithId(12), false), Call("ShowActor", EventActor.Leader, false));
 
-        // 0x1E: s8 entrance, s16 room, u8 mode.
+        // 0x1E: s8 flags, s16 formation, u8 mode.
         Gives(Present(Main().B(0x1E, 0x40).H(70).B(0).B(0x1E, 0xF0).H(0x1DF).B(1).B(0x00)), "0x1E",
-            Call("ChangeRoom", new RoomChange(70, 64, 0)), Call("ChangeRoom", new RoomChange(0x1DF, -16, 1)));
+            Call("RequestBattle", new BattleRequest(70, 64, 0)), Call("RequestBattle", new BattleRequest(0x1DF, -16, 1)));
 
         // 0x1F: -3 reads var[0..2]; a negative actor below -1 reads var[20 + n].
         world = new FieldWorld();

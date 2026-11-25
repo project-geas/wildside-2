@@ -3,7 +3,7 @@ using System;
 using System.Buffers.Binary;
 using System.Linq;
 using Wol.Games.Wild2.Events;
-using Wol.Games.Wild2.Formats;
+using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Tests;
 
@@ -44,16 +44,11 @@ public partial class EventContracts
 
     private void R4Checks()
     {
-        // The room-model decoder: the table, a model's vertices and the room's section table.
+        // The room-model decoder: the table and a model's vertices (FieldRoom.Models serves section 17; field_contracts checks every room's).
         var models = new RoomModels(R4ModelSection());
         var vertices = models.Vertices(0);
         Expect(models.Count == 2 && vertices.Length == 4 && vertices[2] == new RoomModelVertex(6, -72, 0, 0) && models.Vertices(1).Length == 0,
             "the room models decode their table and vertices");
-        var room = new byte[4 * 24 + R4ModelSection().Length];
-        for (int section = 0; section < 24; section++)
-            BinaryPrimitives.WriteUInt32LittleEndian(room.AsSpan(4 * section), RoomModels.RoomBase + (uint)(section <= 17 ? 96 : 96 + R4ModelSection().Length));
-        R4ModelSection().CopyTo(room, 96);
-        Expect(RoomModels.FromRoom(room).Vertices(0)[3].Y == 0, "a room's models are section 17 of its table");
 
         // C0073: needs the room's models; takes the vertical extent and the actor's boxed origin.
         var world = R4World(); var overlay = world.Overlay;

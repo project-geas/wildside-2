@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
+
+namespace Wol.Games.Wild2.Scenes.Field;
+
+/// <summary>
+/// The field actors' seam. The field host owns the actor table (<see cref="FieldWorld.Actors"/>, the leader) and every
+/// change the scripts make to it, including where step lists take an actor; the actor layer shows each entry and plays
+/// its motions. WA2's field actors are 2D sprites of textured quads (ActorSprite, one per actor, playing a motion by
+/// number: bank × 1000 + sequence, on a SpriteMotionClock of 30 Hz game frames), so the implementation is a node that
+/// keeps one ActorSprite per <see cref="FieldActor"/> under <see cref="FieldHost.ActorLayer"/>, places each at its
+/// projected foot point (<see cref="IFieldCamera.Project"/>) and advances their clocks in <see cref="Frame"/>
+/// (<see cref="FieldActors"/>); the seam is handed to <see cref="FieldHost.Attach"/>.
+/// </summary>
+public interface IFieldActors
+{
+    /// <summary>
+    /// A field was entered (opcode 0x0D with a field): motions resolve in <paramref name="banks"/> (the room's banks and
+    /// the leader's character record) from now on, and every actor but <paramref name="leader"/> has left the field.
+    /// </summary>
+    void EnterRoom(ActorMotionBanks banks, FieldActor leader);
+
+    /// <summary>
+    /// <paramref name="actor"/> joined the table (opcode 0x17 of an id no actor had). <paramref name="record"/> is the
+    /// slot's record of that id (its model, <see cref="EventRecord.Model"/>), or null when the slot has none.
+    /// </summary>
+    void Add(FieldActor actor, EventRecord? record);
+
+    /// <summary>Opcodes 0x17 / 0x18: the actor is shown or hidden.</summary>
+    void Show(FieldActor actor, bool shown);
+
+    /// <summary>Opcode 0x1A (see <see cref="IFieldStage.PlayActorMotion"/>).</summary>
+    void PlayMotion(FieldActor actor, ActorMotion motion, int mode);
+
+    /// <summary>Opcode 0x1A -3: the current motion starts again from its first frame.</summary>
+    void RestartMotion(FieldActor actor);
+
+    /// <summary>Opcode 0x1A 0xFF: the motion pauses, or resumes when paused.</summary>
+    void ToggleMotionPause(FieldActor actor);
+
+    /// <summary>
+    /// True once the actor's motion has played to its end (opcode 0x0E -4 waits for it): a sequence that stops on a
+    /// holding key has ended there; for a looping one, which ending the retail wait means (its first wrap is the
+    /// reading the 75 uses of mode 1 followed by the wait suggest) is not established.
+    /// </summary>
+    bool MotionEnded(FieldActor actor);
+
+    /// <summary>Opcode 0x1F: the actor starts the guided move to a field point.</summary>
+    void StartGuidedMove(in GuidedMove move);
+
+    /// <summary>True while the guided move runs (opcode 0x0E -16 waits for its end).</summary>
+    bool GuidedMoveRunning { get; }
+
+    /// <summary>Opcode 0x23: a scene object's animation rate.</summary>
+    void SetSceneObjectRate(in SceneObjectRate rate);
+
+    /// <summary>Opcode 0x24: a scene object plays a clip.</summary>
+    void PlaySceneObjectAnimation(in SceneObjectAnimation animation);
+
+    /// <summary>True once scene object <paramref name="id"/> has finished its clip (opcode 0x0E -19 waits for it).</summary>
+    bool SceneObjectDone(int id);
+
+    /// <summary>Opcode 0x25: the shared animation set is requested.</summary>
+    void RequestSharedAnimations(int set);
+
+    /// <summary>True once the requested shared animation set has loaded (opcode 0x0E -20 waits for it).</summary>
+    bool SharedAnimationsLoaded { get; }
+
+    /// <summary>Opcode 0x29: a world object is shown or hidden.</summary>
+    void PlaceWorldObject(in WorldObject placement);
+
+    /// <summary>
+    /// Once per game frame (30 Hz), after the scripts and tasks: motion clocks advance one frame and each sprite moves to
+    /// its entry's projected position (<paramref name="camera"/>), facing and visibility.
+    /// </summary>
+    void Frame(FieldWorld world, IFieldCamera camera);
+}

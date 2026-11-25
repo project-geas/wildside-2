@@ -44,19 +44,16 @@ public partial class StartMenu : Node2D
         _ => "",
     };
 
-    private TitleArt _art = null!;
+    private WindowArt _art = null!;
     private MenuText _text = null!;
-    private Texture2D _skin = null!, _font = null!;
     private string _settings = "";
 
     /// <summary>Gives the menu its disc art and words, and the added Settings item's name.</summary>
     public void Setup(TitleArt art, WindowSkin skin, MenuText text, string settings)
     {
-        _art = art;
+        _art = new WindowArt(art, skin);
         _text = text;
         _settings = settings;
-        _skin = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(skin.Picture));
-        _font = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(art.Font));
         Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
     }
@@ -101,8 +98,8 @@ public partial class StartMenu : Node2D
 
     public override void _Draw()
     {
-        foreach (var (top, height) in Windows) DrawWindow(new Rect2I(WindowLeft, top, WindowWidth, height));
-        Write(_text.Load, TextLeft, NameTop, White);
+        foreach (var (top, height) in Windows) _art.DrawWindow(this, new Rect2I(WindowLeft, top, WindowWidth, height));
+        _art.Write(this, _text.Load, TextLeft, NameTop, White);
 
         string[] items = { _text.Load, _text.NewGame, _text.MemoryCardManagement };
         int x = TextLeft;
@@ -113,14 +110,14 @@ public partial class StartMenu : Node2D
         }
         WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
 
-        Write(_text.Slot1, TextLeft, Slot1Top, White);
-        Write(_text.Slot2, TextLeft, Slot2Top, Grey);
+        _art.Write(this, _text.Slot1, TextLeft, Slot1Top, White);
+        _art.Write(this, _text.Slot2, TextLeft, Slot2Top, Grey);
         WriteCentred(_text.NotInserted, Slot2MessageTop, Grey);
         WriteCentred(Message, MessageTop, White);
 
         if (!Confirming) return;
         DrawRect(new Rect2(0, 0, 320, 240), Dim);
-        DrawWindow(Question);
+        _art.DrawWindow(this, Question);
         WriteCentred(_text.ConfirmNewGame, QuestionTop, White);
         string[] answers = { _text.Yes, _text.No };
         int[] tops = { YesTop, NoTop };
@@ -130,50 +127,11 @@ public partial class StartMenu : Node2D
     private void WriteItem(string text, int x, int top, bool selected, Color? unselected = null)
     {
         if (selected) DrawRect(new Rect2(x - BoxLeft, top - 1, _art.Measure(text) - 1 + BoxLeft + BoxRight, BoxHeight), Box);
-        Write(text, x, top, selected ? White : unselected ?? Grey);
+        _art.Write(this, text, x, top, selected ? White : unselected ?? Grey);
     }
 
     private void WriteCentred(string text, int top, Color colour)
     {
-        if (text.Length > 0) Write(text, 160 - (_art.Measure(text) - 1) / 2, top, colour);
+        if (text.Length > 0) _art.Write(this, text, 160 - (_art.Measure(text) - 1) / 2, top, colour);
     }
-
-    private void Write(string text, int x, int top, Color colour)
-    {
-        foreach (char code in text)
-        {
-            if (code != ' ')
-            {
-                var (gx, gy) = TitleArt.Glyph(code);
-                DrawTextureRectRegion(_font, new Rect2(x, top, TitleArt.GlyphWidth, TitleArt.GlyphHeight),
-                    new Rect2(gx, gy, TitleArt.GlyphWidth, TitleArt.GlyphHeight), colour);
-            }
-            x += _art.Advance(code);
-        }
-    }
-
-    /// <summary>A window: the skin's background tiled over it, then its edges.</summary>
-    private void DrawWindow(Rect2I area)
-    {
-        var (_, _, tile, _) = WindowSkin.Background;
-        for (int y = area.Position.Y; y < area.End.Y; y += tile)
-            for (int x = area.Position.X; x < area.End.X; x += tile)
-                Piece(WindowSkin.Background, x, y, Math.Min(tile, area.End.X - x), Math.Min(tile, area.End.Y - y));
-        var (_, _, run, edge) = WindowSkin.TopEdge;
-        for (int x = area.Position.X; x < area.End.X; x += run)
-        {
-            int width = Math.Min(run, area.End.X - x);
-            Piece(WindowSkin.TopEdge, x, area.Position.Y, width, edge);
-            Piece(WindowSkin.BottomEdge, x, area.End.Y - edge, width, edge);
-        }
-        for (int y = area.Position.Y + edge; y < area.End.Y - edge; y += run)
-        {
-            int height = Math.Min(run, area.End.Y - edge - y);
-            Piece(WindowSkin.LeftEdge, area.Position.X, y, edge, height);
-            Piece(WindowSkin.RightEdge, area.End.X - edge, y, edge, height);
-        }
-    }
-
-    private void Piece((int X, int Y, int Width, int Height) piece, int x, int y, int width, int height) =>
-        DrawTextureRectRegion(_skin, new Rect2(x, y, width, height), new Rect2(piece.X, piece.Y, width, height));
 }

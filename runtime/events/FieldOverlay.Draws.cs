@@ -81,7 +81,7 @@ public enum TaskQuadDepth : byte
 {
     /// <summary>Entry <c>SZ(vertex 3) / 4 + DepthBias</c> (the shift rounds down): the actor ring's curtain.</summary>
     LastVertex,
-    /// <summary>By the average depth of the four vertices: slot 35's light glow.</summary>
+    /// <summary>By the average depth of the four vertices: slot 35's light glow and slot 70's truck shadow.</summary>
     Average,
 }
 
@@ -90,7 +90,9 @@ public enum TaskQuadDepth : byte
 /// them: 0-1 one edge, 2-3 the opposite one, so 1 and 2 share the diagonal), each with its colour, semi-transparent with
 /// <paramref name="Blend"/> (null: opaque) and dithered, after a draw-mode primitive selecting the blend. It is linked
 /// into the ordering table by <paramref name="Depth"/>, with <paramref name="DepthBias"/> for
-/// <see cref="TaskQuadDepth.LastVertex"/>.
+/// <see cref="TaskQuadDepth.LastVertex"/>. Where the four colours are equal retail may build a flat quad instead (GP0
+/// 0x2B under draw mode 0xE1000200: slot 70's truck shadow, black and <see cref="ScreenBlend.Average"/>, by the
+/// average depth), which draws the same.
 /// </summary>
 public sealed record TaskFieldQuad(TaskVertex V0, TaskVertex V1, TaskVertex V2, TaskVertex V3, ScreenBlend? Blend, TaskQuadDepth Depth, int DepthBias) : TaskDraw;
 
@@ -128,6 +130,16 @@ public sealed record TaskScreenRing(short X, short Y, short Z, short InnerRadius
 /// all in the ordering-table entry depth / 4. The field scene owns the projection, so it draws this from the point.
 /// </summary>
 public sealed record FieldGlow(int X, int Y, int Z) : TaskDraw;
+
+/// <summary>
+/// One puff of a dust trail a task handler draws this frame: centred on the field point (X, Y, Z) in whole field units
+/// (before projection), with <see cref="Life"/> 0..4096. The retail handler projects the point with the camera's
+/// transform and draws a semi-transparent textured quad (primitive 0x2E, texture page 47, colour table 0x7A83, texture
+/// rectangle (0, 72)–(32, 104)) of width and height 0xC000 / depth plus 0 or 1 at random, centred on the projected point,
+/// with the colour (red 3v / 128, green and blue v / 64) for v = 4096 - <see cref="Life"/>. The field scene owns the
+/// projection and the texture page, so it draws this from the point.
+/// </summary>
+public sealed record TaskDustPuff(int X, int Y, int Z, int Life) : TaskDraw;
 
 /// <summary>
 /// A chain of sprites a task handler draws at a point of the field this frame: the anchor in script units (the scene

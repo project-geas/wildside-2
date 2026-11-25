@@ -161,11 +161,10 @@ public sealed record ActorStepList(IReadOnlyList<ActorStep> Steps, bool Repeats)
 public readonly record struct ActorSetup(ActorCoordinate X, ActorCoordinate Y, ActorCoordinate Z, ActorFacing Facing, int? Speed, int? Behaviour);
 
 /// <summary>
-/// Where the leader enters (opcode 0x0D). <paramref name="Field"/> is the field (map) to load, or null to stay in this
-/// one; <paramref name="Variant"/> is null in 3,081 of 3,477 uses, and otherwise is handed to a setup routine of the
-/// field loader (variant 0 also picks among three settings by story flags 456 and 1101), so its meaning is not
-/// established. Each axis is a <see cref="ActorCoordinateKind.Value"/> in field units or
+/// Where the leader enters (opcode 0x0D). <paramref name="Slot"/> is the event slot whose programs take over, or null
+/// (3,081 of 3,477 uses) to keep the running one; <paramref name="Field"/> is the field (map) to load, or null to stay
+/// in this one. Each axis is a <see cref="ActorCoordinateKind.Value"/> in field units or
 /// <see cref="ActorCoordinateKind.Remembered"/>; the entry remembers its position for the next one. The facing is a raw
 /// direction.
 /// </summary>
-public readonly record struct FieldEntry(int? Field, int? Variant, ActorCoordinate X, ActorCoordinate Y, ActorCoordinate Z, ActorFacing Facing);
+public readonly record struct FieldEntry(int? Slot, int? Field, ActorCoordinate X, ActorCoordinate Y, ActorCoordinate Z, ActorFacing Facing);

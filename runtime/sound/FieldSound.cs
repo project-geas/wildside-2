@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using Godot;
 using Wol.Engine.Audio;
 using Wol.Games.Wild2.Events;
-using Wol.Games.Wild2.Formats;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Scenes.Field;
 using Wol.Games.Wild2.Sound;
 
 namespace Wol.Games.Wild2.Runtime;
@@ -13,9 +14,9 @@ namespace Wol.Games.Wild2.Runtime;
 /// (<see cref="Load"/>), 0x1C's sound effects (<see cref="PlaySound"/>) and 0x1D's music commands
 /// (<see cref="ControlMusic"/>). Pieces are rendered on the engine's SPU (<see cref="SoundRenderer"/>) the first time
 /// they are played and kept while their entry stays loaded; the engine's <see cref="AudioDirector"/> plays them, and
-/// the field host advances it once per frame for its fades.
+/// the field scene advances it once per frame for its fades. It is the field host's <see cref="IFieldSound"/>.
 /// </summary>
-public sealed class FieldSound
+public sealed class FieldSound : IFieldSound
 {
     /// <summary>
     /// Frames of a 0x1D fade (0x04 bit) with track byte 0. The footage's truck theme fades out over 0.9 s while the
@@ -25,18 +26,27 @@ public sealed class FieldSound
     public const int FadeFrames = 54;
 
     private readonly AudioDirector _director;
-    private readonly StageArchive _archive;
+    private readonly StageMap _archive;
     private int _musicEntry = -1, _effectEntry = -1;
     private SoundImage? _music;
     private SoundBank? _effects;
     private readonly Dictionary<int, AudioStreamWav> _pieces = new(), _sounds = new();
     private bool _faded;
 
-    public FieldSound(AudioDirector director, StageArchive archive) { _director = director; _archive = archive; }
+    public FieldSound(AudioDirector director, StageMap archive) { _director = director; _archive = archive; }
 
     /// <summary>The loaded music entry (G+0x08) and sound-effect entry (G+0x0A), or -1.</summary>
     public int MusicEntry => _musicEntry;
     public int EffectEntry => _effectEntry;
+
+    /// <summary>Always true: <see cref="Load"/> decodes its entries before it returns, so opcode 0x22's wait ends at once.</summary>
+    public bool Loaded => true;
+
+    /// <summary>
+    /// The driver's sequence state that opcode 0x0E -18 waits on is not established, so the wait never holds the
+    /// field (false).
+    /// </summary>
+    public bool SequenceRunning => false;
 
     /// <summary>
     /// Opcode 0x22: loads the two STGMAP.BIN entries; an entry that is kept or unchanged stays loaded. The music that
@@ -47,13 +57,13 @@ public sealed class FieldSound
     {
         if (!sets.MusicKept && sets.Music >= 0 && sets.Music != _musicEntry)
         {
-            _music = SoundImage.Decode(_archive.Entry(sets.Music));
+            _music = SoundImage.Decode(_archive.Read(sets.Music));
             _musicEntry = sets.Music;
             _pieces.Clear();
         }
         if (!sets.EffectsKept && sets.Effects >= 0 && sets.Effects != _effectEntry)
         {
-            _effects = SoundImage.Decode(_archive.Entry(sets.Effects)).EffectBank;
+            _effects = SoundImage.Decode(_archive.Read(sets.Effects)).EffectBank;
             _effectEntry = sets.Effects;
             _sounds.Clear();
         }

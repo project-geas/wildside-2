@@ -3,7 +3,9 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Scenes.Field;
 using Wol.Games.Wild2.Scenes.Title;
+using Wol.Games.Wild2.Title;
 
 namespace Wol.Games.Wild2.Tests;
 
@@ -11,7 +13,8 @@ namespace Wol.Games.Wild2.Tests;
 /// Drives the title sequence with pad input: the title comes first and PUSH START BUTTON blinks 30 frames on, 30 off;
 /// Start opens the start menu on Load with its message; Left and Right move through Load, New Game, MEMORY CARD
 /// Management and Settings and wrap; Settings opens the settings window; New Game asks its question, where No returns
-/// to the menu; Circle returns to PUSH START BUTTON; Yes plays the opening movie, which Start skips back to the title.
+/// to the menu; Circle returns to PUSH START BUTTON; Yes plays the opening movie, which Start skips to CHARACTER SELECT
+/// (<see cref="ChooseEach"/>).
 /// Arguments: <c>--install-root=</c>; <c>--capture=DIR</c> saves each screen (on a rendering display). Run with
 /// <c>--fixed-fps 60</c>.
 /// </summary>
@@ -31,6 +34,13 @@ public partial class TitleContracts : Node
         _title = GD.Load<PackedScene>("res://scenes/title/title.tscn").Instantiate<TitleSequence>();
         AddChild(_title);
         _steps = Steps().GetEnumerator();
+    }
+
+    private TitleSequence NewTitle()
+    {
+        var title = GD.Load<PackedScene>("res://scenes/title/title.tscn").Instantiate<TitleSequence>();
+        AddChild(title);
+        return title;
     }
 
     private void Fail(string message)
@@ -118,10 +128,112 @@ public partial class TitleContracts : Node
         Expect(_title.Audio.MusicKey == "", "the title theme stops for the movie");
         Capture("6_opening");
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
-        Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "Start skips the movie back to the title");
-        GD.Print("TITLE_CONTRACTS_OK: title first, 30-frame PUSH START BUTTON blink, start menu movement and wrap, settings window, new game question, movie and skip, title theme");
+        Expect(_title.Screen == "character_select" && !_title.Movie.IsPlaying() && _title.Select.Current == CharacterSelect.Phase.Waiting,
+            "Start skips the movie to CHARACTER SELECT, which waits on black");
+        foreach (var step in ChooseEach()) yield return step;
+        GD.Print("TITLE_CONTRACTS_OK: title first, 30-frame PUSH START BUTTON blink, start menu movement and wrap, settings window, " +
+            "new game question, movie and skip, title theme, character select ring, choice of Ashley, Brad and Lilka and their prologue starts");
         SetProcess(false);
         GetTree().Quit(0);
+    }
+
+    /// <summary>
+    /// CHARACTER SELECT: the pictures and starts decode; it waits 60 frames and fades in over 32 on Ashley, with Brad
+    /// to the left and Lilka to the right; input waits for the fade; Right brings Lilka forward in 12 frames and input
+    /// is ignored while the ring turns; Left brings Ashley back and then Brad; Cross on Brad starts his prologue
+    /// (slot 24) after 64 frames, and the field takes the title's place with slot 24 loaded. Then fresh titles open the
+    /// screen (as after a prologue) to choose Ashley, which lands in the field host with slot 70 loaded on Ashley's
+    /// prologue (scenario 0 led by her, the default names), and Lilka (slot 1), and on the two characters left once
+    /// Ashley's prologue has started.
+    /// </summary>
+    private IEnumerable<int> ChooseEach()
+    {
+        var content = GetNode<RetailContent>("/root/RetailContent");
+        var art = content.CharacterSelect;
+        Expect(art.Background.Width == 320 && art.Background.Height == 224 && art.Cards.Count == 3
+            && art.Cards[0].Width == 110 && art.Cards[0].Height == 160, "the character select pictures decode at 320x224 and 110x160");
+        var starts = content.Prologues;
+        Expect(starts.Count == 3 && starts[0].Slot == 70 && starts[1].Slot == 24 && starts[2].Slot == 1,
+            "the prologue starts name slots 70, 24 and 1: " + string.Join(",", starts));
+        var select = _title.Select;
+        yield return CharacterSelect.WaitFrames - 4;
+        Expect(select.Current == CharacterSelect.Phase.Waiting, "the screen waits on black " + CharacterSelect.WaitFrames + " frames");
+        yield return 4 + CharacterSelect.FadeInFrames / 2;
+        Expect(select.Current == CharacterSelect.Phase.FadingIn, "then fades in");
+        Capture("7_select_fading_in");
+        Press("ps_right"); yield return 1; Release("ps_right");
+        yield return CharacterSelect.FadeInFrames / 2 + 2;
+        Expect(select.Current == CharacterSelect.Phase.Choosing && select.Front.Character == Protagonist.Ashley,
+            "input waits for the fade; Ashley is in front");
+        Capture("8_select_ashley");
+        Press("ps_right"); yield return 1; Release("ps_right"); yield return 6;
+        Expect(select.Current == CharacterSelect.Phase.Turning, "Right turns the ring");
+        Capture("9_select_turning");
+        Press("ps_left"); yield return 1; Release("ps_left");
+        yield return CharacterSelect.TurnFrames;
+        Expect(select.Current == CharacterSelect.Phase.Choosing && select.Front.Character == Protagonist.Lilka,
+            "after 12 frames Lilka is in front; input while turning is ignored");
+        Capture("10_select_lilka");
+        foreach (var expected in new[] { Protagonist.Ashley, Protagonist.Brad })
+        {
+            Press("ps_left"); yield return 1; Release("ps_left"); yield return CharacterSelect.TurnFrames + 2;
+            Expect(select.Front.Character == expected, $"Left brings {expected} forward, not {select.Front.Character}");
+        }
+        Capture("11_select_brad");
+        PrologueStart? reported = null;
+        FieldScene? field = null;
+        _title.NewGameStarted += start => reported = start;
+        _title.FieldStarted += scene => field = scene;
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return CharacterSelect.ConfirmFrames / 2;
+        Expect(select.Current == CharacterSelect.Phase.Confirming && reported == null, "Cross chooses: the card comes forward and the screen fades");
+        Capture("12_select_confirming");
+        yield return CharacterSelect.ConfirmFrames / 2 + 2;
+        Expect(reported is { Character: Protagonist.Brad, Slot: 24 }, "after 64 frames Brad's prologue starts in slot 24");
+        Expect(field != null && field.GetParent() == this && (!IsInstanceValid(_title) || _title.IsQueuedForDeletion()),
+            "the field takes the title's place");
+        Expect(field!.Host.Slot?.Index == 24, $"the field host loads Brad's slot 24: {field.Host.Slot?.Index}");
+        field.QueueFree();
+
+        foreach (var (turn, expected, slot) in new[] { ("", Protagonist.Ashley, 70), ("ps_right", Protagonist.Lilka, 1) })
+        {
+            var title = NewTitle();
+            PrologueStart? chosen = null;
+            FieldScene? landed = null;
+            title.NewGameStarted += start => chosen = start;
+            title.FieldStarted += scene => landed = scene;
+            yield return 1;
+            title.OpenCharacterSelect(starts);
+            yield return CharacterSelect.WaitFrames + CharacterSelect.FadeInFrames + 2;
+            if (turn.Length > 0) { Press(turn); yield return 1; Release(turn); yield return CharacterSelect.TurnFrames + 2; }
+            Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 24;
+            Capture($"14_confirming_{expected}");
+            yield return CharacterSelect.ConfirmFrames - 24 + 2;
+            Expect(chosen is { } start && start.Character == expected && start.Slot == slot && start.Flag == 1002 + (int)expected,
+                $"choosing {expected} starts slot {slot}: {chosen}");
+            Expect(landed != null && landed.Host.Slot?.Index == slot, $"choosing {expected} lands in the field host with slot {slot} loaded");
+            if (expected == Protagonist.Ashley)
+            {
+                var world = landed!.Host.World;
+                Expect(world.Scenario == 0 && world.PartyLeaders[0] == 0 && world.Flags[1002] == 1
+                    && Wol.Games.Wild2.Events.FieldWorld.NameText(world.CharacterNames[0]) == System.Text.Encoding.ASCII.GetString(content.DefaultNames.CharacterNames[0]),
+                    "Ashley's field begins her prologue: scenario 0 led by Ashley, flag 1002 set, the default names");
+                yield return 30;
+                Expect(landed.Host.Fault == null, $"slot 70 runs in the field host: {landed.Host.Fault?.Message}");
+                Capture("15_field_ashley");
+            }
+            landed!.QueueFree();
+        }
+        _title = NewTitle();
+        select = _title.Select;
+        yield return 1;
+
+        var remaining = PrologueStart.Remaining(starts, flag => flag == starts[0].Flag);
+        Expect(remaining.Count == 2 && remaining[0].Character == Protagonist.Brad && remaining[1].Character == Protagonist.Lilka,
+            "once Ashley's prologue has started, Brad and Lilka remain");
+        _title.OpenCharacterSelect(remaining);
+        yield return CharacterSelect.WaitFrames + CharacterSelect.FadeInFrames + 2;
+        Expect(select.Front.Character == Protagonist.Brad, "the remaining characters' select opens on Brad");
+        Capture("13_select_remaining");
     }
 
     public override void _Process(double delta)

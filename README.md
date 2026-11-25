@@ -14,12 +14,15 @@ converted first (`chdman extractcd -i disc.chd -o disc.cue`).
 Disc verification and installation are done. Both discs report the volume `WILDARMS2`; they are told apart by their
 boot lines (`SCUS_944.84`, `SCUS_944.98`). Each disc's 40 files (21 data files, 16 IXA streams and 3 STR movies)
 are verified and kept in `disc1/` and `disc2/`. A disc chosen in the wrong place is named as such. Once installed, the
-game plays the opening movie from disc 1 (Start skips it) through wol-engine's native STR player, which reads the
-installed raw sectors directly. The title screen follows: its 640 by 480 picture, the blinking PUSH START BUTTON
-sprite and the menu's letters are decoded from disc 1's OPENING.EXE (LZSS-compressed pictures with their palette).
-Start opens the menu: NEW GAME, CONTINUE and an added SETTINGS, which opens the shared engine's display and graphics
-panel and a master volume. NEW GAME and CONTINUE go no further yet. PUSH START BUTTON's place and blink rate and the
-menu's place, size and colours have not been compared with the retail game yet.
+game shows the title screen: its 640 by 480 picture, the blinking PUSH START BUTTON sprite and the menu's letters are
+decoded from disc 1's OPENING.EXE (LZSS-compressed pictures with their palette). Start opens the menu: Load, New Game,
+MEMORY CARD Management and an added Settings, which opens the shared engine's display and graphics panel and a master
+volume. New Game asks its question, then plays the opening movie from disc 1 through wol-engine's native STR player,
+which reads the installed raw sectors directly (Start skips it), then CHARACTER SELECT: the cards of Ashley, Brad and
+Lilka on a turning ring over its background, all decoded from UTIL.OVR's picture pack (a palette and an LZSS 8-bit
+picture each). The chosen character's prologue start (event slot 70, 24 or 1, with its scenario words, read from
+WILDARM2.EXE) is the title sequence's result, and the field takes over with that slot. Load goes no further yet. The title, menu and
+character select match retail footage.
 
 ## Build
 
@@ -50,7 +53,8 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 ```
 
 ```sh
-# The title driven with pad input: movie skip, blinking PUSH START BUTTON, menu movement, settings and return.
+# The title driven with pad input: blinking PUSH START BUTTON, menu movement, settings and return, the new game
+# question, the movie and its skip, and CHARACTER SELECT: ring turns and the choice of each character's prologue.
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/title_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-title
 ```
 
@@ -130,7 +134,7 @@ the shared engine's SPU, the DSP of `NativePs1AudioSandbox`, without running any
 
 - Sound images (`SoundImage`): SYS/TIT.BIN (the title), SYS/SYSSND.BIN (resident sounds), the images of
   BTL/BATLSND.BIN, and the sound entries of STG/STGMAP.BIN. STGMAP.BIN's entries are numbered by a table in
-  WILDARM2.EXE (`formats/StageArchive.cs`). An image is a table of block addresses, then banks (`SShd` header and
+  WILDARM2.EXE (`field/StageMap.cs`, the same field table that numbers the rooms). An image is a table of block addresses, then banks (`SShd` header and
   PS-ADPCM samples, `SoundBank`) and sequences (`SSsq`, `SoundSequence`), plain or LZSS-compressed in sets of up to
   four.
 - The field loads two entries (opcode 0x22, set_music_a, set_music_pair). G+0x08 is a music bank with its sequences.
@@ -148,6 +152,103 @@ the shared engine's SPU, the DSP of `NativePs1AudioSandbox`, without running any
 # ruins theme renders on the engine's SPU and loops as in footage; the field seam loads, plays and stops.
 # --render-dir=DIR saves WAVs of the ruins and title themes and some effects; --render=ENTRY:SEQUENCE,... adds pieces.
 godot-dotnet --headless --audio-driver Dummy --path . res://tests/sound_contracts.tscn -- --install-root=/path/to/installation
+```
+
+## Field host
+
+`scenes/field/FieldHost.cs` runs a slot's compiled programs on the engine's `FlowRuntime` and is the one
+`IFieldStage`. `Load(slot, world, art)` takes a slot and an initialised `FieldWorld` (for example after
+`FieldWorld.BeginPrologue`), runs the init script (P3) to its end and then starts entry 0, the field's own program.
+`Talk(record)` and `Touch(record)` start a P2 record's program (`EventSlot.Records`, `EventRecord.Trigger`). Each 60 Hz
+frame the message window advances; every second frame is a game frame and script tick (step lists, condition waits,
+`AdvanceTick`, `HandlerPhase`, `RunTasks`, fade and tint, actors). The room, actor sprites, camera rig and sound plug in
+through `IFieldRoom`, `IFieldActors`, `IFieldCamera` and `IFieldSound`; actor sprites go under `ActorLayer`, 3D room and
+camera nodes under `Stage`. `MessageWindow` presents 0x06 and 0x04 with the footage's timings; windows and the gothic
+font are drawn by `scenes/WindowArt.cs`, which the start menu shares.
+
+Opcode 0x0D with a field loads its room, empties the actor table but for the leader, places the leader and points the
+camera at the entry point; with another slot, that slot's programs take over once the running step ends (slot 70
+hands over to slot 23 at field 7). Opcode 0x1E is a battle request (an enemy formation of WILDARM2.EXE), reported by
+`BattleRequested` and not handled yet.
+
+`scenes/field/FieldScene.cs` is the field as the game runs it: the host with `FieldRoomView` (`IFieldRoom`),
+`FieldCameraRig` (`IFieldCamera`, which also projects the sprites and the message anchors), `FieldActors`
+(`IFieldActors`), `FieldSound` (`IFieldSound`, on an `AudioDirector` it advances every frame) and the game screens
+opcode 0x16 opens over it. After CHARACTER SELECT the title sequence hands over to
+it: `FieldWorld.BeginPrologue(start)`, the retail default names (`gameplay/field/DefaultNames.cs`, SYS/UTIL.OVR's name
+table: eight characters, text code 05 n, and thirteen people, text code 0A n), and `FieldHost.Load` of the prologue's
+slot.
+
+- `FieldActors` keeps one `ActorSprite` per actor at its projected foot point, scaled as a field unit at its depth,
+  and owns the motion clocks (one step a game frame). A record's motion is its P2 word +0x04; a motion played with a
+  facing is a group of five sequences (directions 0, 2, 4, 6, 8 seen from the camera), mirrored for 10, 12 and 14; the
+  leader stands in its record's 16 facings. Opcode 0x0E -4 waits for a holding key or the first wrap.
+- The name entry (opcode 0x16 screen 0, var[2] = n × 16 + bank: bank 0 a character, 4 a person) is
+  `gameplay/field/NameEntry.cs` (rules) and `scenes/field/NameEntryScreen.cs` (the three windows, the face from
+  `SYS/SY0.BIN`'s system pictures, the letter grid and the ←, →, RESET and OK buttons, laid out from the footage). OK
+  stores the name in `FieldWorld.CharacterNames` or `FieldWorld.Names`.
+
+```sh
+# The game's field on slot 70: the truck drive, the briefing's windows, Musketeer B's name entry (default kept), the
+# reprimand and the camp, timed against the footage (the camp from its fade-in: the disc load before it is not
+# needed), and the hand-over to slot 23 at field 7, until Ashley's chapter stops (FIELD_STOP: slot 23 +0x22A3, native
+# af505a7eadefc952, is not implemented). --capture=DIR (on a rendering display) saves the first window with the truck,
+# its actors and the camera, the name entry, and the frame where the run stops.
+godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
+```
+
+## Field rooms
+
+A field is chosen by number: opcode 0x0D (`field.enter`) names an event slot (-1 keeps the running one) and a field.
+`gameplay/field/StageMap.cs` reads the field table from the installed `EXE/WILDARM2.EXE` (16-bit offsets in 4 KiB units
+into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the Withered Ruins entrance, 51 Lilka's house,
+72 the T'Bok exterior and 77 its stable. How each fact was established is in the doc comments.
+
+- `FieldRoom` is the one reader of a room: its sections, header, video memory slots and `FieldVram` (colour rows and
+  LZSS pages), motion banks 0–4 (sections 4–8, see "Field actors"), models (section 17, `RoomModels`) and mesh.
+- `RoomMesh`: section 19, a grid of 128-unit cells of GPU polygon records (four vertex indices, colours, texture
+  coordinates with the colour table and texture page).
+- `runtime/field/FieldRoomView.cs` draws a room: one VRAM texture, a shader (`FieldRoom.gdshaderinc`) that samples it
+  as the GPU does (4- and 8-bit colour tables, 15-bit texels, colour 0 transparent, texture times colour / 128, the
+  four semi-transparency modes on texels with bit 15), back faces culled. Opaque untextured flat primitives are taken
+  for editing markers and not drawn.
+- `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
+  projection distance measured from footage (H = 560 on a 240-line screen).
+
+```sh
+# Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).
+godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation
+# A room through the room view and camera rig, saved as a 640x480 picture.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=7 --focus=288,-16,160 --capture=/tmp/wa2-field7.png
+```
+
+## Field actors
+
+Field characters are 2D sprites made of textured quads, not 3D models; an actor looks like whatever motion it plays,
+so a motion number (`bank × 1000 + sequence`, the number opcodes 0x1A and 0x1B and the actor records use) picks the
+character and its pose. The decoders are in `gameplay/field/`; how each fact was established is in their doc comments.
+
+- `SpriteSet`: the motion format. Sequences of keys (frame and duration in 30 Hz game frames, bit 15 of the duration
+  holds the last key), frames of parts, and 16-byte parts (texel origin, colour table, size, texture page or cel,
+  four signed corner offsets from the foot point; mirrored poses are stored mirrored). Keys switch whole frames.
+- `CharacterRecord`: `SYS/CH0.BIN`, nine records of 0x21000 bytes loaded at 0x801D8000: seven shared sets, the
+  party's palettes, the cels and the character's own set. Records 0, 1 and 2 are Ashley, Brad and Lilka.
+- `FieldRoom` (see "Field rooms"): an `STG/STGMAP.BIN` room's video memory slots, colour rows (section 20) and LZSS
+  pages (21 on), drawn into `FieldVram`, and its motion banks 0–4 (sections 4–8), which hold the room's NPCs (field 7's bank 1: the
+  ruins' kidnappers, Tony and the Musketeers, sequences 99–103 the Musketeer standing; field 77's bank 1: the T'Bok
+  villagers, Merrill and the dog, as a puppy and grown; its bank 4: Brad, Ashley, Lilka and Tim as NPCs).
+- `ActorMotionBanks` resolves a motion: banks 0–4 the room's, 10–16 the character record's shared sets, 19 the
+  leader's own set. `SpriteMotionClock` plays a sequence.
+- `scenes/field/ActorSprite.cs` draws a frame as the GPU does (two affine triangles per part, no filtering, colour
+  0 transparent, first part on top, optionally mirrored) at its foot point; `FieldActors` owns the clocks and hands it
+  the frame.
+
+```sh
+# Every sprite set of the installation decodes, every part draws and every sequence plays (headless).
+godot-dotnet --headless --path . res://tests/actor_sprite_contracts.tscn -- --install-root=/path/to/installation
+# Ashley and a Musketeer of the Withered Ruins playing motions, for comparison with the footage.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/actor_sprite_view.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-actors
 ```
 
 ## License

@@ -1,0 +1,387 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Godot;
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Formats;
+using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Scenes.Field;
+using Wol.Games.Wild2.Title;
+
+namespace Wol.Games.Wild2.Tests;
+
+/// <summary>
+/// The field as the game runs it (<see cref="FieldScene"/>: the host with the room view, the camera rig, the actor
+/// layer and the name entry) on Ashley's prologue, slot 70, from its init script through the truck briefing, Musketeer
+/// B's name entry (the default name kept, as in the footage), the Commander's reprimand and the camp's charge order,
+/// to the hand-over to slot 23 at field 7, the Withered Ruins entrance. The host runs frame by frame; Cross is pressed
+/// when each page has been up as long as it was in the reference footage, and every window's outline, page and close,
+/// the name entry and the gaps between them are timed against the footage's beats (longplay seconds from the timed
+/// footage log, beats.json, converted to 60 Hz frames). The messages are identified by their offsets in the installed
+/// slot, decoded here, so no disc text is in the check. Arguments: <c>--install-root=</c>; <c>--capture=DIR</c> (on a
+/// rendering display) saves the first window's first page with the actors and the room, the name entry, and the ruins
+/// at longplay 278 s, for comparison with the footage.
+/// </summary>
+public partial class FieldContracts : Node
+{
+    /// <summary>One window of the footage: the message's offset in slot 70, its outline's first frame, and each page's
+    /// appearance and the button that left it, in longplay seconds.</summary>
+    private sealed record Beat(int Offset, double Outline, (double Shown, double Button)[] Pages, string Gap, int GapTolerance = Tolerance);
+
+    private static readonly Beat[] Briefing =
+    [
+        new(0x1931, 207.417, [(207.85, 210.567), (210.733, 214.2), (214.367, 217.05)], "fade-in, 0x0E 20"),
+        new(0x19F6, 218.05, [(218.45, 222.2)], "0x04, 0x0E 20"),
+        // Motion 4001 (field 249 bank 4) is 2 + 2 ticks to its holding key; its end is seen at the tick boundary after
+        // the actors' step, which leaves this gap 3 frames longer than the footage's.
+        new(0x1A51, 223.067, [(223.5, 227.883)], "0x04, motion 4001 mode 1, 0x0E -4 (motion end), 0x0E 8", 4),
+        new(0x1AB7, 228.483, [(228.917, 231.683), (231.85, 232.85)], "0x04"),
+        new(0x1B16, 233.483, [(233.933, 236.133)], "0x04, 0x0E -13 (steps)"),
+        new(0x1B44, 240.083, [(240.517, 243.45), (243.617, 246.0)], "fade-out, name entry, fade-in, 0x0E 10"),
+        new(0x1C75, 252.3, [(252.7, 256.517), (256.683, 260.117), (260.283, 265.3), (265.467, 267.383)],
+            "fade-out, black, field 253 (the camp), fade-in"),
+    ];
+    /// <summary>
+    /// The camp's fade-in starts at 250.167 s: the footage's picture is black from 246.7 s and its brightness first
+    /// rises at 250.2 s, and the 0x15 fade (step 4, 64 ticks) ends at the window's outline at 252.3 s. The black
+    /// before it is about 3.5 s in the footage, where the script waits 0x0E 60 (62 frames) after its fade-out: the rest
+    /// is the disc load of field 253, which the installation does not need, so the gap to +0x1C75 is timed from the
+    /// fade-in.
+    /// </summary>
+    private const double CampFadeIn = 250.167;
+    /// <summary>The name entry for Musketeer B: on screen from 237.617 s, OK chosen at 239.383 s.</summary>
+    private const double NameEntryShown = 237.617, NameEntryOk = 239.383;
+    /// <summary>The camp fades out at 269.433 s; the Withered Ruins entrance (slot 23, field 7) fades in at 276.55 s.</summary>
+    private const double CampFadeOut = 269.433, RuinsFadeIn = 276.55, RuinsCapture = 278.0;
+    private const int Tolerance = 2;
+
+    private string _capture = "";
+    private int _checks;
+
+    public override void _Ready()
+    {
+        foreach (string argument in OS.GetCmdlineUserArgs())
+            if (argument.StartsWith("--capture=", StringComparison.Ordinal)) _capture = argument["--capture=".Length..];
+        try
+        {
+            var content = GetNode<RetailContent>("/root/RetailContent");
+            if (!content.Installed) throw new InvalidOperationException(content.Failure);
+            if (_capture.Length == 0) { Run(content); GetTree().Quit(0); }
+            else CallDeferred(MethodName.Capture);
+        }
+        catch (Exception error) { Fail(error.ToString()); }
+    }
+
+    private void Fail(string message)
+    {
+        GD.PrintErr("FIELD_CONTRACTS_FAILED: " + message);
+        GetTree().Quit(1);
+    }
+
+    private void Expect(bool condition, string what)
+    {
+        _checks++;
+        if (!condition) throw new InvalidOperationException(what);
+    }
+
+    // ---- the run ------------------------------------------------------------------------------------------------------
+
+    /// <summary>What happened, frame by frame: (frame, event, message offset or -1, page).</summary>
+    private readonly List<(long Frame, string Event, int Offset, int Page)> _timeline = new();
+
+    private FieldScene Start(RetailContent content)
+    {
+        var scene = new FieldScene();
+        AddChild(scene);
+        scene.Host.Manual = true;
+        scene.Host.SlotEntered += slot => _timeline.Add((scene.Host.Frames, $"slot {slot}", -1, -1));
+        scene.Host.BattleRequested += battle => _timeline.Add((scene.Host.Frames, $"battle {battle.Formation}", -1, -1));
+        scene.Begin(content.Prologues[(int)Protagonist.Ashley]);
+        return scene;
+    }
+
+    /// <summary>The offset in the slot of the message the window shows, matched by its decoded text.</summary>
+    private static int OffsetOf(EventSlot slot, FieldMessage? message)
+    {
+        if (message == null || slot.Index != 70) return -1;
+        foreach (var beat in Briefing)
+        {
+            var bytes = slot.Image.Span[(beat.Offset + 1)..];
+            var text = MessageText.Decode(bytes[..bytes.IndexOf((byte)0)]);
+            if (Same(text, message.Text)) return beat.Offset;
+        }
+        return -1;
+    }
+
+    private static bool Same(MessageText a, MessageText b) =>
+        a.Ending == b.Ending && a.Pages.Length == b.Pages.Length && a.Pages.Zip(b.Pages).All(pair =>
+            pair.First.Advance == pair.Second.Advance && pair.First.Lines.Length == pair.Second.Lines.Length &&
+            pair.First.Lines.Zip(pair.Second.Lines).All(lines => lines.First.Runs.SequenceEqual(lines.Second.Runs)));
+
+    private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
+
+    /// <summary>
+    /// Runs frames, pressing Cross after each page's footage dwell and choosing OK on the name entry after the footage's
+    /// dwell, until <paramref name="stop"/> holds (or the time limit, which fails).
+    /// </summary>
+    private void Drive(FieldScene scene, Func<bool> stop, int seconds, bool stopOnFault = false)
+    {
+        var host = scene.Host;
+        var phase = host.Messages.Phase;
+        ScreenFade? fade = host.FadeCommand;
+        int page = host.Messages.PageShown, box = -1;
+        bool awaiting = false, naming = false;
+        long pressAt = -1, okAt = -1, startAt = -1;
+        for (long limit = 0; limit < 60L * seconds; limit++)
+        {
+            if (stop()) return;
+            if (pressAt >= 0 && host.Frames >= pressAt)
+            {
+                pressAt = -1;
+                Expect(host.Messages.Press(Cross), $"Cross is taken at frame {host.Frames}");
+                _timeline.Add((host.Frames, "button", OffsetOf(host.Slot, host.Messages.Message), host.Messages.PageIndex));
+            }
+            if (startAt >= 0 && host.Frames >= startAt)
+            {
+                startAt = -1;
+                Expect(scene.NameEntry.Press(StartButton) && scene.NameEntry.Entry?.Selected == NameEntryButton.Ok, "Start takes the cursor to OK");
+            }
+            if (okAt >= 0 && host.Frames >= okAt)
+            {
+                okAt = -1;
+                Expect(scene.NameEntry.Press(Cross) && scene.NameEntry.Entry == null, $"OK closes the name entry at frame {host.Frames}");
+                _timeline.Add((host.Frames, "name ok", -1, -1));
+            }
+            host.Frame();
+            if (host.Fault != null && stopOnFault) return;
+            if (host.Fault != null) { Dump(); throw new InvalidOperationException($"the field faulted at frame {host.Frames} in slot {host.Slot.Index}: {host.Fault.Message}"); }
+            if (host.FadeCommand != fade)
+            {
+                fade = host.FadeCommand;
+                _timeline.Add((host.Frames, fade is { } f ? $"fade {f.From.Red}->{f.To.Red}/{f.Step}" : "fade off", -1, -1));
+            }
+            if (scene.NameEntry.Shown && scene.NameEntry.Entry is { } entry && !naming)
+            {
+                _timeline.Add((host.Frames, "name entry", entry.Index, (int)entry.Bank));
+                // The player keeps the default name: the cursor starts on A (footage 238.5 s), goes to OK (239.3 s), and
+                // OK is chosen after the footage's dwell.
+                Expect(entry.Selected == NameEntryButton.Letter && entry.Row == 0 && entry.Column == 0, "the cursor starts on A");
+                startAt = host.Frames + Frames(239.0 - NameEntryShown);
+                okAt = host.Frames + Frames(NameEntryOk - NameEntryShown);
+            }
+            naming = scene.NameEntry.Shown;
+            var window = host.Messages;
+            if (window.Phase != phase)
+            {
+                int offset = OffsetOf(host.Slot, window.Message);
+                if (window.Phase == MessagePhase.Opening && offset >= 0) box = Array.FindIndex(Briefing, b => b.Offset == offset);
+                _timeline.Add((host.Frames, window.Phase.ToString().ToLowerInvariant(), offset, -1));
+                phase = window.Phase;
+            }
+            if (window.PageShown != page)
+            {
+                page = window.PageShown;
+                if (page >= 0) _timeline.Add((host.Frames, "page", OffsetOf(host.Slot, window.Message), page));
+            }
+            if (window.AwaitingButton && !awaiting)
+            {
+                long shownAt = _timeline.Last(e => e.Event == "page").Frame;
+                int index = Math.Max(0, window.PageIndex);
+                if (box >= 0 && index < Briefing[box].Pages.Length && OffsetOf(host.Slot, window.Message) == Briefing[box].Offset)
+                {
+                    var (shown, button) = Briefing[box].Pages[index];
+                    pressAt = shownAt + Frames(button - shown);
+                }
+                else pressAt = shownAt + 60; // a window the footage log does not time: a second's read
+            }
+            awaiting = window.AwaitingButton;
+        }
+        Dump();
+        throw new InvalidOperationException($"the run did not reach its end in {seconds} s: slot {host.Slot.Index}, entry 0 is {host.Runtime.Status(0)} at instruction {host.Runtime.Instruction(0)}, waits {string.Join(", ", host.Waits.Select(w => w.Kind))}, window {host.Messages.Phase}, fade {host.FadeColour}");
+    }
+
+    private void Dump()
+    {
+        foreach (var entry in _timeline)
+            GD.Print($"  frame {entry.Frame,5}  {entry.Event,-12} {(entry.Offset >= 0 ? $"+0x{entry.Offset:X4}" : "-"),-8} {(entry.Page >= 0 ? $"page {entry.Page + 1}" : "")}");
+    }
+
+    private static long Frames(double seconds) => (long)Math.Round(seconds * 60);
+
+    private void Run(RetailContent content)
+    {
+        var scene = Start(content);
+        var host = scene.Host;
+        Expect(host.Slot.Index == 70 && FieldWorld.NameText(host.World.CharacterNames[0]) == Encoding.ASCII.GetString(content.DefaultNames.CharacterNames[0])
+            && content.DefaultNames.CharacterNames.Count == 8 && content.DefaultNames.PersonNames.Count == 13,
+            "slot 70 loads with the eight character and thirteen person names of UTIL.OVR");
+        bool ruins = false;
+        host.SlotEntered += slot => ruins |= slot == 23;
+        Drive(scene, () => ruins, 150, stopOnFault: true);
+        Dump();
+        CheckDrive();
+        CheckWindows();
+        CheckNameEntry(host, content);
+        Expect(ruins, $"slot 70 runs through the camp to slot 23 (stopped in slot {host.Slot.Index}: {host.Fault?.Message ?? "no fault"})");
+
+        // The hand-over to slot 23 at field 7.
+        var handOver = _timeline.Last(e => e.Event == "slot 23").Frame;
+        Expect(scene.Room.Room is { Index: 7 } && host.World.Leader.Position.X == 288 << 8 && host.World.Leader.Position.Z == 96 << 8,
+            $"slot 70's 0x0D hands over to slot 23 in field 7 with Ashley at (288, -16, 96): field {scene.Room.Room?.Index}, leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Z >> 8})");
+        long origin = _timeline.First(e => e.Event == "opening").Frame;
+        long fadeOut = Frames(CampFadeOut - Briefing[0].Outline), fadeIn = Frames(RuinsFadeIn - Briefing[0].Outline);
+        GD.Print($"FIELD_HANDOVER: slot 23, field 7 at frame {handOver - origin} from the first outline; in the footage the camp fades out at {fadeOut} and the ruins fade in at {fadeIn}");
+        Expect(handOver - origin >= fadeOut && handOver - origin <= fadeIn + 30, "the hand-over falls between the camp's fade-out and the ruins' fade-in of the footage");
+
+        // Slot 23 runs on: report how far it gets in ten seconds (the footage's banner comes at 277.5 s).
+        for (int i = 0; i < 60 * 10 && host.Fault == null; i++) host.Frame();
+        if (host.Fault != null)
+        {
+            // Where Ashley's chapter stops: slot 23's first routine not implemented yet, as the ruins start.
+            GD.Print($"FIELD_STOP: slot {host.Slot.Index} at frame {host.Frames}: {host.Fault.Message.Split('\n')[0]}");
+            Expect(host.Slot.Index == 23 && host.Fault.Message.Contains("+0x022A3", StringComparison.Ordinal) && host.Fault.Message.Contains("unresolved", StringComparison.Ordinal),
+                "the run stops only at slot 23 +0x22A3, the first native not implemented");
+            GD.Print($"FIELD_CONTRACTS_OK: {_checks} checks; slot 70 from its init through the briefing, the name entry and the camp to slot 23's field 7, timed against the footage; stopped as the ruins start (see FIELD_STOP)");
+            return;
+        }
+        GD.Print($"FIELD_RUINS: after 10 s slot 23 entry 0 is {host.Runtime.Status(0)} at instruction {host.Runtime.Instruction(0)}, waits [{string.Join(", ", host.Waits.Select(w => w.Kind))}], window {host.Messages.Phase}, fade {host.FadeColour?.ToString() ?? "none"}, fault {host.Fault?.Message ?? "none"}");
+        GD.Print($"FIELD_CONTRACTS_OK: {_checks} checks; slot 70 from its init through the briefing, the name entry and the camp to slot 23's field 7, timed against the footage");
+    }
+
+    /// <summary>The truck's drive: from its fade-in to its fade-out against the footage's 182.8 s to 201.767 s, within 15 frames.</summary>
+    private void CheckDrive()
+    {
+        var fades = _timeline.Where(e => e.Event.StartsWith("fade ", StringComparison.Ordinal) && e.Event != "fade off").ToList();
+        Expect(fades.Count >= 3, "the drive fades in and out and the interior fades in");
+        // The exterior's fade-in is the first fade from black, its fade-out the next fade to black.
+        int fadeIn = fades.FindIndex(e => e.Event.StartsWith("fade 255->0", StringComparison.Ordinal));
+        int fadeOut = fades.FindIndex(fadeIn + 1, e => e.Event.StartsWith("fade 0->255", StringComparison.Ordinal));
+        long drive = fades[fadeOut].Frame - fades[fadeIn].Frame, footageDrive = Frames(201.767 - 182.8);
+        GD.Print($"FIELD_DRIVE: {drive} frames from the exterior's fade-in to its fade-out (footage {footageDrive})");
+        Expect(Math.Abs(drive - footageDrive) <= 15, $"the truck's drive lasts {drive} frames from fade-in to fade-out; the footage shows {footageDrive}");
+    }
+
+    /// <summary>Each window's pages and close, and the gap to the next window, against the footage, from its own outline.</summary>
+    private void CheckWindows()
+    {
+        var outlines = _timeline.Where(e => e.Event == "opening" && e.Offset >= 0).ToList();
+        var reached = Briefing.Take(outlines.Count).ToArray();
+        Expect(outlines.Count >= 6 && outlines.Select(e => e.Offset).SequenceEqual(reached.Select(b => b.Offset)),
+            "the windows open in the footage's order: " + string.Join(", ", outlines.Select(e => $"+0x{e.Offset:X4}")));
+        long origin = outlines[0].Frame;
+        for (int box = 0; box < reached.Length; box++)
+        {
+            var beat = Briefing[box];
+            long outline = outlines[box].Frame;
+            var pages = _timeline.Where(e => e.Event == "page" && e.Offset == beat.Offset).ToList();
+            var buttons = _timeline.Where(e => e.Event == "button" && e.Offset == beat.Offset).ToList();
+            Expect(pages.Count == beat.Pages.Length && buttons.Count == beat.Pages.Length, $"+0x{beat.Offset:X4} shows {beat.Pages.Length} pages, each left by Cross");
+            GD.Print($"FIELD_WINDOW: +0x{beat.Offset:X4} outline at {outline - origin} (footage {Frames(beat.Outline - Briefing[0].Outline)})");
+            for (int i = 0; i < beat.Pages.Length; i++)
+            {
+                long expected = i == 0 ? Frames(beat.Pages[0].Shown - beat.Outline) : Frames(beat.Pages[i].Shown - beat.Pages[i - 1].Button);
+                long actual = pages[i].Frame - (i == 0 ? outline : buttons[i - 1].Frame);
+                Expect(Math.Abs(actual - expected) <= Tolerance,
+                    $"+0x{beat.Offset:X4} page {i + 1} appears {actual} frames after its {(i == 0 ? "outline" : "button")}; the footage shows {expected}");
+            }
+            if (box + 1 < reached.Length)
+            {
+                var next = Briefing[box + 1];
+                long expected = Frames(next.Outline - beat.Pages[^1].Button);
+                long actual = outlines[box + 1].Frame - buttons[^1].Frame;
+                GD.Print($"FIELD_GAP: +0x{beat.Offset:X4} -> +0x{next.Offset:X4}: {actual} frames (footage {expected}; {next.Gap})");
+                if (next.Offset == 0x1B44) continue; // timed through the name entry (CheckNameEntry)
+                if (next.Offset == 0x1C75)
+                {
+                    long fadeIn = _timeline.Last(e => e.Event.StartsWith("fade 255->0", StringComparison.Ordinal) && e.Frame < outlines[box + 1].Frame).Frame;
+                    long fromFadeIn = outlines[box + 1].Frame - fadeIn, expectedFromFadeIn = Frames(next.Outline - CampFadeIn);
+                    GD.Print($"FIELD_CAMP: +0x1C75's outline {fromFadeIn} frames after the camp's fade-in starts (footage {expectedFromFadeIn}); "
+                        + $"{actual - fromFadeIn} frames from +0x1B44's last button to the fade-in (footage {expected - expectedFromFadeIn}, with the disc load)");
+                    Expect(Math.Abs(fromFadeIn - expectedFromFadeIn) <= 5,
+                        $"+0x1C75's outline starts {fromFadeIn} frames after the camp's fade-in starts; the footage shows {expectedFromFadeIn}");
+                    continue;
+                }
+                Expect(Math.Abs(actual - expected) <= next.GapTolerance,
+                    $"+0x{next.Offset:X4}'s outline starts {actual} frames after +0x{beat.Offset:X4}'s last button ({next.Gap}); the footage shows {expected}");
+            }
+        }
+    }
+
+    /// <summary>Musketeer B's name entry: character 0, opened and closed on the footage's beats, the default name kept.</summary>
+    private void CheckNameEntry(FieldHost host, RetailContent content)
+    {
+        var open = _timeline.Single(e => e.Event == "name entry");
+        var ok = _timeline.Single(e => e.Event == "name ok");
+        Expect(open.Offset == 0 && open.Page == (int)NameBank.Character, "slot 70's name entry names character 0 (Ashley as Musketeer B)");
+        long lastButton = _timeline.Last(e => e.Event == "button" && e.Offset == 0x1B16).Frame;
+        long toOpen = open.Frame - lastButton, expectedOpen = Frames(NameEntryShown - 236.133);
+        long outline = _timeline.First(e => e.Event == "opening" && e.Offset == 0x1B44).Frame;
+        long toOutline = outline - ok.Frame, expectedOutline = Frames(Briefing[5].Outline - NameEntryOk);
+        GD.Print($"FIELD_NAME_ENTRY: opens {toOpen} frames after +0x1B16's button (footage {expectedOpen}); OK after {ok.Frame - open.Frame}; +0x1B44's outline {toOutline} frames after OK (footage {expectedOutline})");
+        // The field's fade to black before the screen takes 20 frames here and 5 in the footage, and the window's release
+        // runs before it: the screen opens up to 30 frames late (reported in FIELD_NAME_ENTRY).
+        Expect(Math.Abs(toOpen - expectedOpen) <= 30, $"the name entry opens {toOpen} frames after +0x1B16's button; the footage shows {expectedOpen}");
+        // After OK the field fades back in over 20 frames where the footage cuts in: up to 10 frames late.
+        Expect(Math.Abs(toOutline - expectedOutline) <= 10, $"+0x1B44's outline starts {toOutline} frames after OK; the footage shows {expectedOutline}");
+        Expect(FieldWorld.NameText(host.World.CharacterNames[0]) == Encoding.ASCII.GetString(content.DefaultNames.CharacterNames[0]),
+            "the kept name is the default, stored as character 0's name");
+    }
+
+    // ---- capture --------------------------------------------------------------------------------------------------------
+
+    /// <summary>Prints the room, the camera and every actor's sprite, for comparing a capture with the footage.</summary>
+    private static void Describe(FieldScene scene)
+    {
+        var world = scene.Host.World;
+        var camera = world.Camera;
+        GD.Print($"FIELD_VIEW: field {scene.Room.Room?.Index}, camera focus ({camera.FocusApplied.X >> 8}, {camera.FocusApplied.Y >> 8}, {camera.FocusApplied.Z >> 8}) pitch {camera.PitchApplied} yaw {camera.YawApplied} distance {camera.DistanceApplied}");
+        foreach (var actor in world.Actors)
+        {
+            var sprite = scene.Actors.SpriteOf(actor);
+            string shown = sprite != null && sprite.Visible ? sprite.Position.ToString() : "hidden";
+            GD.Print($"FIELD_VIEW: actor {actor.Id} at ({actor.Position.X >> 8}, {actor.Position.Y >> 8}, {actor.Position.Z >> 8}) facing {actor.Facing}, shows {scene.Actors.Showing(actor)?.ToString() ?? "nothing"}, sprite {shown}");
+        }
+    }
+
+    /// <summary>
+    /// On a rendering display: the first window's first page with the truck interior, the actors and the camera live;
+    /// the name entry 53 frames after it opens (longplay 238.5 s); the Withered Ruins at longplay 278 s.
+    /// </summary>
+    private async void Capture()
+    {
+        try
+        {
+            var content = GetNode<RetailContent>("/root/RetailContent");
+            var scene = Start(content);
+            var host = scene.Host;
+            System.IO.Directory.CreateDirectory(_capture);
+            async System.Threading.Tasks.Task Save(string name)
+            {
+                for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var image = host.Screen.GetTexture().GetImage();
+                image.Convert(Image.Format.Rgba8);
+                image.SavePng(System.IO.Path.Combine(_capture, name + ".png"));
+                GD.Print($"FIELD_CAPTURE_OK: {System.IO.Path.Combine(_capture, name + ".png")} at frame {host.Frames}");
+            }
+            // The footage frame t208 is mid-page: stop once the first page has been fully drawn.
+            Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
+                && OffsetOf(host.Slot, host.Messages.Message) == 0x1931, 60);
+            await Save("field_first_window");
+            Describe(scene);
+            long opened = -1;
+            Drive(scene, () => { if (scene.NameEntry.Shown && opened < 0) opened = host.Frames; return opened >= 0 && host.Frames >= opened + 53; }, 60);
+            await Save("field_name_entry");
+            bool ruins = false;
+            host.SlotEntered += slot => ruins |= slot == 23;
+            long entered = -1;
+            Drive(scene, () => { if (ruins && entered < 0) entered = host.Frames; return entered >= 0 && host.Frames >= entered + Frames(RuinsCapture - RuinsFadeIn); }, 90, stopOnFault: true);
+            if (host.Fault != null) GD.Print($"FIELD_STOP: {host.Fault.Message}");
+            await Save(host.Fault == null ? "field_ruins" : "field_stop");
+            GetTree().Quit(0);
+        }
+        catch (Exception error) { Fail(error.ToString()); }
+    }
+}

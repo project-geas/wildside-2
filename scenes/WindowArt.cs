@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using Godot;
+using Wol.Games.Wild2.Title;
+
+namespace Wol.Games.Wild2.Scenes;
+
+/// <summary>
+/// The one owner of drawing the game's windows and their words on the PlayStation's 320 by 240 screen: a window is a
+/// <see cref="WindowSkin"/> (SYS/WICON.BIN) background tiled over its rectangle with the skin's border pieces round it,
+/// and words are the title's gothic font (<see cref="TitleArt"/>: the OPENING.EXE font's bit-2 plane, an advance of the
+/// glyph's ink and one blank column, 5 for a space). The start menu (<c>StartMenu</c>) and the field's message window
+/// (<c>MessageWindow</c>) both draw through it; each canvas that uses it is drawn at twice its size with nearest
+/// filtering.
+/// </summary>
+/// <remarks>
+/// Retail footage shows the same skin, skin <see cref="WindowSkin.StartMenu"/>, behind the start menu and behind field
+/// dialogue: the mean colour of the dialogue box's marble in the truck briefing (37, 52, 53) and of the start menu's
+/// (40, 55, 55) both match skin 1's background (42, 58, 56), and its border rows (gold, dark brown, near black, blue
+/// grey) are the skin's top edge piece row for row; skins 2, 3 and 4 are olive, green and stone.
+/// </remarks>
+public sealed class WindowArt
+{
+    private readonly TitleArt _art;
+    private readonly Texture2D _skin, _font;
+
+    public WindowArt(TitleArt art, WindowSkin skin)
+    {
+        _art = art;
+        _skin = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(skin.Picture));
+        _font = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(art.Font));
+    }
+
+    /// <summary>How far the font moves on after <paramref name="code"/>.</summary>
+    public int Advance(char code) => _art.Advance(code);
+
+    /// <summary>The width <paramref name="text"/> takes in the font.</summary>
+    public int Measure(string text) => _art.Measure(text);
+
+    /// <summary>Writes <paramref name="text"/> with its glyph cells' top-left at (<paramref name="x"/>, <paramref name="top"/>); returns the x after it.</summary>
+    public int Write(CanvasItem canvas, string text, int x, int top, Color colour)
+    {
+        foreach (char code in text)
+        {
+            if (code != ' ' && code >= 32 && code < 127)
+            {
+                var (gx, gy) = TitleArt.Glyph(code);
+                canvas.DrawTextureRectRegion(_font, new Rect2(x, top, TitleArt.GlyphWidth, TitleArt.GlyphHeight),
+                    new Rect2(gx, gy, TitleArt.GlyphWidth, TitleArt.GlyphHeight), colour);
+            }
+            x += _art.Advance(code);
+        }
+        return x;
+    }
+
+    /// <summary>A window: the skin's background tiled over <paramref name="area"/>, then its edges.</summary>
+    public void DrawWindow(CanvasItem canvas, Rect2I area)
+    {
+        var (_, _, tile, _) = WindowSkin.Background;
+        for (int y = area.Position.Y; y < area.End.Y; y += tile)
+            for (int x = area.Position.X; x < area.End.X; x += tile)
+                Piece(canvas, WindowSkin.Background, x, y, Math.Min(tile, area.End.X - x), Math.Min(tile, area.End.Y - y));
+        var (_, _, run, edge) = WindowSkin.TopEdge;
+        for (int x = area.Position.X; x < area.End.X; x += run)
+        {
+            int width = Math.Min(run, area.End.X - x);
+            Piece(canvas, WindowSkin.TopEdge, x, area.Position.Y, width, edge);
+            Piece(canvas, WindowSkin.BottomEdge, x, area.End.Y - edge, width, edge);
+        }
+        for (int y = area.Position.Y + edge; y < area.End.Y - edge; y += run)
+        {
+            int height = Math.Min(run, area.End.Y - edge - y);
+            Piece(canvas, WindowSkin.LeftEdge, area.Position.X, y, edge, height);
+            Piece(canvas, WindowSkin.RightEdge, area.End.X - edge, y, edge, height);
+        }
+    }
+
+    private void Piece(CanvasItem canvas, (int X, int Y, int Width, int Height) piece, int x, int y, int width, int height) =>
+        canvas.DrawTextureRectRegion(_skin, new Rect2(x, y, width, height), new Rect2(piece.X, piece.Y, width, height));
+}

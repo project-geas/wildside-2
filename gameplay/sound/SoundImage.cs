@@ -8,7 +8,7 @@ namespace Wol.Games.Wild2.Sound;
 
 /// <summary>
 /// A sound image: a block the game copies whole into memory and plays from — SYS/TIT.BIN (the title), SYS/SYSSND.BIN
-/// (the resident sounds) and the field's sound entries of STG/STGMAP.BIN (<see cref="StageArchive"/>). Established
+/// (the resident sounds) and the field's sound entries of STG/STGMAP.BIN (<see cref="Field.StageMap"/>). Established
 /// from the data alone:
 /// <list type="bullet">
 /// <item>The image starts with u32 addresses of its blocks where it is loaded (0x80110000 for TIT.BIN, 0x801A8000 or

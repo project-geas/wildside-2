@@ -178,15 +178,44 @@ public sealed partial class FieldWorld
     public readonly FieldCharacter[] Characters = [new(), new(), new(), new(), new(), new()];
 
     /// <summary>
-    /// The entered names, <see cref="NameLength"/> bytes each in the script text encoding, zero-terminated. Index 7 is
-    /// the dog's name: slot 2 asks "Enter the dog's name" and then tests name 7, and the dog's name is printed by the
-    /// text placeholder <c>0A 37</c>. The number of names is not established; the bank is sized with headroom and an
-    /// index outside it faults.
+    /// The names of the people met in the story (text code <c>0A n</c>, name entry bank 4), <see cref="NameLength"/>
+    /// bytes each in the script text encoding, zero-terminated. Index 5 is the boy hostage, 7 the dog: slot 2 names the
+    /// puppy as person 7 and later tests name 7, and the dog's name is printed by <c>0A 37</c>. The retail defaults
+    /// (<see cref="Wol.Games.Wild2.Field.DefaultNames"/>) fill 13; the bank is sized with headroom and an index outside
+    /// it faults.
     /// </summary>
     public readonly byte[][] Names = CreateNames(16);
 
+    /// <summary>
+    /// The characters' names (text code <c>05 n</c>, name entry bank 0) by character number: 0 Ashley, 1 Brad, 2 Lilka,
+    /// 3 Tim, 4 Kanon, 5 Marivel, 6 Anastasia, 7 Lucied, the eight the retail default table holds.
+    /// </summary>
+    public readonly byte[][] CharacterNames = CreateNames(Wol.Games.Wild2.Field.DefaultNames.Characters);
+
     /// <summary>The length of one name entry, terminator included: the name table's records are 17 bytes apart.</summary>
     public const int NameLength = 17;
+
+    /// <summary>A new game's names: every character's and person's name set to its retail default.</summary>
+    public void ResetNames(Wol.Games.Wild2.Field.DefaultNames defaults)
+    {
+        for (int i = 0; i < CharacterNames.Length; i++) SetName(CharacterNames[i], defaults.CharacterNames[i]);
+        for (int i = 0; i < Names.Length; i++) SetName(Names[i], i < defaults.PersonNames.Count ? defaults.PersonNames[i] : []);
+    }
+
+    /// <summary>Stores <paramref name="text"/> (at most <see cref="NameLength"/> − 1 bytes, longer is cut) zero-terminated in <paramref name="name"/>.</summary>
+    public static void SetName(byte[] name, ReadOnlySpan<byte> text)
+    {
+        Array.Clear(name);
+        int end = text.IndexOf((byte)0);
+        text[..Math.Min(end < 0 ? text.Length : end, NameLength - 1)].CopyTo(name);
+    }
+
+    /// <summary>A stored name's text, as far as its terminator.</summary>
+    public static string NameText(byte[] name)
+    {
+        int length = Array.IndexOf(name, (byte)0);
+        return System.Text.Encoding.ASCII.GetString(name, 0, length < 0 ? name.Length : length);
+    }
 
     private static byte[][] CreateNames(int count)
     {

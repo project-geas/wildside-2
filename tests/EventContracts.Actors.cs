@@ -210,9 +210,9 @@ public partial class EventContracts
                 .B(0x0D).H(3).H(-1).H(1).H(-2).H(1).B(0xFF).B(0x0D).H(-1).H(552).H(0).H(-2).H(0).B(0)));
             var entries = stage.Calls.Select(call => (FieldEntry)call.Arguments[0]!).ToArray();
             ActorCoordinate At(int value) => new(ActorCoordinateKind.Value, value);
-            Expect(entries.Length == 2 && entries[0] == new FieldEntry(552, null, At(160), At(0), At(-32), new(ActorFacingKind.Direction, 8))
-                && entries[1] == new FieldEntry(null, 3, At(1), new(ActorCoordinateKind.Remembered), At(1), ActorFacing.Keep),
-                "0x0D loads a field or places the leader; -2 is the remembered axis; position 0 does nothing");
+            Expect(entries.Length == 2 && entries[0] == new FieldEntry(null, 552, At(160), At(0), At(-32), new(ActorFacingKind.Direction, 8))
+                && entries[1] == new FieldEntry(3, null, At(1), new(ActorCoordinateKind.Remembered), At(1), ActorFacing.Keep),
+                "0x0D loads a field (slot -1 keeps the slot) or hands over to slot 3 in this field; -2 is the remembered axis; position 0 does nothing");
         }
 
         // 0x1C / 0x1D: sound and music.
