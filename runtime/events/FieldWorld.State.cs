@@ -299,8 +299,10 @@ public sealed partial class FieldWorld
 
     /// <summary>
     /// G+0x0E and G+0x0C (s16): the pair <c>room_change_parameters(a, b)</c> writes. Script context: all 99 call sites
-    /// are followed within a few instructions by an opcode 0x1E room change (checked over every reached site), with
-    /// <c>a</c> always 0 and <c>b</c> one of -1, 1, 4..13. What the room loader does with them is not established.
+    /// are followed within a few instructions by an opcode 0x1E battle request (checked over every reached site), with
+    /// <c>a</c> always 0 and <c>b</c> one of -1, 1, 4..13. The random encounters set the same words as their battle starts
+    /// (G+0x0E = 0, G+0x0C = -1, executable 0x80075048), so they read as battle parameters; what the battle does with
+    /// them is not established.
     /// </summary>
     public short RoomChangeA, RoomChangeB;
 

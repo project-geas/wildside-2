@@ -18,13 +18,14 @@ namespace Wol.Games.Wild2.Field;
 /// single 0 word. The executable's resource lookup (its code, the user's allowed last resort) returns, for resource
 /// ids 400–499, the word at index id − 396 of the section table, so resource 400 + bank is section 4 + bank.</description></item>
 /// <item><term>9–13</term><description>another format (resources 405–409) holding no sprite sets; not established.</description></item>
+/// <item><term>16</term><description>the room's random encounters (<see cref="Encounters"/>), game resource 216.</description></item>
 /// <item><term>17</term><description>the room's models (<see cref="Models"/>), game resource 217.</description></item>
 /// <item><term>19</term><description>the room's mesh, compressed (<see cref="RoomMesh"/>).</description></item>
 /// <item><term>20</term><description>256-colour rows, 512 bytes each, one for each loaded slot in slot order, put at
 /// the slot's colour row (<see cref="Vram"/>).</description></item>
 /// <item><term>21 on</term><description>the loaded slots' texture pages, LZSS streams in slot order.</description></item>
 /// <item><term>3</term><description>the marker table (<see cref="Markers"/>), game resource 203.</description></item>
-/// <item><term>2, 14–16, 18</term><description>not established; see the field-format findings. None of them is the
+/// <item><term>2, 14, 15, 18</term><description>not established; see the field-format findings. None of them is the
 /// room's collision, which is its mesh (<see cref="Collision"/>).</description></item>
 /// </list>
 /// Everything here was learned from the data (checked over all 1,179 rooms) except where a comment says otherwise.
@@ -50,6 +51,8 @@ public sealed class FieldRoom
     public RoomModels Models { get; }
     /// <summary>Section 3, the room's marker table (resource 203): where the slot's records stand in this room.</summary>
     public IReadOnlyList<RoomMarker> Markers { get; }
+    /// <summary>Section 16, the room's random encounters (resource 216); see <see cref="EncounterTable"/>.</summary>
+    public EncounterTable Encounters { get; }
     /// <summary>The room's collision, from its mesh (<see cref="RoomCollision"/>); null when the room has no mesh.</summary>
     public RoomCollision? Collision => _collision ??= Mesh is { } mesh ? new RoomCollision(mesh) : null;
 
@@ -90,6 +93,7 @@ public sealed class FieldRoom
         if (sections[ColourSection].Length % 512 != 0) throw new InvalidDataException($"Field room {index}'s colour rows are not whole rows.");
         Models = new RoomModels(sections[RoomModels.Section]);
         Markers = RoomMarker.Read(sections[RoomMarker.Section]);
+        Encounters = EncounterTable.Read(sections[EncounterTable.Section]);
         Mesh = sections[MeshSection].Length > 4 ? RoomMesh.Decode(Lzss.Decode(sections[MeshSection], 0)) : null;
     }
 

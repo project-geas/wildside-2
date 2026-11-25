@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Battle;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Formats;
 using Wol.Games.Wild2.Installation;
@@ -50,6 +51,8 @@ public partial class RetailContent : Node
         _prologues = null;
         _defaultNames = null;
         _systemPictures = null;
+        _formations = null;
+        _enemyNames = null;
     }
 
     /// <summary>The path of <paramref name="file"/> on the installed disc 1: the one path every installed file is read through.</summary>
@@ -107,6 +110,19 @@ public partial class RetailContent : Node
         if (_rooms.TryGetValue(field, out var room)) return room;
         return _rooms[field] = StageMap.Room(field);
     }
+
+    private FormationTable? _formations;
+
+    /// <summary>The enemy formations of the installed WILDARM2.EXE, read on first use.</summary>
+    public FormationTable Formations => _formations ??= FormationTable.Read(Executable);
+
+    private EnemyNames? _enemyNames;
+
+    /// <summary>The enemies' names, read from the installed MENU.OVR on first use.</summary>
+    public EnemyNames EnemyNames => _enemyNames ??= EnemyNames.Decode(System.IO.File.ReadAllBytes(DiscFile(EnemyNames.File)));
+
+    /// <summary>The name of battle unit <paramref name="unit"/>, or "unit n" when it has none in the list.</summary>
+    public string EnemyName(int unit) => EnemyNames[unit] ?? $"unit {unit}";
 
     private DefaultNames? _defaultNames;
     private SystemPictures? _systemPictures;
