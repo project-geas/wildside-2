@@ -89,7 +89,8 @@ public partial class FieldHost
         // The pad is read every frame, so a Cross held from a closing window is not a new press.
         var read = ReadPad();
         if (dash.Mode != 0 && dash.Length != 0 && !Movement.ScriptedDash) Movement.StartScriptedDash(dash.Direction);
-        bool scripted = Movement.ScriptedDash;
+        var listed = ListedInput();
+        bool scripted = Movement.ScriptedDash || listed != null;
         HasControl = !scripted && ControlAllowed();
         if (!HasControl && !scripted)
         {
@@ -105,13 +106,18 @@ public partial class FieldHost
             foreach (var (record, x, y, z) in Areas(EventTrigger.Touch)) if (InArea(x, y, z)) _inside.Add(record);
         }
         _hadControl = HasControl;
-        var pad = HasControl ? read : FieldPad.None;
+        var pad = HasControl ? read : listed is { TurnOnly: false } input ? new FieldPad(input.Direction, false, false) : FieldPad.None;
         int px = leader.Position.X, py = leader.Position.Y, pz = leader.Position.Z;
         var collision = _room.Room?.Collision;
-        Movement.Step(ref px, ref py, ref pz, pad, World.Camera.YawApplied, collision, Obstacle);
+        if (listed is { TurnOnly: true, Direction: >= 0 } turn) Movement.Facing = turn.Direction;
+        // A step list's directions are the field's (yaw 0), not the screen's.
+        Movement.Step(ref px, ref py, ref pz, pad, listed != null ? 0 : World.Camera.YawApplied, collision, Obstacle);
         leader.Position.Set(px, py, pz);
+        if (listed is { TurnOnly: true, Direction: >= 0 }) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
         if (Movement.Speed > 0 || pad.Direction >= 0) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
-        if (Movement.Oops) World.LeaderOops = 1;
+        // The oops state holds while the last step stopped at a drop, with the direction the leader faces there.
+        World.LeaderOops = (short)(Movement.Oops ? 1 : 0);
+        if (Movement.Oops) World.FieldWord5E = (short)Movement.Facing;
         if (scripted)
         {
             if (!Movement.ScriptedDash) dash.Mode = 0;
@@ -132,6 +138,29 @@ public partial class FieldHost
             if (inside && _inside.Add(record)) { LastTouch = record; World.RequestEvent(Slot.Records[record].Entry, -1, -1); }
             else if (!inside) _inside.Remove(record);
         }
+    }
+
+    /// <summary>
+    /// The leader's scripted input from its step list (opcode 0x1B on actor 0), or null when it runs none or is between
+    /// items: the running item's low nibble is a field direction (<see cref="ActorFacing.FromMask"/>, −1 for none) the
+    /// leader walks under the movement rules, as under the pad, and bit 4 of its code turns it that way without walking.
+    /// </summary>
+    /// <remarks>
+    /// Established from slot 23's ledge lesson (entry 137) and the footage. Its list picks per facing var[4]
+    /// (<see cref="FieldWorld.FieldWord5E"/>) the code of that direction (facing 0: 0x01, 2: 0x09, 4: 0x08, … 14: 0x05,
+    /// the mask of <see cref="ActorFacing.FromMask"/>), held 32 ticks and repeated while the narration is up: in the
+    /// footage (longplay 494.5–505 s) Ashley stays at the platform's edge throughout, so the push goes through the
+    /// collision rather than moving her off. After it (+0x02183) the list for facing f is the opposite direction for 16
+    /// ticks, then f with bit 4 (0x11 for 0, 0x19 for 2, …) for 8: the footage's Ashley walks 16 game frames away from the
+    /// edge, then stands 8 turned back towards it before the player has control. Slot 70 +0x01DE6 (0x11, 0x19, 0x18:
+    /// Ashley looking round in the truck) fits the same reading. The directions are the field's, not the camera's: the
+    /// lesson pushes towards the edge with the camera turned by its own yaw.
+    /// </remarks>
+    private (int Direction, bool TurnOnly)? ListedInput()
+    {
+        if (!_stepRuns.TryGetValue(World.Leader, out var run) || run.Ran is not { } step) return null;
+        int direction = ActorFacing.FromMask(step.Heading) is { Kind: ActorFacingKind.Direction } heading ? heading.Direction : -1;
+        return (direction, (step.Code & 0x10) != 0);
     }
 
     /// <summary>Whether the leader stands in the touch square around (x, y, z), whole units.</summary>

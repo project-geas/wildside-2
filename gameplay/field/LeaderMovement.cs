@@ -196,7 +196,7 @@ public sealed class LeaderMovement
             var (px, pz) = Probe(x, z, angle, length, probe);
             if (obstacle?.Invoke(px, pz) == true) return LeaderBlock.Wall;
             if (room.Ground(px, y, pz, RoomCollision.MoveReach) is not int ground) return LeaderBlock.Wall;
-            if (ground - y > Drop) return LeaderBlock.Drop;
+            if (ground - y >= Drop) return LeaderBlock.Drop;
         }
         return LeaderBlock.None;
     }

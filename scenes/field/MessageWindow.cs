@@ -83,6 +83,8 @@ public partial class MessageWindow : Node2D
 
     private PresentationReceipt _receipt;
     private bool _receiptOpen, _pageDrawn, _speaker, _instant;
+    /// <summary>An <see cref="MessageWindowStyle.Instant"/> window: it appears with its first page (see <see cref="FieldMessage.InstantDelay"/>).</summary>
+    private bool _withPage;
     private int _frames, _pageFrame, _pageLength, _choice;
     private Vector2 _from;
     private readonly List<(PresentationReceipt Receipt, FieldMessage Message)> _queued = new();
@@ -133,15 +135,33 @@ public partial class MessageWindow : Node2D
     {
         Message = message; _receipt = receipt; _receiptOpen = true;
         var placement = message.Placement;
-        Window = placement.Rectangle is { } r ? new Rect2I(r.X - WidenX, r.Y, r.Width + 2 * WidenX, r.Height + ExtraHeight) : DefaultWindow;
+        Window = placement.Rectangle is not { } r ? DefaultWindow
+            : (placement.Style & (MessageWindowStyle.Instant | MessageWindowStyle.Dark | MessageWindowStyle.Borderless)) == MessageWindowStyle.Instant
+                ? BoxWindow(r)
+                : new Rect2I(r.X - WidenX, r.Y, r.Width + 2 * WidenX, r.Height + ExtraHeight);
         _instant = (placement.Style & (MessageWindowStyle.Instant | MessageWindowStyle.Borderless)) != 0;
         _from = _anchor(placement);
         var first = message.Text.Pages.Length > 0 ? message.Text.Pages[0].Lines : Array.Empty<MessageLine>();
         _speaker = first.Length > 1 && (placement.Anchor != MessageAnchorKind.Screen || StartsWithQuote(first[1]));
         PageIndex = -1; _pageDrawn = false;
         Phase = MessagePhase.Opening; _frames = 0;
-        if (_instant) { Phase = MessagePhase.Open; StartPage(0, FieldMessage.FirstPageDelay); }
+        _withPage = (placement.Style & (MessageWindowStyle.Instant | MessageWindowStyle.Borderless)) == MessageWindowStyle.Instant;
+        if (_instant) { Phase = MessagePhase.Open; StartPage(0, _withPage ? FieldMessage.InstantDelay : FieldMessage.FirstPageDelay); }
         QueueRedraw();
+    }
+
+    /// <summary>
+    /// The window of an <see cref="MessageWindowStyle.Instant"/> marble box's rectangle (the tutorial boxes and the item-get
+    /// banner): its own x and width, and its top and bottom on a 224-line grid shown on the 240 lines (× 15/14), the
+    /// bottom border 2 lines inside. Footage (longplay, 640 by 480 doubled, the field's 686 columns for 320): the ledge
+    /// lesson's and the Gems lesson's boxes, rectangle (20, 152, 280, 64) (slot 23 +0x00D82), span x 20–298 and lines
+    /// 163–229.5 (494.5 s, 688 s); "Mini Carrot acquired.", (8, 12, 304, 28) (+0x00D73), spans x 8–310 and lines 13–41
+    /// (365.5 s). Only these two rectangles were measured; the dark and borderless styles keep the rule of the remarks.
+    /// </summary>
+    private static Rect2I BoxWindow(MessageRectangle r)
+    {
+        int top = (int)Math.Round(r.Y * 240 / 224.0), bottom = (int)Math.Round((r.Y + r.Height) * 240 / 224.0) - 2;
+        return new Rect2I(r.X, top, r.Width, bottom - top);
     }
 
     private static bool StartsWithQuote(MessageLine line) =>
@@ -246,7 +266,7 @@ public partial class MessageWindow : Node2D
             case MessagePhase.Closing when _frames >= FieldMessage.CloseFrames:
                 Phase = MessagePhase.Releasing; _frames = 0;
                 break;
-            case MessagePhase.Releasing when _frames >= ReleaseFrames:
+            case MessagePhase.Releasing when _frames >= (_withPage ? FieldMessage.InstantReleaseFrames : ReleaseFrames):
                 Phase = MessagePhase.Closed; Message = null; PageIndex = -1;
                 foreach (var wait in _closeWaits) _events.Complete(wait);
                 _closeWaits.Clear();
@@ -270,6 +290,7 @@ public partial class MessageWindow : Node2D
             if (!borderless) DrawRect(shown, Outline, filled: false, width: 1);
             return;
         }
+        if (_withPage && PageIndex == 0 && _pageFrame < 0) return;
         if (dark) DrawRect(new Rect2(Window.Position, Window.Size), Colors.Black);
         else if (!borderless) _art.DrawWindow(this, Window);
         if (PageIndex < 0 || _pageFrame < 0) return;

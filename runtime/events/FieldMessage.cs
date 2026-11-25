@@ -58,6 +58,20 @@ public sealed record FieldMessage(MessagePlacement Placement, MessageText Text)
     public const int OpenFrames = 20;
     /// <summary>The first page's text appears this many frames after the window's fill.</summary>
     public const int FirstPageDelay = 6;
+    /// <summary>
+    /// An <see cref="MessageWindowStyle.Instant"/> window and its first page's first line appear together, one game frame
+    /// (two of these frames) after the opcode. Footage: the item-get banner "Mini Carrot acquired." (longplay 365.3 s)
+    /// shows its fill and text in the same frame, and the ledge lesson's box (slot 23 +0x01FBA, 494.5 s) appears with its
+    /// first line one game frame after the frame in which the lesson's camera (set just before it in the same tick) took effect.
+    /// </summary>
+    public const int InstantDelay = 2;
+    /// <summary>
+    /// An <see cref="MessageWindowStyle.Instant"/> window goes at once at its last button, and its 0x04 completes this
+    /// many frames later (a normal window's <c>CloseFrames</c> + <c>ReleaseFrames</c> make 36). Footage: after the ledge
+    /// lesson's last page (longplay 505.8 s) the camera that slot 23 +0x03F55 restores two ticks after the close (the
+    /// script's 0x0E 2 and the next tick) is back 4 game frames after the box went (±1, the footage's 30 Hz).
+    /// </summary>
+    public const int InstantReleaseFrames = 4;
     /// <summary>A page is not typed per character: its lines appear this many frames apart (1 line at once, 3 lines complete at 12).</summary>
     public const int LineInterval = 6;
     /// <summary>After the button at a <see cref="MessagePageAdvance.Button"/> break the next page appears this many frames later (51 of 55).</summary>

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Wol.Engine.Flow;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Formats;
 using Wol.Games.Wild2.Runtime;
 using Wol.Games.Wild2.Scenes.Field;
 using Wol.Games.Wild2.Title;
@@ -127,11 +129,18 @@ public partial class FieldControlContracts : Node
             host.PadOverride = null;
             Expect(host.LastTouch == 1, $"walking down the corridor enters record 1's area (touched {host.LastTouch}, leader z {leader.Position.Z >> 8})");
             GD.Print($"CONTROL_TOUCH: record 1's area entered at z {leader.Position.Z >> 8}");
-            for (int i = 0; i < 60 * 3 && host.Messages.Phase != MessagePhase.Open; i++) host.Frame();
-            Expect(host.Fault == null && host.Messages.Phase == MessagePhase.Open, "record 1's program opens Ashley's refusal");
-            AnswerWindows(host);
-            Expect(host.Fault == null, $"record 1's program runs to its end ({host.Fault?.Message ?? "no fault"})");
-            GD.Print($"CONTROL_CONTRACTS_OK: {_checks} checks; field 7 under the pad: walking, the dash, the walls, a Musketeer's talk and the corridor's touch area");
+            int touchedZ = leader.Position.Z;
+            var refusal = Converse(host);
+            Expect(refusal.Count == 1 && Plain(refusal[0].Message).Contains("I came here to", StringComparison.Ordinal) && Plain(refusal[0].Message).Contains("I refuse to abandon", StringComparison.Ordinal),
+                $"record 1's program shows Ashley's refusal ({string.Join(" || ", refusal.Select(r => Plain(r.Message)))})");
+            // Then its step list (+0x02373: direction 0 for 12 ticks) walks her back up the corridor under the movement rules, the first frame turning her round (LeaderMovement).
+            int backZ = (leader.Position.Z - touchedZ) >> 8;
+            GD.Print($"CONTROL_TOUCH: the refusal, then Ashley walks {backZ} units back into the room; control at frame {host.Frames}");
+            Expect(host.HasControl && backZ == 11 * 4 && leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 0 },
+                $"record 1 walks Ashley 12 game frames back up the corridor, facing the room ({backZ} units, {leader.Facing})");
+            await Scenes(host);
+            GD.Print($"CONTROL_CONTRACTS_OK: {_checks} checks; field 7 under the pad: walking, the dash, the walls, the corridor's touch area with its refusal, "
+                + "every talk (Musketeers 60, 61 with both answers, 63's three lines, the Health Official's rest) and the ledge lesson");
             GetTree().Quit(0);
         }
         catch (Exception error)
@@ -139,6 +148,182 @@ public partial class FieldControlContracts : Node
             GD.PrintErr("CONTROL_CONTRACTS_FAILED: " + error);
             GetTree().Quit(1);
         }
+    }
+
+    /// <summary>The plain text of a message's pages (names and codes left out), page by page.</summary>
+    private static string Plain(FieldMessage message) => string.Join(" | ", message.Text.Pages.Select(page =>
+        string.Join(" / ", page.Lines.Select(line => string.Concat(line.Runs.OfType<MessageGlyphs>().Select(run => run.Text))))))
+        + (message.Text.Options.Length > 0 ? " [" + string.Join(" / ", message.Text.Options.Select(line => string.Concat(line.Runs.OfType<MessageGlyphs>().Select(run => run.Text)))) + "]" : "");
+
+    /// <summary>
+    /// Runs the field until the player has control again (or 60 s), answering each page after a second and each choice
+    /// with the next of <paramref name="choices"/>; returns the messages shown with the 60 Hz frame each opened.
+    /// </summary>
+    private static List<(long Frame, FieldMessage Message)> Converse(FieldHost host, params int[] choices)
+    {
+        var shown = new List<(long, FieldMessage)>();
+        host.PadOverride = FieldPad.None;
+        long awaiting = -1;
+        int next = 0;
+        FieldMessage? last = null;
+        for (int i = 0; i < 60 * 60 && (i < 4 || !host.HasControl); i++)
+        {
+            host.Frame();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Messages.Message is { } message && !ReferenceEquals(message, last)) { shown.Add((host.Frames, message)); last = message; }
+            bool choosing = host.Messages.Choice >= 0;
+            if (!choosing && !host.Messages.AwaitingButton) { awaiting = -1; continue; }
+            if (awaiting < 0) { awaiting = host.Frames; continue; }
+            if (host.Frames - awaiting < 60) continue;
+            if (choosing) for (int k = 0; k < choices[next]; k++) host.Messages.Press(Down);
+            if (choosing) next++;
+            host.Messages.Press(Cross);
+            awaiting = -1;
+        }
+        host.PadOverride = null;
+        return shown;
+    }
+
+    private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
+
+    /// <summary>Places the leader 24 units below actor <paramref name="id"/> on the screen (−z), facing it, and presses Cross.</summary>
+    private void TalkTo(FieldHost host, int id)
+    {
+        var world = host.World;
+        var actor = world.Actors.First(a => a.Id == id && !ReferenceEquals(a, world.Leader));
+        var leader = world.Leader;
+        leader.Position.Set(actor.Position.X, actor.Position.Y, actor.Position.Z - (24 << 8));
+        Walk(host, new FieldPad(0, false, false), 1);
+        leader.Position.Set(actor.Position.X, actor.Position.Y, actor.Position.Z - (24 << 8));
+        Walk(host, new FieldPad(-1, false, true), 1);
+        Expect(host.LastTalk is var (record, _) && record == id, $"Cross facing actor {id} talks to it ({host.LastTalk})");
+    }
+
+    /// <summary>Talks to actor <paramref name="id"/>, answers its windows, and checks the messages' openings.</summary>
+    private List<(long Frame, FieldMessage Message)> Talk(FieldHost host, int id, int[] choices, params string[] openings)
+    {
+        TalkTo(host, id);
+        var shown = Converse(host, choices);
+        var texts = shown.Select(entry => Plain(entry.Message)).ToList();
+        foreach (var (frame, message) in shown) GD.Print($"SCENE_TALK {id}: frame {frame}: {Plain(message)}");
+        Expect(host.HasControl && texts.Count == openings.Length && texts.Zip(openings).All(pair => pair.First.Contains(pair.Second, StringComparison.Ordinal)),
+            $"talking to {id} shows [{string.Join(" | ", openings)}], not [{string.Join(" || ", texts)}], and gives control back");
+        return shown;
+    }
+
+    /// <summary>
+    /// Every scene the player starts in field 7 by talking, and the ledge lesson. The texts and their order are the ones
+    /// the footage shows (Musketeer 60 at 279.5 s, 61 with the choice at 287–301 s, 63 twice at 350–357 s); the Health
+    /// Official (62) does not appear in the first 20 minutes of the longplay.
+    /// </summary>
+    private async System.Threading.Tasks.Task Scenes(FieldHost host)
+    {
+        var world = host.World;
+        Talk(host, 60, [], "Lately, we've been moved");
+        // Musketeer 61: the choice's two answers.
+        Talk(host, 61, [0], "Why does our troop", "1. Well, they do know about ruins.", "Now you're talking!");
+        Talk(host, 61, [1], "Why does our troop", "1. Well, they do know about ruins.", "Forget it! Forget it!");
+        // The Health Official rests the party (party.rest) under a screen flash.
+        var ashley = world.Characters[0];
+        // The prologue has not set her stats yet: the footage's first battle shows 80 HP (534 s).
+        ashley.MaxHp = 80; ashley.Hp = 1;
+        bool flashed = false;
+        host.Framed += Flash;
+        void Flash() => flashed |= host.FadeRunning;
+        Talk(host, 62, [], "It's important to carry out", "Don't overdo it.");
+        host.Framed -= Flash;
+        Expect(ashley.Hp == ashley.MaxHp && ashley.MaxHp > 1 && flashed, $"the Health Official's rest restores Ashley's HP ({ashley.Hp}/{ashley.MaxHp}) under a flash ({flashed})");
+        GD.Print($"SCENE_REST: the Health Official's rest: Ashley's HP {ashley.Hp}/{ashley.MaxHp}, the screen flashed");
+        // Musketeer 63 steps through his news with var[32], then repeats the last.
+        world.Variables[32] = 0;
+        Talk(host, 63, [], "This information just in");
+        Talk(host, 63, [], "The suspects are originally");
+        Talk(host, 63, [], "Hasn't the number of monsters");
+        Talk(host, 63, [], "Hasn't the number of monsters");
+        Expect(world.Variables[32] == 2, $"Musketeer 63's var[32] stops at 2 ({world.Variables[32]})");
+        await Ledge(host);
+    }
+
+    /// <summary>
+    /// The ledge lesson (entry 137): walking up (+z) from (240, 0, 240) the leader climbs to the edge at (240, -37, 332), 37 units above the floor ahead, and stops
+    /// there in the oops state; the watch (task 13) starts the lesson. Footage (longplay 494.5–507 s, in field 13, the same
+    /// entry): the frame after the leader stops at the edge the camera closes in (pitch 512, the yaw of the leader's
+    /// facing, distance 384), the next the box appears with its first line; the leader stays at the edge while the
+    /// narration is up; 4 game frames after its last page the camera is back, the leader walks 16 game frames away from
+    /// the edge and stands 8 turned back towards it, then the player has control.
+    /// </summary>
+    private async System.Threading.Tasks.Task Ledge(FieldHost host)
+    {
+        var world = host.World;
+        var leader = world.Leader;
+        // Field 13, where the footage's lesson happens, entered straight away on its middle platform (y -32) beside the
+        // fallen Musketeer's place (record 68 at (240, -32, 128)); the slot, and with it the watch, stay as they are.
+        static ActorCoordinate At(int value) => new(ActorCoordinateKind.Value, value);
+        host.EnterField(new FieldEntry(null, 13, At(200), At(-32), At(128), new ActorFacing(ActorFacingKind.Direction, 12)));
+        Walk(host, FieldPad.None, 2);
+        Expect(world.Overlay.FindTask(13) >= 0 && world.Flags[1015] == 0 && host.HasControl, "in field 13 the watch still runs and the player has control");
+        host.PadOverride = new FieldPad(12, false, false);
+        long stopped = -1, oops = -1, started = -1, camera = -1, page = -1;
+        int lastX0 = leader.Position.X;
+        (int X, int Y, int Z) edge = default;
+        for (int i = 0; i < 600 && page < 0; i++)
+        {
+            host.Frame();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Frames % 2 != 0) continue;
+            if (stopped < 0 && leader.Position.X == lastX0 && host.HasControl) { stopped = host.Frames; edge = (leader.Position.X, leader.Position.Y, leader.Position.Z); }
+            lastX0 = leader.Position.X;
+            if (oops < 0 && world.LeaderOops != 0) oops = host.Frames;
+            if (started < 0 && host.Runtime.Status(137) != FlowStatus.Idle) started = host.Frames;
+            if (camera < 0 && world.Camera.DistanceApplied == 384) camera = host.Frames;
+            if (page < 0 && host.Messages.PageShown == 0) page = host.Frames;
+        }
+        host.PadOverride = null;
+        await Save(host, "control_ledge");
+        GD.Print($"SCENE_LEDGE: the leader stops at ({edge.X >> 8}, {edge.Y >> 8}, {edge.Z >> 8}) facing {world.FieldWord5E} at frame {stopped}, oops at {oops}; "
+            + $"entry 137 at {started}, camera {world.Camera.PitchApplied}/{world.Camera.YawApplied}/{world.Camera.DistanceApplied} at {camera}, the box with its first line at {page}");
+        Expect(stopped > 0 && oops == stopped && world.FieldWord5E == 12, "the leader stops at the edge in the oops state, facing its walk (field word +0x5E)");
+        Expect(started == oops + 2 && camera == started, "the next game frame the lesson starts and the camera closes in");
+        Expect(page == camera + FieldMessage.InstantDelay && host.Messages.Window == new Rect2I(20, 163, 280, 66),
+            $"one game frame later the box appears at the screen's bottom with its first line (page at {page}, window {host.Messages.Window})");
+        Expect(world.Camera.PitchApplied == 512 && world.Camera.YawApplied == ((2560 - 256 * world.FieldWord5E) & 4095) && world.Camera.DistanceApplied == 384, "the lesson's camera: pitch 512, distance 384, the yaw +0x03EEC computes from the facing");
+        // Answer the narration; the leader pushes at the edge without leaving it.
+        host.PadOverride = FieldPad.None;
+        long awaiting = -1, closed = -1, back = -1, walking = -1, walked = -1, control = -1;
+        int texts = 0, moves = 0, lastX = edge.X;
+        int lastZ = edge.Z;
+        for (int i = 0; i < 60 * 30 && control < 0; i++)
+        {
+            host.Frame();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Messages.AwaitingButton)
+            {
+                if (awaiting < 0) awaiting = host.Frames;
+                else if (host.Frames - awaiting >= 60) { host.Messages.Press(Cross); awaiting = -1; texts++; if (host.Messages.Phase != MessagePhase.Open) closed = host.Frames; }
+                continue;
+            }
+            awaiting = -1;
+            if (closed < 0) Expect(leader.Position.X == edge.X && leader.Position.Z == edge.Z, "the leader stays at the edge while the narration is up");
+            if (closed < 0 || host.Frames % 2 != 0) continue;
+            if (back < 0 && world.Camera.DistanceApplied == 512) back = host.Frames;
+            if (leader.Position.X != lastX || leader.Position.Z != lastZ) { moves++; if (walking < 0) walking = host.Frames; walked = host.Frames; }
+            lastX = leader.Position.X; lastZ = leader.Position.Z;
+            if (host.HasControl) control = host.Frames;
+        }
+        host.PadOverride = null;
+        GD.Print($"SCENE_LEDGE: {texts} pages; the box goes at {closed}, the camera is back at {back}, the leader walks away {walking}–{walked} to "
+            + $"({leader.Position.X >> 8}, {leader.Position.Y >> 8}, {leader.Position.Z >> 8}) and faces {leader.Facing}; control at {control}; flag 1015 {world.Flags[1015]}");
+        Expect(texts == 3 && back == closed + 8 && world.Camera.PitchApplied == 512 && world.Camera.YawApplied == 0, $"three pages, and the camera is back 4 game frames after the box goes ({back - closed})");
+        Expect(moves == 16 && walked - walking == 2 * 15 && leader.Position.X - edge.X > 40, $"the leader walks away from the edge for 16 game frames ({moves})");
+        Expect(control - walked >= 2 * 8 && leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 12 }, "then stands turned back towards it until the player has control");
+        Expect(world.Flags[1015] == 1 && world.Overlay.FindTask(13) < 0, "flag 1015 is set and the watch has ended");
+        // A second oops is not taught again.
+        leader.Position.Set(200 << 8, -32 << 8, 128 << 8);
+        host.PadOverride = new FieldPad(12, false, false);
+        for (int i = 0; i < 120; i++) host.Frame();
+        host.PadOverride = null;
+        Expect(world.LeaderOops != 0 && host.Runtime.Status(137) is FlowStatus.Complete or FlowStatus.Cancelled && host.HasControl, "a second oops does not start the lesson");
+        GD.Print("SCENE_LEDGE_OK: the lesson's timing, its camera and the leader's input match the footage; a second oops is not taught again");
     }
 
     /// <summary>Game frames (two 60 Hz frames each) with the pad held.</summary>
