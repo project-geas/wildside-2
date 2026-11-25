@@ -237,6 +237,7 @@ public partial class FieldActors : Node2D, IFieldActors
         {
             if (view.Clock is { } running && !view.Paused) for (int step = 0; step < view.Steps; step++) running.Advance();
             Choose(actor, view, yaw);
+            if (actor.MotionOffset is { } offset && view.Clock is { } offsetClock) { offsetClock.Offset(offset); actor.MotionOffset = null; }
             var point = view.Clock != null && view.Shown ? camera.Project(actor.Position.X, actor.Position.Y, actor.Position.Z) : null;
             view.Sprite.Visible = point != null;
             if (point is not { } at || view.Clock is not { } clock) continue;

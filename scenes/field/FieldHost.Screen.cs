@@ -130,9 +130,9 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or TaskFieldQuad or TaskDustPuff or TaskPointDot;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot : draw is OverlayQuad or TaskPrimitive;
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine : draw is OverlayQuad or TaskPrimitive;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -224,7 +224,20 @@ public partial class FieldHost
                     var a = new Vector2(MathF.Floor(centre.X) + dot.OffsetX, MathF.Floor(centre.Y) + dot.OffsetY);
                     var colour = Colour(dot.Colour.Red, dot.Colour.Green, dot.Colour.Blue);
                     Quad([a, a + new Vector2(1, 0), a + new Vector2(0, 1), a + new Vector2(1, 1)], [colour, colour, colour, colour], null,
-                        (ushort)((int)ScreenBlend.Add << 5), 0, false, true);
+                        (ushort)((int)dot.Blend << 5), 0, false, true);
+                    break;
+                }
+                case TaskWorldLine line:
+                {
+                    // A one-pixel line between the projected ends, each end in its colour (the GPU's lines are a pixel wide).
+                    if (host._camera.Project(line.From.Point.X << 8, line.From.Point.Y << 8, line.From.Point.Z << 8) is not { } from
+                        || host._camera.Project(line.To.Point.X << 8, line.To.Point.Y << 8, line.To.Point.Z << 8) is not { } to) return;
+                    var along = to - from;
+                    var across = (along.LengthSquared() > 0 ? new Vector2(-along.Y, along.X).Normalized() : new Vector2(1, 0)) * 0.5f;
+                    var start = Colour(line.From.Colour.Red, line.From.Colour.Green, line.From.Colour.Blue);
+                    var end = Colour(line.To.Colour.Red, line.To.Colour.Green, line.To.Colour.Blue);
+                    Quad([from - across, to - across, from + across, to + across], [start, end, start, end], null,
+                        (ushort)((int)(line.Blend ?? 0) << 5), 0, false, line.Blend != null);
                     break;
                 }
                 case TaskDustPuff puff:

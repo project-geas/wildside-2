@@ -4,24 +4,12 @@ using System;
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
-/// The pose members of an actor that the actor pose natives (<c>natives/EventCompiler.ActorPose.cs</c>) write: the
-/// motion player's keyframe cursor, the model colour and the scale. Established from those routines' code (the user's
+/// The pose members of an actor that the actor pose natives (<c>natives/EventCompiler.ActorPose.cs</c>) write: a motion
+/// offset for the motion player, the model colour and the scale. Established from those routines' code (the user's
 /// allowed last resort); offsets are those of the blocks the entry points to (+0x04 the motion player, +0x08 the model).
 /// </summary>
 public sealed partial class FieldActor
 {
-    /// <summary>
-    /// The lengths in frames of the keyframes of the actor's current motion (motion player +0x00/+0x04 tables, indexed
-    /// by the current motion at +0x14). The field scene fills it when it starts a motion.
-    /// </summary>
-    public int[] MotionKeyframes = [];
-
-    /// <summary>Motion player +0x1A (s16): the keyframe the current motion is in.</summary>
-    public short Keyframe;
-
-    /// <summary>Motion player +0x18 (s16): the frames left in <see cref="Keyframe"/>.</summary>
-    public short KeyframeFramesLeft;
-
     /// <summary>Motion player +0x1D, +0x1E, +0x1F: three colour bytes of the model; what they do is not established.</summary>
     public byte ModelRed, ModelGreen, ModelBlue;
 
@@ -29,25 +17,11 @@ public sealed partial class FieldActor
     public short ScaleX = 4096, ScaleY = 4096, ScaleZ = 4096;
 
     /// <summary>
-    /// Restarts the current motion <paramref name="frames"/> frames in: keyframe 0 for no offset, with its frames left
-    /// untouched; otherwise the first keyframe whose end lies at or after the offset, with the frames from the offset
-    /// to that end. Like the routine it has no bound: an offset past the motion's end runs off its keyframes.
+    /// actor_motion_offset(frames), waiting for the field scene: the motion player restarts the current motion that many
+    /// frames in (<see cref="Wol.Games.Wild2.Field.SpriteMotionClock.Offset"/>). The scene's motion clock is the one owner
+    /// of playback; it takes the request when the actor's motion is shown and clears it. Null: none.
     /// </summary>
-    public void OffsetMotion(int frames)
-    {
-        int keyframe = 0;
-        Keyframe = 0;
-        while (frames > 0)
-        {
-            if (keyframe >= MotionKeyframes.Length)
-                throw new InvalidOperationException($"actor {Id}: an offset runs past the {MotionKeyframes.Length} keyframes of its motion.");
-            int length = MotionKeyframes[keyframe];
-            KeyframeFramesLeft = (short)(length - frames);
-            if (length >= frames) break;
-            frames -= length;
-            Keyframe = (short)++keyframe;
-        }
-    }
+    public int? MotionOffset;
 }
 
 public sealed partial class FieldWorld

@@ -742,25 +742,6 @@ public sealed partial class FieldOverlay
         if (StartTask(task) >= 0) Slot24Word = value;
     }
 
-    /// <summary>The overlay halfwords C0189 writes: its value, a level reset to 128 and two counters cleared on start.</summary>
-    public short Slot24Value, Slot24Level, Slot24Counter, Slot24Counter2;
-
-    /// <summary>
-    /// C0189(task, value) (slot 24, 8 sites, values 0 and 1): when the task runs, the level becomes 128 and the value is
-    /// stored. Otherwise, when a record is free, starts it, clears the two counters, sets the level to 128 and stores the
-    /// value; with no free record nothing changes.
-    /// </summary>
-    public void StartSlot24Task(int task, int value)
-    {
-        if (FindTask(task) < 0)
-        {
-            if (StartTask(task) < 0) return;
-            Slot24Counter = 0; Slot24Counter2 = 0;
-        }
-        Slot24Level = 128;
-        Slot24Value = (short)value;
-    }
-
     /// <summary>Slot 25's four global bytes, which its routine clears.</summary>
     public readonly byte[] Slot25Bytes = new byte[4];
 

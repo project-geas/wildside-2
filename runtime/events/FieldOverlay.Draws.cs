@@ -68,10 +68,11 @@ public sealed record TaskFieldDot(TaskPoint At, ScreenColor Colour) : TaskDraw;
 /// <summary>
 /// A one-pixel dot a task handler draws at a screen offset from a projected field point: the retail handler projects
 /// the point (one RTPS) and draws a semi-transparent 1 × 1 rectangle (GP0 0x6B) at the projected point plus
-/// (<paramref name="OffsetX"/>, <paramref name="OffsetY"/>) picture pixels in <paramref name="Colour"/>, after a
-/// draw-mode word of 0xE1000220 (blend rule 1, the picture plus the dot: <see cref="ScreenBlend.Add"/>).
+/// (<paramref name="OffsetX"/>, <paramref name="OffsetY"/>) picture pixels in <paramref name="Colour"/>, blended by the
+/// draw mode in force: <paramref name="Blend"/>, which is <see cref="ScreenBlend.Add"/> after the usual draw-mode word
+/// of 0xE1000220 (blend rule 1) and <see cref="ScreenBlend.Average"/> under slot 24's rain (0xE1000200).
 /// </summary>
-public sealed record TaskPointDot(TaskPoint At, short OffsetX, short OffsetY, ScreenColor Colour) : TaskDraw;
+public sealed record TaskPointDot(TaskPoint At, short OffsetX, short OffsetY, ScreenColor Colour, ScreenBlend Blend = ScreenBlend.Add) : TaskDraw;
 
 /// <summary>
 /// A line a task handler draws between two field points, with the colour at each end and its semi-transparency rule

@@ -1072,7 +1072,7 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// The 256 particles the falling-particle handlers (slot 2 task 1, slot 24 task 2, slot 85 task 2) animate, four
-    /// halfwords each (slot 2: 0x801548A0): x (+0), z (+2), y (+4) and a state (+6, 0 free). The handlers spawn a particle
+    /// halfwords each (slot 2: 0x801548A0, slot 24: 0x801543D8): x (+0), y (+2), z (+4) and a state (+6, 0 free). The handlers spawn a particle
     /// in a free entry near the camera's focus, let it fall 20 per frame and change its state to 2 once y passes
     /// <see cref="ParticleGround"/>; that reading is the handler's, recorded here for the handler's binding.
     /// </summary>
