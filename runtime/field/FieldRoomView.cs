@@ -134,6 +134,14 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         ShowMesh(vertices, primitives);
     }
 
+    /// <summary>Replaces the mesh shown by <see cref="Show"/>, keeping its video memory: a moving mesh is redrawn so.</summary>
+    public void Redraw(IReadOnlyList<RoomVertex> vertices, IEnumerable<RoomPrimitive> primitives)
+    {
+        _instance?.QueueFree();
+        _instance = null;
+        ShowMesh(vertices, primitives);
+    }
+
     private void ShowMesh(IReadOnlyList<RoomVertex> vertices, IEnumerable<RoomPrimitive> primitives)
     {
         _instance = new MeshInstance3D { Mesh = Build(vertices, primitives), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };

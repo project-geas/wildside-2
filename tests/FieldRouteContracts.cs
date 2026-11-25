@@ -130,6 +130,20 @@ public partial class FieldRouteContracts : Node
             await LedgeAndGate(scene, () => battle);
             ChestAndOnward(scene, () => battle);
             await Save(host, "route_encounter_sign");
+            // The battle the encounter started takes the screen: its stage with the party and the formation's enemies.
+            var shown = scene.Battle ?? throw new InvalidOperationException("the battle screen did not open");
+            Expect(shown.StageIndex == host.Battle!.Stage && shown.UnitCount == 1 + host.Battle.Formation.Enemies.Sum(e => e.Count),
+                $"the battle screen shows stage {host.Battle.Stage} with Ashley and the formation's enemies ({shown.StageIndex}, {shown.UnitCount} units)");
+            if (_capture.Length > 0)
+            {
+                int key = shown.Key;
+                for (int i = 0; i < 20; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                Expect(shown.Key > key, $"the battle's units move through their motion's keys ({key} to {shown.Key})");
+                var picture = shown.Picture.GetImage();
+                picture.Convert(Image.Format.Rgba8);
+                picture.SavePng(System.IO.Path.Combine(_capture, "route_battle.png"));
+            }
+            GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}");
             GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13, its wake-up scene, the ledge, fields 14 and 13 again, and the first random battle (BATTLE_STOP)");
             GetTree().Quit(0);
         }

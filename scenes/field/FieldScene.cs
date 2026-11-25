@@ -2,6 +2,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Text;
+using System.Collections.Generic;
 using Godot;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
@@ -53,6 +54,7 @@ public partial class FieldScene : Control
         Sound = new FieldSound(Driver, _content.StageMap, _content.ResidentSound);
         Host.Attach(Room, Actors, Camera, Sound);
         Host.SystemScreenOpened += OpenScreen;
+        Host.BattleStarted += OpenBattle;
         NameEntry.Closed += CloseNameEntry;
         Host.Framed += NameEntry.Frame;
     }
@@ -68,6 +70,29 @@ public partial class FieldScene : Control
         world.ResetNames(_content.DefaultNames);
         world.ItemNames = _content.ItemNames;
         Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), world, _art);
+    }
+
+    /// <summary>The battle screen while a battle shows, null otherwise.</summary>
+    public Wol.Games.Wild2.Scenes.Battle.BattleScreen? Battle { get; private set; }
+
+    /// <summary>
+    /// A battle stopped the field: the battle screen takes the screen with the current scenario's party (battle unit ids
+    /// 0–11 are the characters by number; the leader when the party is empty) against the formation's enemies, each
+    /// counted as often as the formation holds it. The field stays stopped behind it (battles go no further yet).
+    /// </summary>
+    private void OpenBattle(FieldBattle battle)
+    {
+        var world = Host.World;
+        var party = new List<int>();
+        for (int i = 0; i < FieldWorld.PartySize; i++)
+            if (world.PartyMembers[world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) party.Add(member);
+        if (party.Count == 0) party.Add(world.PartyLeaders[world.Scenario]);
+        var enemies = new List<int>();
+        foreach (var (unit, count) in battle.Formation.Enemies)
+            for (int i = 0; i < count; i++) enemies.Add(unit);
+        Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle" };
+        AddChild(Battle);
+        Battle.Begin(_content, battle.Stage, party, enemies);
     }
 
     public override void _UnhandledInput(InputEvent input)

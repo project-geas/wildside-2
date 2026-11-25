@@ -258,6 +258,11 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
   translation) and its keys (offsets from the setup; all 2,922 motions read to their end); `Pose` places a unit's pieces
   at any key. When a key is shown is not established yet.
 
+- `scenes/battle/BattleScreen.cs`: when a battle stops the field, the field scene opens the battle screen: the
+  battle's stage with the party and the formation's enemies standing where the footage's first battle has them, each
+  looping its first motion one key a game frame (not established). No rules, menus or camera moves yet; the field stays
+  stopped behind it.
+
 The second command draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s);
 `--units=unit:x:y:z:yaw[:scale%[:motion part[:key]]],...` adds units (the Kobold is unit 18, Ashley unit 0). Units stand twice their
 model's size, with the motion's angles negated, as the footage shows them (measured, see `BattleMotion`). Not
