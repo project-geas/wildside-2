@@ -37,7 +37,8 @@ public partial class FieldRoomContracts : Node
         string disc = new RetailInstallation(content.GlobalRoot).DiscPath(RetailDiscs.First);
         try
         {
-            if (_arguments.TryGetValue("view", out string? view)) View(disc, int.Parse(view, CultureInfo.InvariantCulture));
+            if (_arguments.TryGetValue("stage", out string? stage)) ViewStage(content, int.Parse(stage, CultureInfo.InvariantCulture));
+            else if (_arguments.TryGetValue("view", out string? view)) View(disc, int.Parse(view, CultureInfo.InvariantCulture));
             else { DecodeAll(disc); GetTree().Quit(0); }
         }
         catch (Exception exception) { Fail(exception.ToString()); }
@@ -138,20 +139,44 @@ public partial class FieldRoomContracts : Node
     {
         using var map = StageMap.Open(disc);
         var room = map.Room(field);
+        var view = Stage();
+        view.SetRoom(room);
+        var start = room.Header.StartPoint;
+        Shots(new float[] { start.X, start.Y, start.Z });
+        GD.Print($"field {field}: {room.Mesh?.Primitives.Count ?? 0} primitives, start {start}");
+        Aim();
+    }
+
+    /// <summary><c>--stage=S</c>: battle stage S drawn as a room is, the camera as for a room, focused on (0, 0, 0) unless
+    /// <c>--focus</c> says otherwise.</summary>
+    private void ViewStage(RetailContent content, int index)
+    {
+        var stage = Wol.Games.Wild2.Battle.BattleStage.Decode(content.Battle, index);
+        Stage().Show(stage.Vram(), stage.Vertices, stage.Primitives);
+        Shots(new float[] { 0, 0, 0 });
+        GD.Print($"battle stage {index}: {stage.Primitives.Count} primitives");
+        Aim();
+    }
+
+    private FieldRoomView Stage()
+    {
         _screen = new SubViewport { Size = new Vector2I(640, 480), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
         var view = new FieldRoomView();
         _screen.AddChild(view);
-        view.SetRoom(room);
         _rig = new FieldCameraRig();
         _screen.AddChild(_rig);
         _rig.Current = true;
-        var start = room.Header.StartPoint;
+        return view;
+    }
+
+    private void Shots(float[] start)
+    {
         float[] focus = _arguments.TryGetValue("focus", out string? f)
             ? Array.ConvertAll(f.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture))
-            : new float[] { start.X, start.Y, start.Z };
+            : start;
         int Number(string name, int fallback) => _arguments.TryGetValue(name, out string? value) ? int.Parse(value, CultureInfo.InvariantCulture) : fallback;
-        float h = _arguments.TryGetValue("h", out string? hs) ? float.Parse(hs, CultureInfo.InvariantCulture) : _rig.ProjectionDistance;
+        float h = _arguments.TryGetValue("h", out string? hs) ? float.Parse(hs, CultureInfo.InvariantCulture) : _rig!.ProjectionDistance;
         _shots.Enqueue((_arguments.GetValueOrDefault("capture", ""), focus, Number("pitch", 512), Number("yaw", 0),
             Number("distance", Events.FieldCamera.DefaultDistance), h));
         if (_arguments.TryGetValue("shots", out string? shots))
@@ -162,8 +187,6 @@ public partial class FieldRoomContracts : Node
                 float F(int i) => float.Parse(p[i], CultureInfo.InvariantCulture);
                 _shots.Enqueue((p[0], new[] { F(4), F(5), F(6) }, (int)F(1), (int)F(2), (int)F(3), F(7)));
             }
-        GD.Print($"field {field}: {room.Mesh?.Primitives.Count ?? 0} primitives, start {start}");
-        Aim();
     }
 
     private void Aim()
