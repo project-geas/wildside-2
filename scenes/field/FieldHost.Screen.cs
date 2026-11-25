@@ -46,7 +46,9 @@ public partial class FieldHost
     {
         var picture = _view.GetTexture().GetImage();
         if (picture == null) return;
-        var source = new Rect2I(capture.Source.X * 2, capture.Source.Y * 2, capture.Source.Width * 2, capture.Source.Height * 2);
+        // The source in the original layout, found in the 3D picture through the layout's place and scale.
+        var source = new Rect2I((Vector2I)(LayoutOrigin + new Vector2(capture.Source.X * 2, capture.Source.Y * 2) * LayoutScale).Round(),
+            (Vector2I)(new Vector2(capture.Source.Width * 2, capture.Source.Height * 2) * LayoutScale).Round());
         _capture.Texture = ImageTexture.CreateFromImage(picture.GetRegion(source));
         _captureDestination = new Rect2I(capture.Destination.X * 2, capture.Destination.Y * 2, capture.Destination.Width * 2, capture.Destination.Height * 2);
         _capture.Position = _captureDestination.Value.Position;
@@ -90,9 +92,10 @@ public partial class FieldHost
             _tintBlue = Toward(_tintBlue, _tintCommand.Target.Blue, _tintCommand.Step);
         }
         _field.Modulate = new Color(_tintRed / 128f, _tintGreen / 128f, _tintBlue / 128f);
+        Layout();
         var offset = new Vector2(World.DisplayX * 2, World.DisplayY * 2);
-        _field.Position = offset;  // the room's picture and the actor sprites
-        _draws.Position = offset;
+        _field.Position = offset * LayoutScale;  // the room's picture and the actor sprites, in output pixels
+        _draws.Position = offset;              // in the original layout
     }
 
     private static int Toward(int value, int target, int step)

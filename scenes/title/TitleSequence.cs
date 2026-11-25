@@ -83,7 +83,13 @@ public partial class TitleSequence : Control
         _content = GetNode<RetailContent>("/root/RetailContent");
         SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
-        _screen = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Disable3D = true };
+        // Laid out on the PlayStation's 640 by 480 screen and rendered at the window's resolution (FitScreen): the 4:3
+        // art is letterboxed, but not drawn at 640 by 480 and stretched.
+        _screen = new SubViewport
+        {
+            Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Disable3D = true,
+            Size2DOverride = new Vector2I(640, 480), Size2DOverrideStretch = true,
+        };
         AddChild(_screen);
         _screen.AddChild(new ColorRect { Color = Colors.Black, Size = new Vector2(640, 480) });
         var frame = new AspectRatioContainer { Ratio = 4f / 3f, StretchMode = AspectRatioContainer.StretchModeEnum.Fit, AnchorRight = 1, AnchorBottom = 1 };
@@ -154,8 +160,19 @@ public partial class TitleSequence : Control
         QueueFree();
     }
 
+    /// <summary>The picture rendered at the size its 4:3 place in the window has, times the player's render scale.</summary>
+    private void FitScreen()
+    {
+        var window = GetWindow().Size;
+        float renderScale = GetNodeOrNull<Wol.Engine.Display.DisplaySettings>("/root/DisplaySettings")?.RenderScale ?? 1f;
+        float scale = Math.Min(window.X / 640f, window.Y / 480f) * renderScale;
+        var size = new Vector2I(Math.Max(1, (int)(640 * scale)), Math.Max(1, (int)(480 * scale)));
+        if (_screen.Size != size) _screen.Size = size;
+    }
+
     public override void _Process(double delta)
     {
+        FitScreen();
         _frame++;
         if (_stage == Stage.PressStart) _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
     }

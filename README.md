@@ -265,6 +265,15 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
   picture is rendered at the window's resolution and fills it at any aspect ratio; the windows keep the original 320 by
   240 layout in a centred 4:3 area. No commands act, no rules or camera moves yet; the field stays stopped behind it.
 
+## Resolution and aspect ratio
+
+Every screen renders at the window's pixel size times the render scale (the engine's DisplaySettings), not at 640 by
+480 stretched. The field and the battle fill the window at any aspect ratio: the 3D keeps the original screen's
+height, so wider windows see more at the sides, and everything laid out on the original screen (sprites, task draws,
+the encounter sign, the gem, windows, name entry) stands in a centred 4:3 area scaled to the window. The title's
+full-screen 4:3 pictures are letterboxed. The pixel checks pin the field at 640 by 480 (`FieldHost.OutputSize`);
+`field_control_contracts` also checks a 1280 by 720 output.
+
 The second command draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s);
 `--units=unit:x:y:z:yaw[:scale%[:motion part[:key]]],...` adds units (the Kobold is unit 18, Ashley unit 0). Units stand twice their
 model's size, with the motion's angles negated, as the footage shows them (measured, see `BattleMotion`). Not

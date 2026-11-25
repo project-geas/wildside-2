@@ -38,7 +38,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     private Camera3D? _depthCamera;
 
     /// <summary>
-    /// The room's depth as the field camera sees it, 640 by 480 like the room's picture: in each pixel the nearest opaque
+    /// The room's depth as the field camera sees it, the size of the room's picture: in each pixel the nearest opaque
     /// texel's camera distance d (field units) as 1 − d / <see cref="DepthRange"/>, its 8-bit steps in red and the
     /// remainder in green; 0 where the room has nothing. The field's sprites test their own distance against it
     /// (<see cref="Wol.Games.Wild2.Scenes.Field.ActorSprite"/>), so walls nearer the camera hide them, as the
@@ -65,6 +65,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     public override void _Process(double delta)
     {
         if (_depthCamera == null || GetViewport().GetCamera3D() is not { } camera) return;
+        if (GetViewport() is SubViewport view && _depthView!.Size != view.Size) _depthView.Size = view.Size;
         _depthCamera.GlobalTransform = camera.GlobalTransform;
         _depthCamera.KeepAspect = camera.KeepAspect;
         _depthCamera.Fov = camera.Fov;
