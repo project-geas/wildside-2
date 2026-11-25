@@ -128,9 +128,9 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or TaskFieldQuad or TaskDustPuff;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or TaskFieldQuad or TaskDustPuff or TaskPointDot;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff : draw is OverlayQuad or TaskPrimitive;
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot : draw is OverlayQuad or TaskPrimitive;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -214,6 +214,15 @@ public partial class FieldHost
                     }
                     var colours = Array.ConvertAll(corners, c => Colour(c.Colour.Red, c.Colour.Green, c.Colour.Blue));
                     Quad(points, colours, null, (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null);
+                    break;
+                }
+                case TaskPointDot dot:
+                {
+                    if (host._camera.Project(dot.At.X << 8, dot.At.Y << 8, dot.At.Z << 8) is not { } centre) return;
+                    var a = new Vector2(MathF.Floor(centre.X) + dot.OffsetX, MathF.Floor(centre.Y) + dot.OffsetY);
+                    var colour = Colour(dot.Colour.Red, dot.Colour.Green, dot.Colour.Blue);
+                    Quad([a, a + new Vector2(1, 0), a + new Vector2(0, 1), a + new Vector2(1, 1)], [colour, colour, colour, colour], null,
+                        (ushort)((int)ScreenBlend.Add << 5), 0, false, true);
                     break;
                 }
                 case TaskDustPuff puff:

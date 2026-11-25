@@ -151,7 +151,7 @@ public partial class FieldControlContracts : Node
     }
 
     /// <summary>The plain text of a message's pages (names and codes left out), page by page.</summary>
-    private static string Plain(FieldMessage message) => string.Join(" | ", message.Text.Pages.Select(page =>
+    internal static string Plain(FieldMessage message) => string.Join(" | ", message.Text.Pages.Select(page =>
         string.Join(" / ", page.Lines.Select(line => string.Concat(line.Runs.OfType<MessageGlyphs>().Select(run => run.Text))))))
         + (message.Text.Options.Length > 0 ? " [" + string.Join(" / ", message.Text.Options.Select(line => string.Concat(line.Runs.OfType<MessageGlyphs>().Select(run => run.Text)))) + "]" : "");
 
@@ -159,7 +159,7 @@ public partial class FieldControlContracts : Node
     /// Runs the field until the player has control again (or 60 s), answering each page after a second and each choice
     /// with the next of <paramref name="choices"/>; returns the messages shown with the 60 Hz frame each opened.
     /// </summary>
-    private static List<(long Frame, FieldMessage Message)> Converse(FieldHost host, params int[] choices)
+    internal static List<(long Frame, FieldMessage Message)> Converse(FieldHost host, params int[] choices)
     {
         var shown = new List<(long, FieldMessage)>();
         host.PadOverride = FieldPad.None;

@@ -228,6 +228,10 @@ public sealed partial class EventCompiler
     [EventNative("slot22.clear_actor_21", 0xb7f9b129cd642141)]
     private void Slot22ClearActor21(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.ClearActor21());
 
+    /// <summary>Slot 23 throw_knife(task) (0x8014B7A0, 1 site: entry 68 +0x03560): see <see cref="FieldOverlay.StartSlot23Knife"/>.</summary>
+    [EventNative("slot23.throw_knife", 0x47ec4df78b7ccc67)]
+    private void Slot23ThrowKnife(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot23Knife(world, a[0]));
+
     /// <summary>Slot 24 start(task, value), 1 site: see <see cref="FieldOverlay.StartSlot24WordTask"/>.</summary>
     [EventNative("slot24.start", 0x78718fcfc7cf79c8)]
     private void Slot24Start(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot24WordTask(a[0], a[1]));
