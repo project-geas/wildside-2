@@ -92,6 +92,8 @@ public enum TaskQuadDepth : byte
     LastVertex,
     /// <summary>By the average depth of the four vertices: slot 35's light glow and slot 70's truck shadow.</summary>
     Average,
+    /// <summary>At ordering-table entry 1, over everything else of the frame: slot 23's pair of diamonds.</summary>
+    Front,
 }
 
 /// <summary>
@@ -141,14 +143,14 @@ public sealed record TaskScreenRing(short X, short Y, short Z, short InnerRadius
 public sealed record FieldGlow(int X, int Y, int Z) : TaskDraw;
 
 /// <summary>
-/// One puff of a dust trail a task handler draws this frame: centred on the field point (X, Y, Z) in whole field units
-/// (before projection), with <see cref="Life"/> 0..4096. The retail handler projects the point with the camera's
-/// transform and draws a semi-transparent textured quad (primitive 0x2E, texture page 47, colour table 0x7A83, texture
-/// rectangle (0, 72)–(32, 104)) of width and height 0xC000 / depth plus 0 or 1 at random, centred on the projected point,
-/// with the colour (red 3v / 128, green and blue v / 64) for v = 4096 - <see cref="Life"/>. The field scene owns the
-/// projection and the texture page, so it draws this from the point.
+/// One puff of smoke or dust a task handler draws this frame: centred on the field point (X, Y, Z) in whole field units
+/// (before projection), in <paramref name="Colour"/>. The retail handlers project the point with the camera's transform
+/// and draw a semi-transparent textured quad (primitive 0x2E, texture page 47, colour table 0x7A83, texture rectangle
+/// (0, 72)–(32, 104)) of width and height 0xC000 / depth plus 0 or 1 at random, centred on the projected point. Slot
+/// 70's dust trail colours it (3v / 128, v / 64, v / 64) for v = 4096 - life; slot 23's burst (128 - 4 age) grey. The
+/// field scene owns the projection and the texture page, so it draws this from the point.
 /// </summary>
-public sealed record TaskDustPuff(int X, int Y, int Z, int Life) : TaskDraw;
+public sealed record TaskDustPuff(int X, int Y, int Z, ScreenColor Colour) : TaskDraw;
 
 /// <summary>
 /// A chain of sprites a task handler draws at a point of the field this frame: the anchor in script units (the scene

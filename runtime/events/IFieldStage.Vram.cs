@@ -29,18 +29,27 @@ public enum ClutOperation : byte
     /// </summary>
     KeepSemiTransparent,
     /// <summary>
-    /// Every colour becomes the colour at the same column of line <see cref="ClutEdit.SourceY"/> + (its line − Y): rows
-    /// copied whole. Slot 24's sepia toggle (0x587e7351d3afcadc) backs its rows up and restores them so, storing each source
-    /// row and loading it at the destination.
+    /// Every colour becomes the colour at (<see cref="ClutEdit.SourceX"/> + its column − X, <see cref="ClutEdit.SourceY"/> +
+    /// its line − Y): a run copied whole. Slot 24's sepia toggle (0x587e7351d3afcadc) backs its rows up and restores them
+    /// so, and slot 23's flash launcher backs a run up to line 448 onward at x 0, storing the source and loading it at the
+    /// destination.
     /// </summary>
     CopyRows,
     /// <summary>
     /// Every colour becomes one hue at its own brightness: brightness (3 red + 6 green + blue) / 10 of the 5-bit channels,
-    /// plus 2 when it is not 0, at most 31, as the value of the HSV colour with hue <see cref="ClutEdit.Hue"/> (0..191, 32
-    /// steps a sector: red, yellow, green, cyan, blue, magenta) and saturation <see cref="ClutEdit.Saturation"/> (0..31).
-    /// Bit 15 is dropped; a black colour stays 0 (transparent). Slot 24's sepia toggle uses hue 21, saturation 31.
+    /// plus 2 when it is not 0, at most 31, as the value of <see cref="ClutEdit.Hsv"/> with <see cref="ClutEdit.Hue"/> and
+    /// <see cref="ClutEdit.Saturation"/>. Bit 15 is dropped; a black colour stays 0 (transparent). Slot 24's sepia toggle
+    /// uses hue 21, saturation 31.
     /// </summary>
     Monotone,
+    /// <summary>
+    /// Every colour becomes its source colour (as <see cref="CopyRows"/> reads it) blended toward one hue by
+    /// <see cref="ClutEdit.Level"/> (0..4096): a source colour of 0 stays 0; otherwise its brightness (3 red + 6 green +
+    /// blue) / 10 is the value of <see cref="ClutEdit.Hsv"/> with the hue and saturation, each channel becomes
+    /// (source × (4096 − level) + hue colour × level) / 4096 (kept to 5 bits) and bit 15 is set. Slot 23's flash handler
+    /// (task 8) fades so.
+    /// </summary>
+    BlendToHue,
 }
 
 /// <summary>
@@ -54,14 +63,11 @@ public enum ClutOperation : byte
 /// transfer, so an edit takes effect before the next frame is drawn. Video memory is the stage's, so the edit is a
 /// presented command.
 /// </remarks>
-public readonly record struct ClutEdit(int X, int Y, int Width, int Height, ClutOperation Operation, ushort Colour = 0, int SourceY = 0)
+public readonly record struct ClutEdit(int X, int Y, int Width, int Height, ClutOperation Operation, ushort Colour = 0,
+    int SourceY = 0, int SourceX = 0, int Hue = 0, int Saturation = 0, int Level = 0)
 {
-    /// <summary><see cref="ClutOperation.Monotone"/>'s hue (the low byte of <see cref="Colour"/>) and saturation (the high byte).</summary>
-    public int Hue => Colour & 0xFF;
-    public int Saturation => Colour >> 8;
-
-    /// <summary>The colour <paramref name="colour"/> becomes under the operation (every operation but <see cref="ClutOperation.CopyRows"/>,
-    /// which takes its colours from another line).</summary>
+    /// <summary>The colour <paramref name="colour"/> becomes under the operation (every operation but those that read another
+    /// place: <see cref="ClutOperation.CopyRows"/> and <see cref="ClutOperation.BlendToHue"/>; see <see cref="From"/>).</summary>
     public ushort Apply(ushort colour) => Operation switch
     {
         ClutOperation.Fill => Colour,
@@ -73,14 +79,29 @@ public readonly record struct ClutEdit(int X, int Y, int Width, int Height, Clut
         _ => throw new System.InvalidOperationException($"{Operation} does not change a colour by itself."),
     };
 
-    private ushort MonotoneOf(ushort colour)
+    /// <summary>The colour that goes at (<paramref name="column"/>, <paramref name="line"/>) of the rectangle, given the
+    /// colour <paramref name="source"/> at the matching place of the source run (<see cref="SourceX"/>, <see cref="SourceY"/>)
+    /// and the colour <paramref name="here"/> there now.</summary>
+    public ushort From(ushort source, ushort here) => Operation switch
     {
-        int brightness = (3 * (colour & 0x1F) + 6 * (colour >> 5 & 0x1F) + (colour >> 10 & 0x1F)) / 10;
-        if (brightness != 0) brightness = System.Math.Min(31, brightness + 2);
-        int value = brightness, saturation = Saturation;
-        if (saturation == 0) return (ushort)(value | value << 5 | value << 10);
-        int sector = Hue >> 5, step = Hue & 31;
-        // The three levels of 6-sector HSV in 31sts, rounded to the nearest (the routine adds half of 992 and divides).
+        ClutOperation.CopyRows => source,
+        ClutOperation.BlendToHue => BlendToHueOf(source),
+        _ => Apply(here),
+    };
+
+    /// <summary>Whether the operation reads its colours from the source run.</summary>
+    public bool ReadsSource => Operation is ClutOperation.CopyRows or ClutOperation.BlendToHue;
+
+    /// <summary>
+    /// The HSV colour the routines compute (slot 24's sepia, slot 23's flash; read as the user's allowed last resort):
+    /// hue 0..191 in 32 steps a sector (red, yellow, green, cyan, blue, magenta), saturation and value in 31sts; the three
+    /// levels are rounded (adding half of 992 and dividing by 992, toward zero) and each channel is kept to 5 bits, as
+    /// the routines store them; a saturation of 0 gives grey. The routines are called with saturations above 31 too.
+    /// </summary>
+    public static ushort Hsv(int hue, int saturation, int value)
+    {
+        if (saturation == 0) return (ushort)((value & 0x1F) * 0x421);
+        int sector = hue >> 5, step = hue & 31;
         int low = (value * (992 - 32 * saturation) + 496) / 992;
         int falling = (value * (992 - saturation * step) + 496) / 992;
         int rising = (value * (992 - saturation * (32 - step)) + 496) / 992;
@@ -94,6 +115,24 @@ public readonly record struct ClutEdit(int X, int Y, int Width, int Height, Clut
             _ => (value, low, falling),
         };
         return (ushort)(red & 0x1F | (green & 0x1F) << 5 | (blue & 0x1F) << 10);
+    }
+
+    private static int Brightness(ushort colour) => (3 * (colour & 0x1F) + 6 * (colour >> 5 & 0x1F) + (colour >> 10 & 0x1F)) / 10;
+
+    private ushort BlendToHueOf(ushort source)
+    {
+        if (source == 0) return 0;
+        ushort hue = Hsv(Hue, Saturation, Brightness(source));
+        int level = Level, keep = 4096 - level;
+        int Channel(int shift) => ((source >> shift & 0x1F) * keep + (hue >> shift & 0x1F) * level) >> 12 & 0x1F;
+        return (ushort)(0x8000 | Channel(0) | Channel(5) << 5 | Channel(10) << 10);
+    }
+
+    private ushort MonotoneOf(ushort colour)
+    {
+        int brightness = Brightness(colour);
+        if (brightness != 0) brightness = System.Math.Min(31, brightness + 2);
+        return Hsv(Hue, Saturation, brightness);
     }
 
     /// <summary>The first VRAM line of the field's colour tables, which the launchers name by row (480 + row).</summary>

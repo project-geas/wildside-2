@@ -222,15 +222,26 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
 
     /// <summary>
     /// Compiles <paramref name="slot"/> and starts it on <paramref name="world"/>: a fresh overlay state, the leader as
-    /// the table's entry 0, and the init script. <paramref name="art"/> draws the message window.
+    /// the table's entry 0, and the init script. <paramref name="art"/> draws the message window. A
+    /// <paramref name="field"/> is loaded first, as a new game loads the prologue's field.
     /// </summary>
-    public void Load(EventSlot slot, FieldWorld world, WindowArt art)
+    public void Load(EventSlot slot, FieldWorld world, WindowArt art, int? field = null)
     {
         if (_room == null || _actors == null || _camera == null) throw new InvalidOperationException("Attach the room, actor and camera seams before loading a slot.");
         World = world; _art = art;
         Frames = 0; Fault = null; Battle = null;
         if (world.Actors.Count == 0) world.Actors.Add(world.Leader);
-        Guard(() => Begin(slot));
+        // A new game loads the prologue's field with its slot, before the slot's init script runs (slot 70 opens on the
+        // truck's exterior, field 252, and never enters it itself). The leader stays where it is.
+        Guard(() =>
+        {
+            if (field is int start)
+            {
+                LoadField(new FieldEntry(null, start, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorFacing.Keep));
+                _roomInit = false;  // Begin runs the init script itself
+            }
+            Begin(slot);
+        });
     }
 
     /// <summary>

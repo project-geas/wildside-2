@@ -393,4 +393,312 @@ public sealed partial class FieldOverlay
         self.ScaleY = (short)((RingCurtainGrowth >> 16) + 4096);
         return true;
     }
+
+    /// <summary>Whether the leader stands at <paramref name="actor"/>'s height and within 32 map units of it in x and z
+    /// (whole map units, rounded toward zero): the trigger of slot 23's falling and rising blocks.</summary>
+    private static bool LeaderOver(FieldWorld world, FieldActor actor)
+    {
+        var leader = world.Leader.Position;
+        var at = actor.Position;
+        return Math.Abs(leader.X / 256 - at.X / 256) <= 32 && leader.Y / 256 == at.Y / 256 && Math.Abs(leader.Z / 256 - at.Z / 256) <= 32;
+    }
+
+    /// <summary>
+    /// Slot 23's object handler 3 (0x5d58453ca854f6d7), a falling block, over the object's state (<see cref="FieldActor.Byte49"/>)
+    /// and speed (<see cref="FieldActor.Word4A"/>): in state 0, once the leader stands over it (<see cref="LeaderOver"/>),
+    /// state 1 starts with speed 0 and <see cref="FieldWorld.ServiceByte7C"/> becomes 44. In state 1 it moves down by the
+    /// speed (24.8), which grows by 512 a frame; below y 256 it blinks (<see cref="FieldActor.Word1E"/> toggles each
+    /// frame) and below 512 it is gone (Word1E 0). Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.falling_block", 0x5d58453ca854f6d7ul)]
+    internal bool Slot23FallingBlock(FieldWorld world, int record)
+    {
+        var block = world.Actors[record];
+        if (block.Byte49 == 0)
+        {
+            if (!LeaderOver(world, block)) return true;
+            block.Byte49 = 1; block.Word4A = 0;
+            world.ServiceByte7C = 44;
+            return true;
+        }
+        if (block.Byte49 != 1) return true;
+        block.Position.Y += block.Word4A;
+        block.Word4A += 512;
+        if (block.Position.Y / 256 >= 257) block.Word1E ^= 1;
+        if (block.Position.Y / 256 >= 513) block.Word1E = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 23's object handler 2 (0x12e12b16d107acea), a rising block: in state 0, unless <see cref="FieldWorld.ServiceWordB4"/>
+    /// has bit 0x02000000, once the leader stands over it state 1 starts with speed 0, its box sizes are cleared and
+    /// <see cref="FieldWorld.ServiceByte7C"/> becomes 44. In state 1 it moves by the speed (24.8), which grows by 512 a
+    /// frame, until it is at y -31 or below (screen up) no more: then it stands at y -32, state 2 starts with the counter
+    /// 0 and it launches slot 23's burst at itself 32 lower (<see cref="StartSlot23Burst"/>, task 16). In state 2 it
+    /// blinks (<see cref="FieldActor.Word1E"/> toggles) for 30 frames, then is gone. Established from the handler's code
+    /// (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.rising_block", 0x12e12b16d107aceaul)]
+    internal bool Slot23RisingBlock(FieldWorld world, int record)
+    {
+        var block = world.Actors[record];
+        switch (block.Byte49)
+        {
+            case 0:
+                if ((world.ServiceWordB4 & 0x02000000) != 0 || !LeaderOver(world, block)) break;
+                block.Byte49 = 1; block.Word4A = 0;
+                block.BoxSizeX = block.BoxSizeY = block.BoxSizeZ = 0;
+                world.ServiceByte7C = 44;
+                break;
+            case 1:
+                block.Position.Y += block.Word4A;
+                block.Word4A += 512;
+                if (block.Position.Y / 256 < -31) break;
+                block.Position.Y = -8192;
+                block.Word4A = 0; block.Byte49 = 2;
+                StartSlot23Burst(world, 16, block.Id, 0, 32, 0);
+                break;
+            case 2:
+                block.Word1E ^= 1;
+                block.Word4A++;
+                if (block.Word4A >= 30) block.Word1E = 0;
+                break;
+        }
+        return true;
+    }
+
+    /// <summary>One of slot 23's 48 burst entries (12 bytes at 0x80152200; +0 in use, the rest the handler's).</summary>
+    public readonly short[,] Slot23BurstEntries = new short[48, 6];
+
+    /// <summary>Slot 23's burst globals: the actor (0x801521FC), the centre in map units (0x80152440..44) and a word cleared on start (0x80151340).</summary>
+    public int Slot23BurstActor, Slot23BurstWord;
+    public short Slot23BurstX, Slot23BurstY, Slot23BurstZ;
+
+    /// <summary>
+    /// Slot 23's burst launcher (0x8014A8BC, called by the rising block): when a record runs the task, its id becomes
+    /// -task. Otherwise, when a record is free, it starts the task, clears the 48 entries' in-use words, stores the actor
+    /// and the actor's position in map units (rounded toward zero) plus the offset as the centre, and clears
+    /// <see cref="Slot23BurstWord"/>. Established from the routine's code (the user's allowed last resort).
+    /// </summary>
+    public void StartSlot23Burst(FieldWorld world, int task, int actor, int dx, int dy, int dz)
+    {
+        if (FindTask((short)task) is var running and >= 0) { Tasks[running] = (short)-task; return; }
+        if (StartTask(task) < 0) return;
+        for (int i = 0; i < 48; i++) Slot23BurstEntries[i, 0] = 0;
+        Slot23BurstActor = actor;
+        var at = world.Actor(actor).Position;
+        Slot23BurstX = (short)(at.X / 256 + dx); Slot23BurstY = (short)(at.Y / 256 + dy); Slot23BurstZ = (short)(at.Z / 256 + dz);
+        Slot23BurstWord = 0;
+    }
+
+    /// <summary>
+    /// Slot 23's burst, task 16 (0x6b979c78029dbfc2), over <see cref="Slot23BurstEntries"/> (+0 in use, +1 age, +2..+4 the point
+    /// in map units). Its counter (<see cref="Slot23BurstWord"/>) grows each frame; past 20 the record's id becomes -16
+    /// and no more puffs start. While the id is positive, up to two free entries start a puff each frame at the centre
+    /// with x and z moved by r % 32 - 16. Each puff in use is a <see cref="TaskDustPuff"/> in grey 128 - 4 × age, then
+    /// drifts by ±1 in x and z (by the parity of a random draw) and rises by 2 (3 when the draw is 0); at age 24 it is
+    /// free. With no puff left the task ends and every entry is freed. The game's random generator is not reproduced
+    /// (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.burst", 0x6b979c78029dbfc2ul)]
+    internal bool Slot23BurstHandler(FieldWorld world, int record)
+    {
+        if (++Slot23BurstWord > 20) Tasks[record] = -16;
+        if (Tasks[record] > 0)
+        {
+            int started = 0;
+            for (int i = 0; i < 48 && started < 2; i++)
+            {
+                if (Slot23BurstEntries[i, 0] != 0) continue;
+                Slot23BurstEntries[i, 0] = 1; Slot23BurstEntries[i, 1] = 0;
+                Slot23BurstEntries[i, 2] = (short)(Slot23BurstX + world.NextRandom(32768) % 32 - 16);
+                Slot23BurstEntries[i, 3] = Slot23BurstY;
+                Slot23BurstEntries[i, 4] = (short)(Slot23BurstZ + world.NextRandom(32768) % 32 - 16);
+                started++;
+            }
+        }
+        int alive = 0;
+        for (int i = 0; i < 48; i++)
+        {
+            if (Slot23BurstEntries[i, 0] == 0) continue;
+            alive++;
+            byte grey = (byte)(128 - 4 * Slot23BurstEntries[i, 1]);
+            Draws.Add(new TaskDustPuff(Slot23BurstEntries[i, 2], Slot23BurstEntries[i, 3], Slot23BurstEntries[i, 4], new ScreenColor(grey, grey, grey)));
+            Slot23BurstEntries[i, 2] += (short)((world.NextRandom(32768) & 1) != 0 ? -1 : 1);
+            Slot23BurstEntries[i, 3] += (short)(world.NextRandom(32768) != 0 ? -2 : -3);
+            Slot23BurstEntries[i, 4] += (short)((world.NextRandom(32768) & 1) != 0 ? -1 : 1);
+            if (++Slot23BurstEntries[i, 1] == 24) Slot23BurstEntries[i, 0] = 0;
+        }
+        if (alive > 0) return true;
+        for (int i = 0; i < 48; i++) Slot23BurstEntries[i, 0] = 0;
+        return false;
+    }
+
+    /// <summary>One of slot 23's four colour flashes (28 bytes at 0x80152730): the hue, the saturation and the speed the
+    /// launcher gives, the level (+0x0C), in use (+0x0E), its backup line's index (+0x10) and the run it changes
+    /// (+0x14: x, line, width).</summary>
+    public sealed class Slot23Flash
+    {
+        public int Hue, Saturation, Speed, Backup;
+        public short Level, Active, X, Line, Width;
+    }
+
+    public readonly Slot23Flash[] Slot23Flashes = [new(), new(), new(), new()];
+
+    /// <summary>The next backup line's index (0x801527A0), cleared when the flash task starts.</summary>
+    public int Slot23FlashBackups;
+
+    /// <summary>
+    /// Slot 23's flash launcher (0x3db49923f9546713; task, hue, saturation, speed, row, x in 16s, width in 16s): when the
+    /// task does not run and a record is free, starts it, clears the backup count and frees the four flashes. Then the
+    /// first free flash takes the run of colours at (16 × x, 479 + row), 16 × width long, with level 0 and the next backup
+    /// line, and that run is backed up to line 448 + backup at x 0 (returned for the stage). With no free flash it does
+    /// nothing. Established from the routine's code (the user's allowed last resort).
+    /// </summary>
+    public ClutEdit? StartSlot23Flash(int task, int hue, int saturation, int speed, int row, int x, int width)
+    {
+        if (FindTask((short)task) < 0 && StartTask(task) >= 0)
+        {
+            Slot23FlashBackups = 0;
+            foreach (var each in Slot23Flashes) each.Active = 0;
+        }
+        var flash = Array.Find(Slot23Flashes, each => each.Active == 0);
+        if (flash is null) return null;
+        flash.Hue = hue; flash.Saturation = saturation; flash.Speed = speed; flash.Level = 0; flash.Active = 1;
+        flash.Backup = Slot23FlashBackups++;
+        flash.X = (short)(x << 4); flash.Line = (short)(479 + row); flash.Width = (short)(width << 4);
+        return new ClutEdit(0, 448 + flash.Backup, flash.Width, 1, ClutOperation.CopyRows, SourceY: flash.Line, SourceX: flash.X);
+    }
+
+    /// <summary>
+    /// Slot 23's flash, task 8 (0x57396f40a3701f64): each flash in use turns its run toward its hue by its level from the backup
+    /// (<see cref="ClutOperation.BlendToHue"/>, as a <see cref="TaskClutEdit"/>), then its level grows by its speed; at
+    /// 4096 the flash is free (its colours stay as they are). In a frame with no flash in use the task clears var[0] and
+    /// ends. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.flash", 0x57396f40a3701f64ul)]
+    internal bool Slot23FlashHandler(FieldWorld world, int record)
+    {
+        int used = 0;
+        foreach (var flash in Slot23Flashes)
+        {
+            if (flash.Active == 0) continue;
+            Draws.Add(new TaskClutEdit(new ClutEdit(flash.X, flash.Line, flash.Width, 1, ClutOperation.BlendToHue,
+                SourceY: 448 + (short)flash.Backup, SourceX: 0, Hue: flash.Hue, Saturation: flash.Saturation, Level: flash.Level)));
+            flash.Level = (short)(flash.Level + flash.Speed);
+            if (flash.Level >= 4096) flash.Active = 0;
+            used++;
+        }
+        if (used > 0) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>One of slot 23's 32 drifting objects (52 bytes at 0x80151348): in use (+0), age (+4), the point in map units
+    /// (+8..+0C), the object made from <see cref="Resource"/> (+0x10, drawn by service-table entry 0x54) and three
+    /// colour bytes (+0x2D..+0x2F). No routine of slot 23 that the scripts reach fills them.</summary>
+    public sealed class Slot23Drifter
+    {
+        public short Active, Age, X, Y, Z;
+        public int Resource;
+        public byte Red, Green, Blue;
+    }
+
+    public readonly Slot23Drifter[] Slot23Drifters = Slot23MakeDrifters();
+    private static Slot23Drifter[] Slot23MakeDrifters() { var all = new Slot23Drifter[32]; for (int i = 0; i < all.Length; i++) all[i] = new(); return all; }
+
+    /// <summary>
+    /// Slot 23's task 4 (0x15237f7ba945bed5), over <see cref="Slot23Drifters"/>: each one in use is drawn (<see cref="TaskObject"/>),
+    /// ages by 1, moves by r % 3 - 1 in x and z (a third random draw is made between them and not used) and loses 1 of
+    /// each non-zero colour byte. Then every entry whose age is above r % 32 + 60 is freed. With none in use the task
+    /// ends. The game's random generator is not reproduced (<see cref="FieldWorld.NextRandom"/>). Established from the
+    /// handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.drifters", 0x15237f7ba945bed5ul)]
+    internal bool Slot23DriftersHandler(FieldWorld world, int record)
+    {
+        int used = 0;
+        foreach (var drifter in Slot23Drifters)
+        {
+            if (drifter.Active != 0)
+            {
+                Draws.Add(new TaskObject(drifter.Resource, drifter.X, drifter.Y, drifter.Z, new ScreenColor(drifter.Red, drifter.Green, drifter.Blue)));
+                drifter.Age++;
+                used++;
+                drifter.X += (short)(world.NextRandom(32768) % 3 - 1);
+                world.NextRandom(32768);
+                drifter.Z += (short)(world.NextRandom(32768) % 3 - 1);
+                if (drifter.Red != 0) drifter.Red--;
+                if (drifter.Green != 0) drifter.Green--;
+                if (drifter.Blue != 0) drifter.Blue--;
+            }
+            if (world.NextRandom(32768) % 32 + 60 < drifter.Age) drifter.Active = 0;
+        }
+        return used > 0;
+    }
+
+    /// <summary>Slot 23's shade level (0x8015102C, starts 0), which only <see cref="Slot23Shade"/> uses.</summary>
+    public int Slot23ShadeLevel;
+
+    /// <summary>
+    /// Slot 23's task 11 (0x71a0861f46169a41): a shade over a fixed patch of the room: the four field points the slot keeps at
+    /// 0x80151030 (8 bytes apart; read from the installed slot) as a flat <see cref="TaskFieldQuad"/> in grey
+    /// level × 255 / 4096, subtracted from the picture (draw mode 0xE1000240), linked by the average depth (the record's DepthBias applies to the last-vertex rule only; retail links this one at
+    /// the average less 7). The
+    /// level then grows by 48 a frame up to 4096; the task runs on. Established from the handler's code (the user's
+    /// allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.shade", 0x71a0861f46169a41ul)]
+    internal bool Slot23Shade(FieldWorld world, int record)
+    {
+        var slot = RunningSlot ?? throw new InvalidOperationException("the shade runs outside RunTasks");
+        byte grey = (byte)(Slot23ShadeLevel * 255 / 4096);
+        var colour = new ScreenColor(grey, grey, grey);
+        var corners = new TaskVertex[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var at = slot.Image.Span[(Slot23ShadePoints + 8 * i)..];
+            corners[i] = new TaskVertex(new TaskPoint(System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(at),
+                System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(at[2..]), System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(at[4..])), colour);
+        }
+        Draws.Add(new TaskFieldQuad(corners[0], corners[1], corners[2], corners[3], ScreenBlend.Subtract, TaskQuadDepth.Average, -7));
+        if (Slot23ShadeLevel < 4096) Slot23ShadeLevel += 48;
+        if (Slot23ShadeLevel > 4096) Slot23ShadeLevel = 4096;
+        return true;
+    }
+
+    /// <summary>The shade's points: slot offset 0xC030 (0x80151030).</summary>
+    private const int Slot23ShadePoints = 0x0C030;
+
+    /// <summary>Slot 23's diamonds' level (0x80151050, starts 0), which only <see cref="Slot23Diamonds"/> uses.</summary>
+    public int Slot23DiamondLevel;
+
+    /// <summary>
+    /// Slot 23's task 12 (0xafc6e51407cdd31e): two opaque flat quads in grey level × 255 / 4096 at field points made from the
+    /// four (x, y) pairs the slot keeps at 0x80151054 (8 bytes apart; read from the installed slot): one at (336 + x,
+    /// y - 160, 704), its mirror at (304 - x, y - 160, 704), both linked at ordering-table entry 1 (over everything). The
+    /// level then grows by 96 a frame up to 4096; the task runs on. Established from the handler's code (the user's
+    /// allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.diamonds", 0xafc6e51407cdd31eul)]
+    internal bool Slot23Diamonds(FieldWorld world, int record)
+    {
+        var slot = RunningSlot ?? throw new InvalidOperationException("the diamonds run outside RunTasks");
+        byte grey = (byte)(Slot23DiamondLevel * 255 / 4096);
+        var colour = new ScreenColor(grey, grey, grey);
+        var right = new TaskVertex[4];
+        var left = new TaskVertex[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var at = slot.Image.Span[(0x0C054 + 8 * i)..];
+            int x = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(at), y = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(at[2..]);
+            right[i] = new TaskVertex(new TaskPoint((short)(336 + x), (short)(y - 160), 704), colour);
+            left[i] = new TaskVertex(new TaskPoint((short)(304 - x), (short)(y - 160), 704), colour);
+        }
+        Draws.Add(new TaskFieldQuad(right[0], right[1], right[2], right[3], null, TaskQuadDepth.Front, 0));
+        Draws.Add(new TaskFieldQuad(left[0], left[1], left[2], left[3], null, TaskQuadDepth.Front, 0));
+        if (Slot23DiamondLevel < 4096) Slot23DiamondLevel += 96;
+        if (Slot23DiamondLevel > 4096) Slot23DiamondLevel = 4096;
+        return true;
+    }
 }

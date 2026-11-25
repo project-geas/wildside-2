@@ -22,7 +22,7 @@ public sealed partial class FieldWorld
         Lead(character);
         PartyRevision++;
         ScenarioProgress[Scenario].First = (ushort)start.Slot;
-        ScenarioProgress[Scenario].Second = (ushort)start.Mark;
+        ScenarioProgress[Scenario].Second = (ushort)start.Field;
         EffectBank = start.EffectBank;
         MusicBank = start.MusicBank;
     }

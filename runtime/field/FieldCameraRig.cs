@@ -96,10 +96,18 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         return step == 0 ? target : applied + step;
     }
 
-    /// <summary>Places the camera from the applied focus, pitch, yaw and distance.</summary>
-    public void Apply(FieldCamera camera) =>
-        Place(camera.FocusApplied.X / 256f, camera.FocusApplied.Y / 256f, camera.FocusApplied.Z / 256f,
+    /// <summary>
+    /// Places the camera from the applied focus, pitch, yaw and distance. A focus coordinate is a 24.8 word whose whole
+    /// part the camera takes as a signed 16-bit map unit: slot 70's truck camera writes the focus height as the word
+    /// 0x00FF4000 (as it stands in the handler), and the footage of the truck's drive (182.8–203.6 s) looks at the truck,
+    /// 192 units up (-192), not 65344 units down.
+    /// </summary>
+    public void Apply(FieldCamera camera)
+    {
+        static float Unit(int word) => (short)(word >> 8) + (word & 0xFF) / 256f;
+        Place(Unit(camera.FocusApplied.X), Unit(camera.FocusApplied.Y), Unit(camera.FocusApplied.Z),
             camera.PitchApplied, camera.YawApplied, camera.DistanceApplied);
+    }
 
     /// <summary>Places the camera looking at field point (x, y, z) from the given angles and distance.</summary>
     public void Place(float x, float y, float z, int pitch, int yaw, int distance)

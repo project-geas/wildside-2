@@ -11,17 +11,19 @@ public enum Protagonist { Ashley = 0, Brad = 1, Lilka = 2 }
 /// <summary>
 /// What choosing a character on CHARACTER SELECT starts: that character's prologue. The choice always plays in
 /// scenario 0 (<see cref="Scenario"/>), led by the character, who is its party's only member; the scenario's progress
-/// is set to the event slot the prologue starts in (<see cref="Slot"/>) and a second mark (<see cref="Mark"/>), the
+/// is set to the event slot the prologue starts in (<see cref="Slot"/>) and the field it starts in (<see cref="Field"/>), the
 /// field's two sound entries are set (<see cref="EffectBank"/>, <see cref="MusicBank"/>), and the character's
 /// started flag (<see cref="StartedFlag"/> + character) is set. The character select offers only the characters whose
 /// started flag is clear (<see cref="Remaining"/>), in character order.
 /// </summary>
 /// <remarks>
 /// <para>The starts are a table in EXE/WILDARM2.EXE at 0x1948 (address 0x8001226C): four 16-bit words for each
-/// character in character order, (slot, mark, sound-effect entry, music entry). Retail holds (70, 252, 250, 251) for Ashley,
+/// character in character order, (slot, field, sound-effect entry, music entry). Retail holds (70, 252, 250, 251) for Ashley,
 /// (24, 58, 59, 60) for Brad and (1, 51, 33, 34) for Lilka. The slots agree with the footage: Ashley's choice is
 /// followed by the truck scene of slot 70, Brad's prologue is slot 24's night forest and Lilka's is slot 1's village
-/// meeting hall.</para>
+/// meeting hall. The second word is the field the prologue starts in, which the game loads with the slot: 252 is the
+/// truck's exterior that slot 70 opens on (its scripts enter 249, the interior, next and never enter 252 themselves),
+/// and Brad gains control in field 58.</para>
 /// <para><b>How this was established.</b> The routine that starts the chosen character is in the character select's
 /// code in SYS/UTIL.OVR (file 0x40530, loaded at 0x80190530), read as the user's allowed last resort because neither
 /// the data nor the footage says which scenario a choice plays in or where its start is kept. It takes the chosen
@@ -32,7 +34,7 @@ public enum Protagonist { Ashley = 0, Brad = 1, Lilka = 2 }
 /// also clears two bits of a system flag word (0x04000000 and 0x80) whose meaning is not known; they are not
 /// modelled.</para>
 /// </remarks>
-public sealed record PrologueStart(Protagonist Character, int Slot, int Mark, int EffectBank, int MusicBank)
+public sealed record PrologueStart(Protagonist Character, int Slot, int Field, int EffectBank, int MusicBank)
 {
     public const string File = "EXE/WILDARM2.EXE";
     private const int Table = 0x1948, Words = 4;
