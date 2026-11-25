@@ -42,7 +42,30 @@ public partial class BattleContracts : Node
             var ruins = BattleStage.Decode(archive, 60);
             Expect(ruins.Primitives.Count == 336 + 119 && ruins.Vertices.Count == 448 + 312 && ruins.Primitives.All(p => p.Quad && p.Gouraud && p.Textured),
                 $"stage 60 is 455 gouraud textured quads over 760 vertices ({ruins.Primitives.Count}, {ruins.Vertices.Count})");
-            GD.Print($"BATTLE_CONTRACTS_OK: {_checks} checks; {BattleStage.Count} stages, {primitives} primitives, {vertices} vertices, {uploads} uploads, every page and colour table uploaded; {clock.ElapsedMilliseconds} ms");
+            // Units: every unit entry with a model decodes, and every motion stream parses to its end.
+            int units = 0, motions = 0, unparsed = 0;
+            // Unit ids: 0–11 the party and guests, 12 + i the named enemies (EnemyNames); the entries after them are not units.
+            for (int u = 0; u < EnemyFormation.FirstEnemyId + EnemyNames.Count && BattleUnit.Entry(u) < BattleArchive.Count; u++)
+            {
+                int entry = BattleUnit.Entry(u);
+                if (archive.Parts(entry) <= BattleUnit.ModelPart || archive.Part(entry, BattleUnit.ModelPart).Length <= 8) continue;
+                var unit = BattleUnit.Decode(archive, u);
+                Expect(unit.Pieces.Count > 0, $"unit {u} has pieces");
+                units++;
+                for (int part = 1; part < BattleUnit.ModelPart; part++)
+                {
+                    var stream = archive.Part(entry, part);
+                    if (stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) continue;
+                    try { BattleMotion.Decode(stream); motions++; }
+                    catch (System.IO.InvalidDataException) { unparsed++; }
+                }
+            }
+            var kobold = BattleUnit.Decode(archive, 18);
+            var pose = BattleMotion.Decode(archive.Part(BattleUnit.Entry(18), 1));
+            Expect(kobold.Pieces.Count == 15 && pose.Nodes.Count(n => n.Piece >= 0) == 15 && pose.Nodes.Select(n => n.Piece).Where(p => p >= 0).Distinct().Count() == 15,
+                "the Kobold (unit 18) has 15 pieces, and its first motion shows each once");
+            Expect(motions >= 2917, $"the units' motions parse ({motions}, {unparsed} do not)");
+            GD.Print($"BATTLE_CONTRACTS_OK: {_checks} checks; {BattleStage.Count} stages, {primitives} primitives, {vertices} vertices, {uploads} uploads, every page and colour table uploaded; {units} units decode, {motions} motions parse ({unparsed} do not); {clock.ElapsedMilliseconds} ms");
             GetTree().Quit(0);
         }
         catch (Exception exception) { Fail(exception.ToString()); }

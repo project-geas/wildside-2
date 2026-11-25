@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Formats;
+
+namespace Wol.Games.Wild2.Battle;
+
+/// <summary>One piece of a battle unit's model: its vertices and primitives in the piece's own space.</summary>
+public sealed record BattleUnitPiece(IReadOnlyList<RoomVertex> Vertices, IReadOnlyList<RoomPrimitive> Primitives);
+
+/// <summary>
+/// A battle unit (a playable character or an enemy): its texture and colour table uploads and its model, a list of
+/// pieces a motion (<see cref="BattleMotion"/>) places.
+/// </summary>
+/// <remarks>
+/// <para>Unit u is two entries of <see cref="BattleArchive"/>: 313 + 2u holds its textures (as a stage's: pairs of a
+/// video memory rectangle and an LZSS page), 314 + 2u its motions (parts 1 and 14–27), its model (part
+/// <see cref="ModelPart"/>), its record (part 34) and its colour tables (parts 37–42, as a stage's).</para>
+/// <para>The model is the stage mesh's layout (<see cref="BattleStage"/>) with lit pieces: per object the vertices' offset,
+/// the normals' offset (unit vectors, 4096 long) and the primitives' offset, and the same six runs of primitive kinds.
+/// Units use kinds 0 to 3: 0 a flat lit textured triangle (20 bytes: three (u, v, word) corners, the GPU command in the
+/// third word's high byte, then one normal and three vertex indices), 1 a smooth lit textured triangle (24: the corners,
+/// then three (normal, vertex) pairs), 2 and 3 the stage's prelit triangles. Established by data inspection: every
+/// object of every unit ends where the next begins with those sizes, and with the normal first no index of any unit
+/// leaves its object's vertices or normals.</para>
+/// <para>Every unit's data is loaded to the same rectangles (texture page (320, 0), colour table row 480) and its
+/// primitives read them there, so units in one battle need their own places (<see cref="InSlot"/>; the game's slot rule
+/// is not established). Some of Ashley's primitives read page x 960 and row 490, data not in her entry.
+/// Unit triangles face the other way from a room's: their corners 1 and 2 are swapped so they show from outside.</para>
+/// <para>Lighting is not established: lit primitives are drawn at the neutral colour (128, 128, 128).</para>
+/// </remarks>
+public sealed class BattleUnit
+{
+    public const int ModelPart = 32, FirstClutPart = 37, LastClutPart = 42;
+    /// <summary>The kinds' sizes, the stage's for 2 to 5 (<see cref="BattleStage"/>); units use 0 to 3.</summary>
+    private static readonly int[] KindSizes = [20, 24, 24, 32, 28, 40];
+
+    public int Index { get; }
+    public IReadOnlyList<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads { get; }
+    public IReadOnlyList<BattleUnitPiece> Pieces { get; }
+
+    private BattleUnit(int index, List<(int, int, int, int, byte[])> uploads, List<BattleUnitPiece> pieces) { Index = index; Uploads = uploads; Pieces = pieces; }
+
+    /// <summary>
+    /// This unit in battle slot <paramref name="slot"/>: its uploads and the primitives that read them moved
+    /// <paramref name="slot"/> texture pages right and <paramref name="slot"/> colour table rows down, so units loaded
+    /// together do not overwrite each other (each unit's data is loaded to the same rectangles). Primitives that read
+    /// other places (Ashley's read page x 960 and row 490, outside her uploads) are left as they are.
+    /// </summary>
+    public BattleUnit InSlot(int slot)
+    {
+        if (slot == 0 || Uploads.Count == 0) return this;
+        var page = Uploads[0];
+        int clutRow = -1;
+        foreach (var u in Uploads) if (u.Height == 1) { clutRow = u.Y; break; }
+        bool Own(RoomPrimitive p) => p.PageX == page.X && p.PageY == page.Y;
+        var uploads = new List<(int, int, int, int, byte[])>();
+        foreach (var u in Uploads) uploads.Add(u.Height == 1 ? (u.X, u.Y + slot, u.Width, u.Height, u.Pixels) : (u.X + 64 * slot, u.Y, u.Width, u.Height, u.Pixels));
+        var pieces = new List<BattleUnitPiece>();
+        foreach (var piece in Pieces)
+            pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
+        return new BattleUnit(Index, uploads, pieces);
+    }
+
+    /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
+    public static int Entry(int unit) => 314 + 2 * unit;
+
+    public static BattleUnit Decode(BattleArchive archive, int unit)
+    {
+        int textures = Entry(unit) - 1, body = Entry(unit);
+        var pages = new List<(int X, int Y, int W, int H, byte[] P)>();
+        var cluts = new List<(int X, int Y, int W, int H, byte[] P)>();
+        for (int part = 0; part + 1 < archive.Parts(textures); part += 2)
+        {
+            var rect = archive.Part(textures, part);
+            if (rect.Length == 8) pages.Add(BattleStage.Upload(rect, Lzss.Decode(archive.Part(textures, part + 1), 0), unit));
+        }
+        for (int part = FirstClutPart; part < LastClutPart && part + 1 < archive.Parts(body); part += 2)
+        {
+            var rect = archive.Part(body, part);
+            if (rect.Length == 8) cluts.Add(BattleStage.Upload(rect, archive.Part(body, part + 1).ToArray(), unit));
+        }
+        var pieces = ReadModel(archive.Part(body, ModelPart), unit);
+        var uploads = new List<(int, int, int, int, byte[])>();
+        foreach (var u in pages) uploads.Add((u.X, u.Y, u.W, u.H, u.P));
+        // A colour table block is one row of 256 colours whatever its rectangle's shape: the Kobold's is 16 by 16, and
+        // its primitives read tables at x 0 to 64 of one row.
+        foreach (var u in cluts) uploads.Add((u.X, u.Y, u.W * u.H, 1, u.P));
+        return new BattleUnit(unit, uploads, pieces);
+    }
+
+    private static List<BattleUnitPiece> ReadModel(ReadOnlySpan<byte> model, int unit)
+    {
+        if (model.Length < 4) throw new InvalidDataException($"Battle unit {unit} has no model.");
+        int objects = (int)BitConverter.ToUInt32(model);
+        if (objects <= 0 || 4 + 12 * objects > model.Length) throw new InvalidDataException($"Battle unit {unit}'s model has {objects} objects.");
+        var pieces = new List<BattleUnitPiece>();
+        for (int obj = 0; obj < objects; obj++)
+        {
+            int vertexStart = (int)BitConverter.ToUInt32(model[(4 + 12 * obj)..]), normalStart = (int)BitConverter.ToUInt32(model[(8 + 12 * obj)..]);
+            int primitiveStart = (int)BitConverter.ToUInt32(model[(12 + 12 * obj)..]);
+            int end = obj + 1 < objects ? (int)BitConverter.ToUInt32(model[(4 + 12 * (obj + 1))..]) : model.Length;
+            if (vertexStart < 4 + 12 * objects || normalStart < vertexStart || primitiveStart < normalStart || end < primitiveStart || end > model.Length
+                || (normalStart - vertexStart) % 8 != 0)
+                throw new InvalidDataException($"Battle unit {unit}'s object {obj} does not hold together.");
+            int count = (normalStart - vertexStart) / 8, normals = (primitiveStart - normalStart) / 8;
+            var vertices = new RoomVertex[count];
+            for (int i = 0; i < count; i++)
+            {
+                int at = vertexStart + 8 * i;
+                vertices[i] = new RoomVertex(BitConverter.ToInt16(model[at..]), BitConverter.ToInt16(model[(at + 2)..]), BitConverter.ToInt16(model[(at + 4)..]), 0);
+            }
+            var primitives = new List<RoomPrimitive>();
+            int p = primitiveStart;
+            for (int kind = 0; kind < KindSizes.Length; kind++)
+            {
+                if (p + 4 > end) throw new InvalidDataException($"Battle unit {unit}'s object {obj} ends before its primitive kind {kind}.");
+                int n = (int)BitConverter.ToUInt32(model[p..]);
+                p += 4;
+                if (n == 0) continue;
+                if (kind > 3) throw new InvalidDataException($"Battle unit {unit}'s object {obj} has primitives of kind {kind}, which no unit is known to use.");
+                if (p + n * KindSizes[kind] > end) throw new InvalidDataException($"Battle unit {unit}'s object {obj} runs past its end in kind {kind}.");
+                for (int i = 0; i < n; i++, p += KindSizes[kind])
+                    primitives.Add((kind < 2 ? Lit(model.Slice(p, KindSizes[kind]), kind, obj, count, normals, unit)
+                        : BattleStage.Primitive(model.Slice(p, KindSizes[kind]), kind, obj, 0, count, unit)).Reversed());
+            }
+            if (p != end) throw new InvalidDataException($"Battle unit {unit}'s object {obj} ends at 0x{p:X}, not 0x{end:X}.");
+            pieces.Add(new BattleUnitPiece(vertices, primitives));
+        }
+        return pieces;
+    }
+
+    /// <summary>A lit triangle (kinds 0 and 1), drawn at the neutral colour (see the remarks).</summary>
+    private static RoomPrimitive Lit(ReadOnlySpan<byte> data, int kind, int obj, int count, int normals, int unit)
+    {
+        var texCoords = new (byte, byte)[3];
+        for (int k = 0; k < 3; k++) texCoords[k] = (data[4 * k], data[4 * k + 1]);
+        byte code = data[11];
+        if ((code & ~0x02) != (kind == 0 ? 0x24 : 0x34)) throw new InvalidDataException($"Battle unit {unit}'s lit primitive of kind {kind} has command {code:X2}.");
+        var indices = new ushort[4];
+        for (int k = 0; k < 3; k++)
+        {
+            int normal = BitConverter.ToUInt16(data[(kind == 0 ? 12 : 12 + 4 * k)..]);
+            int vertex = BitConverter.ToUInt16(data[(kind == 0 ? 14 + 2 * k : 14 + 4 * k)..]);
+            if (vertex >= count || normal >= normals) throw new InvalidDataException($"Battle unit {unit}'s object {obj} names vertex {vertex} of {count} or normal {normal} of {normals}.");
+            indices[k] = (ushort)vertex;
+        }
+        var neutral = ((byte)128, (byte)128, (byte)128);
+        return new RoomPrimitive(code, obj, indices, [neutral, neutral, neutral], texCoords, BitConverter.ToUInt16(data[2..]), BitConverter.ToUInt16(data[6..]), RoomPrimitive.UntexturedAttribute);
+    }
+}

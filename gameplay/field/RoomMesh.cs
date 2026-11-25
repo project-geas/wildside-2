@@ -142,6 +142,27 @@ public sealed class RoomPrimitive
         Attribute = attribute;
     }
 
+    /// <summary>This primitive with its vertex indices moved by <paramref name="offset"/>, for meshes put together.</summary>
+    internal RoomPrimitive Shifted(int offset)
+    {
+        var indices = new ushort[4];
+        for (int k = 0; k < Corners; k++) indices[k] = checked((ushort)(Indices[k] + offset));
+        return new RoomPrimitive(Code, Cell, indices, Colours, TexCoords, Clut, TexturePage, Attribute);
+    }
+
+    /// <summary>This primitive reading its texture page and colour table at other places: the page <paramref name="pages"/>
+    /// pages (64 halfwords each) to the right, the colour table <paramref name="rows"/> rows down.</summary>
+    internal RoomPrimitive Moved(int pages, int rows) =>
+        new(Code, Cell, Indices, Colours, TexCoords, (ushort)(Clut + (rows << 6)), (ushort)((TexturePage & ~0xF) | ((TexturePage & 0xF) + pages) & 0xF), Attribute);
+
+    /// <summary>This triangle with its corners 1 and 2 swapped, which turns which side faces the camera.</summary>
+    internal RoomPrimitive Reversed()
+    {
+        if (Quad) throw new InvalidOperationException("Only a triangle's corners are swapped.");
+        return new RoomPrimitive(Code, Cell, [Indices[0], Indices[2], Indices[1], 0], [Colours[0], Colours[2], Colours[1]],
+            TexCoords.Length == 3 ? [TexCoords[0], TexCoords[2], TexCoords[1]] : TexCoords, Clut, TexturePage, Attribute);
+    }
+
     internal static RoomPrimitive Read(ReadOnlySpan<byte> mesh, ref int at, int cell)
     {
         if (at + 12 > mesh.Length) throw new InvalidDataException("A mesh primitive runs past the mesh.");

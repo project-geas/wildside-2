@@ -251,8 +251,16 @@ godot-dotnet --headless --path . res://tests/battle_contracts.tscn -- --install-
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --stage=60 --pitch=128 --yaw=1536 --distance=2000 --capture=/tmp/wa2-stage60.png
 ```
 
-The second draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s). Battle
-units (models, motions), the battle camera, rules and screens are not built yet.
+- `gameplay/battle/BattleUnit.cs`: a battle unit (entries 313 + 2u and 314 + 2u): its texture and colour table
+  uploads and its model, lit pieces in the stage mesh's layout (kinds 0 and 1 lit triangles with normals, 2 and 3 the
+  prelit ones). Every unit loads to the same video memory, so `InSlot` moves a unit and its primitives to a slot of its
+  own. `gameplay/battle/BattleMotion.cs`: a motion's command stream (node pieces, parents, and transforms of rotation,
+  scale and translation); `Pose` places a unit's pieces in the motion's first pose.
+
+The second command draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s);
+`--units=unit:x:y:z:yaw,...` adds units in their first pose (the Kobold is unit 18, Ashley unit 0). Not established
+yet: the units' size in battle (they look about half the footage's), the rotation order, lighting, the motions' later
+keys, the art some of Ashley's primitives read (page x 960, row 490), the battle camera, rules and screens.
 
 ## Field rooms
 
