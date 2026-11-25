@@ -63,6 +63,8 @@ public partial class BattleContracts : Node
             }
             var kobold = BattleUnit.Decode(archive, 18);
             var ashley = BattleUnit.Decode(archive, 0);
+            Expect(kobold.Exp == 4 && kobold.Gella == 16 && ashley.Exp == 0 && ashley.Gella == 0,
+                $"rewards: the Kobold gives the footage's 4 EXP and 16 Gella ({kobold.Exp}, {kobold.Gella})");
             Expect(kobold.Name == "Kobold" && kobold.MaxHp == 40 && ashley.Name == "Ashley" && ashley.MaxHp == 75,
                 $"unit records: the Kobold has 40 HP (the footage's first battle) and Ashley's record 75 ({kobold.Name} {kobold.MaxHp}, {ashley.Name} {ashley.MaxHp})");
             var pose = BattleMotion.Decode(archive.Part(BattleUnit.Entry(18), 1));
