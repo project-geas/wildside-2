@@ -23,7 +23,9 @@ namespace Wol.Games.Wild2.Field;
 /// <item><term>20</term><description>256-colour rows, 512 bytes each, one for each loaded slot in slot order, put at
 /// the slot's colour row (<see cref="Vram"/>).</description></item>
 /// <item><term>21 on</term><description>the loaded slots' texture pages, LZSS streams in slot order.</description></item>
-/// <item><term>2, 3, 14–16, 18</term><description>not established; see the field-format findings.</description></item>
+/// <item><term>3</term><description>the marker table (<see cref="Markers"/>), game resource 203.</description></item>
+/// <item><term>2, 14–16, 18</term><description>not established; see the field-format findings. None of them is the
+/// room's collision, which is its mesh (<see cref="Collision"/>).</description></item>
 /// </list>
 /// Everything here was learned from the data (checked over all 1,179 rooms) except where a comment says otherwise.
 /// </summary>
@@ -46,6 +48,12 @@ public sealed class FieldRoom
     public RoomMesh? Mesh { get; }
     /// <summary>Section 17, the room's models (resource 217); see <see cref="RoomModels"/>.</summary>
     public RoomModels Models { get; }
+    /// <summary>Section 3, the room's marker table (resource 203): where the slot's records stand in this room.</summary>
+    public IReadOnlyList<RoomMarker> Markers { get; }
+    /// <summary>The room's collision, from its mesh (<see cref="RoomCollision"/>); null when the room has no mesh.</summary>
+    public RoomCollision? Collision => _collision ??= Mesh is { } mesh ? new RoomCollision(mesh) : null;
+
+    private RoomCollision? _collision;
     /// <summary>
     /// The loaded slots the room holds no page for (set by <see cref="Vram"/>): 0 in most rooms; field 140 marks seven
     /// slots loaded and stores six pages. What the game shows there (presumably what an earlier room left in video
@@ -81,6 +89,7 @@ public sealed class FieldRoom
         MotionBanks = banks;
         if (sections[ColourSection].Length % 512 != 0) throw new InvalidDataException($"Field room {index}'s colour rows are not whole rows.");
         Models = new RoomModels(sections[RoomModels.Section]);
+        Markers = RoomMarker.Read(sections[RoomMarker.Section]);
         Mesh = sections[MeshSection].Length > 4 ? RoomMesh.Decode(Lzss.Decode(sections[MeshSection], 0)) : null;
     }
 
