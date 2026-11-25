@@ -29,4 +29,7 @@ public interface IFieldCamera
     /// point's depth, 0 behind the camera. Field sprites are drawn at this scale (a sprite pixel is a field unit).
     /// </summary>
     float ScaleAt(int x, int y, int z);
+
+    /// <summary>A field point's (24.8 fixed point) distance from the camera along its view, in field units.</summary>
+    float DepthAt(int x, int y, int z);
 }

@@ -20,13 +20,22 @@ public partial class FieldHost
     /// marker stands on its brazier's top: field 7's at y −96 and −112 over the hall's floor at 0). Called with the
     /// record actors (<see cref="PlaceRecordActors"/>): when a room is entered and when a slot takes over.
     /// </summary>
+    /// <summary>
+    /// How far above its marker a marker sprite stands, in field units. Measured on the footage, not found in the data:
+    /// with the room in line with the footage (within a line, longplay 364.3 s, field 31), the flames drawn at their
+    /// markers stand 7 lines lower than the footage's, and 8 units higher puts their middle lines on the footage's (32.5
+    /// for its 32.5 and 33). Neither the record, the marker (on the brazier's top) nor the sprite's corners (3 below its
+    /// point) account for it.
+    /// </summary>
+    public const int MarkerSpriteRise = 8;
+
     private void PlaceMarkerSprites()
     {
         if (_room.Room is not { } room || Slot == null) return;
         var sprites = new List<(int, int, int, int)>();
         foreach (var marker in room.Markers)
             if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record] is { MarkerSprite: true } record)
-                sprites.Add((record.Model, marker.X, marker.Y, marker.Z));
+                sprites.Add((record.Model, marker.X, marker.Y - MarkerSpriteRise, marker.Z));
         _actors.PlaceMarkerSprites(sprites);
     }
 

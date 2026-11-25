@@ -61,6 +61,9 @@ public partial class FieldActors : Node2D, IFieldActors
     }
 
     private readonly Dictionary<FieldActor, ActorView> _views = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The room's depth picture the sprites are hidden behind (<see cref="ActorSprite.Occlude"/>); null draws them over the room.</summary>
+    public Texture2D? RoomDepth { get; set; }
     private ActorMotionBanks? _banks;
     private FieldActor? _leader;
     private GuidedMove? _guided;
@@ -239,6 +242,11 @@ public partial class FieldActors : Node2D, IFieldActors
             // only so), and nearer sprites cover farther ones.
             float scale = camera.ScaleAt(actor.Position.X, actor.Position.Y, actor.Position.Z);
             view.Sprite.Scale = new Vector2(scale, scale);
+            // The room's picture starts at this layer's origin (the layer is the room picture's, scaled to its pixels).
+            float distance = camera.DepthAt(actor.Position.X, actor.Position.Y, actor.Position.Z);
+            // One field unit up (y falls going up) changes the distance by this much; a unit is scale × the layer's 2 canvas pixels.
+            float up = camera.DepthAt(actor.Position.X, actor.Position.Y - 256, actor.Position.Z) - distance;
+            view.Sprite.Occlude(RoomDepth, distance, scale > 0 ? up / (scale * GetParent<Node2D>().Scale.Y) : 0, GetParent<Node2D>().GlobalPosition);
             view.Sprite.Show(clock.Set, Pictures(clock.Set), clock.Frame, view.Mirrored);
         }
         // Draw order: farther (smaller scale) first, so nearer sprites cover them; by child order, so the layer stays

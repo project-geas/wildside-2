@@ -19,6 +19,11 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// blends those with bit 15 by its rule, on a canvas item of that rule drawn over the sprite's opaque texels. A mirrored
 /// frame negates the corners' x about the foot point (the walking and running sets hold five of the eight directions;
 /// see <see cref="FieldActors"/>). The part textures are decoded once per part and kept while the set stays the same.
+/// <para>Depth: given the room's depth (<see cref="Occlude"/>, the room view's
+/// <see cref="Wol.Games.Wild2.Runtime.Field.FieldRoomView.Depth"/>), a texel is not drawn where the room's nearest opaque
+/// texel is nearer the camera than the sprite's foot point by more than <see cref="DepthBias"/> field units, as the
+/// PlayStation's ordering table draws a wall nearer the camera over a sprite behind it (field 16's flame behind its
+/// wall, longplay 428 s).</para>
 /// </remarks>
 public partial class ActorSprite : Node2D
 {
@@ -29,7 +34,16 @@ public partial class ActorSprite : Node2D
     private readonly Dictionary<(SpritePart, SpriteTexels), ImageTexture> _textures = new();
     /// <summary>One canvas item per blend rule, under the sprite's own, created on first use.</summary>
     private readonly Rid[] _blendItems = new Rid[4];
-    private static readonly CanvasItemMaterial?[] BlendMaterials = new CanvasItemMaterial?[4];
+    /// <summary>The sprite's own material (rule -1, opaque texels) and one per blend rule, each with this sprite's depth.</summary>
+    private readonly ShaderMaterial?[] _materials = new ShaderMaterial?[5];
+    private static readonly Shader?[] Shaders = new Shader?[5];
+    private Texture2D? _depth;
+    private float _distance, _rise;
+    private Vector2 _origin;
+
+    /// <summary>How far, in field units, the room may stand in front of a sprite's foot point and still not hide it: a
+    /// sprite's floor and the ground at its feet stand about as near as its foot point.</summary>
+    public const float DepthBias = 16f;
 
     public ActorSprite() => TextureFilter = TextureFilterEnum.Nearest;
 
@@ -46,6 +60,63 @@ public partial class ActorSprite : Node2D
         if (_frame == frame && _mirrored == mirrored) return;
         _frame = frame; _mirrored = mirrored;
         QueueRedraw();
+    }
+
+    /// <summary>
+    /// Hides the sprite's texels behind the room: <paramref name="depth"/> is the room's depth picture (null: none),
+    /// <paramref name="distance"/> the foot point's camera distance in field units, <paramref name="rise"/> how that
+    /// distance changes for each canvas pixel up the sprite (the sprite stands upright, so with the camera looking down
+    /// its upper texels are nearer) and <paramref name="origin"/> the room picture's top-left on this canvas.
+    /// </summary>
+    public void Occlude(Texture2D? depth, float distance, float rise, Vector2 origin)
+    {
+        _depth = depth; _distance = distance; _rise = rise; _origin = origin;
+        for (int i = 0; i < _materials.Length; i++) if (_materials[i] is { } material) Apply(material);
+        if (depth != null && Material == null) Material = MaterialOf(-1);
+    }
+
+    private void Apply(ShaderMaterial material)
+    {
+        material.SetShaderParameter("room_depth", _depth is { } depth ? depth : new Variant());
+        material.SetShaderParameter("occluded", _depth != null);
+        material.SetShaderParameter("distance", _distance);
+        material.SetShaderParameter("rise", _rise);
+        material.SetShaderParameter("anchor_y", GlobalPosition.Y);
+        material.SetShaderParameter("origin", _origin);
+    }
+
+    /// <summary>This sprite's material for blend rule <paramref name="rule"/> (-1: the opaque texels).</summary>
+    private ShaderMaterial MaterialOf(int rule)
+    {
+        if (_materials[rule + 1] is { } made) return made;
+        var shader = Shaders[rule + 1] ??= new Shader
+        {
+            Code = System.FormattableString.Invariant($$"""
+                shader_type canvas_item;
+                render_mode {{(rule switch { 2 => "blend_sub", 1 or 3 => "blend_add", _ => "blend_mix" })}};
+                uniform sampler2D room_depth : filter_nearest;
+                uniform bool occluded;
+                uniform float distance;
+                uniform float rise;
+                uniform float anchor_y;
+                uniform vec2 origin;
+                varying vec2 at;
+                void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
+                void fragment()
+                {
+                    // COLOR arrives as the texel times the vertex colour, as the default canvas shader draws it.
+                    if (occluded)
+                    {
+                        vec4 d = texture(room_depth, (at - origin) / vec2(640.0, 480.0));
+                        float near = (d.r * 255.0 + d.g) / 255.0;
+                        if (near > 0.0 && (1.0 - near) * {{Wol.Games.Wild2.Runtime.Field.FieldRoomView.DepthRange:0.0}} < distance + (anchor_y - at.y) * rise - {{DepthBias:0.0}}) discard;
+                    }
+                }
+                """),
+        };
+        var material = _materials[rule + 1] = new ShaderMaterial { Shader = shader };
+        Apply(material);
+        return material;
     }
 
     public override void _ExitTree()
@@ -93,18 +164,9 @@ public partial class ActorSprite : Node2D
     private Rid BlendItem(int rule)
     {
         if (_blendItems[rule].IsValid) return _blendItems[rule];
-        var material = BlendMaterials[rule] ??= new CanvasItemMaterial
-        {
-            BlendMode = rule switch
-            {
-                0 => CanvasItemMaterial.BlendModeEnum.Mix,
-                2 => CanvasItemMaterial.BlendModeEnum.Sub,
-                _ => CanvasItemMaterial.BlendModeEnum.Add,
-            },
-        };
         var item = _blendItems[rule] = RenderingServer.CanvasItemCreate();
         RenderingServer.CanvasItemSetParent(item, GetCanvasItem());
-        RenderingServer.CanvasItemSetMaterial(item, material.GetRid());
+        RenderingServer.CanvasItemSetMaterial(item, MaterialOf(rule).GetRid());
         RenderingServer.CanvasItemSetDefaultTextureFilter(item, RenderingServer.CanvasItemTextureFilter.Nearest);
         return item;
     }
