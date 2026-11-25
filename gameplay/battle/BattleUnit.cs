@@ -64,6 +64,21 @@ public sealed class BattleUnit
         return new BattleUnit(Index, uploads, pieces);
     }
 
+    /// <summary>
+    /// This unit without the primitives that read art outside its own uploads: Ashley's (unit 0) weapon, 48 triangles on
+    /// texture page x 960 and colour table row 490, whose art the battle loads by the equipped weapon (not established;
+    /// no BATL entry uploads there).
+    /// </summary>
+    public BattleUnit OwnArtOnly()
+    {
+        if (Uploads.Count == 0) return this;
+        var page = Uploads[0];
+        bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
+        var pieces = new List<BattleUnitPiece>();
+        foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces);
+    }
+
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
     public static int Entry(int unit) => 314 + 2 * unit;
 
