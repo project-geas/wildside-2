@@ -76,6 +76,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     internal TaskDrawLayer TaskDraws => _draws;
     /// <summary>The gem under the field picture while the player has control (over the task draws, under the fade).</summary>
     public ControlGem Gem { get; private set; } = null!;
+    /// <summary>The encounter sign over the leader.</summary>
+    public EncounterSignView Sign { get; private set; } = null!;
     /// <summary>The composed 640 by 480 screen.</summary>
     public SubViewport Screen => _screen;
     public MessageWindow Messages { get; private set; } = null!;
@@ -128,6 +130,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _field.AddChild(_fieldDraws);
         _actorLayer = new Node2D { Scale = new Vector2(2, 2), TextureFilter = TextureFilterEnum.Nearest };
         _field.AddChild(_actorLayer);
+        Sign = new EncounterSignView();
+        _field.AddChild(Sign);
         _draws = new TaskDrawLayer(this, projected: false);
         _screen.AddChild(_draws);
         Gem = new ControlGem();
@@ -256,6 +260,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 TransitionFrame();
                 ControlFrame();
                 EncounterFrame();
+                // The "!" stays up once its battle has begun, until the battle takes the screen (footage 528.9 s).
+                Sign.Frame(Battle?.Random is { } encounter ? encounter.Sign : World.Encounters.Sign, _camera.Project(World.Leader.Position.X, World.Leader.Position.Y, World.Leader.Position.Z));
                 Gem.Frame(HasControl);
                 ScreenFrame();
                 ShowObjects();
