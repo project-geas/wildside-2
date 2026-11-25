@@ -64,6 +64,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// <summary>The depth pass's camera follows the field camera after it has moved this frame.</summary>
     public override void _Process(double delta)
     {
+        UploadVram();
         if (_depthCamera == null || GetViewport().GetCamera3D() is not { } camera) return;
         if (GetViewport() is SubViewport view && _depthView!.Size != view.Size) _depthView.Size = view.Size;
         _depthCamera.GlobalTransform = camera.GlobalTransform;
@@ -100,7 +101,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// <summary>A colour-table edit, applied to the room's video memory and its texture before the next frame is drawn.</summary>
     public void EditClut(in ClutEdit edit)
     {
-        if (_vram is not { } vram || Vram is not ImageTexture texture) return;
+        if (_vram is not { } vram) return;
         for (int line = 0; line < edit.Height; line++)
             for (int column = 0; column < edit.Width; column++)
             {
@@ -108,7 +109,17 @@ public partial class FieldRoomView : Node3D, IFieldRoom
                 if (x < 0 || y < 0 || x >= FieldVram.Width || y >= FieldVram.Height) continue;
                 vram[x, y] = edit.Operation == ClutOperation.CopyRows ? vram[x, edit.SourceY + line] : edit.Apply(vram[x, y]);
             }
-        // The same texture object stays in use everywhere (room, sprites, task draws), so it is updated in place.
+        _vramChanged = true;
+    }
+
+    private bool _vramChanged;
+
+    /// <summary>Uploads video memory once a frame after edits. The same texture object stays in use everywhere (room,
+    /// sprites, task draws), so it is updated in place.</summary>
+    private void UploadVram()
+    {
+        if (!_vramChanged || _vram is not { } vram || Vram is not ImageTexture texture) return;
+        _vramChanged = false;
         texture.Update(Image.CreateFromData(FieldVram.Width, FieldVram.Height, false, Image.Format.Rg8, vram.ToBytes()));
     }
 

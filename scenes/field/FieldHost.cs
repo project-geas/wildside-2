@@ -324,6 +324,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 StartField();
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Overlay.RunTasks(World, Slot);
+                foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) _room.EditClut(clut.Edit);
                 StartRequestedEvent();
                 TransitionFrame();
                 ControlFrame();

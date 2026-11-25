@@ -213,6 +213,29 @@ public readonly record struct OverlayVertex(short X, short Y, byte U, byte V, by
 /// </summary>
 public sealed record OverlayQuad(OverlayVertex A, OverlayVertex B, OverlayVertex C, OverlayVertex D, ushort TexturePage, ushort Clut, bool Gouraud) : TaskDraw;
 
+/// <summary>A corner of a <see cref="ScreenColourQuad"/>: a screen position of the 320 × 224 picture and its colour.</summary>
+public readonly record struct ScreenVertex(short X, short Y, ScreenColor Colour);
+
+/// <summary>
+/// An untextured four-cornered primitive over the field in screen pixels of the 320 × 224 picture, corners in the GPU's
+/// order (top left, top right, bottom left, bottom right), each in its colour (gouraud), blended by
+/// <paramref name="Blend"/> (null: opaque). Slot 1's iris draws its rings so.
+/// </summary>
+public sealed record ScreenColourQuad(ScreenVertex A, ScreenVertex B, ScreenVertex C, ScreenVertex D, ScreenBlend? Blend) : TaskDraw;
+
+/// <summary>
+/// An opaque gouraud quad (GP0 0x38) a handler links at the back of the ordering table (entry 1792), so the field is
+/// drawn over it: the picture's backdrop, corners in the GPU's order over the 320 × 224 picture. Slot 25's sky draws
+/// one.
+/// </summary>
+public sealed record ScreenBackdrop(ScreenVertex A, ScreenVertex B, ScreenVertex C, ScreenVertex D) : TaskDraw;
+
+/// <summary>
+/// A colour-table edit a handler makes in video memory (it stores the rectangle, changes it and loads it back), applied
+/// by the field scene after the frame's tasks, before the frame is drawn. Slot 25's dissolve clears random colours so.
+/// </summary>
+public sealed record TaskClutEdit(ClutEdit Edit) : TaskDraw;
+
 /// <summary>The kind of a <see cref="TaskPrimitive"/>.</summary>
 public enum TaskPrimitiveKind : byte
 {
@@ -235,6 +258,20 @@ public sealed record TaskPrimitive(TaskPrimitiveKind Kind, short X0, short Y0, s
 /// image move (service-table entry 0xA4) and then its draw sync (entry 0x40).
 /// </summary>
 public sealed record PictureCopy(short SourceY, short ToX, short ToY) : TaskDraw;
+
+/// <summary>One line of a <see cref="RipplePicture"/>: where it lies on the picture and the texel row and pages it samples.</summary>
+public readonly record struct RippleLine(short X, short Y, byte Row, short PageA, short PageB);
+
+/// <summary>
+/// Slot 1's ripple: the picture copy drawn back as 28 bands, band i a pair of opaque textured quads (GP0 0x2C, colour
+/// 128, 128, 128) between line i and line i + 1: one from (X, Y) 255 pixels wide sampling texels 0..255 of texture page
+/// <see cref="RippleLine.PageA"/>, one from X + 255 to X + 320 sampling 0..64 of <see cref="RippleLine.PageB"/>, rows
+/// <see cref="RippleLine.Row"/> to Row + 8. The handler links them, a draw-mode word 0xE1000000, an opaque 320 × 224
+/// quad in <paramref name="Background"/> and a copy of the frame (320 × 224) to VRAM (<paramref name="CopyX"/>, 0) at the
+/// head of one ordering-table entry, so the GPU copies the frame first, then fills the background and draws the bands
+/// over it. Screen pixels of the 320 × 224 picture.
+/// </summary>
+public sealed record RipplePicture(RippleLine[] Lines, ScreenColor Background, short CopyX) : TaskDraw;
 
 /// <summary>
 /// A picture held in video memory at (<paramref name="VramX"/>, <paramref name="VramY"/>) drawn back over the field
