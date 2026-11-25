@@ -285,6 +285,13 @@ public sealed class FieldCharacter
     public int MaxHp;
 
     /// <summary>
+    /// +0x48 (byte): the level the encounter rules read (the party's mean of (level + 1) × 10, the executable's formation
+    /// loader 0x800747B0; see <see cref="Field.EncounterState"/>). Nothing sets it yet: the prologue's character stats
+    /// are not established (the footage's first battle shows Ashley with 80 HP, 534 s).
+    /// </summary>
+    public int Level;
+
+    /// <summary>
     /// +0x8E: a level 0..4 that a rest rolls again from <see cref="RestTable"/>. What it means in play is not established.
     /// </summary>
     public int RestLevel;

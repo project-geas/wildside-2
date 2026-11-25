@@ -79,7 +79,7 @@ public partial class FieldHost
     private bool ControlAllowed() =>
         ControlEnabled && _fieldStarted && (_event < 0 || Runtime.Status(_event) is FlowStatus.Complete or FlowStatus.Cancelled)
         && World.EventRequests.Count == 0 && Messages.Phase == MessagePhase.Closed && _systemScreen == null && !FadeRunning
-        && _waits.Count == 0 && _handOver == null && _transition == null;
+        && _waits.Count == 0 && _handOver == null && _transition == null && World.Encounters.Sign == EncounterSign.None && Battle == null;
 
     /// <summary>One game frame of player control (see the remarks), after the tasks and the event service.</summary>
     private void ControlFrame()
@@ -112,6 +112,7 @@ public partial class FieldHost
         if (listed is { TurnOnly: true, Direction: >= 0 } turn) Movement.Facing = turn.Direction;
         // A step list's directions are the field's (yaw 0), not the screen's.
         Movement.Step(ref px, ref py, ref pz, pad, listed != null ? 0 : World.Camera.YawApplied, collision, Obstacle);
+        _stepped = HasControl && (px != leader.Position.X || pz != leader.Position.Z);
         leader.Position.Set(px, py, pz);
         if (listed is { TurnOnly: true, Direction: >= 0 }) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
         if (Movement.Speed > 0 || pad.Direction >= 0) leader.Facing = new ActorFacing(ActorFacingKind.Direction, Movement.Facing);
