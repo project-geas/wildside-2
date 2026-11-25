@@ -129,6 +129,7 @@ public partial class FieldRouteContracts : Node
             await WakeUp(scene);
             await LedgeAndGate(scene, () => battle);
             ChestAndOnward(scene, () => battle);
+            await Save(host, "route_encounter_sign");
             GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13, its wake-up scene, the ledge, fields 14 and 13 again, and the first random battle (BATTLE_STOP)");
             GetTree().Quit(0);
         }
@@ -638,6 +639,10 @@ public partial class FieldRouteContracts : Node
         long stopped = host.Frames;
         host.Frame(); host.Frame();
         Expect(host.Frames == stopped, "the field stops at the battle");
+        var balloon = host.Sign;
+        Expect(balloon.Sign == chosen.Sign && balloon.Visible, $"the encounter's \"!\" balloon shows over the leader ({balloon.Sign}, encounter {chosen.Sign})");
+        Expect(Math.Abs(balloon.At.X - 148) <= 1 && Math.Abs(balloon.At.Y - 64) <= 1,
+            $"the balloon covers the footage's place, columns 148..169 and lines 64..79 with the leader at the screen's centre ({balloon.At})");
         GD.Print($"BATTLE_STOP: {battle.Description} (field {room.Index}, after {walked / 2} game frames of walking and {encounters.Checks - checks} more checks; the \"!\" {shown} frames at 60 Hz; footage: field after field 13's upper way out, a red \"!\" at 528.9 s, one Kobold)");
     }
 
