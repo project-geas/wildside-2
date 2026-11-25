@@ -22,6 +22,12 @@ public interface IFieldActors
     void EnterRoom(ActorMotionBanks banks, FieldActor leader);
 
     /// <summary>
+    /// The room's marker sprites (<see cref="EventRecord.MarkerSprite"/>): a motion played at each point, whole field
+    /// units, in place of those placed before, until the next <see cref="EnterRoom"/>.
+    /// </summary>
+    void PlaceMarkerSprites(System.Collections.Generic.IEnumerable<(int Motion, int X, int Y, int Z)> sprites);
+
+    /// <summary>
     /// <paramref name="actor"/> joined the table (opcode 0x17 of an id no actor had). <paramref name="record"/> is the
     /// slot's record of that id (its model, <see cref="EventRecord.Model"/>), or null when the slot has none.
     /// </summary>
