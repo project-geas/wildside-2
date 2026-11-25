@@ -109,9 +109,9 @@ public sealed class LeaderState
 /// <remarks>
 /// <para><b>Measured on the footage</b> (longplay 276–316 s, the Withered Ruins entrance, camera pitch 512, distance 512,
 /// following the leader; the picture's shift between game frames by phase correlation). The 320-wide field picture fills
-/// the footage's 686 columns, so a field unit at the leader's depth spans 686 / 320 × 560 / 512 = 2.34 footage pixels
-/// across (H = 560 ± 20 gives 2.26–2.43). Walking moves 9 pixels a frame across in every frame of each walk (3.7–4.0
-/// units), from the first frame the pad is held, and stops at once; diagonally (6, 4) pixels, the same speed. The dash
+/// the footage's 686 columns, so a field unit at the leader's depth spans 686 / 320 × 512 / 512 = 2.14 footage pixels
+/// across (the field camera's projection distance H 512 at the camera distance 512). Walking moves 9 pixels a frame
+/// across in every frame of each walk (4.2 units), from the first frame the pad is held, and stops at once; diagonally (6, 4) pixels, the same speed. The dash
 /// ramps from the walking pace (9, 9, 9, 11, 11, 11, 13, 13, 13, 15–17 …) to a steady 17–19 pixels, 17.6 on average:
 /// twice the walk. With the dash record's speed 8 (below) that makes the walk 4 units (<see cref="WalkSpeed"/>), the
 /// dash 8 (<see cref="DashSpeed"/>) and the ramp about a unit every three frames (<see cref="DashAcceleration"/>). From
