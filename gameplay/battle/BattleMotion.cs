@@ -9,16 +9,17 @@ namespace Wol.Games.Wild2.Battle;
 public sealed record BattleNode(int Id, int Piece, int Parent, (short X, short Y, short Z) Rotation, (short X, short Y, short Z) Scale, (short X, short Y, short Z) Translation);
 
 /// <summary>
-/// A battle unit's motion (parts 1 and 14–27 of its entry, <see cref="BattleUnit"/>): a command stream after an 8-byte
-/// header. A command is a node number, an op byte and its operands, padded to 4 bytes. Read so far: op 0x48 shows model
-/// piece (operand − <see cref="PieceBase"/>) at the node, op 0x43 makes the operand node its parent, and an op whose low
-/// nibble is 1 sets the node's transform: a triple of signed 16-bit values for each of its flag bits 0x20 (rotation,
-/// 4096ths of a turn), 0x40 (scale, 4096 = 1) and 0x80 (translation), in that order. Other ops (low nibbles 0, 2–15)
-/// are 4 bytes and not established; they carry the motion's later keys and timing.
+/// A battle unit's motion (parts 1 and 14–27 of its entry, <see cref="BattleUnit"/>): an 8-byte header (the key count,
+/// then the first key block's offset less 2), the setup (key 0), then key blocks. A setup command is a node number, an op
+/// byte and its operands, padded to 4 bytes: op 0x48 shows model piece (operand − <see cref="PieceBase"/>) at the node,
+/// op 0x43 makes the operand node its parent, and an op whose low nibble is 1 sets the node's transform, a triple of
+/// signed 16-bit values for each of its flag bits 0x20 (rotation, 4096ths of a turn), 0x40 (scale, 4096 = 1) and 0x80
+/// (translation), in that order; low nibble 0xA refers back to such triples by their offsets. Only the setup is read
+/// here: the key blocks (a byte size, a command count and a key number, then commands) are not decoded yet.
 /// </summary>
 /// <remarks>
-/// Established by data inspection: with these sizes 2,917 of the units' 2,922 motion streams end exactly at their
-/// part's end; in the Kobold's (unit 18) the 0x48 operands 5..19 name each of its 15 model pieces once, and its pieces
+/// Established by data inspection: every motion's setup ends exactly at its first key block; in the Kobold's (unit 18)
+/// the 0x48 operands 5..19 name each of its 15 model pieces once, and its pieces
 /// placed by the first transforms make one body. Its angles turn the other way from the right-handed rotations Pose
 /// builds: with them negated the Kobold stands upright with its ears up as the footage shows it (longplay 536.5 s), and
 /// leans on its face without. The order is not established (X·Y·Z and Z·Y·X look alike on the Kobold and Ashley); X·Y·Z
@@ -118,10 +119,13 @@ public sealed class BattleMotion
         var pieces = new Dictionary<int, int>();
         var parents = new Dictionary<int, int>();
         var poses = new Dictionary<int, (short, short, short)?[]>();
+        // The setup (key 0) runs from the header to the first key block, whose offset less 2 is the header's second word.
+        int setupEnd = BitConverter.ToUInt16(stream[2..]) + 2;
+        if (setupEnd > stream.Length) throw new InvalidDataException("A battle motion's setup runs past its end.");
         int p = HeaderSize;
-        while (p < stream.Length)
+        while (p < setupEnd)
         {
-            if (p + 4 > stream.Length) throw new InvalidDataException($"A battle motion's command at 0x{p:X} runs past its end.");
+            if (p + 4 > setupEnd) throw new InvalidDataException($"A battle motion's command at 0x{p:X} runs past its setup.");
             int node = stream[p], op = stream[p + 1];
             int size = 4;
             if ((op & 0x0F) == 1)
@@ -129,7 +133,7 @@ public sealed class BattleMotion
                 int fields = 0;
                 for (int bit = 0x20; bit <= 0x80; bit <<= 1) if ((op & bit) != 0) fields++;
                 size = (2 + 6 * fields + 3) & ~3;
-                if (p + size > stream.Length) throw new InvalidDataException($"A battle motion's transform at 0x{p:X} runs past its end.");
+                if (p + size > setupEnd) throw new InvalidDataException($"A battle motion's transform at 0x{p:X} runs past its setup.");
                 if (!poses.TryGetValue(node, out var pose)) poses[node] = pose = new (short, short, short)?[3];
                 int at = p + 2;
                 for (int field = 0, bit = 0x20; bit <= 0x80; bit <<= 1, field++)
@@ -144,7 +148,7 @@ public sealed class BattleMotion
             else if (op == 0x43) { parents.TryAdd(node, stream[p + 2]); Name(node); }
             p += size;
         }
-        if (p != stream.Length) throw new InvalidDataException("A battle motion's last command runs past its end.");
+        if (p != setupEnd) throw new InvalidDataException("A battle motion's setup does not end where its first key block starts.");
         var nodes = new List<BattleNode>();
         foreach (int id in order)
         {
