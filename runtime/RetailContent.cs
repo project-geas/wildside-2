@@ -73,12 +73,20 @@ public partial class RetailContent : Node
     private StageMap? _stageMap;
     private readonly Dictionary<int, FieldRoom> _rooms = new();
 
-    private SoundImage? _titleSound;
+    private SoundImage? _titleSound, _residentSound;
+    private byte[]? _executable;
+
+    /// <summary>The installed WILDARM2.EXE, the game's executable (its tables, and the sound driver that runs in the
+    /// engine's audio sandbox), read on first use.</summary>
+    public byte[] Executable => _executable ??= System.IO.File.ReadAllBytes(DiscFile(StageMap.ExecutableFile));
 
     /// <summary>The title's sound image (SYS/TIT.BIN): the title theme, its bank and the menu's sound effects.</summary>
     public SoundImage TitleSound => _titleSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(DiscFile(TitleSoundFile)));
 
-    public const string TitleSoundFile = "SYS/TIT.BIN";
+    /// <summary>The resident sound image (SYS/SYSSND.BIN): the sound effects and music the game keeps loaded.</summary>
+    public SoundImage ResidentSound => _residentSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(DiscFile(ResidentSoundFile)));
+
+    public const string TitleSoundFile = "SYS/TIT.BIN", ResidentSoundFile = "SYS/SYSSND.BIN";
 
     /// <summary>Record <paramref name="index"/> of the installed CH0.BIN (a playable character's field sprites), decoded on first use.</summary>
     public CharacterRecord Character(int index)
@@ -91,7 +99,7 @@ public partial class RetailContent : Node
     /// The installed STGMAP.BIN with the field table of the installed WILDARM2.EXE, opened on first use: its numbered
     /// entries are the field rooms and the field's sound images.
     /// </summary>
-    public StageMap StageMap => _stageMap ??= new StageMap(DiscFile(StageMap.File), System.IO.File.ReadAllBytes(DiscFile(StageMap.ExecutableFile)));
+    public StageMap StageMap => _stageMap ??= new StageMap(DiscFile(StageMap.File), Executable);
 
     /// <summary>Field room <paramref name="field"/> (the field number event opcode 0x0D enters), decoded on first use.</summary>
     public FieldRoom Room(int field)

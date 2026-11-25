@@ -15,8 +15,9 @@ namespace Wol.Games.Wild2.Tests;
 /// Headless checks of the sound data. Every sound image of the installation decodes: TIT.BIN, SYSSND.BIN, each image
 /// of BATLSND.BIN and every sound entry of STGMAP.BIN — banks, programs, regions (each sample's PS-ADPCM blocks walked
 /// to their end flag), effect scripts and sequences. Then the Withered Ruins theme (STGMAP entry 9, sequence 0) is
-/// rendered on the engine's SPU and its loop compared with the footage's 60.72 s; <c>--render-dir=DIR</c> saves it
-/// (and the title theme) as WAV files there. Arguments: <c>--install-root=</c>, <c>--render-dir=</c>.
+/// played by the retail driver in the engine's audio sandbox (<see cref="SoundDriver"/>) and its loop compared with the
+/// footage's 60.72 s, and the field seam (<see cref="FieldSound"/>) loads, plays and stops; <c>--render-dir=DIR</c> saves
+/// 30 s of it and of the title theme as WAV files there. Arguments: <c>--install-root=</c>, <c>--render-dir=</c>.
 /// </summary>
 public partial class SoundContracts : Node
 {
@@ -70,59 +71,102 @@ public partial class SoundContracts : Node
                 + $"{totals.Banks} banks, {totals.Programs} programs, {totals.Regions} regions ({totals.Noise} noise), {totals.Blocks} ADPCM blocks walked, {totals.Effects} effect scripts "
                 + $"({totals.EffectEvents} events), {totals.Sequences} sequences ({totals.Looping} looping, {totals.SequenceEvents} events)");
 
-            // The Withered Ruins theme: entry 9 (loaded with effect entry 8 by slot 70 +0x1E0F before the ruins).
-            var ruins = SoundImage.Decode(archive.Read(9));
-            var theme = ruins.Sequences[0];
-            double loop = (theme.Seconds(theme.LoopEnd) - theme.Seconds(theme.LoopStart)) * SoundDriver.TempoClock;
+            // Where the game places the field's blocks for the driver (FieldSound): every header and sequence fits.
+            int largestMusicHeader = 0, largestEffectsHeader = 0, largestSequence = 0, lowestMusic = 0x78800;
+            int effectsAddress = 0x1010 + content.ResidentSound.Banks[0].Samples.Length + content.ResidentSound.Banks[1].Samples.Length, largestEffects = 0;
+            for (int entry = 0; entry < archive.Count; entry++)
+            {
+                var bytes = archive.Read(entry);
+                if (bytes.Length < 0x30 || !SoundBank.IsHeader(bytes.AsSpan(0x20))) continue;
+                var image = SoundImage.Decode(bytes);
+                var bank = image.Banks[0];
+                if (image.Sequences.Count > 0)
+                {
+                    largestMusicHeader = Math.Max(largestMusicHeader, bank.Header.Length);
+                    lowestMusic = Math.Min(lowestMusic, 0x78800 - bank.Samples.Length);
+                    foreach (var sequence in image.Sequences) largestSequence = Math.Max(largestSequence, sequence.Data.Length);
+                }
+                else
+                {
+                    largestEffectsHeader = Math.Max(largestEffectsHeader, bank.Header.Length);
+                    largestEffects = Math.Max(largestEffects, bank.Samples.Length);
+                }
+            }
+            Expect(0x801FD900 + largestMusicHeader <= 0x801FEC00, $"a music header ({largestMusicHeader:X} bytes at 0x801FD900) stays clear of the sandbox's stack");
+            Expect(0x80136100 + largestEffectsHeader <= 0x80137A80, $"an effects header ({largestEffectsHeader:X} bytes at 0x80136100) ends before the resident one");
+            Expect(SoundDriver.SequenceEnd - largestSequence >= 0x80138080, $"a sequence ({largestSequence:X} bytes) ends below 0x80145000 above the resident header");
+            Expect(effectsAddress + largestEffects <= 0x78800 && lowestMusic >= effectsAddress,
+                $"every effect bank (0x{effectsAddress:X}+{largestEffects:X}) and music bank (from 0x{lowestMusic:X}) fits in SPU memory after the resident ones");
+
+            // The Withered Ruins theme on the retail driver: entry 9 (loaded with effect entry 8 by slot 70 +0x1E0F before
+            // the ruins), track 0 of the field's music entry (0x1D 0x040000, the current music the room replays).
+            var driver = new SoundDriver { Name = "Driver" };
+            AddChild(driver);
+            driver.SetProcess(false);
             var clock = Stopwatch.StartNew();
-            var score = SoundDriver.Sequence(theme, ruins.MusicBank!);
-            var stream = SoundRenderer.Render(score);
-            double rendered = (score.LoopEnd - score.LoopBegin) / (double)SoundDriver.SampleRate;
-            Expect(Math.Abs(rendered - loop) < 0.001, $"the rendered loop ({rendered:F3} s) is the sequence's loop ({loop:F3} s)");
-            Expect(Math.Abs(loop - FootageRuinsLoop) < 0.05, $"the ruins loop {loop:F3} s is within 0.05 s of the footage's {FootageRuinsLoop} s");
-            Expect(Peak(stream.Data) > 1000, "the ruins theme renders audible sound");
-            GD.Print($"SOUND_RUINS_OK: loop {loop:F3} s (footage {FootageRuinsLoop} s; {loop / SoundDriver.TempoClock:F3} s by the tempo marks alone), introduction "
-                + $"{theme.Seconds(theme.LoopStart) * SoundDriver.TempoClock:F3} s, {score.Writes.Count} SPU writes, {score.Frames / (double)SoundDriver.SampleRate:F1} s rendered in {clock.Elapsed.TotalSeconds:F2} s, peak {Peak(stream.Data)}");
-            // The field seam: slot 70's load of entries 9 (music) and 8 (effects), then 0x1D and 0x1C.
-            var director = new Wol.Engine.Audio.AudioDirector();
-            AddChild(director);
-            var field = new FieldSound(director, archive);
+            driver.Boot(content.Executable);
+            var field = new FieldSound(driver, archive, content.ResidentSound);
+            Expect(driver.Failure.Length == 0, "the driver starts and loads the resident sounds: " + driver.Failure);
             field.Load(new Events.SoundSets(9, 8, MusicKept: false, EffectsKept: false));
             Expect(field.MusicEntry == 9 && field.EffectEntry == 8, "0x22 loads the music and effect entries");
+            field.ControlMusic(0x040000);
+            int theme = field.MusicHandle;
+            Expect(theme >= 0 && driver.Playing(theme), "0x1D 0x040000 plays track 0 of the field's music entry");
+            var ruinsPcm = new List<byte>();
+            var jumps = new List<long>();
+            int last = driver.Position(theme);
+            while (jumps.Count < 2 && driver.Ticks < 160 * SoundDriver.TickRate && driver.Failure.Length == 0)
+            {
+                ruinsPcm.AddRange(driver.Advance());
+                int position = driver.Position(theme);
+                if (position < last) jumps.Add(driver.Ticks);
+                last = position;
+            }
+            Expect(driver.Failure.Length == 0, "the driver plays the ruins theme: " + driver.Failure);
+            Expect(jumps.Count == 2, $"the ruins theme loops twice in 160 s ({jumps.Count} loops)");
+            double loop = (jumps[1] - jumps[0]) / SoundDriver.TickRate;
+            var ruins = SoundImage.Decode(archive.Read(9)).Sequences[0];
+            double marks = ruins.Seconds(ruins.LoopEnd) - ruins.Seconds(ruins.LoopStart);
+            Expect(Math.Abs(loop - FootageRuinsLoop) < 0.05, $"the ruins loop {loop:F3} s is within 0.05 s of the footage's {FootageRuinsLoop} s");
+            Expect(Peak(ruinsPcm.ToArray()) > 1000, "the ruins theme is audible");
+            GD.Print($"SOUND_RUINS_OK: loop {loop:F3} s, {jumps[1] - jumps[0]} vertical blanks at {SoundDriver.TickRate:F4} Hz (footage {FootageRuinsLoop} s; {marks:F3} s by the tempo marks), "
+                + $"first loop at {jumps[0] / SoundDriver.TickRate:F3} s, {ruinsPcm.Count / 4 / (double)SoundDriver.SampleRate:F1} s rendered in {clock.Elapsed.TotalSeconds:F2} s, peak {Peak(ruinsPcm.ToArray())}");
+
+            // The field seam: 0x1D's volume commands, 0x22 with a kept music entry, 0x1C, and the stop.
+            field.ControlMusic(0x001000);
             field.ControlMusic(0x010000);
-            Expect(director.MusicKey == "stage:9:0", $"0x1D 0x010000 plays the ruins theme (playing: '{director.MusicKey}')");
-            long serial = director.SoundSerial;
-            field.PlaySound(5, 4);
-            Expect(director.SoundSerial == serial + 1, "0x1C plays effect 5 of entry 8");
-            field.PlaySound(200, 4);
-            Expect(director.SoundSerial == serial + 1, "an effect the bank lacks plays nothing");
+            Expect(field.MusicHandle == theme && driver.Playing(theme), "0x1D 0x001000 and 0x010000 only move the music's volume");
             field.Load(new Events.SoundSets(9, 1, MusicKept: true, EffectsKept: false));
-            Expect(field.MusicEntry == 9 && field.EffectEntry == 1 && director.MusicKey == "stage:9:0", "a kept music entry goes on playing");
+            Expect(field.MusicEntry == 9 && field.EffectEntry == 1 && driver.Playing(theme), "a kept music entry goes on playing");
             field.ControlMusic(0x020000);
-            Expect(director.MusicKey == "", "0x1D 0x020000 stops the music");
-            GD.Print("SOUND_FIELD_OK: 0x22 loads, 0x1D plays and stops, 0x1C plays an effect");
+            Expect(field.MusicHandle == -1 && !driver.Playing(theme), "0x1D 0x020000 stops the music");
+            Ticks(driver, 60);
+            field.PlaySound(5, 4);
+            byte[] effectPcm = Ticks(driver, 30);
+            int effect = Peak(effectPcm);
+            Ticks(driver, 120);
+            field.PlaySound(5, 0);
+            byte[] residentPcm = Ticks(driver, 30);
+            int resident = Peak(residentPcm);
+            Ticks(driver, 120);
+            field.PlaySound(200, 4);
+            int missing = Peak(Ticks(driver, 30));
+            Expect(driver.Failure.Length == 0 && effect > 500 && resident > 500 && missing < 100 && !effectPcm.AsSpan().SequenceEqual(residentPcm),
+                $"0x1C plays effect 5 of entry 1 (peak {effect}) and resident effect 5 (peak {resident}); a missing effect plays nothing (peak {missing}) {driver.Failure}");
+            GD.Print($"SOUND_FIELD_OK: 0x22 loads, 0x1D plays, moves and stops, 0x1C plays field effect 5 (peak {effect}) and resident effect 5 (peak {resident})");
 
             if (renderDir.Length > 0)
             {
                 Directory.CreateDirectory(renderDir);
-                stream.SaveToWav(Path.Combine(renderDir, "ruins.wav"));
-                var title = SoundImage.Decode(File.ReadAllBytes(Path.Combine(disc, "SYS/TIT.BIN")));
-                SoundRenderer.Render(SoundDriver.Sequence(title.Sequences[0], title.MusicBank!)).SaveToWav(Path.Combine(renderDir, "title.wav"));
-                var effects = SoundImage.Decode(archive.Read(469)).EffectBank!;
-                for (int sound = 0; sound < 8; sound++)
-                    SoundRenderer.Render(SoundDriver.Effect(effects.Effects[sound], effects)).SaveToWav(Path.Combine(renderDir, $"effect469_{sound}.wav"));
-                // --render=ENTRY:SEQUENCE,... renders more STGMAP.BIN pieces, for comparing with footage.
-                foreach (string argument in OS.GetCmdlineUserArgs())
-                {
-                    if (!argument.StartsWith("--render=", StringComparison.Ordinal)) continue;
-                    foreach (string piece in argument["--render=".Length..].Split(','))
-                    {
-                        string[] parts = piece.Split(':');
-                        var image = SoundImage.Decode(archive.Read(int.Parse(parts[0])));
-                        SoundRenderer.Render(SoundDriver.Sequence(image.Sequences[int.Parse(parts[1])], image.MusicBank!))
-                            .SaveToWav(Path.Combine(renderDir, $"music{parts[0]}_{parts[1]}.wav"));
-                    }
-                }
+                Wav(ruinsPcm.GetRange(0, Math.Min(ruinsPcm.Count, 30 * SoundDriver.SampleRate * 4)).ToArray()).SaveToWav(Path.Combine(renderDir, "ruins.wav"));
+                var titleDriver = new SoundDriver { Name = "Title" };
+                AddChild(titleDriver);
+                titleDriver.SetProcess(false);
+                titleDriver.Boot(content.Executable);
+                var title = content.TitleSound;
+                int titleTheme = titleDriver.PlaySequence(titleDriver.LoadBank(title.MusicBank!, 0x801FD200, 0x1010), title.Sequences[0]);
+                Expect(titleTheme >= 0, "the title theme plays: " + titleDriver.Failure);
+                Wav(Ticks(titleDriver, (int)(30 * SoundDriver.TickRate))).SaveToWav(Path.Combine(renderDir, "title.wav"));
                 GD.Print($"SOUND_RENDERED: {renderDir}");
             }
             GetTree().Quit(0);
@@ -163,6 +207,16 @@ public partial class SoundContracts : Node
             Expect(sequence.TicksPerBeat == 480, $"{name}: a sequence has 480 ticks per beat");
         }
     }
+
+    private static byte[] Ticks(SoundDriver driver, int count)
+    {
+        var pcm = new List<byte>();
+        for (int i = 0; i < count; i++) pcm.AddRange(driver.Advance());
+        return pcm.ToArray();
+    }
+
+    private static AudioStreamWav Wav(byte[] pcm) =>
+        new() { Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = true, MixRate = SoundDriver.SampleRate, Data = pcm };
 
     private static int Peak(byte[] pcm)
     {

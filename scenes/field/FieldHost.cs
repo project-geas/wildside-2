@@ -285,7 +285,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// <summary>
     /// Opcode 0x0D. A field number loads that field's room (<see cref="IFieldRoom.Enter"/>): every actor but the leader
     /// leaves, the room's models become <see cref="FieldWorld.RoomModels"/> and the actors resolve motions in the new
-    /// room's banks and the leading character's record. The leader is placed at the entry's position (a remembered axis
+    /// room's banks and the leading character's record, and the sound replays the current music
+    /// (<see cref="IFieldSound.EnterRoom"/>). The leader is placed at the entry's position (a remembered axis
     /// takes the last entry's, which then remembers 0) and facing. A slot number other than the running one hands the
     /// field over to that slot once the running step is over (see <see cref="Begin"/>).
     /// </summary>
@@ -301,6 +302,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             int character = World.PartyLeaders[World.Scenario];
             var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
             _actors.EnterRoom(new ActorMotionBanks(room, record), World.Leader);
+            _sound?.EnterRoom(new SoundSets(World.MusicBank, World.EffectBank, MusicKept: false, EffectsKept: false));
         }
         int Axis(ActorCoordinate axis, ref int remembered, int current)
         {

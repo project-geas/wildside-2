@@ -29,16 +29,11 @@ public readonly record struct EffectEvent(int Tick, EffectEventKind Kind, int Ke
 /// 2) and 0x60 take <c>value program key</c>.</item>
 /// <item><c>FF 2F 00</c>: the end.</item>
 /// </list>
-/// The tick rate is not stored; see <see cref="TicksPerSecond"/>.
+/// The scripts are played by the retail sound driver itself (<c>runtime/sound/SoundDriver.cs</c>), which keeps their
+/// timing.
 /// </summary>
 public sealed class SoundEffect
 {
-    /// <summary>
-    /// The effects' tick rate. Not established: the effect channel header stores no tempo. 240 per second is assumed
-    /// (volume moves of 8–60 ticks, notes of a few hundred ticks).
-    /// </summary>
-    public const double TicksPerSecond = 240;
-
     public IReadOnlyList<EffectEvent> Events { get; }
 
     private SoundEffect(List<EffectEvent> events) => Events = events;

@@ -79,7 +79,7 @@ public partial class TitleContracts : Node
     {
         yield return 2;
         Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "the title comes first, without the movie");
-        Expect(_title.Audio.MusicKey == TitleSequence.ThemeKey, "the title theme (TIT.BIN) plays on the title screen");
+        Expect(_title.Sound.Failure.Length == 0 && _title.ThemePlaying, $"the retail driver plays the title theme (TIT.BIN) on the title screen {_title.Sound.Failure}");
         Capture("1_press_start");
         var runs = new List<int>();
         bool last = _title.PushStartShown;
@@ -125,14 +125,15 @@ public partial class TitleContracts : Node
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 90;
         Expect(_title.Screen == "opening" && _title.Movie.IsPlaying(), "Yes plays the opening movie");
-        Expect(_title.Audio.MusicKey == "", "the title theme stops for the movie");
+        Expect(!_title.ThemePlaying, "the title theme stops for the movie");
         Capture("6_opening");
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
         Expect(_title.Screen == "character_select" && !_title.Movie.IsPlaying() && _title.Select.Current == CharacterSelect.Phase.Waiting,
             "Start skips the movie to CHARACTER SELECT, which waits on black");
+        Expect(!_title.ThemePlaying && _title.Sound.Ticks > 0 && _title.Sound.Failure.Length == 0, "the title theme stays stopped, the driver ticking");
         foreach (var step in ChooseEach()) yield return step;
         GD.Print("TITLE_CONTRACTS_OK: title first, 30-frame PUSH START BUTTON blink, start menu movement and wrap, settings window, " +
-            "new game question, movie and skip, title theme, character select ring, choice of Ashley, Brad and Lilka and their prologue starts");
+            "new game question, movie and skip, title theme on the retail driver, character select ring, choice of Ashley, Brad and Lilka and their prologue starts");
         SetProcess(false);
         GetTree().Quit(0);
     }

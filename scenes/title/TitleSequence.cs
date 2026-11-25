@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Wol.Engine.Audio;
 using Wol.Engine.Ui;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Runtime;
@@ -46,8 +45,8 @@ public partial class TitleSequence : Control
     private StartMenu _menu = null!;
     private CharacterSelect _select = null!;
     private SettingsDialog _settings = null!;
-    private AudioDirector _audio = null!;
-    private AudioStreamWav? _theme;
+    private SoundDriver _sound = null!;
+    private int _theme = -1, _themeBank = -1;
     private int _frame;
 
     /// <summary>Raised when the character select's choice is made, with the prologue it starts.</summary>
@@ -69,9 +68,15 @@ public partial class TitleSequence : Control
     public CharacterSelect Select => _select;
     public VideoStreamPlayer Movie => _movie;
     public SettingsDialog Settings => _settings;
-    /// <summary>The title's sound, for the checks: the title theme plays on the title screen and its menu.</summary>
-    public AudioDirector Audio => _audio;
-    public const string ThemeKey = "title";
+    /// <summary>The title's sound, for the checks: the retail driver, which plays the title theme on the title screen
+    /// and its menu.</summary>
+    public SoundDriver Sound => _sound;
+    /// <summary>Whether the title theme plays.</summary>
+    public bool ThemePlaying => _sound.Playing(_theme);
+    // Where the title's bank goes: OPENING.EXE, which plays the title, is not read, so the bank takes the place of the
+    // game's resident music bank (header at 0x801FD200, samples at SPU 0x1010; see FieldSound).
+    private const long ThemeHeader = 0x801FD200;
+    private const int ThemeSamples = 0x1010;
 
     public override void _Ready()
     {
@@ -128,8 +133,9 @@ public partial class TitleSequence : Control
         };
         _settings = new SettingsDialog { Name = "Settings", Visible = false };
         AddChild(_settings);
-        _audio = new AudioDirector { Name = "Audio" };
-        AddChild(_audio);
+        _sound = new SoundDriver { Name = "Sound" };
+        AddChild(_sound);
+        _sound.Boot(_content.Executable);
 
         ShowPressStart();
     }
@@ -151,7 +157,6 @@ public partial class TitleSequence : Control
     public override void _Process(double delta)
     {
         _frame++;
-        _audio.AdvancePresentation();
         if (_stage == Stage.PressStart) _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
     }
 
@@ -188,7 +193,8 @@ public partial class TitleSequence : Control
         _stage = Stage.Opening;
         _title.Visible = false;
         _menu.Visible = false;
-        _audio.StopMusic();
+        _sound.StopSequence(_theme);
+        _theme = -1;
         _movie.Visible = true;
         _movie.Play();
         // Retail shows the 320 by 176 movie in the PlayStation's 320 by 224 video mode: it spans the screen's width and
@@ -233,15 +239,17 @@ public partial class TitleSequence : Control
     }
 
     /// <summary>
-    /// The title theme: TIT.BIN's one sequence on its bank, rendered on the engine's SPU the first time. It has no loop
-    /// marks (it slows from 97 to 46 beats per minute and ends), so it plays once; it goes on through the menu and does
-    /// not restart while it is still playing.
+    /// The title theme: TIT.BIN's one sequence on its music bank, played by the retail driver (<see cref="SoundDriver"/>;
+    /// OPENING.EXE links the same driver, byte for byte apart from its addresses). It has no loop marks (it slows from 97
+    /// to 46 beats per minute and ends), so it plays once; it goes on through the menu and does not restart while it is
+    /// still playing.
     /// </summary>
     private void PlayTheme()
     {
         var sound = _content.TitleSound;
-        if (sound.Sequences.Count == 0 || sound.MusicBank == null) return;
-        _theme ??= SoundRenderer.Render(SoundDriver.Sequence(sound.Sequences[0], sound.MusicBank));
-        _audio.PlayMusic(_theme, ThemeKey);
+        if (sound.Sequences.Count == 0 || sound.MusicBank == null || _sound.Playing(_theme)) return;
+        if (_themeBank < 0) _themeBank = _sound.LoadBank(sound.MusicBank, ThemeHeader, ThemeSamples);
+        _sound.StopSequence(_theme);
+        _theme = _sound.PlaySequence(_themeBank, sound.Sequences[0]);
     }
 }

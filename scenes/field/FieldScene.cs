@@ -3,7 +3,6 @@ using System;
 using System.Buffers.Binary;
 using System.Text;
 using Godot;
-using Wol.Engine.Audio;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Installation;
@@ -15,7 +14,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 
 /// <summary>
 /// The field as the game runs it: the <see cref="FieldHost"/> with its seams plugged in (the room view, the camera rig,
-/// the actor layer and the field's sound, <see cref="FieldSound"/> on the engine's <see cref="AudioDirector"/>) and the game screens the scripts open over it (opcode 0x16: the name entry). The title
+/// the actor layer and the field's sound, <see cref="FieldSound"/> on the game's own driver, <see cref="SoundDriver"/>) and the game screens the scripts open over it (opcode 0x16: the name entry). The title
 /// sequence hands a new game over to it with <see cref="Begin"/>.
 /// </summary>
 public partial class FieldScene : Control
@@ -28,7 +27,8 @@ public partial class FieldScene : Control
     public FieldCameraRig Camera { get; private set; } = null!;
     public FieldActors Actors { get; private set; } = null!;
     public NameEntryScreen NameEntry { get; private set; } = null!;
-    public AudioDirector Audio { get; private set; } = null!;
+    /// <summary>WILDARM2.EXE's sound driver, started as the game starts it at boot; it streams its own output.</summary>
+    public SoundDriver Driver { get; private set; } = null!;
     public FieldSound Sound { get; private set; } = null!;
 
     public override void _Ready()
@@ -47,14 +47,14 @@ public partial class FieldScene : Control
         Host.ActorLayer.AddChild(Actors);
         NameEntry = new NameEntryScreen();
         Host.Screen.AddChild(NameEntry);
-        Audio = new AudioDirector { Name = "Audio" };
-        AddChild(Audio);
-        Sound = new FieldSound(Audio, _content.StageMap);
+        Driver = new SoundDriver { Name = "Sound" };
+        AddChild(Driver);
+        Driver.Boot(_content.Executable);
+        Sound = new FieldSound(Driver, _content.StageMap, _content.ResidentSound);
         Host.Attach(Room, Actors, Camera, Sound);
         Host.SystemScreenOpened += OpenScreen;
         NameEntry.Closed += CloseNameEntry;
         Host.Framed += NameEntry.Frame;
-        Host.Framed += Audio.AdvancePresentation;
     }
 
     /// <summary>

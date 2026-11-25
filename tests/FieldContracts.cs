@@ -231,6 +231,8 @@ public partial class FieldContracts : Node
         var handOver = _timeline.Last(e => e.Event == "slot 23").Frame;
         Expect(scene.Room.Room is { Index: 7 } && host.World.Leader.Position.X == 288 << 8 && host.World.Leader.Position.Z == 96 << 8,
             $"slot 70's 0x0D hands over to slot 23 in field 7 with Ashley at (288, -16, 96): field {scene.Room.Room?.Index}, leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Z >> 8})");
+        Expect(scene.Driver.Failure.Length == 0 && scene.Sound.MusicEntry == 9 && scene.Sound.EffectEntry == 8 && scene.Driver.Playing(scene.Sound.MusicHandle),
+            $"field 7's room entry loads set_music_pair(8, 9) and replays the current music, the ruins theme, on the retail driver (music {scene.Sound.MusicEntry}, effects {scene.Sound.EffectEntry}) {scene.Driver.Failure}");
         long origin = _timeline.First(e => e.Event == "opening").Frame;
         long fadeOut = Frames(CampFadeOut - Briefing[0].Outline), fadeIn = Frames(RuinsFadeIn - Briefing[0].Outline);
         GD.Print($"FIELD_HANDOVER: slot 23, field 7 at frame {handOver - origin} from the first outline; in the footage the camp fades out at {fadeOut} and the ruins fade in at {fadeIn}");
