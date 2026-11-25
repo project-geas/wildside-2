@@ -65,9 +65,10 @@ public sealed class BattleUnit
     }
 
     /// <summary>
-    /// This unit without the primitives that read art outside its own uploads: Ashley's (unit 0) weapon, 48 triangles on
-    /// texture page x 960 and colour table row 490, whose art the battle loads by the equipped weapon (not established;
-    /// no BATL entry uploads there).
+    /// This unit without the primitives that read art outside its own uploads: Ashley's (unit 0) 48 triangles on texture
+    /// page x 960 and colour table row 490 (34 on colour table column 176, 14 on 192), her weapon (a long blade) and, by
+    /// the footage's blue hair her own art lacks, probably her hair. Neither her entries nor BATL entries 0–2 upload
+    /// there; where the battle loads that art from is not established.
     /// </summary>
     public BattleUnit OwnArtOnly()
     {
