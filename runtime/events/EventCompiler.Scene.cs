@@ -83,24 +83,27 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
-    /// 0x1E s8 flags, s16 formation, u8 mode: requests a battle with enemy formation <c>formation</c>
-    /// (<see cref="BattleRequest"/>) and continues next frame.
+    /// 0x1E u8 stage, s16 formation, u8 mode: starts a battle with enemy formation <c>formation</c> on battle stage
+    /// <c>stage</c> (<see cref="BattleRequest"/>) and continues next frame, when the battle has taken over.
     /// </summary>
     /// <remarks>
-    /// <b>Code</b> (read as the allowed last resort by the room-renderer work, not re-read here): the handler, 0x80077EA0,
-    /// passes the s16 to 0x800747B0, which indexes a table of 6-byte records at 0x80024B8C in WILDARM2.EXE (file
-    /// 0x14268) holding three 9/10-bit ids and two 3-bit counts, then sets bit 0x20 of the game state word at
-    /// 0x800F5F1C. That reads as an encounter: the record is a formation (enemy ids and counts) and the bit starts a
-    /// battle. It was earlier taken for a room change; field changes are opcode 0x0D's. <b>Data</b> (112 sites):
-    /// <c>1E 40 46 00 00</c> and <c>1E 40 47 00 00</c> (formations 70 and 71) in many slots; the table has records
-    /// there (70: <c>0a 33 40 c0 00 08</c>). The first byte (0x40 or 0xF0) and the mode (0 or 1) are not established.
-    /// Not verified against footage of a scripted battle yet.
+    /// <b>Code</b> (read as the allowed last resort): the handler, 0x80077EA0, passes its operands to the formation loader
+    /// 0x800747B0 (formation, stage, group 0, mode), which unpacks record <c>formation</c> of WILDARM2.EXE's table at
+    /// 0x80024B8C (<see cref="Battle.FormationTable"/>: a level, two enemy kinds and their counts) into the battle setup at
+    /// 0x8011A690 with the stage at +0x08 and the mode at +0x0A, then sets bit 0x20 of the game state word 0x800F5F1C,
+    /// the bit the random encounters set when their battle starts (<see cref="Field.EncounterState"/>). The first operand
+    /// is so the stage the encounter tables give their rooms' battles (60 in the Withered Ruins); the loader stores it as
+    /// a byte, so it is read unsigned (0x8E is stage 142). <b>Data</b> (113 sites in 52 slots): <c>1E 40 46 00 00</c> and
+    /// <c>1E 40 47 00 00</c> (stage 64, formations 70 and 71) in slots 26 and 118; elsewhere a stage of 3..142 with its
+    /// own formation, mostly with mode 1 (bosses, by the formations' single enemies and high levels). The mode is not
+    /// established. Not verified against footage of a scripted battle yet.
     /// </remarks>
     [EventOpcode(0x1E, "battle.request")]
     private void RequestBattle()
     {
-        int flags = (sbyte)U8();
-        var request = new BattleRequest(S16(), flags, U8());
+        int at = _at;
+        int stage = U8(), formation = S16();
+        var request = new BattleRequest(stage, formation, U8(), Slot.Index, at);
         Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.RequestBattle(request))));
         Emit(new Instruction(FlowOperation.Delay, 1));
     }
@@ -209,7 +212,7 @@ public sealed partial class EventCompiler
     /// <summary>0x25 u8 set: loads shared animation set <c>set</c> (game resource 1255 + set) and continues next frame.</summary>
     /// <remarks>
     /// <b>Code</b>: the handler loads resource 1255 + set into the shared animation buffer that 0x24 reads with bit 7.
-    /// <b>Data</b>: 37 sites, sets 0..0x1A; it follows a 0x1E room change (<c>1E 53 4D 01 01</c>, <c>25 07</c>) or a
+    /// <b>Data</b>: 37 sites, sets 0..0x1A; it follows a 0x1E battle request (<c>1E 53 4D 01 01</c>, <c>25 07</c>) or a
     /// wait, and is followed by the 0x0E wait 0xFFEC.
     /// </remarks>
     [EventOpcode(0x25, "animation.load")]

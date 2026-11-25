@@ -80,7 +80,8 @@ public partial class FieldHost
         ControlEnabled && _fieldStarted && (_event < 0 || Runtime.Status(_event) is FlowStatus.Complete or FlowStatus.Cancelled)
         && Runtime.Status(_initProgram) is FlowStatus.Complete or FlowStatus.Cancelled
         && World.EventRequests.Count == 0 && Messages.Phase == MessagePhase.Closed && _systemScreen == null && !FadeRunning
-        && _waits.Count == 0 && _handOver == null && _transition == null && !Movement.InAir;
+        && _waits.Count == 0 && _handOver == null && _transition == null && World.Encounters.Sign == EncounterSign.None && Battle == null
+        && !Movement.InAir;
 
     /// <summary>The game flags the movement obeys (see <see cref="LeaderRules"/>).</summary>
     private LeaderRules Rules => new(World.Flags[1015] != 0, World.Flags[971] != 0, World.Flags[982] != 0);
@@ -121,6 +122,7 @@ public partial class FieldHost
         if (listed is { TurnOnly: true, Direction: >= 0 } turn) Movement.Facing = turn.Direction;
         // A step list's directions are the field's (yaw 0), not the screen's.
         Movement.Step(ref px, ref py, ref pz, pad, listed != null ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash });
+        _stepped = HasControl && (px != leader.Position.X || pz != leader.Position.Z);
         leader.Position.Set(px, py, pz);
         var state = World.LeaderState;
         int? faced = state.Air != 0 ? state.AirDirection : state.Oops != 0 ? state.OopsFacing : null;
@@ -227,7 +229,7 @@ public partial class FieldHost
     /// </summary>
     /// <remarks>
     /// Established from slot 23's ledge lesson (entry 137) and the footage. Its list picks per facing var[4]
-    /// (<see cref="FieldWorld.FieldWord5E"/>) the code of that direction (facing 0: 0x01, 2: 0x09, 4: 0x08, … 14: 0x05,
+    /// (<see cref="LeaderState.OopsFacing"/>) the code of that direction (facing 0: 0x01, 2: 0x09, 4: 0x08, … 14: 0x05,
     /// the mask of <see cref="ActorFacing.FromMask"/>), held 32 ticks and repeated while the narration is up: in the
     /// footage (longplay 494.5–505 s) Ashley stays at the platform's edge throughout, so the push goes through the
     /// collision rather than moving her off. After it (+0x02183) the list for facing f is the opposite direction for 16

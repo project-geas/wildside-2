@@ -96,7 +96,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public event Action<int>? GameModeRequested;
     /// <summary>The story switched to a scenario (<see cref="FieldWorld.Scenario"/> is already set).</summary>
     public event Action<int>? ScenarioSwitched;
-    /// <summary>Opcode 0x1E asked for a battle. There is no battle system yet: the field goes on.</summary>
+    /// <summary>Opcode 0x1E asked for a battle (raised before the battle stops the field, see <see cref="Battle"/>).</summary>
     public event Action<BattleRequest>? BattleRequested;
     /// <summary>Raised at the end of every 60 Hz frame, for the game screens that open over the field.</summary>
     public event Action? Framed;
@@ -153,7 +153,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     {
         if (_room == null || _actors == null || _camera == null) throw new InvalidOperationException("Attach the room, actor and camera seams before loading a slot.");
         World = world; _art = art;
-        Frames = 0; Fault = null;
+        Frames = 0; Fault = null; Battle = null;
         if (world.Actors.Count == 0) world.Actors.Add(world.Leader);
         Guard(() => Begin(slot));
     }
@@ -224,7 +224,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
 
     public override void _Process(double delta)
     {
-        if (!Manual && Runtime != null && Fault == null) Frame();
+        if (!Manual && Runtime != null && Fault == null && Battle == null) Frame();
     }
 
     public override void _UnhandledInput(InputEvent input)
@@ -235,7 +235,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// <summary>One 60 Hz frame of the field (see the remarks).</summary>
     public void Frame()
     {
-        if (Fault != null) return;
+        if (Fault != null || Battle != null) return;
         Guard(() =>
         {
             Frames++;
@@ -251,6 +251,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 StartRequestedEvent();
                 TransitionFrame();
                 ControlFrame();
+                EncounterFrame();
                 ScreenFrame();
                 _actors.Frame(World, _camera);
             }
@@ -360,6 +361,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             // other rooms on the footage's route (fields 10, 11, 12, 16, 30, 31) match the footage from these angles too.
             World.Camera.SetAngles(512, 0, FieldCamera.DefaultDistanceRequest, 0);
             Movement.Stop();
+            EnterEncounterRoom();
         }
         int Axis(ActorCoordinate axis, ref int remembered, int current)
         {
@@ -392,7 +394,6 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         else if (entry.Field != null) { PlaceRecordActors(); _roomInit = true; }
     }
 
-    public void RequestBattle(in BattleRequest request) => BattleRequested?.Invoke(request);
     public void SetTileAnimation(in TileAnimation animation) => _room.SetTileAnimation(animation);
     public void UseMarker(in FieldMarker marker) => _room.UseMarker(marker);
     public void EditClut(in ClutEdit edit) => _room.EditClut(edit);
