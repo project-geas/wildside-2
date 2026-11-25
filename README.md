@@ -142,8 +142,9 @@ DSP. The data are the disc's own blocks, decoded from the installed files (`game
   effect play/stop, tick), the host routines the sandbox answers, and the tick, once per NTSC vertical blank
   (59.817 Hz) as the game's VSync callback ticks it. The driver counts tempo in 60 Hz ticks, so pieces play 0.3%
   slower than their tempo marks, as in footage. Its 44.1 kHz stereo goes to an `AudioStreamGenerator`; with the
-  Dummy audio driver it keeps time with the game instead. The driver's SPU transfer is answered by the host (see the
-  class remarks).
+  Dummy audio driver it keeps time with the game instead. The driver sends bank samples to SPU memory itself, by DMA
+  channel 4, which the sandbox runs; the host delivers each finished transfer's interrupt to the driver's handler
+  after the call that started it (see the class remarks).
 - `runtime/sound/FieldSound.cs` is the game's sound layer for the field host: the resident sounds (SYSSND.BIN), 0x22's
   loads (G+0x0A effects, G+0x08 music, with the game's RAM and SPU layout), 0x1C (an effect table entry; option 0x04
   the field effects, none the resident ones, 0x02 stop) and 0x1D (0x001000 and 0x010000 half and full volume, 0x020000
