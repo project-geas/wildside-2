@@ -139,11 +139,20 @@ public partial class FieldRouteContracts : Node
                 int key = shown.Key;
                 for (int i = 0; i < 20; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 Expect(shown.Key > key, $"the battle's units move through their motion's keys ({key} to {shown.Key})");
-                var picture = shown.Picture.GetImage();
+                // The whole window: the 3D picture at the window's size and the command window over it.
+                var picture = shown.GetViewport().GetTexture().GetImage();
+                if (shown.GetViewport().UseHdr2D)
+                {
+                    picture.Convert(Image.Format.Rgbaf);
+                    for (int y = 0; y < picture.GetHeight(); y++)
+                        for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+                }
                 picture.Convert(Image.Format.Rgba8);
-                picture.SavePng(System.IO.Path.Combine(_capture, "route_battle.png"));
+                picture.SavePng(System.IO.Path.Combine(_capture, $"route_battle_{picture.GetWidth()}x{picture.GetHeight()}.png"));
+                Expect(shown.Picture.GetWidth() == shown.GetWindow().Size.X, $"the battle's 3D picture is rendered at the window's width ({shown.Picture.GetWidth()} for {shown.GetWindow().Size.X})");
             }
-            GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}");
+            Expect(shown.Window.MemberName == "Ashley" && shown.Window.MaxHp > 0, $"the command window shows Ashley ({shown.Window.MemberName}, {shown.Window.MaxHp} HP)");
+            GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}; the command window for {shown.Window.MemberName}");
             GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13, its wake-up scene, the ledge, fields 14 and 13 again, and the first random battle (BATTLE_STOP)");
             GetTree().Quit(0);
         }

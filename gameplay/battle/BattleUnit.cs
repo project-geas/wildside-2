@@ -33,11 +33,16 @@ public sealed record BattleUnitPiece(IReadOnlyList<RoomVertex> Vertices, IReadOn
 /// </remarks>
 public sealed class BattleUnit
 {
-    public const int ModelPart = 32, FirstClutPart = 37, LastClutPart = 42;
+    public const int ModelPart = 32, RecordPart = 34, FirstClutPart = 37, LastClutPart = 42;
     /// <summary>The kinds' sizes, the stage's for 2 to 5 (<see cref="BattleStage"/>); units use 0 to 3.</summary>
     private static readonly int[] KindSizes = [20, 24, 24, 32, 28, 40];
 
     public int Index { get; }
+    /// <summary>The unit record's (part <see cref="RecordPart"/>) hit points, +0x0C and +0x10, and name, +0x110 (24
+    /// bytes ASCII). For enemies they agree with the Monster Card list (<see cref="EnemyNames"/>).</summary>
+    public int Hp { get; private init; }
+    public int MaxHp { get; private init; }
+    public string Name { get; private init; } = "";
     public IReadOnlyList<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads { get; }
     public IReadOnlyList<BattleUnitPiece> Pieces { get; }
 
@@ -61,7 +66,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces);
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name };
     }
 
     /// <summary>
@@ -77,7 +82,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces);
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -104,7 +109,15 @@ public sealed class BattleUnit
         // A colour table block is one row of 256 colours whatever its rectangle's shape: the Kobold's is 16 by 16, and
         // its primitives read tables at x 0 to 64 of one row.
         foreach (var u in cluts) uploads.Add((u.X, u.Y, u.W * u.H, 1, u.P));
-        return new BattleUnit(unit, uploads, pieces);
+        var record = archive.Part(body, RecordPart);
+        if (record.Length < 0x110 + 24) throw new InvalidDataException($"Battle unit {unit}'s record is short.");
+        var name = record.Slice(0x110, 24);
+        int end = name.IndexOf((byte)0);
+        return new BattleUnit(unit, uploads, pieces)
+        {
+            Hp = BitConverter.ToInt32(record[0x0C..]), MaxHp = BitConverter.ToInt32(record[0x10..]),
+            Name = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]).TrimEnd(),
+        };
     }
 
     private static List<BattleUnitPiece> ReadModel(ReadOnlySpan<byte> model, int unit)

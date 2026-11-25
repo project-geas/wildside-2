@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using Godot;
+using Wol.Games.Wild2.Battle;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Runtime;
+
+namespace Wol.Games.Wild2.Scenes.Battle;
+
+/// <summary>
+/// The battle's command window for one party member, as the footage shows it when Ashley's turn comes (longplay 535.5 s):
+/// the field's marble window across the bottom of the screen, the five command icons in a cross, the member's name, and
+/// the HP and FP labels with their values and the FP bar. Drawn in the original screen's 320 by 240 layout; the owner
+/// scales and places the node (<see cref="BattleScreen"/> fits it in a 4:3 area of the window).
+/// </summary>
+/// <remarks>
+/// <para><b>Measured on the footage.</b> The window covers columns 0–319 and lines 171–238. The icons are 16 by 16 cells
+/// around (24, 197): Equip above, Auto left, Fight in the middle, Flee right, Form below. The name starts at column 60
+/// on line 188, the HP value ends at column 225 and the FP bar spans columns 276–311.</para>
+/// <para><b>From the disc.</b> The icons are SYS/SY0.BIN picture 1's first five 16 by 16 icons at (64, 0) (flame,
+/// runner, horn, vest, arrows), icon k in colour table 82 + k: of SY0's 208 tables those five, in that order, match the
+/// footage's icons best. The labels are the battle's number page (<see cref="BattleSystemArt"/>).</para>
+/// <para><b>Not established.</b> The icon boxes' colours, the text colours (yellow digits, green labels and slash) and
+/// the bar are measured on the footage; where the game takes them from is not established. The party's HP comes from the
+/// unit record until the characters' own stats are set (Ashley's record says 75; the footage 80).</para>
+/// </remarks>
+public partial class BattleWindow : Node2D
+{
+    /// <summary>The original screen the layout is in.</summary>
+    public static readonly Vector2I Screen = new(320, 240);
+    public static readonly Rect2I Area = new(0, 171, 320, 68);
+    /// <summary>The icons' cells: Fight, Flee, Auto, Equip, Form (SY0 icon order).</summary>
+    public static readonly Vector2I[] IconCells = [new(24, 197), new(40, 197), new(8, 197), new(24, 181), new(24, 213)];
+    public const int IconPicture = 1, IconX = 64, IconSize = 16, IconPalette = 82;
+    public const int NameX = 60, TextTop = 188, HpRight = 226, FpRight = 268;
+    public static readonly Vector2I HpLabelAt = new(174, 179), FpLabelAt = new(250, 179);
+    public static readonly Rect2I FpBar = new(276, 189, 36, 5);
+
+    private static readonly Color Yellow = Rgb(248, 186, 0), Green = Rgb(114, 209, 119), LabelGreen = Rgb(92, 167, 96),
+        BoxTop = Rgb(40, 52, 104), BoxBottom = Rgb(8, 10, 40), BoxEdge = Rgb(150, 150, 120), BarFill = Rgb(24, 28, 80);
+
+    private static Color Rgb(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f);
+
+    private WindowArt? _art;
+    private ImageTexture[] _icons = [];
+    private ImageTexture? _hpLabel, _fpLabel;
+    private string _name = "";
+    private int _hp, _maxHp, _fp;
+
+    /// <summary>The member shown and the values drawn.</summary>
+    public string MemberName => _name;
+    public int Hp => _hp;
+    public int MaxHp => _maxHp;
+
+    /// <summary>Shows the window for <paramref name="name"/> with its HP and FP.</summary>
+    public void Setup(RetailContent content, string name, int hp, int maxHp, int fp)
+    {
+        _art = new WindowArt(content.Title, content.MenuSkin);
+        var pictures = content.SystemPictures;
+        _icons = new ImageTexture[IconCells.Length];
+        for (int k = 0; k < _icons.Length; k++)
+            _icons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconX + IconSize * k, 0, IconSize, IconSize, IconPalette + k)));
+        var art = BattleSystemArt.Decode(content.Battle);
+        _hpLabel = Label(art, BattleSystemArt.HpLabel);
+        _fpLabel = Label(art, BattleSystemArt.FpLabel);
+        _name = name; _hp = hp; _maxHp = maxHp; _fp = fp;
+        TextureFilter = TextureFilterEnum.Nearest;
+        QueueRedraw();
+    }
+
+    private static ImageTexture Label(BattleSystemArt art, (int X, int Y, int Width, int Height) at)
+    {
+        var image = Image.CreateEmpty(at.Width, at.Height, false, Image.Format.Rgba8);
+        for (int y = 0; y < at.Height; y++)
+            for (int x = 0; x < at.Width; x++)
+                image.SetPixel(x, y, art.Index(at.X + x, at.Y + y) == 8 ? LabelGreen : new Color(0, 0, 0, 0));
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    public override void _Draw()
+    {
+        if (_art is null || _hpLabel is null || _fpLabel is null) return;
+        _art.DrawWindow(this, Area);
+        for (int k = 0; k < IconCells.Length; k++)
+        {
+            var cell = new Rect2(IconCells[k], new Vector2(IconSize, IconSize));
+            DrawPolygon([cell.Position, cell.Position + new Vector2(IconSize, 0), cell.End, cell.Position + new Vector2(0, IconSize)],
+                [BoxTop, BoxTop, BoxBottom, BoxBottom]);
+            DrawTexture(_icons[k], IconCells[k]);
+            DrawRect(cell, BoxEdge, filled: false, width: 1);
+        }
+        _art.Write(this, _name, NameX, TextTop, Colors.White);
+        DrawLabel(_hpLabel, HpLabelAt);
+        DrawLabel(_fpLabel, FpLabelAt);
+        string max = _maxHp.ToString(System.Globalization.CultureInfo.InvariantCulture), hp = _hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            fp = _fp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        int x = HpRight - _art.Measure(max);
+        _art.Write(this, max, x, TextTop, Yellow);
+        x -= _art.Measure("/") + 1;
+        _art.Write(this, "/", x, TextTop, Green);
+        x -= _art.Measure(hp) + _art.Measure(" ");
+        _art.Write(this, hp, x, TextTop, Yellow);
+        _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Colors.White);
+        DrawRect(FpBar, BarFill);
+        DrawRect(FpBar, BoxEdge, filled: false, width: 1);
+    }
+
+    private void DrawLabel(Texture2D label, Vector2I at)
+    {
+        DrawTexture(label, at);
+        DrawRect(new Rect2(at - new Vector2I(2, 1), new Vector2(label.GetWidth() + 4, label.GetHeight() + 2)), LabelGreen, filled: false, width: 1);
+    }
+}
