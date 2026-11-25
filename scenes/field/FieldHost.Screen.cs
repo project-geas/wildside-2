@@ -130,9 +130,9 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine : draw is OverlayQuad or TaskPrimitive;
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -184,6 +184,14 @@ public partial class FieldHost
                     Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)],
                         [new(quad.A.U, quad.A.V), new(quad.B.U, quad.B.V), new(quad.C.U, quad.C.V), new(quad.D.U, quad.D.V)],
                         quad.TexturePage, quad.Clut, textured: true, semi: true);
+                    break;
+                }
+                case ScreenColourQuad quad:
+                {
+                    Vector2 At(ScreenVertex v) => new(v.X, v.Y + PictureTop);
+                    Color Lit(ScreenVertex v) => Colour(v.Colour.Red, v.Colour.Green, v.Colour.Blue);
+                    Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)], null,
+                        (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null);
                     break;
                 }
                 case TaskPrimitive primitive:

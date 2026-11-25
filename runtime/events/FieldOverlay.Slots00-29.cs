@@ -1064,4 +1064,141 @@ public sealed partial class FieldOverlay
         for (int i = 0; i < count; i++) values[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[(offset + 2 * i)..]);
         return values;
     }
+
+    /// <summary>
+    /// Slot 25's task 5 (0x020e9e9b05668a90): settles the camera. At a distance target of exactly 384 it ends; otherwise
+    /// a distance of 385 or more comes in by 2, a yaw target of 0 or of 3585 and more (signed) turns by -8, and a pitch
+    /// target of 385 or more comes down by 2. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.camera_settle", 0x020e9e9b05668a90ul)]
+    internal bool Slot25CameraSettle(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        if (camera.DistanceTarget == 384) return false;
+        if (camera.DistanceTarget >= 385) camera.DistanceTarget -= 2;
+        if (camera.YawTarget >= 3585 || camera.YawTarget == 0) camera.YawTarget -= 8;
+        if (camera.PitchTarget >= 385) camera.PitchTarget -= 2;
+        return true;
+    }
+
+    /// <summary>
+    /// The camera turn of slot 25's tasks 6..9: at a yaw target of exactly <paramref name="stop"/> the task ends;
+    /// above it the yaw turns down by <paramref name="step"/>; below it nothing changes.
+    /// </summary>
+    private static bool YawDownTo(FieldWorld world, int stop, int step)
+    {
+        var camera = world.Camera;
+        if (camera.YawTarget == stop) return false;
+        if (camera.YawTarget > stop) camera.YawTarget -= (short)step;
+        return true;
+    }
+
+    /// <summary>Slot 25's task 6 : the yaw down to 2560 by 16. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot25.yaw_to_2560", 0x956bf0dee3c97b01ul)]
+    internal bool Slot25YawTo2560(FieldWorld world, int record) => YawDownTo(world, 2560, 16);
+
+    /// <summary>Slot 25's task 7: the yaw down to 1536 by 8. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot25.yaw_to_1536", 0xee32e7130f492984ul)]
+    internal bool Slot25YawTo1536(FieldWorld world, int record) => YawDownTo(world, 1536, 8);
+
+    /// <summary>Slot 25's task 8: the yaw down to 512 by 8. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot25.yaw_to_512", 0x59326dd2c69e3c2eul)]
+    internal bool Slot25YawTo512(FieldWorld world, int record) => YawDownTo(world, 512, 8);
+
+    /// <summary>Slot 25's task 9: the yaw down to 1024 by 32. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot25.yaw_to_1024", 0x5c62e8df915cc1e3ul)]
+    internal bool Slot25YawTo1024(FieldWorld world, int record) => YawDownTo(world, 1024, 32);
+
+    /// <summary>Slot 25's task 10: the camera's distance target out by 4 until it reaches 584 (then the task ends), the
+    /// yaw target turning down by 16 while it is 65 or more. Established from the handler's code (the user's allowed last
+    /// resort).</summary>
+    [FieldTaskHandler("slot25.pull_back", 0xf5b608d37e576862ul)]
+    internal bool Slot25PullBack(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        if (camera.DistanceTarget >= 584) return false;
+        camera.DistanceTarget += 4;
+        if (camera.YawTarget >= 65) camera.YawTarget -= 16;
+        return true;
+    }
+
+    /// <summary>Slot 25's task 16: the display offset's x is -1 or 1 by <see cref="FieldWorld.HandlerPhase"/> (the handler's
+    /// third argument: -1 when it is not 0) and its y 0, every frame: a one-pixel judder. Established from the handler's
+    /// code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot25.judder", 0x96425f60c6f0e3eaul)]
+    internal bool Slot25Judder(FieldWorld world, int record)
+    {
+        world.DisplayX = (sbyte)(world.HandlerPhase != 0 ? -1 : 1);
+        world.DisplayY = 0;
+        return true;
+    }
+
+    /// <summary>Slot 25's task 21: <see cref="EffectLevel"/> falls by 384 a frame; once below 1024 it clears var[0]; once
+    /// below 0 it becomes 0 and the task ends. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot25.level_fall", 0x6204f59ee8b8b534ul)]
+    internal bool Slot25LevelFall(FieldWorld world, int record)
+    {
+        EffectLevel -= 384;
+        if (EffectLevel < 1024) world.Variables[0] = 0;
+        if (EffectLevel >= 0) return true;
+        EffectLevel = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Slot 25's task 20 (0xf65ed0faf3975b9d): the actor <see cref="StartWithValue"/> named (<see cref="TaskValue"/>) turns
+    /// about y by 128 a frame and its model's x and z scale become 4096 - the counter (<see cref="TaskCount2"/>, read before
+    /// it grows by 128); once the counter passes 4096 it clears var[0] and ends. Established from the handler's code (the
+    /// user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.spin_shrink", 0xf65ed0faf3975b9dul)]
+    internal bool Slot25SpinShrink(FieldWorld world, int record)
+    {
+        int id = IdIndex(Tasks[record]);
+        var actor = world.Actor(TaskValue[id]);
+        int before = (ushort)TaskCount2[id];
+        TaskCount2[id] += 128;
+        actor.RotationY += 128;
+        actor.ScaleX = actor.ScaleZ = (short)(4096 - before);
+        if (TaskCount2[id] <= 4096) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Slot 25's task 22 (0x880ad6cecdd5c480): the actor <see cref="StartWithValue"/> named grows: its model's x and z scale
+    /// become the counter (<see cref="TaskCount2"/>, read before it grows by 48) and its y scale 8192 - the counter; once
+    /// the counter passes 4096 it clears var[0] and ends. Established from the handler's code (the user's allowed last
+    /// resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.stretch", 0x880ad6cecdd5c480ul)]
+    internal bool Slot25Stretch(FieldWorld world, int record)
+    {
+        int id = IdIndex(Tasks[record]);
+        var actor = world.Actor(TaskValue[id]);
+        int before = (ushort)TaskCount2[id];
+        TaskCount2[id] += 48;
+        actor.ScaleX = actor.ScaleZ = (short)before;
+        actor.ScaleY = (short)(8192 - before);
+        if (TaskCount2[id] <= 4096) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Slot 25's task 1 (0x706d5b8d364bd445): every frame 32 colours of the field's colour tables become 0 (transparent), each at
+    /// x = r % 256 and line 480 + r' % 16 for two fresh draws of the game's random generator (not reproduced:
+    /// <see cref="FieldWorld.NextRandom"/>): a dissolve. The task runs on. Established from the handler's code (the user's
+    /// allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.dissolve", 0x706d5b8d364bd445ul)]
+    internal bool Slot25Dissolve(FieldWorld world, int record)
+    {
+        for (int i = 0; i < 32; i++)
+        {
+            int x = world.NextRandom(32768) % 256, y = ClutEdit.FirstRow + world.NextRandom(32768) % 16;
+            Draws.Add(new TaskClutEdit(new ClutEdit(x, y, 1, 1, ClutOperation.Fill, 0)));
+        }
+        return true;
+    }
 }

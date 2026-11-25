@@ -643,15 +643,59 @@ public sealed partial class FieldOverlay
         camera.FocusTarget.Set(SavedFocusX << 8, SavedFocusY << 8, SavedFocusZ << 8);
     }
 
-    /// <summary>Slot 1's two global words: a counter cleared on start and the value given.</summary>
-    public int Slot1Counter, Slot1Value;
+    /// <summary>Slot 1's iris (task 5, <see cref="IrisHandler"/>): its progress (0x80151E1C, 0..4096), cleared on start, and
+    /// whether it runs backwards (0x80151E20, the launcher's value).</summary>
+    public int Slot1IrisProgress, Slot1IrisReverse;
 
-    /// <summary>The slot 1 toggle(task, value), 4 sites: a running task stops; otherwise, when a record is free, it starts with the counter 0 and the value.</summary>
+    /// <summary>The slot 1 toggle(task, value), 4 sites: a running task stops; otherwise, when a record is free, it starts
+    /// with the iris progress 0 and the value as its direction.</summary>
     public void ToggleSlot1Task(int task, int value)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
-        Slot1Counter = 0; Slot1Value = value;
+        Slot1IrisProgress = 0; Slot1IrisReverse = value;
+    }
+
+    /// <summary>
+    /// Slot 1's iris, task 5 (0x7f7b89b63c77f4d8): a white iris around the picture's centre. The progress p (kept within
+    /// 0..4096, then 4096 - p when running backwards) gives a radius r = p × 352 / 4096. Once p is 4096 the handler clears
+    /// var[0] and ends its task, still drawing that frame; otherwise p grows by 64. It draws 32 segments k of 128ths of
+    /// a turn: an additive gouraud quad (GP0 0x3A under draw mode 0xE1000220) from black at radius max(0, min(320,
+    /// r - 64)) to white at r, and an opaque white quad (GP0 0x28) from r out to 352; a point at angle a and radius q is
+    /// (160 + q sin a, 112 - q cos a) of the picture (the draw environment's offset added to its centre). Established
+    /// from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot1.iris", 0x7f7b89b63c77f4d8ul)]
+    internal bool IrisHandler(FieldWorld world, int record)
+    {
+        Slot1IrisProgress = Math.Clamp(Slot1IrisProgress, 0, 4096);
+        int p = Slot1IrisReverse != 0 ? 4096 - Slot1IrisProgress : Slot1IrisProgress;
+        int radius = p * 352 >> 12, inner = Math.Clamp(radius - 64, 0, 320);
+        bool running = true;
+        if (Slot1IrisProgress == 4096) { Tasks[record] = 0; world.Variables[0] = 0; running = false; }
+        Slot1IrisProgress += 64;
+        var black = new ScreenColor(0, 0, 0);
+        var white = new ScreenColor(255, 255, 255);
+        ScreenVertex At(int angle, int q, ScreenColor colour) =>
+            new((short)(160 + (Sine(angle) * q >> 12)), (short)(112 - (Cosine(angle) * q >> 12)), colour);
+        for (int k = 0; k < 32; k++)
+        {
+            int a0 = k * 128, a1 = (k + 1) * 128;
+            Draws.Add(new ScreenColourQuad(At(a0, inner, black), At(a1, inner, black), At(a0, radius, white), At(a1, radius, white), ScreenBlend.Add));
+            Draws.Add(new ScreenColourQuad(At(a0, radius, white), At(a1, radius, white), At(a0, 352, white), At(a1, 352, white), null));
+        }
+        return running;
+    }
+
+    /// <summary>Slot 1's task 16 (0xf851a7bf8c93ec80): an opaque white quad over the whole picture (0, 0)..(320, 240) each
+    /// frame (with a draw-mode word 0xE1000200 linked after it, so met first); the task runs on. Established from the
+    /// handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot1.white_screen", 0xf851a7bf8c93ec80ul)]
+    internal bool WhiteScreenHandler(FieldWorld world, int record)
+    {
+        var white = new ScreenColor(255, 255, 255);
+        Draws.Add(new ScreenColourQuad(new(0, 0, white), new(320, 0, white), new(0, 240, white), new(320, 240, white), null));
+        return true;
     }
 
     // ---- camera.chase_actor ---------------------------------------------------------------------------------------------

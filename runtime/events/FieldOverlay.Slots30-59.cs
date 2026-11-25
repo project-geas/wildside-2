@@ -1708,6 +1708,47 @@ public sealed partial class FieldOverlay
         for (int i = 0; i < 4; i++) TaskClearedWords[IdIndex(task), i] = 0;
     }
 
+    /// <summary>
+    /// Slot 25's sky, task 2 (0xa934826244f607a0): an opaque gouraud backdrop over the whole picture
+    /// (<see cref="ScreenBackdrop"/>) whose corners' red and green follow four phases, the task's cleared words
+    /// (<see cref="TaskClearedWords"/>), faded by <see cref="EffectLevel"/> f. Corner 0's red is sin(p0) / 64 + 64 and its
+    /// green sin(p0 + 512) / 64 + 64; corner k's red and green are the same of p_k plus corner k - 1's red or green. While f
+    /// is not 0, each is scaled by |4096 - f| / 4096; every blue is f × 255 / 4096; every channel is kept at 255 at
+    /// most once all are computed (negative values too, read unsigned), so each corner builds on the last one's
+    /// unclamped values. While f is 0 the phases move on by 32, 64, 48 and 70 (in 4096ths of a
+    /// turn). The task runs on. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.sky", 0xa934826244f607a0ul)]
+    internal bool Slot25SkyHandler(FieldWorld world, int record)
+    {
+        int id = IdIndex(Tasks[record]), f = EffectLevel;
+        int Wave(int angle)
+        {
+            int value = (Sine(angle) >> 6) + 64;
+            return f != 0 ? value * Math.Abs(4096 - f) / 4096 : value;
+        }
+        static byte Channel(int value) => (uint)value < 256 ? (byte)value : (byte)255;
+        int blue = f * 255 / 4096;
+        var corners = new ScreenColor[4];
+        int red = 0, green = 0;
+        for (int k = 0; k < 4; k++)
+        {
+            int phase = TaskClearedWords[id, k];
+            red = Wave(k == 0 ? phase : phase + red);
+            green = Wave(k == 0 ? phase + 512 : phase + green);
+            corners[k] = new ScreenColor(Channel(red), Channel(green), Channel(blue));  // the next corner builds on the unclamped values
+        }
+        Draws.Add(new ScreenBackdrop(new(0, 0, corners[0]), new(320, 0, corners[1]), new(0, 224, corners[2]), new(320, 224, corners[3])));
+        if (f == 0)
+        {
+            TaskClearedWords[id, 0] = (TaskClearedWords[id, 0] + 32) & 0xFFF;
+            TaskClearedWords[id, 1] = (TaskClearedWords[id, 1] + 64) & 0xFFF;
+            TaskClearedWords[id, 2] = (TaskClearedWords[id, 2] + 48) & 0xFFF;
+            TaskClearedWords[id, 3] = (TaskClearedWords[id, 3] + 70) & 0xFFF;
+        }
+        return true;
+    }
+
     /// <summary>One of the 192 particles of the sphere burst (20 bytes): active (+0), +2, the centre (+4..+8) and the point (+12..+16), in script units.</summary>
     public sealed class SphereParticle
     {

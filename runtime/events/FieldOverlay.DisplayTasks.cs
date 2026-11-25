@@ -441,30 +441,37 @@ public sealed partial class FieldOverlay
     // ---- slot 1: banner strips (C0171) ---------------------------------------------------------------------------------
 
     /// <summary>
-    /// One of the 29 12-byte strips of C0171: x (+0x00, 8 pixels apart), two halfwords cleared on start (+0x02, +0x06),
-    /// a copy of x (+0x04) and two colour-table words (+0x08, +0x0A) of the form 0x120 | n.
+    /// One of the 29 12-byte lines of C0171's ripple (slot 1: 0x80151F48), which the ripple handler
+    /// (<see cref="RippleHandler"/>) draws bands between: its picture line (+0x00, 8 apart), the horizontal wave's
+    /// offset (+0x02), the texel row it samples (+0x04), the vertical wave's offset (+0x06) and the texture pages of its
+    /// two quads (+0x08, +0x0A: 0x120 | n, 15-bit direct colour at page x n × 64, blend rule 1).
     /// </summary>
     public sealed class Strip
     {
-        public short X, Word2, X4, Word6, ClutA, ClutB;
+        public short Y, OffsetX, Row, OffsetY, PageA, PageB;
     }
 
     public const int StripCount = 29;
     public readonly Strip[] Strips = CreateStrips();
     private static Strip[] CreateStrips() { var strips = new Strip[StripCount]; for (int i = 0; i < StripCount; i++) strips[i] = new(); return strips; }
 
-    /// <summary>C0171's two keyframes of nine halfwords (+0x00 and +0x18 of its block), each with a present mark and a word cleared on load.</summary>
+    /// <summary>
+    /// C0171's two waves (+0x00 and +0x18 of its block at 0x801520A8): nine halfwords each, three ramped values as
+    /// (value, delta, maximum): the phase step from line to line, the phase speed per frame and the amplitude. Each has
+    /// a present mark (the wave runs) and its phase word, cleared on load. Wave A moves the lines sideways, wave B up and
+    /// down.
+    /// </summary>
     public readonly short[] StripKeyA = new short[9], StripKeyB = new short[9];
     public short StripKeyAPresent, StripKeyBPresent;
     public int StripKeyAWord, StripKeyBWord;
-    /// <summary>C0171's colour bytes (+0x30..+0x32) and its value (+0x34).</summary>
+    /// <summary>C0171's background colour (+0x30..+0x32) and its value (+0x34): the picture copy lies at VRAM x 320 + 64 × value.</summary>
     public byte StripRed, StripGreen, StripBlue;
     public int StripValue;
 
     /// <summary>
     /// C0171(task, keyA, keyB, red, green, blue, value) (slot 1, 10 sites): stops the task when it runs. Otherwise, when
-    /// a record is free, starts it and resets the 29 strips (x = 8i, colour tables 0x120 | ((value + 5) &amp; 15) and
-    /// 0x120 | ((value + 9) &amp; 15)), stores the colour and value, and loads each keyframe from nine halfwords at the
+    /// a record is free, starts it and resets the 29 lines (picture line and texel row 8i, offsets 0, texture pages
+    /// 0x120 | ((value + 5) &amp; 15) and 0x120 | ((value + 9) &amp; 15)), stores the colour and value, and loads each keyframe from nine halfwords at the
     /// script address given (expression 0x15) in <paramref name="slot"/>, marking it present; an address of 0 marks it
     /// absent.
     /// </summary>
@@ -472,11 +479,11 @@ public sealed partial class FieldOverlay
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
-        short clutA = (short)(((value + 5) & 15) | 0x120), clutB = (short)(((value + 9) & 15) | 0x120);
+        short clutA = (short)(((value + 5) & 15) | 0x120), clutB = (short)(((value + 9) & 15) | 0x120);  // texture pages
         for (int i = 0; i < StripCount; i++)
         {
             var strip = Strips[i];
-            strip.X = strip.X4 = (short)(i * 8); strip.Word2 = strip.Word6 = 0; strip.ClutA = clutA; strip.ClutB = clutB;
+            strip.Y = strip.Row = (short)(i * 8); strip.OffsetX = strip.OffsetY = 0; strip.PageA = clutA; strip.PageB = clutB;
         }
         StripRed = (byte)red; StripGreen = (byte)green; StripBlue = (byte)blue; StripValue = value;
         StripKeyAPresent = Load(StripKeyA, keyA); StripKeyAWord = 0;
@@ -491,6 +498,50 @@ public sealed partial class FieldOverlay
             for (int i = 0; i < key.Length; i++) key[i] = System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[(offset + 2 * i)..]);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Slot 1's ripple, task 14 (0xe467ed15a40cc579), over C0171's lines and waves; it never ends its task. Each frame:
+    /// wave A, when present, gives lines 0..27 the x offset sin(phase) × amplitude / 2^20 (the phase starting at its
+    /// word and stepping by the phase step from line to line), then its word moves on by the speed; wave B the same for
+    /// lines 1..27's y offset (0 while its amplitude is 0). Then each of the six ramped values takes its delta and is
+    /// kept within 0..maximum. It draws the picture copy back as 28 bands between consecutive lines
+    /// (<see cref="RipplePicture"/>) over a background quad in the colour, and copies the frame to the copy's place for
+    /// the next frame. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot1.ripple", 0xe467ed15a40cc579ul)]
+    internal bool RippleHandler(FieldWorld world, int record)
+    {
+        if (StripKeyAPresent != 0)
+        {
+            int phase = StripKeyAWord;
+            for (int i = 0; i < StripCount - 1; i++) { Strips[i].OffsetX = (short)(Sine(phase) * StripKeyA[6] >> 20); phase += StripKeyA[0]; }
+            StripKeyAWord += StripKeyA[3];
+        }
+        if (StripKeyBPresent != 0)
+        {
+            int phase = StripKeyBWord;
+            for (int i = 1; i < StripCount - 1; i++)
+            {
+                Strips[i].OffsetY = StripKeyB[6] == 0 ? (short)0 : (short)(Sine(phase) * StripKeyB[6] >> 20);
+                phase += StripKeyB[0];
+            }
+            StripKeyBWord += StripKeyB[3];
+        }
+        foreach (var key in (short[][])[StripKeyA, StripKeyB])
+            for (int j = 0; j < 9; j += 3)
+            {
+                int value = key[j] + key[j + 1];
+                key[j] = (short)(value < 0 ? 0 : value > key[j + 2] ? key[j + 2] : value);
+            }
+        var lines = new RippleLine[StripCount];
+        for (int i = 0; i < StripCount; i++)
+        {
+            var strip = Strips[i];
+            lines[i] = new RippleLine(strip.OffsetX, (short)(strip.Y + strip.OffsetY), (byte)strip.Row, strip.PageA, strip.PageB);
+        }
+        Draws.Add(new RipplePicture(lines, new ScreenColor(StripRed, StripGreen, StripBlue), (short)(320 + 64 * StripValue)));
+        return true;
     }
 
     // ---- C0124 (3 copies) ----------------------------------------------------------------------------------------------
