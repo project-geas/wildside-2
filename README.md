@@ -254,8 +254,9 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
 - `gameplay/battle/BattleUnit.cs`: a battle unit (entries 313 + 2u and 314 + 2u): its texture and colour table
   uploads and its model, lit pieces in the stage mesh's layout (kinds 0 and 1 lit triangles with normals, 2 and 3 the
   prelit ones). Every unit loads to the same video memory, so `InSlot` moves a unit and its primitives to a slot of its
-  own. `gameplay/battle/BattleMotion.cs`: a motion's command stream (node pieces, parents, and transforms of rotation,
-  scale and translation); `Pose` places a unit's pieces in the motion's first pose.
+  own. `gameplay/battle/BattleMotion.cs`: a motion's setup (node pieces, parents, and transforms of rotation, scale and
+  translation; every motion's setup ends where its key blocks start); `Pose` places a unit's pieces in that first pose.
+  The key blocks are not decoded yet.
 
 The second command draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s);
 `--units=unit:x:y:z:yaw,...` adds units in their first pose (the Kobold is unit 18, Ashley unit 0). Units stand twice their
