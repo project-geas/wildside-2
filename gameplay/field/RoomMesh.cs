@@ -108,6 +108,21 @@ public sealed class RoomPrimitive
     public ushort Clut { get; }
     /// <summary>The texture page word: x = (value &amp; 15) * 64, y = (value &gt;&gt; 4 &amp; 1) * 256, semi-transparency (value &gt;&gt; 5 &amp; 3), depth (value &gt;&gt; 7 &amp; 3: 0 4-bit, 1 8-bit, 2 15-bit).</summary>
     public ushort TexturePage { get; }
+    /// <summary>
+    /// The primitive's collision attribute: the halfword after the third texture coordinate (the third (u, v, word)'s
+    /// word, which the GPU does not read), and 0x4000 for an untextured primitive. Established from the executable's
+    /// ground query (service-table entry 0x58, read as the user's allowed last resort): it reads the word there (the
+    /// fixed 0x4000 for the untextured kinds), skips the primitive when bit 0x40 is set and keeps the word of the
+    /// surface it finds. Field 7's mesh: 0xC0 and 0x40 on 781 wall faces, 0 and 0x80 on floors and the walls that
+    /// stop the player. See <see cref="RoomCollision"/>.
+    /// </summary>
+    public ushort Attribute { get; }
+
+    /// <summary>Bit 0x40 of <see cref="Attribute"/>: the ground query skips the primitive.</summary>
+    public bool Collides => (Attribute & 0x40) == 0;
+
+    /// <summary>The attribute the ground query gives every untextured primitive.</summary>
+    public const ushort UntexturedAttribute = 0x4000;
 
     public bool Quad => (Code & 0x08) != 0;
     public bool Gouraud => (Code & 0x10) != 0;
@@ -121,9 +136,10 @@ public sealed class RoomPrimitive
     public int ClutX => (Clut & 63) * 16;
     public int ClutY => Clut >> 6;
 
-    private RoomPrimitive(byte code, int cell, ushort[] indices, (byte, byte, byte)[] colours, (byte, byte)[] texCoords, ushort clut, ushort page)
+    private RoomPrimitive(byte code, int cell, ushort[] indices, (byte, byte, byte)[] colours, (byte, byte)[] texCoords, ushort clut, ushort page, ushort attribute)
     {
         Code = code; Cell = cell; Indices = indices; Colours = colours; TexCoords = texCoords; Clut = clut; TexturePage = page;
+        Attribute = attribute;
     }
 
     internal static RoomPrimitive Read(ReadOnlySpan<byte> mesh, ref int at, int cell)
@@ -146,15 +162,16 @@ public sealed class RoomPrimitive
         }
         at += 4 * (gouraud ? corners : 1);
         var texCoords = Array.Empty<(byte, byte)>();
-        ushort clut = 0, page = 0;
+        ushort clut = 0, page = 0, attribute = UntexturedAttribute;
         if (textured)
         {
             texCoords = new (byte, byte)[corners];
             for (int k = 0; k < corners; k++) texCoords[k] = (mesh[at + 4 * k], mesh[at + 4 * k + 1]);
             clut = BitConverter.ToUInt16(mesh.Slice(at + 2, 2));
             page = BitConverter.ToUInt16(mesh.Slice(at + 6, 2));
+            attribute = BitConverter.ToUInt16(mesh.Slice(at + 10, 2));
             at += 4 * corners;
         }
-        return new RoomPrimitive(code, cell, indices, colours, texCoords, clut, page);
+        return new RoomPrimitive(code, cell, indices, colours, texCoords, clut, page, attribute);
     }
 }

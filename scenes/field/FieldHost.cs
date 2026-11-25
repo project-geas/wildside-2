@@ -168,6 +168,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         World.EventRequests.Clear();
         _waits.Clear(); _stepRuns.Clear(); _systemScreen = null;
         _initProgram = Script.Programs.Length - 1;
+        PlaceRecordActors();
         Runtime.Start(_initProgram); Runtime.Drain(); StartField();
     }
 
@@ -241,6 +242,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Overlay.RunTasks(World, Slot);
                 StartRequestedEvent();
+                ControlFrame();
                 ScreenFrame();
                 _actors.Frame(World, _camera);
             }
@@ -333,6 +335,11 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
             _actors.EnterRoom(new ActorMotionBanks(room, record), World.Leader);
             _sound?.EnterRoom(new SoundSets(World.MusicBank, World.EffectBank, MusicKept: false, EffectsKept: false));
+            // A new room is seen from the field's default angles, the cam_set_angles default (pitch 512, yaw 0, the
+            // default distance 512): the camp's angles stay in force into the Withered Ruins otherwise, whose footage
+            // looks straight up the entrance at exactly these (FieldCameraRig's fit). Scripts set their own after.
+            World.Camera.SetAngles(512, 0, FieldCamera.DefaultDistanceRequest, 0);
+            Movement.Stop();
         }
         int Axis(ActorCoordinate axis, ref int remembered, int current)
         {
@@ -353,6 +360,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         // angles after its entry.
         if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
         if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
+        else if (entry.Field != null) PlaceRecordActors();
     }
 
     public void RequestBattle(in BattleRequest request) => BattleRequested?.Invoke(request);

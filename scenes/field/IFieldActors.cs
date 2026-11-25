@@ -30,6 +30,9 @@ public interface IFieldActors
     /// <summary>Opcodes 0x17 / 0x18: the actor is shown or hidden.</summary>
     void Show(FieldActor actor, bool shown);
 
+    /// <summary>Whether the actor is shown (opcodes 0x17 and 0x18).</summary>
+    bool Shown(FieldActor actor);
+
     /// <summary>Opcode 0x1A (see <see cref="IFieldStage.PlayActorMotion"/>).</summary>
     void PlayMotion(FieldActor actor, ActorMotion motion, int mode);
 
