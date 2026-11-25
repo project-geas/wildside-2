@@ -185,8 +185,7 @@ that slot's programs take over once the running step ends (slot 70 hands over to
 at the 0x0D until the field has loaded. On a shown screen the change is the field transition
 (`scenes/field/FieldHost.Transition.cs`), measured on the footage's 29 room changes in the Withered Ruins: the screen
 darkens by subtraction in 8 game frames, the field loads, it stays black 21 frames in all and brightens in 8; the music
-plays on. Cut scenes that black the screen themselves (opcode 0x15) change field at once. Opcode 0x1E is a battle request (an enemy formation of WILDARM2.EXE), reported by
-`BattleRequested` and not handled yet.
+plays on. Cut scenes that black the screen themselves (opcode 0x15) change field at once.
 
 `scenes/field/FieldScene.cs` is the field as the game runs it: the host with `FieldRoomView` (`IFieldRoom`),
 `FieldCameraRig` (`IFieldCamera`, which also projects the sprites and the message anchors), `FieldActors`
@@ -217,6 +216,25 @@ slot.
 godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
 ```
+
+## Battles on the field
+
+There is no battle system yet. Every battle stops the field (`FieldHost.Battle`, `scenes/field/FieldHost.Battle.cs`):
+the field no longer steps, and `FIELD_BATTLE` names the slot and offset (scripted), the field, the battle stage, the
+formation with its level and its enemies by name. The field checks report it as `BATTLE_STOP`.
+
+- Opcode 0x1E (u8 stage, s16 formation, u8 mode) is a scripted battle: `BattleRequest`, with the stage the battle
+  setup's +0x08 and the mode (not established) its +0x0A.
+- `gameplay/battle/EnemyFormation.cs`: WILDARM2.EXE's 705 formations of 6 bytes at 0x80024B8C (a 10-bit level, two
+  9-bit battle unit ids with 3-bit counts, an arrangement byte). `gameplay/battle/EnemyNames.cs`: the enemies' names,
+  SYS/MENU.OVR's Monster Card list (unit 12 + i).
+- Random encounters (`gameplay/field/EncounterTable.cs`, `gameplay/field/Encounters.cs`): a room's section 16 holds
+  six groups of eleven formations with a weight each, the battle stage (−1: no encounters) and the chance. The leader's
+  steps raise a distance (10 a walking game frame, 15 dashing); past a threshold (300 in a new game, then 450; 900 after
+  a battle) rand() % 100 is tried against the chance (8% in the Withered Ruins), which grows by 15% with every miss. A
+  hit chooses a group by weight and a formation, and shows the "!": red (forced, the battle two game frames later) or
+  white (cancellable; 30 frames; the cancel press is not implemented). The leader stands while it shows. The rules were
+  read from the executable's encounter routines (the user's allowed last resort) and are written independently.
 
 ## Field rooms
 
@@ -297,7 +315,8 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 # The Withered Ruins along the longplay's route from 4:38, by the pad: fields 7, 11, 7, 10, 30, 7 (the walkway), 31, 7,
 # 30, 10, 7, 12, 16 and 12, each room change checked against the footage (the way out, the field and entry point, the
 # camera, the actors, the music, the transition's 8/21/8 frames). It stops at field 12's pit (ROUTE_STOP: falling is
-# not implemented). --capture=DIR (rendering display) saves each room as it is entered.
+# not implemented), with no encounter on the way, then walks field 12 until its first random encounter stops the field
+# (BATTLE_STOP). --capture=DIR (rendering display) saves each room as it is entered.
 godot-dotnet --headless --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-route
 ```

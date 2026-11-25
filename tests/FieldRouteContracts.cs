@@ -117,6 +117,9 @@ public partial class FieldRouteContracts : Node
                 }
                 await Save(host, $"route_{leg:00}_field{room.Index}");
             }
+            var encounters = host.World.Encounters;
+            GD.Print($"ROUTE_ENCOUNTERS: {encounters.Checks} encounter checks on the way (fields 12 and 16), {encounters.Hits} hits; the footage shows no \"!\" before 528.9 s");
+            Expect(encounters.Hits == 0 && host.Battle == null, "no encounter on the footage's route");
             var pit = scene.Room.Room!.Collision!.Ground(320, -96, 600, 128, out ushort pitFloor);
             Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
             await Fall(scene, () => battle);
@@ -179,6 +182,7 @@ public partial class FieldRouteContracts : Node
                     scene.Driver.Advance();
                     if (host.Fault != null) throw new InvalidOperationException($"the field faulted in field {scene.Room.Room!.Index}: {host.Fault.Message}");
                     if (battle() is { } request) throw new InvalidOperationException($"ROUTE_STOP: a battle was requested ({request}); there is no battle system yet");
+                    if (host.Battle is { } stopped) throw new InvalidOperationException($"BATTLE_STOP: an encounter on the way to the pit, which the footage does not show: {stopped.Description}");
                 }
                 oops |= state.Oops != 0;
                 if (fell < 0 && state.Air != 0) fell = frame;
@@ -215,6 +219,49 @@ public partial class FieldRouteContracts : Node
         Expect(landedAt > brightAt && landedY == -32, $"Ashley drops onto the floor at -32 as the screen brightens ({landedY})");
         Expect(controlAt > landedAt && host.World.Flags[982] == 0 && host.World.Flags[966] != 0, "the player has control in field 13 once she has landed");
         await Save(host, "route_fall_field13");
+    }
+
+    /// <summary>
+    /// The random encounters where the route stops (field 12, stage 60): the leader walks the hall's north end west and
+    /// east by the pad until a check finds an encounter. The "!" holds the leader, its battle starts two game frames later
+    /// (red, forced) or thirty (white, cancellable), and the battle stops the field with a formation of field 12's record
+    /// (FIELD_BATTLE). The footage's first battle is of this kind: a red "!" and one Kobold, in a later room (528.9 s).
+    /// </summary>
+    private void Encounter(FieldScene scene)
+    {
+        var host = scene.Host;
+        var encounters = host.World.Encounters;
+        var record = scene.Room.Room!.Encounters.RecordFor(false)!;
+        Expect(record.Active && record.Stage == 60 && record.Chance == 8, $"field 12's encounters: stage 60, chance 8% ({record.Stage}, {record.Chance})");
+        int checks = encounters.Checks;
+        long sign = -1;
+        (int X, int Z) held = default;
+        for (int frame = 0; frame < 60 * 600 && host.Battle == null; frame++)
+        {
+            host.PadOverride = sign < 0 ? new FieldPad(frame % 118 < 60 ? 12 : 4, false, false) : FieldPad.None;  // west 120 units, east 116, clear of the way out east (record 9)
+            host.Frame();
+            scene.Driver.Advance();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (sign < 0 && encounters.Sign != EncounterSign.None) { sign = host.Frames; held = (host.World.Leader.Position.X, host.World.Leader.Position.Z); }
+            else if (sign >= 0 && host.Battle == null)
+                Expect(!host.HasControl && (host.World.Leader.Position.X, host.World.Leader.Position.Z) == held, "the \"!\" holds the leader");
+        }
+        host.PadOverride = null;
+        var battle = host.Battle ?? throw new InvalidOperationException($"no encounter in field 12 after {encounters.Checks - checks} more checks");
+        var chosen = battle.Random ?? throw new InvalidOperationException("the battle is not a random encounter");
+        Expect(battle.Field == 12 && battle.Stage == 60 && battle.Scripted == null, $"the battle is field 12's, on stage 60 ({battle.Field}, {battle.Stage})");
+        Expect(record.Groups[chosen.Group].Formations[chosen.Slot] == battle.Formation.Number && battle.Formation.Number is >= 50 and <= 52,
+            $"its formation is slot {chosen.Slot} of group {chosen.Group} of field 12's record ({battle.Formation.Number})");
+        Expect(chosen.Sign == (chosen.Group == 1 ? EncounterSign.Cancellable : EncounterSign.Forced),
+            "the sign: group 1 may be cancelled; group 0's level-10 formations may not, at the party's level");
+        long shown = host.Frames - sign, expected = 2 * (chosen.Sign == EncounterSign.Forced ? 2 : EncounterState.CancelFrames);
+        Expect(Math.Abs(shown - expected) <= 1, $"the \"!\" shows {expected / 2} game frames before the battle ({shown} frames at 60 Hz)");
+        string name = scene.GetNode<RetailContent>("/root/RetailContent").EnemyName(battle.Formation.First);
+        Expect(!name.StartsWith("unit ", StringComparison.Ordinal) && battle.Description.Contains($"× {name} (unit {battle.Formation.First})"), $"the stop names the enemies ({name})");
+        long stopped = host.Frames;
+        host.Frame(); host.Frame();
+        Expect(host.Frames == stopped, "the field stops at the battle");
+        GD.Print($"BATTLE_STOP: {battle.Description} (after {encounters.Checks - checks} more checks; the \"!\" {shown} frames at 60 Hz)");
     }
 
     /// <summary>What one room change took, in game frames, and the facing the leader walked out with.</summary>

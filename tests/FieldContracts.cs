@@ -288,6 +288,7 @@ public partial class FieldContracts : Node
             if (entryEnd < 0 && host.Runtime.Status(0) == FlowStatus.Complete) entryEnd = host.Frames;
             if (entryEnd >= 0 && cardGone >= 0 && !cardRuns) break;
         }
+        if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: slot {host.Slot.Index} at frame {host.Frames}: {battle.Description}");
         if (host.Fault != null)
         {
             GD.Print($"FIELD_STOP: slot {host.Slot.Index} at frame {host.Frames}: {host.Fault.Message.Split('\n')[0]}");
@@ -539,6 +540,7 @@ public partial class FieldContracts : Node
                 return faded >= 0 && host.Frames >= faded + Frames(RuinsCapture - RuinsFadeStart);
             }, 90, stopOnFault: true);
             if (host.Fault != null) GD.Print($"FIELD_STOP: {host.Fault.Message}");
+            if (host.Battle is { } battle) GD.Print($"BATTLE_STOP: {battle.Description}");
             await Save(host.Fault == null ? "field_ruins" : "field_stop");
             if (host.Fault == null) Describe(scene);
             if (host.Fault == null)

@@ -311,6 +311,7 @@ public partial class EventContracts : Node
         Rejects(into, EventFault.BadTarget, Code.Start + 10, 0x0C, "a jump into a loop body from outside");
         ActorChecks();
         ScreenSoundSceneChecks();
+        EncounterChecks();
         TaskChecks();
         TailP1Checks();
         TailP3Checks();
