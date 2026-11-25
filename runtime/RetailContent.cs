@@ -62,16 +62,23 @@ public partial class RetailContent : Node
         System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), MenuText.File)));
 
     private StageArchive? _stage;
-    private SoundImage? _titleSound;
+    private SoundImage? _titleSound, _residentSound;
+    private byte[]? _executable;
+
+    /// <summary>The installed WILDARM2.EXE, the game's executable (its tables, and the sound driver that runs in the
+    /// engine's audio sandbox).</summary>
+    public byte[] Executable => _executable ??= System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, StageArchive.Executable));
 
     /// <summary>The installed STGMAP.BIN's numbered entries (rooms and the field's sound), indexed from WILDARM2.EXE.</summary>
-    public StageArchive Stage => _stage ??= StageArchive.Open(System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, StageArchive.Executable)),
-        System.IO.Path.Combine(DiscOne, StageArchive.File));
+    public StageArchive Stage => _stage ??= StageArchive.Open(Executable, System.IO.Path.Combine(DiscOne, StageArchive.File));
 
     /// <summary>The title's sound image (SYS/TIT.BIN): the title theme, its bank and the menu's sound effects.</summary>
     public SoundImage TitleSound => _titleSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, TitleSoundFile)));
 
-    public const string TitleSoundFile = "SYS/TIT.BIN";
+    /// <summary>The resident sound image (SYS/SYSSND.BIN): the sound effects and music the game keeps loaded.</summary>
+    public SoundImage ResidentSound => _residentSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(System.IO.Path.Combine(DiscOne, ResidentSoundFile)));
+
+    public const string TitleSoundFile = "SYS/TIT.BIN", ResidentSoundFile = "SYS/SYSSND.BIN";
 
     private string DiscOne => new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First);
 

@@ -124,29 +124,34 @@ godot-dotnet --headless --path . res://tests/event_contracts.tscn -- --install-r
 
 ## Sound
 
-Music and sound effects are decoded from the installed files as they are needed (`gameplay/sound/`) and rendered on
-the shared engine's SPU, the DSP of `NativePs1AudioSandbox`, without running any game code. The engine's
-`AudioDirector` then plays them.
+Music and sound effects are played by Wild Arms 2's own sound driver, taken from the installed WILDARM2.EXE and run
+live in the shared engine's PlayStation audio sandbox (`NativePs1AudioSandbox`), as Vagrant runs its driver. Only the
+driver's code executes; the sandbox answers its runtime-library calls and its SPU register writes drive the sandbox's
+DSP. The data are the disc's own blocks, decoded from the installed files (`gameplay/sound/`).
 
 - Sound images (`SoundImage`): SYS/TIT.BIN (the title), SYS/SYSSND.BIN (resident sounds), the images of
   BTL/BATLSND.BIN, and the sound entries of STG/STGMAP.BIN. STGMAP.BIN's entries are numbered by a table in
   WILDARM2.EXE (`formats/StageArchive.cs`). An image is a table of block addresses, then banks (`SShd` header and
   PS-ADPCM samples, `SoundBank`) and sequences (`SSsq`, `SoundSequence`), plain or LZSS-compressed in sets of up to
-  four.
-- The field loads two entries (opcode 0x22, set_music_a, set_music_pair). G+0x08 is a music bank with its sequences.
-  G+0x0A is a sound-effect bank whose scripts (`SoundEffect`) play keyed programs.
-- `SoundDriver` turns a sequence or an effect into SPU register writes. These include loops (controller 99) and
-  tempo marks, slowed by the 0.345% the footage shows. `runtime/sound/SoundRenderer.cs` renders them into a looping
-  `AudioStreamWav`.
-- The title plays TIT.BIN's theme once on the title screen. `runtime/sound/FieldSound.cs` is the field host's seam
-  for 0x22, 0x1C (effect number = script of the effect entry) and 0x1D (0x01 play sequence, 0x02 stop, 0x04 fade).
-- Not played yet: modulation, reverb, the IXA XA streams (16 files × 8 channels of 37.8 kHz stereo) and the meaning of
-  the 0x1C option bits.
+  four. Sound-effect banks carry effect scripts (`SoundEffect`).
+- `runtime/sound/SoundDriver.cs` hosts the driver: its entry points (start, bank load, sequence open/start/stop/volume,
+  effect play/stop, tick), the host routines the sandbox answers, and the tick, once per NTSC vertical blank
+  (59.817 Hz) as the game's VSync callback ticks it. The driver counts tempo in 60 Hz ticks, so pieces play 0.3%
+  slower than their tempo marks, as in footage. Its 44.1 kHz stereo goes to an `AudioStreamGenerator`; with the
+  Dummy audio driver it keeps time with the game instead. The driver's SPU transfer is answered by the host (see the
+  class remarks).
+- `runtime/sound/FieldSound.cs` is the game's sound layer for the field host: the resident sounds (SYSSND.BIN), 0x22's
+  loads (G+0x0A effects, G+0x08 music, with the game's RAM and SPU layout), 0x1C (an effect table entry; option 0x04
+  the field effects, none the resident ones, 0x02 stop) and 0x1D (0x001000 and 0x010000 half and full volume, 0x020000
+  stop, otherwise play track (low byte), from the field's music entry with 0x040000 or the resident set without).
+- The title plays TIT.BIN's theme once on the title screen, on the same driver (OPENING.EXE links an identical copy).
+- Not played yet: the IXA XA streams (16 files × 8 channels of 37.8 kHz stereo; 0x1D's 0x080000), the second music
+  of 0x8011A548, 0x1C's option 0x10 table and the title's menu sound effects.
 
 ```sh
-# Every sound image decodes (banks, programs, regions with each sample's ADPCM blocks, effect scripts, sequences); the
-# ruins theme renders on the engine's SPU and loops as in footage; the field seam loads, plays and stops.
-# --render-dir=DIR saves WAVs of the ruins and title themes and some effects; --render=ENTRY:SEQUENCE,... adds pieces.
+# Every sound image decodes (banks, programs, regions with each sample's ADPCM blocks, effect scripts, sequences) and
+# fits where the game places it; the retail driver plays the ruins theme, which loops as in footage; the field seam
+# loads, plays, moves and stops. --render-dir=DIR saves 30 s WAVs of the ruins and title themes.
 godot-dotnet --headless --audio-driver Dummy --path . res://tests/sound_contracts.tscn -- --install-root=/path/to/installation
 ```
 

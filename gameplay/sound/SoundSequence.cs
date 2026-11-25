@@ -41,9 +41,11 @@ public readonly record struct SequenceChannel(int Program, int Volume, int Pan);
 /// controller 99 value 30 the loop end: 248 sequences loop, 28 play once (the jingles). Controllers 7 (volume), 10
 /// (pan), 1 and 2 are the others used.</item>
 /// </list>
-/// <see cref="Seconds"/> follows the tempo marks; footage plays every piece 0.345% slower
-/// (<see cref="SoundDriver.TempoClock"/>): the Withered Ruins theme (STGMAP entry 9, sequence 0) loops every 60.50 s by
-/// the marks and every 60.71 s in footage, the truck theme (entry 251, sequence 0) every 41.14 s and 41.29 s.
+/// <see cref="Seconds"/> follows the tempo marks. Footage plays every piece 0.345% slower: the Withered Ruins theme
+/// (STGMAP entry 9, sequence 0) loops every 60.50 s by the marks and every 60.71 s in footage, the truck theme (entry
+/// 251, sequence 0) every 41.14 s and 41.29 s. The retail driver, which plays the sequences
+/// (<c>runtime/sound/SoundDriver.cs</c>), counts its tempo in 60 Hz ticks and is ticked on the console's slower
+/// vertical blank.
 /// </summary>
 public sealed class SoundSequence
 {
@@ -64,10 +66,13 @@ public sealed class SoundSequence
 
     public bool Loops => LoopEvent >= 0;
 
-    private SoundSequence(int volume, int ticksPerBeat, int tempo, SequenceChannel[] channels, List<SequenceEvent> events, int loopEvent, int loopStart, int loopEnd)
+    /// <summary>The sequence as stored (decompressed), which the sound driver reads in place while it plays.</summary>
+    public byte[] Data { get; }
+
+    private SoundSequence(int volume, int ticksPerBeat, int tempo, SequenceChannel[] channels, List<SequenceEvent> events, int loopEvent, int loopStart, int loopEnd, byte[] data)
     {
         Volume = volume; TicksPerBeat = ticksPerBeat; Tempo = tempo; Channels = channels; Events = events;
-        LoopEvent = loopEvent; LoopStart = loopStart; LoopEnd = loopEnd;
+        LoopEvent = loopEvent; LoopStart = loopStart; LoopEnd = loopEnd; Data = data;
     }
 
     public static bool IsSequence(ReadOnlySpan<byte> data) => data.Length >= 0x110 && data[12] == 'S' && data[13] == 'S' && data[14] == 's' && data[15] == 'q';
@@ -136,7 +141,7 @@ public sealed class SoundSequence
         if (loopEnd >= 0 && loopEvent < 0) { loopEvent = 0; loopStart = 0; }
         if (loopEnd < 0) loopEnd = tick;
         if (events.Count == 0) throw new InvalidDataException("A sequence has no events.");
-        return new SoundSequence(volume, resolution, tempo, channels, events, loopEvent, loopStart, loopEnd);
+        return new SoundSequence(volume, resolution, tempo, channels, events, loopEvent, loopStart, loopEnd, data.ToArray());
     }
 
     /// <summary>Seconds from the start to <paramref name="tick"/>, following the tempo marks before it.</summary>

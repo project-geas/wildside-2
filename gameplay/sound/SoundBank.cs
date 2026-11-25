@@ -89,10 +89,13 @@ public sealed class SoundBank
     /// <summary>The PS-ADPCM sample data, uploaded whole to SPU memory; region addresses are offsets into it.</summary>
     public byte[] Samples { get; }
 
+    /// <summary>The header block as stored (with its alignment), which the sound driver reads in place while it plays.</summary>
+    public byte[] Header { get; }
+
     private SoundBank(Dictionary<int, SoundProgram> programs, Dictionary<int, SoundProgram> effectPrograms, List<SoundEffect> effects,
-        Dictionary<int, byte[]> waves, byte[] samples)
+        Dictionary<int, byte[]> waves, byte[] samples, byte[] header)
     {
-        Programs = programs; EffectPrograms = effectPrograms; Effects = effects; Waves = waves; Samples = samples;
+        Programs = programs; EffectPrograms = effectPrograms; Effects = effects; Waves = waves; Samples = samples; Header = header;
     }
 
     /// <summary>True when the block is a bank header (<c>SShd</c> after its 12-byte head).</summary>
@@ -102,6 +105,7 @@ public sealed class SoundBank
     public static SoundBank Decode(ReadOnlySpan<byte> header, ReadOnlySpan<byte> samples)
     {
         if (!IsHeader(header)) throw new InvalidDataException("A sound bank has no SShd header.");
+        byte[] block = header.ToArray();
         int headerLength = I32(header, 0), sampleLength = I32(header, 4);
         if (headerLength < 0x30 || headerLength > header.Length) throw new InvalidDataException("A sound bank's header is cut short.");
         if (sampleLength <= 0 || sampleLength > samples.Length) throw new InvalidDataException("A sound bank's samples are cut short.");
@@ -140,7 +144,7 @@ public sealed class SoundBank
                 waves[number] = header.Slice(table + offset, 64).ToArray();
             }
         }
-        var bank = new SoundBank(programs, effectPrograms, effects, waves, samples[..sampleLength].ToArray());
+        var bank = new SoundBank(programs, effectPrograms, effects, waves, samples[..sampleLength].ToArray(), block);
         foreach (var program in programs.Values) foreach (var region in program.Regions) if (!region.Noise) bank.SampleBlocks(region.Address);
         foreach (var program in effectPrograms.Values) foreach (var region in program.Regions) if (!region.Noise) bank.SampleBlocks(region.Address);
         return bank;
