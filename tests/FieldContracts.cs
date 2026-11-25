@@ -61,6 +61,8 @@ public partial class FieldContracts : Node
     private const int Tolerance = 2;
 
     private string _capture = "";
+    /// <summary>Each task draw kind the run met, by slot, with the number of 60 Hz frames it was drawn in (counted per draw).</summary>
+    private readonly Dictionary<string, int> _drawFrames = new();
     private int _checks;
 
     public override void _Ready()
@@ -101,6 +103,14 @@ public partial class FieldContracts : Node
         scene.Host.Manual = true;
         scene.Host.SlotEntered += slot => _timeline.Add((scene.Host.Frames, $"slot {slot}", -1, -1));
         scene.Host.BattleRequested += battle => _timeline.Add((scene.Host.Frames, $"battle {battle.Formation}", -1, -1));
+        scene.Host.Framed += () =>
+        {
+            foreach (var draw in scene.Host.World.Overlay.Draws)
+            {
+                string kind = $"slot {scene.Host.Slot.Index} {draw.GetType().Name}";
+                _drawFrames[kind] = _drawFrames.GetValueOrDefault(kind) + 1;
+            }
+        };
         scene.Begin(content.Prologues[(int)Protagonist.Ashley]);
         return scene;
     }
@@ -315,8 +325,24 @@ public partial class FieldContracts : Node
         Expect(host.Fault == null && world.Overlay.FindTask(13) < 0 && host.Runtime.Status(137) != FlowStatus.Idle && host.Messages.Phase == MessagePhase.Open,
             $"an oops ends the watch and starts entry 137, whose narration opens (fault {host.Fault?.Message ?? "none"}, entry 137 {host.Runtime.Status(137)}, window {host.Messages.Phase})");
         GD.Print($"FIELD_OOPS: with the oops state set, the watch starts entry 137 and its lesson window is open at frame {host.Frames}");
+        // Every task draw the opening makes has a renderer (FieldHost.TaskDrawLayer): the truck's shadow and dust in slot
+        // 70, the name card in slot 23.
+        GD.Print($"FIELD_DRAWS: {string.Join(", ", _drawFrames.Select(d => $"{d.Key} ({d.Value}){(FieldHost.TaskDrawLayer.Renders(KindOf(d.Key)) ? "" : " UNDRAWN")}"))}");
+        Expect(_drawFrames.Count > 0 && _drawFrames.Keys.All(k => FieldHost.TaskDrawLayer.Renders(KindOf(k))), "every task draw the opening makes is rendered");
         GD.Print($"FIELD_CONTRACTS_OK: {_checks} checks; slot 70 from its init through the briefing, the name entry and the camp to slot 23's field 7, and field 7's entrance with its name card, timed against the footage; stopped where the player takes control (see FIELD_STOP)");
     }
+
+    /// <summary>A sample draw of a kind named in <see cref="_drawFrames"/>, for <see cref="FieldHost.TaskDrawLayer.Renders"/>.</summary>
+    private static TaskDraw KindOf(string key) => key[(key.LastIndexOf(' ') + 1)..] switch
+    {
+        nameof(OverlayQuad) => new OverlayQuad(default, default, default, default, 0, 0, false),
+        nameof(TaskPrimitive) => new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 0, 0, default, null),
+        nameof(TaskFieldQuad) => new TaskFieldQuad(default, default, default, default, null, TaskQuadDepth.Average, 0),
+        nameof(TaskDustPuff) => new TaskDustPuff(0, 0, 0, 0),
+        _ => new UnknownDraw(),
+    };
+
+    private sealed record UnknownDraw : TaskDraw;
 
     /// <summary>The truck's drive: from its fade-in to its fade-out against the footage's 182.8 s to 201.767 s, within 15 frames.</summary>
     private void CheckDrive()
@@ -399,6 +425,76 @@ public partial class FieldContracts : Node
 
     // ---- capture --------------------------------------------------------------------------------------------------------
 
+    /// <summary>The field screen as drawn after a few rendered frames, in sRGB (converted when the screen renders 2D in HDR).</summary>
+    private async System.Threading.Tasks.Task<Image> Grab(FieldHost host)
+    {
+        for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = host.Screen.GetTexture().GetImage();
+        if (host.Screen.UseHdr2D)
+        {
+            image.Convert(Image.Format.Rgbaf);
+            for (int y = 0; y < image.GetHeight(); y++)
+                for (int x = 0; x < image.GetWidth(); x++) image.SetPixel(x, y, image.GetPixel(x, y).LinearToSrgb());
+        }
+        image.Convert(Image.Format.Rgba8);
+        return image;
+    }
+
+    private async System.Threading.Tasks.Task<Image> SaveScreen(FieldHost host, string name)
+    {
+        var image = await Grab(host);
+        image.SavePng(System.IO.Path.Combine(_capture, name + ".png"));
+        GD.Print($"FIELD_CAPTURE_OK: {System.IO.Path.Combine(_capture, name + ".png")} at frame {host.Frames}");
+        return image;
+    }
+
+    /// <summary>
+    /// Longplay 279.5 s: the Withered Ruins name card fully revealed and holding. The footage's picture there is the 320
+    /// by 240 screen scaled to the whole 686 by 480 frame (its picture reaches both edges); the card's text (pixels with
+    /// every channel above 200 in lines 75..150) spans frame columns 180..504 and lines 212..258, that is screen x
+    /// 84..235 and lines 106..129, and its brightest pixels are white (255, 255, 255 the most common colour).
+    /// </summary>
+    private const double RuinsCardFull = 279.5;
+    private const int CardFootageLeft = 84, CardFootageRight = 235, CardFootageTop = 106, CardFootageBottom = 129;
+
+    /// <summary>
+    /// The name card from pixels: the screen with the task draws and without them (the screen layer hidden for one
+    /// rendered frame, the field not stepped), so the card is the pixels it changed. Its text (every channel above 200)
+    /// must lie where the footage shows it, within 2 screen pixels, and be white there; it adds light (no channel darker).
+    /// </summary>
+    private async System.Threading.Tasks.Task CheckCardPixels(FieldHost host)
+    {
+        var card = host.World.Overlay.NameCard;
+        Expect(host.World.Overlay.FindTask(9) >= 0 && card.Phase == 0 && card.Right >= 225,
+            $"the name card holds fully revealed at longplay {RuinsCardFull} s (phase {card.Phase}, columns {card.Left}..{card.Right})");
+        var with = await SaveScreen(host, "field_ruins_card");
+        host.TaskDraws.Visible = false;
+        var without = await SaveScreen(host, "field_ruins_nocard");
+        host.TaskDraws.Visible = true;
+        int left = int.MaxValue, right = -1, top = int.MaxValue, bottom = -1, changed = 0, darker = 0, white = 0, text = 0;
+        for (int y = 0; y < with.GetHeight(); y++)
+            for (int x = 0; x < with.GetWidth(); x++)
+            {
+                Color a = with.GetPixel(x, y), b = without.GetPixel(x, y);
+                if (a.R8 < b.R8 - 2 || a.G8 < b.G8 - 2 || a.B8 < b.B8 - 2) darker++;
+                if (a.R8 + a.G8 + a.B8 - b.R8 - b.G8 - b.B8 <= 24) continue;
+                changed++;
+                if (Math.Min(a.R8, Math.Min(a.G8, a.B8)) <= 200) continue;
+                text++;
+                if (a.R8 >= 250 && a.G8 >= 250 && a.B8 >= 250) white++;
+                left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+            }
+        // Screen pixels of the 320 by 240 grid (the capture is twice its size).
+        int l = left / 2, r = right / 2, t = top / 2, bt = bottom / 2;
+        GD.Print($"FIELD_RUINS_CARD_PIXELS: the card changes {changed} pixels; its text ({text} pixels, {white} white) spans x {l}..{r}, lines {t}..{bt} "
+            + $"(footage x {CardFootageLeft}..{CardFootageRight}, lines {CardFootageTop}..{CardFootageBottom}); {darker} pixels darker");
+        Expect(text > 1000 && white > text / 4, $"the name card's text is drawn white over the ruins ({text} text pixels, {white} white)");
+        Expect(darker == 0, $"the card is additive: {darker} pixels are darker with it");
+        Expect(Math.Abs(l - CardFootageLeft) <= 2 && Math.Abs(r - CardFootageRight) <= 2 && Math.Abs(t - CardFootageTop) <= 2 && Math.Abs(bt - CardFootageBottom) <= 2,
+            $"the name card's text spans x {l}..{r}, lines {t}..{bt}; the footage shows x {CardFootageLeft}..{CardFootageRight}, lines {CardFootageTop}..{CardFootageBottom}");
+        GD.Print($"FIELD_CAPTURE_CARD_OK: {_checks} checks");
+    }
+
     /// <summary>Prints the room, the camera and every actor's sprite, for comparing a capture with the footage.</summary>
     private static void Describe(FieldScene scene)
     {
@@ -425,14 +521,7 @@ public partial class FieldContracts : Node
             var scene = Start(content);
             var host = scene.Host;
             System.IO.Directory.CreateDirectory(_capture);
-            async System.Threading.Tasks.Task Save(string name)
-            {
-                for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                var image = host.Screen.GetTexture().GetImage();
-                image.Convert(Image.Format.Rgba8);
-                image.SavePng(System.IO.Path.Combine(_capture, name + ".png"));
-                GD.Print($"FIELD_CAPTURE_OK: {System.IO.Path.Combine(_capture, name + ".png")} at frame {host.Frames}");
-            }
+            async System.Threading.Tasks.Task Save(string name) => await SaveScreen(host, name);
             // The footage frame t208 is mid-page: stop once the first page has been fully drawn.
             Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
                 && OffsetOf(host.Slot, host.Messages.Message) == 0x1931, 60);
@@ -452,6 +541,11 @@ public partial class FieldContracts : Node
             if (host.Fault != null) GD.Print($"FIELD_STOP: {host.Fault.Message}");
             await Save(host.Fault == null ? "field_ruins" : "field_stop");
             if (host.Fault == null) Describe(scene);
+            if (host.Fault == null)
+            {
+                Drive(scene, () => host.Frames >= faded + Frames(RuinsCardFull - RuinsFadeStart), 30, stopOnFault: true);
+                await CheckCardPixels(host);
+            }
             GetTree().Quit(0);
         }
         catch (Exception error) { Fail(error.ToString()); }

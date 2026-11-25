@@ -46,7 +46,8 @@ namespace Wol.Games.Wild2.Scenes.Field;
 public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCommand>
 {
     private SubViewport _screen = null!, _view = null!;
-    private Node2D _field = null!, _actorLayer = null!, _draws = null!;
+    private Node2D _field = null!, _actorLayer = null!;
+    private TaskDrawLayer _fieldDraws = null!, _draws = null!;
     private ColorRect _fade = null!;
     private TextureRect _capture = null!;
     private IFieldRoom _room = null!;
@@ -67,6 +68,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// field tint together with the room.
     /// </summary>
     public Node2D ActorLayer => _actorLayer;
+    /// <summary>The screen layer of the task draws (over the field, under the fade); hidden, the field shows without them.</summary>
+    internal TaskDrawLayer TaskDraws => _draws;
     /// <summary>The composed 640 by 480 screen.</summary>
     public SubViewport Screen => _screen;
     public MessageWindow Messages { get; private set; } = null!;
@@ -115,9 +118,11 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _field = new Node2D();
         _screen.AddChild(_field);
         _field.AddChild(new TextureRect { Texture = _view.GetTexture(), Size = new Vector2(640, 480) });
+        _fieldDraws = new TaskDrawLayer(this, projected: true);
+        _field.AddChild(_fieldDraws);
         _actorLayer = new Node2D { Scale = new Vector2(2, 2), TextureFilter = TextureFilterEnum.Nearest };
         _field.AddChild(_actorLayer);
-        _draws = new TaskDrawLayer(this);
+        _draws = new TaskDrawLayer(this, projected: false);
         _screen.AddChild(_draws);
         _fade = new ColorRect { Size = new Vector2(640, 480), Visible = false, Material = new CanvasItemMaterial() };
         _screen.AddChild(_fade);
@@ -240,6 +245,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 _actors.Frame(World, _camera);
             }
             _camera.Frame(World.Camera);
+            _fieldDraws.QueueRedraw();
             _draws.QueueRedraw();
             Framed?.Invoke();
         });

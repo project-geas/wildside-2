@@ -14,6 +14,13 @@ public interface IFieldRoom
     /// <summary>The room loaded, or null before the first field entry.</summary>
     FieldRoom? Room { get; }
 
+    /// <summary>
+    /// The video memory the room loaded (<see cref="FieldRoom.Vram"/>: its texture pages and colour rows) as the GPU
+    /// textures from it, one texel a halfword with the low byte in red and the high byte in green; null before the first
+    /// field entry. The task draws (<see cref="FieldHost"/>'s task layers) sample their textures from it.
+    /// </summary>
+    Godot.Texture2D? Vram { get; }
+
     /// <summary>Opcode 0x0D: loads <see cref="FieldEntry.Field"/>'s room when it is set; otherwise the room stays.</summary>
     void Enter(in FieldEntry entry);
 

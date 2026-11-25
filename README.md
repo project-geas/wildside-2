@@ -207,7 +207,9 @@ slot.
 # needed), the hand-over to slot 23 at field 7 and the ruins' entrance (the fade-in and the name card, timed from the
 # fade), until entry 0 has ended and the field waits for the player's control (FIELD_STOP). --capture=DIR (on a
 # rendering display) saves the first window with the truck, its actors and the camera, the name entry, and the ruins
-# at longplay 278 s.
+# at longplay 278 s, then checks the name card from pixels at 279.5 s: the screen with and without the task draws, the
+# card's white text where the footage shows it (FIELD_RUINS_CARD_PIXELS). Headless, FIELD_DRAWS lists every task draw
+# kind the opening makes; each must have a renderer.
 godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
 ```
@@ -227,6 +229,12 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   as the GPU does (4- and 8-bit colour tables, 15-bit texels, colour 0 transparent, texture times colour / 128, the
   four semi-transparency modes on texels with bit 15), back faces culled. Opaque untextured flat primitives are taken
   for editing markers and not drawn.
+- Task draws are drawn by `FieldHost.TaskDrawLayer` (`scenes/field/FieldHost.Screen.cs`) as the GPU draws the
+  primitives the handlers describe: a field layer under the actor sprites for draws at field points (projected with
+  the field camera: `TaskFieldQuad`, `TaskDustPuff`) and a screen layer over the field and under the fade for picture
+  pixels (`OverlayQuad`, `TaskPrimitive`; the 320 × 224 picture lies 8 lines down the 240-line screen). Textures come
+  from the room's video memory (`IFieldRoom.Vram`) through `TaskDraw.gdshaderinc`; the texel fetch is shared with the
+  room in `runtime/field/Vram.gdshaderinc`. Other kinds are not drawn yet (`TaskDrawLayer.Renders`).
 - `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
   projection distance measured from footage (H = 560 on a 240-line screen).
 
