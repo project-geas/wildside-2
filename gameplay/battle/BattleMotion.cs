@@ -15,7 +15,14 @@ public sealed record BattleNode(int Id, int Piece, int Parent, (short X, short Y
 /// op 0x43 makes the operand node its parent, and an op whose low nibble is 1 sets the node's transform, a triple of
 /// signed 16-bit values for each of its flag bits 0x20 (rotation, 4096ths of a turn), 0x40 (scale, 4096 = 1) and 0x80
 /// (translation), in that order; low nibble 0xA refers back to such triples by their offsets. Only the setup is read
-/// here: the key blocks (a byte size, a command count and a key number, then commands) are not decoded yet.
+/// Key blocks follow, one per key after the setup: a byte size, a command count and the key's number, then commands padded
+/// to 4 bytes: transforms as in the setup, references (low nibble 0xA) as one 16-bit stream offset per flag bit, each
+/// naming a triple elsewhere in the stream, and piece and parent changes. A part may end in 2 bytes of padding. Every one
+/// of the 2,922 motions reads to its end so, with as many blocks as its header's key count less one. A key's rotations
+/// and translations are offsets from the setup's, its scales whole values: taken whole, every key of the Kobold's motions
+/// crouches it far below its setup pose (key 1 of motion 1 puts its body at y −8 where the setup has −33); added to the
+/// setup, its keys stay within a few degrees of the setup pose, as an idle loop does. When a key is shown and for how long
+/// is not established.
 /// </summary>
 /// <remarks>
 /// Established by data inspection: every motion's setup ends exactly at its first key block; in the Kobold's (unit 18)
@@ -39,7 +46,40 @@ public sealed class BattleMotion
     /// <summary>The nodes in the order the stream first names them.</summary>
     public IReadOnlyList<BattleNode> Nodes { get; }
 
-    private BattleMotion(List<BattleNode> nodes) => Nodes = nodes;
+    /// <summary>The key blocks: for each key 1.. the nodes' components it sets (null: unchanged).</summary>
+    private readonly List<Dictionary<int, (short X, short Y, short Z)?[]>> _keys;
+
+    private BattleMotion(List<BattleNode> nodes, List<Dictionary<int, (short X, short Y, short Z)?[]>> keys) { Nodes = nodes; _keys = keys; }
+
+    /// <summary>The keys, the setup (key 0) included.</summary>
+    public int Keys => _keys.Count + 1;
+
+    /// <summary>
+    /// The nodes at key <paramref name="key"/>: each node's rotation and translation are its setup's plus the offsets the
+    /// latest of keys 1 to <paramref name="key"/> that sets them gives, and its scale the latest key's scale (see the
+    /// remarks).
+    /// </summary>
+    public IReadOnlyList<BattleNode> NodesAt(int key)
+    {
+        if (key < 0 || key >= Keys) throw new ArgumentOutOfRangeException(nameof(key), $"A motion of {Keys} keys has no key {key}.");
+        var nodes = new List<BattleNode>(Nodes.Count);
+        foreach (var setup in Nodes)
+        {
+            (short X, short Y, short Z)? rotation = null, scale = null, translation = null;
+            for (int k = 0; k < key; k++)
+                if (_keys[k].TryGetValue(setup.Id, out var set)) { rotation = set[0] ?? rotation; scale = set[1] ?? scale; translation = set[2] ?? translation; }
+            nodes.Add(setup with
+            {
+                Rotation = rotation is { } r ? Sum(setup.Rotation, r) : setup.Rotation,
+                Scale = scale ?? setup.Scale,
+                Translation = translation is { } t ? Sum(setup.Translation, t) : setup.Translation,
+            });
+        }
+        return nodes;
+
+        static (short, short, short) Sum((short X, short Y, short Z) a, (short X, short Y, short Z) b) =>
+            ((short)(a.X + b.X), (short)(a.Y + b.Y), (short)(a.Z + b.Z));
+    }
 
     /// <summary>
     /// Appends <paramref name="unit"/>'s pieces in this motion's first pose to a mesh: each node's piece through its
@@ -47,10 +87,11 @@ public sealed class BattleMotion
     /// (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>), the unit drawn <paramref name="scale"/> times
     /// its size.
     /// </summary>
-    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1)
+    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0)
     {
+        var posed = NodesAt(key);
         var byId = new Dictionary<int, BattleNode>();
-        foreach (var node in Nodes) byId[node.Id] = node;
+        foreach (var node in posed) byId[node.Id] = node;
         var world = new Dictionary<int, (double[] M, double[] T)>();
         (double[] M, double[] T) Place(BattleNode node, int depth)
         {
@@ -68,7 +109,7 @@ public sealed class BattleMotion
             return world[node.Id] = (m, t);
         }
         var turn = Rotate(1, yaw);
-        foreach (var node in Nodes)
+        foreach (var node in posed)
         {
             if (node.Piece < 0) continue;
             if (node.Piece >= unit.Pieces.Count) throw new InvalidDataException($"A battle motion shows piece {node.Piece} of a unit with {unit.Pieces.Count}.");
@@ -149,6 +190,45 @@ public sealed class BattleMotion
             p += size;
         }
         if (p != setupEnd) throw new InvalidDataException("A battle motion's setup does not end where its first key block starts.");
+        var keys = new List<Dictionary<int, (short, short, short)?[]>>();
+        static (short, short, short) Triple(ReadOnlySpan<byte> data, int at)
+        {
+            if (at < 0 || at + 6 > data.Length) throw new InvalidDataException($"A battle motion refers to 0x{at:X}, outside it.");
+            return (BitConverter.ToInt16(data[at..]), BitConverter.ToInt16(data[(at + 2)..]), BitConverter.ToInt16(data[(at + 4)..]));
+        }
+        while (p < stream.Length)
+        {
+            // A part may end in 2 bytes that pad it to a multiple of 4.
+            if (p + 6 > stream.Length) { if (stream.Length - p == 2 && stream.Length % 4 == 0) break; throw new InvalidDataException($"A battle motion's key block at 0x{p:X} runs past its end."); }
+            int size = BitConverter.ToUInt16(stream[p..]), count = BitConverter.ToUInt16(stream[(p + 2)..]);
+            var key = new Dictionary<int, (short, short, short)?[]>();
+            int q = p + 6;
+            for (int i = 0; i < count; i++)
+            {
+                if (q + 4 > stream.Length) throw new InvalidDataException($"A battle motion's key command at 0x{q:X} runs past its end.");
+                int node = stream[q], op = stream[q + 1], low = op & 0x0F, fields = 0;
+                for (int bit = 0x20; bit <= 0x80; bit <<= 1) if ((op & bit) != 0) fields++;
+                int length = low == 1 ? (2 + 6 * fields + 3) & ~3 : low == 0x0A ? (2 + 2 * fields + 3) & ~3 : op is 0x48 or 0x43 ? 4
+                    : throw new InvalidDataException($"A battle motion's key command at 0x{q:X} has op {op:X2}, which is not established.");
+                if (q + length > stream.Length) throw new InvalidDataException($"A battle motion's key command at 0x{q:X} runs past its end.");
+                if (low is 1 or 0x0A)
+                {
+                    if (!key.TryGetValue(node, out var set)) key[node] = set = new (short, short, short)?[3];
+                    int at = q + 2;
+                    for (int field = 0, bit = 0x20; bit <= 0x80; bit <<= 1, field++)
+                    {
+                        if ((op & bit) == 0) continue;
+                        set[field] = low == 1 ? Triple(stream, at) : Triple(stream, BitConverter.ToUInt16(stream[at..]));
+                        at += low == 1 ? 6 : 2;
+                    }
+                }
+                q += length;
+            }
+            if (q != p + size) throw new InvalidDataException($"A battle motion's key block at 0x{p:X} is {q - p} bytes, not {size}.");
+            keys.Add(key);
+            p = q;
+        }
+        if (keys.Count + 1 != BitConverter.ToUInt16(stream)) throw new InvalidDataException($"A battle motion has {keys.Count + 1} keys, not the {BitConverter.ToUInt16(stream)} its header says.");
         var nodes = new List<BattleNode>();
         foreach (int id in order)
         {
@@ -156,7 +236,7 @@ public sealed class BattleMotion
             nodes.Add(new BattleNode(id, pieces.GetValueOrDefault(id, -1), parents.GetValueOrDefault(id),
                 pose[0] ?? (0, 0, 0), pose[1] ?? (4096, 4096, 4096), pose[2] ?? (0, 0, 0)));
         }
-        return new BattleMotion(nodes);
+        return new BattleMotion(nodes, keys);
 
         void Name(int node) { if (!order.Contains(node)) order.Add(node); }
     }
