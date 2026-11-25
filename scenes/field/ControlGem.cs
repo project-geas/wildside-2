@@ -64,9 +64,14 @@ public partial class ControlGem : Node2D
         Visible = false;
     }
 
-    /// <summary>One game frame: shown while <paramref name="control"/> holds, the pulse running from its first step.</summary>
-    public void Frame(bool control)
+    /// <summary>
+    /// One game frame: shown while <paramref name="control"/> holds, the pulse running from its first step; while
+    /// <paramref name="held"/> (an encounter's "!" is up) a shown gem stays and its pulse stops where it is (footage
+    /// longplay 528.9–529.7 s: the gem holds its brightness through the "!" and goes when the battle takes the screen).
+    /// </summary>
+    public void Frame(bool control, bool held = false)
     {
+        if (held && _step >= 0) return;
         int step = !control ? -1 : _step < 0 ? FirstStep : (_step + 1) % (2 * Rise);
         if (step == _step) return;
         _step = step;
