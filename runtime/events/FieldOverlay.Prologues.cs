@@ -278,4 +278,119 @@ public sealed partial class FieldOverlay
         world.Variables[0] = 0;
         return false;
     }
+
+    /// <summary>Slot 70's task 9 (0xf50659e254ed60a7): the camera's focus target sinks by 4 field units (1024 in 24.8) a frame; the
+    /// task runs on. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot70.focus_sink", 0xf50659e254ed60a7ul)]
+    internal bool Slot70FocusSink(FieldWorld world, int record)
+    {
+        world.Camera.FocusTarget.Y -= 1024;
+        return true;
+    }
+
+    /// <summary>Slot 70's tilt speed (0x8014F068, starts 0), which only <see cref="Slot70Tilt"/> uses.</summary>
+    public int Slot70TiltSpeed;
+
+    /// <summary>
+    /// Slot 70's task 12 (0x1f8156e4b5d738df): actor 24's model tips forward (x rotation) by the tilt speed each frame; the speed
+    /// grows by 1 on frames whose <see cref="FieldWorld.HandlerPhase"/> is not 0, up to 24. Once the rotation reaches 891
+    /// the task clears var[0] and ends. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot70.tilt", 0x1f8156e4b5d738dful)]
+    internal bool Slot70Tilt(FieldWorld world, int record)
+    {
+        var actor = world.Actor(24);
+        actor.RotationX += (short)Slot70TiltSpeed;
+        if (Slot70TiltSpeed < 24 && world.HandlerPhase != 0) Slot70TiltSpeed++;
+        if (actor.RotationX < 891) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Slot 70's object handler 3 (0xf62810d6b803c7cd), run for an object of the actor table (<see cref="RunObjects"/>, the
+    /// <paramref name="record"/> is the object's table index): objects 18..23 keep to actor 17 at (x, z) offsets (72, 24),
+    /// (72, -24), (-8, 24), (-8, -24), (-32, 24), (-32, -24) field units, any other at (0, 0), and 14 units above it; when
+    /// actor 17 stands at x 2304 exactly the x is 384 plus the offset instead. The object's model x and y rotation
+    /// become 0 and its z rotation turns by 256 a frame. Established from the handler's code (the user's allowed last
+    /// resort).
+    /// </summary>
+    [FieldTaskHandler("slot70.follow_17", 0xf62810d6b803c7cdul)]
+    internal bool Slot70Follow17(FieldWorld world, int record)
+    {
+        var self = world.Actors[record];
+        var leader = world.Actor(17).Position;
+        var (dx, dz) = self.Id switch
+        {
+            18 => (72, 24), 19 => (72, -24), 20 => (-8, 24), 21 => (-8, -24), 22 => (-32, 24), 23 => (-32, -24),
+            _ => (0, 0),
+        };
+        int x = leader.X / 256 == 2304 ? (dx << 8) + (384 << 8) : leader.X + (dx << 8);
+        self.Position.Set(x, leader.Y - 3584, leader.Z + (dz << 8));
+        self.RotationX = 0; self.RotationY = 0;
+        self.RotationZ += 256;
+        return true;
+    }
+
+    /// <summary>Slot 70's colour actor (0x80150078): set with task 13 by the slot's launcher at 0x80148110 (task, actor),
+    /// which no reached script calls.</summary>
+    public int Slot70ColourActor;
+
+    /// <summary>
+    /// Slot 70's task 13 (0x882df773bafceabd): the colour actor's model colour bytes (motion player +0x1D..+0x1F,
+    /// <see cref="FieldActor.ModelRed"/>…) each rise by 2 a frame, and actor 1's too while the colour actor is 13; once
+    /// the colour actor's red passes 128 the task clears var[0] and ends. Established from the handler's code (the user's
+    /// allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot70.brighten", 0x882df773bafceabdul)]
+    internal bool Slot70Brighten(FieldWorld world, int record)
+    {
+        static void Brighten(FieldActor actor) { actor.ModelRed += 2; actor.ModelGreen += 2; actor.ModelBlue += 2; }
+        var actor = world.Actor(Slot70ColourActor);
+        Brighten(actor);
+        if (Slot70ColourActor == 13) Brighten(world.Actor(1));
+        if (actor.ModelRed < 129) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>Slot 70's task 14 (0x53d7ce3126c4e00a): every frame the whole picture loses (0, 16, 16) (a flat quad blended by
+    /// subtraction, draw mode 0xE1000240): a red cast. The task runs on. Established from the handler's code (the user's
+    /// allowed last resort).</summary>
+    [FieldTaskHandler("slot70.red_cast", 0x53d7ce3126c4e00aul)]
+    internal bool Slot70RedCast(FieldWorld world, int record)
+    {
+        var cyan = new ScreenColor(0, 16, 16);
+        Draws.Add(new ScreenColourQuad(new(0, 0, cyan), new(320, 0, cyan), new(0, 224, cyan), new(320, 224, cyan), ScreenBlend.Subtract));
+        return true;
+    }
+
+    /// <summary>Slot 23's two counters of its ring object (0x80151134 and 0x80151138), which only <see cref="Slot23RingObject"/> uses.</summary>
+    public int Slot23RingWord, Slot23RingRadius;
+
+    /// <summary>
+    /// Slot 23's object handler 15 (0x3f94ad7fe8aca74a), run for an object of the actor table (<paramref name="record"/> is its
+    /// index): while the leader stands in contact with an actor of the object's id (<see cref="FieldWorld.LeaderWord20"/>,
+    /// 1-based), its two counters rise by 2 and 3; every frame both fall by 1, then are kept to 20..40 and 0..16. They
+    /// become the ring's <see cref="ActorRing.Word2E"/> and <see cref="ActorRing.Radius"/>. The object's model x and z
+    /// scale take the low half of <see cref="RingCurtainGrowth"/> and its y scale 4096 more than the high half.
+    /// Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.ring_object", 0x3f94ad7fe8aca74aul)]
+    internal bool Slot23RingObject(FieldWorld world, int record)
+    {
+        var self = world.Actors[record];
+        int touched = world.LeaderWord20;
+        if (touched > 0 && touched <= world.Actors.Count && world.Actors[touched - 1].Id == self.Id)
+        {
+            Slot23RingWord += 2; Slot23RingRadius += 3;
+        }
+        Slot23RingWord = Math.Clamp(Slot23RingWord - 1, 20, 40);
+        Slot23RingRadius = Math.Clamp(Slot23RingRadius - 1, 0, 16);
+        Ring.Radius = Slot23RingRadius;
+        Ring.Word2E = (short)Slot23RingWord;
+        self.ScaleX = self.ScaleZ = (short)RingCurtainGrowth;
+        self.ScaleY = (short)((RingCurtainGrowth >> 16) + 4096);
+        return true;
+    }
 }
