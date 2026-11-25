@@ -43,6 +43,10 @@ public sealed class BattleUnit
     public int Hp { get; private init; }
     public int MaxHp { get; private init; }
     public string Name { get; private init; } = "";
+    /// <summary>The record's rewards for beating the unit: EXP at +0x30 and Gella at +0x34 (the Kobold's 4 and 16 are
+    /// the footage's "Got 4 EXP" and "Acquired 16 Gella", longplay 558 s; the party's are 0).</summary>
+    public int Exp { get; private init; }
+    public int Gella { get; private init; }
     public IReadOnlyList<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads { get; }
     public IReadOnlyList<BattleUnitPiece> Pieces { get; }
 
@@ -66,7 +70,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella };
     }
 
     /// <summary>
@@ -82,7 +86,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -116,6 +120,7 @@ public sealed class BattleUnit
         return new BattleUnit(unit, uploads, pieces)
         {
             Hp = BitConverter.ToInt32(record[0x0C..]), MaxHp = BitConverter.ToInt32(record[0x10..]),
+            Exp = BitConverter.ToInt32(record[0x30..]), Gella = BitConverter.ToInt32(record[0x34..]),
             Name = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]).TrimEnd(),
         };
     }
