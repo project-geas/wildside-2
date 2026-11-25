@@ -73,7 +73,7 @@ public partial class BattleScreen : Control
         int slot = 0;
         void Add(int id, int x, int z, int yaw)
         {
-            var unit = BattleUnit.Decode(content.Battle, id).InSlot(slot++);
+            var unit = BattleUnit.Decode(content.Battle, id).OwnArtOnly().InSlot(slot++);
             foreach (var (ux, uy, width, height, pixels) in unit.Uploads) vram.Upload(ux, uy, width, height, pixels);
             _units.Add((unit, BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(id), MotionPart)), x, z, yaw));
         }
