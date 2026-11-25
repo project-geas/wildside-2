@@ -19,11 +19,21 @@ public sealed record BattleNode(int Id, int Piece, int Parent, (short X, short Y
 /// <remarks>
 /// Established by data inspection: with these sizes 2,917 of the units' 2,922 motion streams end exactly at their
 /// part's end; in the Kobold's (unit 18) the 0x48 operands 5..19 name each of its 15 model pieces once, and its pieces
-/// placed by the first transforms make one body. The rotation order is not established; X, then Y, then Z is used.
+/// placed by the first transforms make one body. Its angles turn the other way from the right-handed rotations Pose
+/// builds: with them negated the Kobold stands upright with its ears up as the footage shows it (longplay 536.5 s), and
+/// leans on its face without. The order is not established (X·Y·Z and Z·Y·X look alike on the Kobold and Ashley); X·Y·Z
+/// is used. In battle units stand about twice their model's size against the stage (<see cref="BattleScale"/>).
 /// </remarks>
 public sealed class BattleMotion
 {
     public const int HeaderSize = 8, PieceBase = 5;
+
+    /// <summary>
+    /// How many times its model's size a unit stands on a battle stage, measured on the footage's first battle (longplay
+    /// 536.5 s, stage 60 from its best-fitting camera): Ashley and the Kobold placed where the footage has them match its
+    /// heights at 2 (1.5 is clearly short, 2.5 clearly tall). Not found in the data.
+    /// </summary>
+    public const double BattleScale = 2;
 
     /// <summary>The nodes in the order the stream first names them.</summary>
     public IReadOnlyList<BattleNode> Nodes { get; }
@@ -33,9 +43,10 @@ public sealed class BattleMotion
     /// <summary>
     /// Appends <paramref name="unit"/>'s pieces in this motion's first pose to a mesh: each node's piece through its
     /// transform and its parents', turned by <paramref name="yaw"/> (4096ths of a turn) and moved to
-    /// (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>).
+    /// (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>), the unit drawn <paramref name="scale"/> times
+    /// its size.
     /// </summary>
-    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives)
+    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1)
     {
         var byId = new Dictionary<int, BattleNode>();
         foreach (var node in Nodes) byId[node.Id] = node;
@@ -43,7 +54,8 @@ public sealed class BattleMotion
         (double[] M, double[] T) Place(BattleNode node, int depth)
         {
             if (world.TryGetValue(node.Id, out var placed)) return placed;
-            var m = Multiply(Multiply(Rotate(0, node.Rotation.X), Rotate(1, node.Rotation.Y)), Rotate(2, node.Rotation.Z));
+            // The stream's angles turn the other way from these matrices (see the remarks).
+            var m = Multiply(Multiply(Rotate(0, -node.Rotation.X), Rotate(1, -node.Rotation.Y)), Rotate(2, -node.Rotation.Z));
             m = Multiply(m, Scale(node.Scale.X / 4096.0, node.Scale.Y / 4096.0, node.Scale.Z / 4096.0));
             double[] t = [node.Translation.X, node.Translation.Y, node.Translation.Z];
             if (node.Parent != 0 && node.Parent != node.Id && depth < 64 && byId.TryGetValue(node.Parent, out var parent))
@@ -65,6 +77,7 @@ public sealed class BattleMotion
             foreach (var v in piece.Vertices)
             {
                 var p = Apply(turn, Add(Apply(m, [v.X, v.Y, v.Z]), t));
+                p = [p[0] * scale, p[1] * scale, p[2] * scale];
                 vertices.Add(new Field.RoomVertex((short)Math.Round(p[0] + x), (short)Math.Round(p[1] + y), (short)Math.Round(p[2] + z), 0));
             }
             foreach (var primitive in piece.Primitives) primitives.Add(primitive.Shifted(first));

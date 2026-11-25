@@ -163,7 +163,7 @@ public partial class FieldRoomContracts : Node
                 var unit = Wol.Games.Wild2.Battle.BattleUnit.Decode(content.Battle, u[0]).InSlot(slot);
                 foreach (var (x, y, width, height, pixels) in unit.Uploads) vram.Upload(x, y, width, height, pixels);
                 var motion = Wol.Games.Wild2.Battle.BattleMotion.Decode(content.Battle.Part(Wol.Games.Wild2.Battle.BattleUnit.Entry(u[0]), 1));
-                motion.Pose(unit, u[1], u[2], u[3], u[4], vertices, primitives);
+                motion.Pose(unit, u[1], u[2], u[3], u[4], vertices, primitives, u.Length > 5 ? u[5] / 100.0 : Wol.Games.Wild2.Battle.BattleMotion.BattleScale);
             }
         Stage().Show(vram, vertices, primitives);
         Shots(new float[] { 0, 0, 0 });
