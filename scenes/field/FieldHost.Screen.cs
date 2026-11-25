@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Runtime.Field;
 using Wol.Games.Wild2.Events;
 
 namespace Wol.Games.Wild2.Scenes.Field;
@@ -100,13 +102,42 @@ public partial class FieldHost
     }
 
     /// <summary>
-    /// The layer the frame's task draws (<see cref="FieldOverlay.Draws"/>) are drawn on, over the field and under the fade.
-    /// Flat primitives are drawn here; quads, glows, sprites and objects need the field's texture pages and the camera's
-    /// projection, which no node supplies yet, and are counted in <see cref="Undrawn"/>.
+    /// A layer of the frame's task draws (<see cref="FieldOverlay.Draws"/>), drawn as the PlayStation GPU draws the
+    /// primitives the retail handlers build, at twice the 320 by 240 grid. The field layer (<see cref="Projected"/>)
+    /// lies in the field under the actor sprites, shifted and tinted with the room, and draws the draws placed at field
+    /// points, projected with the field camera; the screen layer lies over the field and under the fade, shifted by the
+    /// display offset, and draws the draws placed in picture pixels. Textures are sampled from the room's video memory
+    /// (<see cref="IFieldRoom.Vram"/>) with the primitive's texture page and colour table, through
+    /// TaskDraw.gdshaderinc; the colour modulates the texels (128 neutral) and semi-transparent primitives blend by
+    /// their rule. Draws are drawn in the order the handlers made them, not in ordering-table order. Kinds neither layer
+    /// draws (<see cref="Renders"/>) are counted in <see cref="Undrawn"/> by the screen layer.
     /// </summary>
-    private sealed partial class TaskDrawLayer(FieldHost host) : Node2D
+    internal sealed partial class TaskDrawLayer(FieldHost host, bool projected) : Node2D
     {
-        public int Undrawn;
+        /// <summary>
+        /// The first line of the 320 by 224 field picture on the 240-line screen: it is centred, 8 lines down. The field
+        /// camera's projection centre is line 120 (112 + 8), and the Withered Ruins name card's text (texture rows 10..32
+        /// drawn from picture line 88) shows on screen lines 106..129 of the footage (longplay 279.5 s).
+        /// </summary>
+        public const int PictureTop = 8;
+        private const string ShaderInclude = "res://scenes/field/TaskDraw.gdshaderinc";
+
+        /// <summary>True for the field layer, which draws field-point draws; false for the screen layer.</summary>
+        public bool Projected => projected;
+        /// <summary>Draws of this frame no layer has a renderer for (screen layer only).</summary>
+        public int Undrawn { get; private set; }
+
+        /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or TaskFieldQuad or TaskDustPuff;
+
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff : draw is OverlayQuad or TaskPrimitive;
+
+        /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
+        private static readonly Shader?[] Shaders = new Shader?[5];
+        private readonly Dictionary<(int Pass, ushort Page, ushort Clut, bool Textured, bool Semi), ShaderMaterial> _materials = new();
+        private readonly List<Rid> _items = new();
+        private Texture2D? _vram;
+        private int _used;
 
         public override void _Ready()
         {
@@ -114,17 +145,144 @@ public partial class FieldHost
             TextureFilter = TextureFilterEnum.Nearest;
         }
 
+        public override void _ExitTree()
+        {
+            foreach (var item in _items) RenderingServer.FreeRid(item);
+            _items.Clear();
+        }
+
         public override void _Draw()
         {
-            if (host.World == null) return;
-            Undrawn = 0;
-            foreach (var draw in host.World.Overlay.Draws)
+            _used = 0;
+            if (host.World != null)
             {
-                if (draw is not TaskPrimitive primitive) { Undrawn++; continue; }
-                var colour = new Color(primitive.Colour.Red / 255f, primitive.Colour.Green / 255f, primitive.Colour.Blue / 255f, primitive.Blend == ScreenBlend.Average ? 0.5f : 1f);
-                if (primitive.Kind == TaskPrimitiveKind.Rectangle) DrawRect(new Rect2(primitive.X0, primitive.Y0, primitive.X1, primitive.Y1), colour);
-                else DrawLine(new Vector2(primitive.X0, primitive.Y0), new Vector2(primitive.X1, primitive.Y1), colour, 1);
+                if (host._room?.Vram != _vram)
+                {
+                    _vram = host._room?.Vram;
+                    foreach (var material in _materials.Values) material.SetShaderParameter("vram", _vram!);
+                }
+                if (!projected) Undrawn = 0;
+                foreach (var draw in host.World.Overlay.Draws)
+                {
+                    if (!projected && !Renders(draw)) Undrawn++;
+                    if (Placed(draw, projected)) DrawTask(draw);
+                }
+            }
+            for (int i = _used; i < _items.Count; i++) RenderingServer.CanvasItemClear(_items[i]);
+        }
+
+        private void DrawTask(TaskDraw draw)
+        {
+            switch (draw)
+            {
+                case OverlayQuad quad:
+                {
+                    Vector2 At(OverlayVertex v) => new(v.X, v.Y + PictureTop);
+                    Color Lit(OverlayVertex v) => quad.Gouraud ? Colour(v.Red, v.Green, v.Blue) : Colour(quad.A.Red, quad.A.Green, quad.A.Blue);
+                    Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)],
+                        [new(quad.A.U, quad.A.V), new(quad.B.U, quad.B.V), new(quad.C.U, quad.C.V), new(quad.D.U, quad.D.V)],
+                        quad.TexturePage, quad.Clut, textured: true, semi: true);
+                    break;
+                }
+                case TaskPrimitive primitive:
+                {
+                    var colour = Colour(primitive.Colour.Red, primitive.Colour.Green, primitive.Colour.Blue);
+                    ushort page = (ushort)((int)(primitive.Blend ?? 0) << 5);
+                    if (primitive.Kind == TaskPrimitiveKind.Rectangle)
+                    {
+                        float x0 = primitive.X0, y0 = primitive.Y0 + PictureTop, x1 = x0 + primitive.X1, y1 = y0 + primitive.Y1;
+                        Quad([new(x0, y0), new(x1, y0), new(x0, y1), new(x1, y1)], [colour, colour, colour, colour], null, page, 0, false, primitive.Blend != null);
+                    }
+                    else
+                    {
+                        // A one-pixel line as the quad it covers.
+                        var from = new Vector2(primitive.X0, primitive.Y0 + PictureTop);
+                        var to = new Vector2(primitive.X1, primitive.Y1 + PictureTop);
+                        var across = (to - from).Orthogonal().Normalized() * 0.5f;
+                        Quad([from - across, to - across, from + across, to + across], [colour, colour, colour, colour], null, page, 0, false, primitive.Blend != null);
+                    }
+                    break;
+                }
+                case TaskFieldQuad quad:
+                {
+                    var corners = new[] { quad.V0, quad.V1, quad.V2, quad.V3 };
+                    var points = new Vector2[4];
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (host._camera.Project(corners[k].Point.X << 8, corners[k].Point.Y << 8, corners[k].Point.Z << 8) is not { } p) return;
+                        points[k] = p;
+                    }
+                    var colours = Array.ConvertAll(corners, c => Colour(c.Colour.Red, c.Colour.Green, c.Colour.Blue));
+                    Quad(points, colours, null, (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null);
+                    break;
+                }
+                case TaskDustPuff puff:
+                {
+                    if (host._camera.Project(puff.X << 8, puff.Y << 8, puff.Z << 8) is not { } centre) return;
+                    // 0xC000 / depth pixels, where the camera gives H / depth pixels a unit. Retail adds 0 or 1 at random; 0 here.
+                    float projection = (host._camera as FieldCameraRig)?.ProjectionDistance ?? FieldCameraRig.DefaultProjectionDistance;
+                    float size = MathF.Floor(0xC000 * host._camera.ScaleAt(puff.X << 8, puff.Y << 8, puff.Z << 8) / projection);
+                    if (size <= 0) return;
+                    int v = 4096 - puff.Life;
+                    var colour = Colour((byte)(3 * v / 128), (byte)(v / 64), (byte)(v / 64));
+                    var a = centre - new Vector2(size / 2, size / 2);
+                    Quad([a, a + new Vector2(size, 0), a + new Vector2(0, size), a + new Vector2(size, size)], [colour, colour, colour, colour],
+                        [new(0, 72), new(32, 72), new(0, 104), new(32, 104)], DustPage, DustClut, true, true);
+                    break;
+                }
             }
         }
+
+        /// <summary>The dust puff's texture page (47: page x 15, y 0, 4-bit, blend rule 1) and colour table (0x7A83).</summary>
+        private const ushort DustPage = 47, DustClut = 0x7A83;
+
+        private static Color Colour(byte red, byte green, byte blue) => new(red / 255f, green / 255f, blue / 255f);
+
+        /// <summary>
+        /// One GPU quadrilateral (corners in the GPU's order: 0-1 one edge, 2-3 the opposite, triangles 0-1-2 and
+        /// 1-3-2) with the raw page word (blend rule in bits 5–6, depth in bits 7–8) and colour table word. A
+        /// semi-transparent textured quad takes an opaque pass (its texels without bit 15) and a blend pass; an untextured
+        /// one only the pass its transparency says.
+        /// </summary>
+        private void Quad(Vector2[] points, Color[] colours, Vector2[]? uvs, ushort page, ushort clut, bool textured, bool semi)
+        {
+            int rule = page >> 5 & 3;
+            if (textured || !semi) Pass(0, points, colours, uvs, page, clut, textured, semi);
+            if (semi) Pass(1 + rule, points, colours, uvs, page, clut, textured, semi);
+        }
+
+        private static readonly int[] Triangles = [0, 1, 2, 1, 3, 2];
+
+        private void Pass(int pass, Vector2[] points, Color[] colours, Vector2[]? uvs, ushort page, ushort clut, bool textured, bool semi)
+        {
+            var key = (pass, textured ? page : (ushort)0, textured ? clut : (ushort)0, textured, semi);
+            if (!_materials.TryGetValue(key, out var material))
+            {
+                material = new ShaderMaterial { Shader = ShaderOf(pass) };
+                material.SetShaderParameter("vram", _vram!);
+                material.SetShaderParameter("source", new Vector4I((page & 0xF) * 64, (page >> 4 & 1) * 256, (clut & 0x3F) * 16, clut >> 6 & 0x1FF));
+                material.SetShaderParameter("depth", textured ? Math.Min(page >> 7 & 3, 2) : -1);
+                material.SetShaderParameter("semi_transparent", semi);
+                _materials[key] = material;
+            }
+            if (_used == _items.Count)
+            {
+                var created = RenderingServer.CanvasItemCreate();
+                RenderingServer.CanvasItemSetParent(created, GetCanvasItem());
+                _items.Add(created);
+            }
+            var item = _items[_used];
+            RenderingServer.CanvasItemClear(item);
+            RenderingServer.CanvasItemSetDrawIndex(item, _used);
+            RenderingServer.CanvasItemSetMaterial(item, material.GetRid());
+            RenderingServer.CanvasItemAddTriangleArray(item, Triangles, points, colours, uvs ?? new Vector2[4]);
+            _used++;
+        }
+
+        private static Shader ShaderOf(int pass) => Shaders[pass] ??= new Shader
+        {
+            Code = "shader_type canvas_item;\nrender_mode " + pass switch { 0 or 1 => "blend_mix", 3 => "blend_sub", _ => "blend_add" } + ";\n"
+                + (pass == 0 ? "" : $"#define BLEND_PASS\n#define BLEND_MODE {pass - 1}\n") + $"#include \"{ShaderInclude}\"\n",
+        };
     }
 }

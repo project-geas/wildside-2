@@ -31,6 +31,9 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// <summary>The room shown, or null.</summary>
     public FieldRoom? Room { get; private set; }
 
+    /// <summary>The room's video memory as a texture (see <see cref="IFieldRoom.Vram"/>), shared by the room's materials.</summary>
+    public Texture2D? Vram { get; private set; }
+
     /// <summary>
     /// The field host's room seam (opcode 0x0D): a field number loads and shows that field's room; an entry without one
     /// keeps the room. The host places the leader and hands the room to the actors.
@@ -66,8 +69,8 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         _instance?.QueueFree();
         _instance = null;
         Room = room;
+        var vram = Vram = VramTexture(room.Vram);
         if (room.Mesh is not { } mesh) return;
-        var vram = VramTexture(room.Vram);
         // Surface 0 is opaque; surfaces 1..4 hold the semi-transparent texels of blend modes 0..3.
         var surfaces = new Surface[5];
         for (int i = 0; i < surfaces.Length; i++) surfaces[i] = new Surface();
@@ -89,7 +92,6 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         AddChild(_instance);
     }
 
-    /// <summary>The room's video memory as a texture: one texel a halfword, low byte in red and high byte in green.</summary>
     /// <summary>
     /// Whether a primitive is taken for an editing marker and not drawn: opaque, untextured and flat (codes 0x20 and
     /// 0x28). They carry pure editor colours ((255, 0, 0) in 560 rooms, (200, 200, 200), (0, 0, 255), (64, 0, 128),
@@ -99,6 +101,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// </summary>
     public static bool IsMarker(RoomPrimitive primitive) => !primitive.Textured && !primitive.Gouraud && !primitive.SemiTransparent;
 
+    /// <summary>The room's video memory as a texture: one texel a halfword, low byte in red and high byte in green.</summary>
     private static ImageTexture VramTexture(FieldVram vram) =>
         ImageTexture.CreateFromImage(Image.CreateFromData(FieldVram.Width, FieldVram.Height, false, Image.Format.Rg8, vram.ToBytes()));
 
