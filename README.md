@@ -87,8 +87,9 @@ The compiler lives in `runtime/events/` because the flow types ship in the Godot
   each record's handler, identified by the fingerprint of its code and bound with `[FieldTaskHandler]` on a
   `FieldOverlay` method next to its launcher and the state they share: `FieldOverlay.ActorTasks.cs`, `.CameraTasks.cs`,
   `.DisplayTasks.cs`, `.Effects.cs`, `.Launchers.cs` (the shared launchers and their per-task-id words) and
-  `.Slots00-29.cs` to `.Slots90-119.cs` (slot-specific state, in slot order). A running handler with no behaviour is a
-  fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints. The rest of each
+  `.Slots00-29.cs` to `.Slots90-119.cs` (slot-specific state, in slot order). After the tasks, every active object of
+  the actor table whose record's +0x08 has bit 0x40 runs the handler its low four bits select, with its table index
+  (`FieldOverlay.RunObjects`; slot 23's gates are handler 5). A running handler with no behaviour is a fault. `--task-handlers=FILE` on the gate writes every slot's handler table with fingerprints. The rest of each
   16-byte record is `FieldOverlay.RecordWords`, the only model of a record's halfwords. Words a launcher passes to its
   handler outside the record are typed `FieldOverlay` members next to them (per task id where one launcher fingerprint
   serves several pairs: `TaskValue`, `TaskLatch`, …). Slot globals are named by retail address in the doc comments, and
@@ -298,10 +299,19 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
   measured on the footage (Withered Ruins, 276–316 s). Scripted dashes (player.dash, player.dash_forward) run without
   control and clear the dash mode when they end. The leader shows its running group (26) while dashing.
 - Collision: the executable's thirteen probes ahead (at the step's length, 16 and 8 units, 0°, ±45°, ±90°) on the
-  room's ground with a 32-unit reach. A step goes on when the probes along its direction find ground less than 32
-  below; at a wall it slides 45° to the side that passes, or stops; a drop (32 or more, the footage's first "oops" at
-  field 13's platform) stops it without sliding and holds `FieldWorld.LeaderOops`, with the facing in
-  `FieldWorld.FieldWord5E`. Actors with a box size (`FieldActor.BoxSizeX/Z`) block.
+  room's ground with a 32-unit reach, each with its face's height, attribute and tilt, and its decision over them
+  (read as the user's allowed last resort; the rules are in `LeaderMovement`'s remarks): ground within 8 units on a
+  face tilted 45° or less is level; the leader steps onto the probe ahead when it is level and the 16-unit probes beside
+  it are not too high, else slides 45° to the one level side, else stops at a wall; ground ahead more than 8 below is an
+  edge. Actors with a box size (`FieldActor.BoxSizeX/Z`) block.
+- Edges and falls (`FieldWorld.LeaderState`, the field-state block's +0x5C..+0x6D): walking into an edge stops the
+  leader in the "oops" state (its sound, the leaning pose, sequences 61..65 of Ashley's set); held towards the edge it
+  stays, Cross jumps (an 8-frame crouch, then a leap of 8 units a frame forward while the fall speed, growing 2 a frame
+  to 16, is under 8, onto the ground below, 7 frames landed), anything else lets go. Dashing into an edge jumps without
+  the "oops" once the ledge lesson has set flag 1015. A pit whose floor is an untextured face (attribute 0x4000, field
+  12's) is a fall out of the room: the leader falls on flailing, the screen darkens from the fall's 15th frame, and once
+  half dark the room restarts with flag 966 (slot 23's init then runs entry 8, the fall into field 13), as the footage
+  shows at 436.8–437.8 s.
 - Scripted input: the leader's step list (opcode 0x1B on actor 0) is its input under the same rules, not a move of
   its own: each item's low nibble is a field direction, and bit 4 turns the leader without walking (slot 23's ledge
   lesson pushes Ashley against the edge through its narration, then walks her 16 frames back and turns her round).
@@ -324,9 +334,11 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 ```sh
 # The Withered Ruins along the longplay's route from 4:38, by the pad: fields 7, 11, 7, 10, 30, 7 (the walkway), 31, 7,
 # 30, 10, 7, 12, 16 and 12, each room change checked against the footage (the way out, the field and entry point, the
-# camera, the actors, the music, the transition's 8/21/8 frames). It stops at field 12's pit (ROUTE_STOP: falling is
-# not implemented), with no encounter on the way, then walks field 12 until its first random encounter stops the field
-# (BATTLE_STOP). In field 31 the flames' rate is checked and the chest is opened as the footage does (ROUTE_CHEST_OK:
+# camera, the actors, the music, the transition's 8/21/8 frames), with no encounter on the way. Then the fall into field
+# 12's pit and field 13 (ROUTE_FALL: the darkening, the restart, entry 8's drop onto field 13), the fallen Musketeer's
+# scene (ROUTE_SCENE 68: its windows, the thrown knife, the switch and the rising gate), the ledge's "oops" lesson and a
+# jump down (ROUTE_LEDGE, ROUTE_JUMP), field 14's chest, field 13 again and field 15, walked until its first random
+# encounter stops the field (BATTLE_STOP). In field 31 the flames' rate is checked and the chest is opened as the footage does (ROUTE_CHEST_OK:
 # the item, its flag, the open model, the gem gone during the event). --capture=DIR (rendering display) saves each room
 # as it is entered and checks field 31's flames, chest and gem from pixels against the footage (ROUTE_OBJECT_PIXELS_OK).
 godot-dotnet --headless --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation

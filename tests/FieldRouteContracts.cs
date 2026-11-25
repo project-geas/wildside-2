@@ -127,7 +127,9 @@ public partial class FieldRouteContracts : Node
             Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
             await Fall(scene, () => battle);
             await WakeUp(scene);
-            GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13");
+            await LedgeAndGate(scene, () => battle);
+            ChestAndOnward(scene, () => battle);
+            GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13, its wake-up scene, the ledge, fields 14 and 13 again, and the first random battle (BATTLE_STOP)");
             GetTree().Quit(0);
         }
         catch (Exception error)
@@ -305,49 +307,6 @@ public partial class FieldRouteContracts : Node
     }
 
     /// <summary>
-    /// The random encounters where the route stops (field 12, stage 60): the leader walks the hall's north end west and
-    /// east by the pad until a check finds an encounter. The "!" holds the leader, its battle starts two game frames later
-    /// (red, forced) or thirty (white, cancellable), and the battle stops the field with a formation of field 12's record
-    /// (FIELD_BATTLE). The footage's first battle is of this kind: a red "!" and one Kobold, in a later room (528.9 s).
-    /// </summary>
-    private void Encounter(FieldScene scene)
-    {
-        var host = scene.Host;
-        var encounters = host.World.Encounters;
-        var record = scene.Room.Room!.Encounters.RecordFor(false)!;
-        Expect(record.Active && record.Stage == 60 && record.Chance == 8, $"field 12's encounters: stage 60, chance 8% ({record.Stage}, {record.Chance})");
-        int checks = encounters.Checks;
-        long sign = -1;
-        (int X, int Z) held = default;
-        for (int frame = 0; frame < 60 * 600 && host.Battle == null; frame++)
-        {
-            host.PadOverride = sign < 0 ? new FieldPad(frame % 118 < 60 ? 12 : 4, false, false) : FieldPad.None;  // west 120 units, east 116, clear of the way out east (record 9)
-            host.Frame();
-            scene.Driver.Advance();
-            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
-            if (sign < 0 && encounters.Sign != EncounterSign.None) { sign = host.Frames; held = (host.World.Leader.Position.X, host.World.Leader.Position.Z); }
-            else if (sign >= 0 && host.Battle == null)
-                Expect(!host.HasControl && (host.World.Leader.Position.X, host.World.Leader.Position.Z) == held, "the \"!\" holds the leader");
-        }
-        host.PadOverride = null;
-        var battle = host.Battle ?? throw new InvalidOperationException($"no encounter in field 12 after {encounters.Checks - checks} more checks");
-        var chosen = battle.Random ?? throw new InvalidOperationException("the battle is not a random encounter");
-        Expect(battle.Field == 12 && battle.Stage == 60 && battle.Scripted == null, $"the battle is field 12's, on stage 60 ({battle.Field}, {battle.Stage})");
-        Expect(record.Groups[chosen.Group].Formations[chosen.Slot] == battle.Formation.Number && battle.Formation.Number is >= 50 and <= 52,
-            $"its formation is slot {chosen.Slot} of group {chosen.Group} of field 12's record ({battle.Formation.Number})");
-        Expect(chosen.Sign == (chosen.Group == 1 ? EncounterSign.Cancellable : EncounterSign.Forced),
-            "the sign: group 1 may be cancelled; group 0's level-10 formations may not, at the party's level");
-        long shown = host.Frames - sign, expected = 2 * (chosen.Sign == EncounterSign.Forced ? 2 : EncounterState.CancelFrames);
-        Expect(Math.Abs(shown - expected) <= 1, $"the \"!\" shows {expected / 2} game frames before the battle ({shown} frames at 60 Hz)");
-        string name = scene.GetNode<RetailContent>("/root/RetailContent").EnemyName(battle.Formation.First);
-        Expect(!name.StartsWith("unit ", StringComparison.Ordinal) && battle.Description.Contains($"× {name} (unit {battle.Formation.First})"), $"the stop names the enemies ({name})");
-        long stopped = host.Frames;
-        host.Frame(); host.Frame();
-        Expect(host.Frames == stopped, "the field stops at the battle");
-        GD.Print($"BATTLE_STOP: {battle.Description} (after {encounters.Checks - checks} more checks; the \"!\" {shown} frames at 60 Hz)");
-    }
-
-    /// <summary>
     /// Field 13's fallen Musketeer (record 68, entry 68; footage 440.3–492 s): the leader walks up to him by the pad and
     /// presses Cross, and the scene runs with every window answered a second after it waits. The footage's windows open
     /// at 443.2 ("Hey. Wake up!"), 447.7, 456.9, 461.5, 465.2 ("Whoa!!"), 474.4 ("Hey rookie"), 482.6 (the knife) and
@@ -518,6 +477,165 @@ public partial class FieldRouteContracts : Node
                 $"the gem's colours at its peak are the footage's ({string.Join(", ", top)} / {string.Join(", ", bottom)})");
         await Save(host, "route_06_field31_gem_peak");
         GD.Print("ROUTE_OBJECT_PIXELS_OK: the flames, the chest and the gem of field 31 match the footage at 363.9 s and 364.7 s");
+    }
+
+    /// <summary>
+    /// Field 13 after the wake-up scene, as the footage plays it (longplay 492–513 s): the leader walks down the screen to
+    /// the middle platform's edge and stops in the "oops" state, which starts the lesson (entry 137; footage: the
+    /// leader leans over the edge at 493.7 s, the box opens at 494.5 s); every window answered, the lesson walks her
+    /// back. Then she walks to the edge again and Cross jumps her down: the crouch, the leap and the landing on the
+    /// floor 32 below. Then the way out behind the opened gate (record 13, field 13's touch area at (96, 0, 176)).
+    /// </summary>
+    private async System.Threading.Tasks.Task LedgeAndGate(FieldScene scene, Func<BattleRequest?> battle)
+    {
+        var host = scene.Host;
+        var world = host.World;
+        var state = world.LeaderState;
+        long started = host.Frames, oopsAt = -1, lessonAt = -1;
+        (int Sequence, bool Mirrored)? pose = null;
+        host.PadOverride = new FieldPad(8, false, false);
+        for (int i = 0; i < 60 * 20 && lessonAt < 0; i++)
+        {
+            host.Frame();
+            scene.Driver.Advance();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } stop) throw new InvalidOperationException($"BATTLE_STOP: {stop.Description}");
+            if (oopsAt < 0 && state.Oops != 0) { oopsAt = host.Frames; host.PadOverride = FieldPad.None; }
+            if (oopsAt >= 0 && pose == null && scene.Actors.Showing(world.Leader) is { } showing) pose = showing;
+            if (oopsAt >= 0 && host.Messages.Phase != MessagePhase.Closed) lessonAt = host.Frames;
+        }
+        host.PadOverride = null;
+        GD.Print($"ROUTE_LEDGE: walking down the screen the leader stops at the edge in the oops state after {(oopsAt - started) / 2} game frames, " +
+            $"pose {pose}, at ({world.Leader.Position.X >> 8}, {world.Leader.Position.Y >> 8}, {world.Leader.Position.Z >> 8}); the lesson starts {(lessonAt - oopsAt) / 2} game frames later");
+        Expect(oopsAt >= 0 && lessonAt >= 0, "walking off the platform's edge, the leader goes into the oops state and the lesson starts");
+        Expect(pose is { Sequence: >= FieldActors.LeaderOops and < FieldActors.LeaderOops + 5 }, $"the leader leans over the edge in the oops pose (her set's 61..65; {pose})");
+        FieldControlContracts.Converse(host, 0);
+        Expect(host.HasControl && world.Flags[1015] != 0, "after the lesson the player has control and flag 1015 is set");
+        // To the edge again, then Cross.
+        long edge = -1, leapt = -1, landed = -1, crouch = -1;
+        int top = world.Leader.Position.Y >> 8;
+        for (int i = 0; i < 60 * 20 && (landed < 0 || state.Air != 0); i++)
+        {
+            host.PadOverride = state.Oops != 0 && state.OopsCounter > 1 ? new FieldPad(-1, false, true) : state.Air != 0 ? FieldPad.None : new FieldPad(8, false, false);
+            host.Frame(); host.Frame();
+            scene.Driver.Advance();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } stop) throw new InvalidOperationException($"BATTLE_STOP: {stop.Description}");
+            if (edge < 0 && state.Oops != 0) edge = host.Frames;
+            if (crouch < 0 && state.Air != 0 && state.AirCounter < LeaderMovement.WindUpFrames) crouch = host.Frames;
+            if (leapt < 0 && state.Air == LeaderMovement.Airborne && state.AirCounter > LeaderMovement.WindUpFrames) leapt = host.Frames;
+            if (landed < 0 && state.Air == LeaderMovement.Landed) landed = host.Frames;
+        }
+        host.PadOverride = null;
+        int floor = world.Leader.Position.Y >> 8;
+        GD.Print($"ROUTE_JUMP: Cross at the edge: crouch {(leapt - crouch) / 2} game frames, in the air {(landed - leapt) / 2}, landed on y {floor} (from {top}); control {host.HasControl}");
+        Expect(crouch >= 0 && leapt - crouch == 2 * LeaderMovement.WindUpFrames && landed > leapt && floor == top + 32, "Cross in the oops state jumps down: an 8-frame crouch, the leap, the landing 32 below");
+        await Save(host, "route_jumped_down");
+        var exit = scene.Room.Room!.Markers.First(marker => marker.Record == 13);
+        var request = battle();
+        var change = WalkTo(scene, exit, 13, ref request);
+        GD.Print($"ROUTE_ROOM: field 13 -> {scene.Room.Room!.Index} by record 13 (footage 513.8 s, through the gate the knife opened): walked {change.Walked} game frames, " +
+            $"darkened {change.Darken}, black {change.Black}, brightened {change.Brighten}; leader at ({world.Leader.Position.X >> 8}, {world.Leader.Position.Y >> 8}, {world.Leader.Position.Z >> 8})");
+        await Save(host, $"route_field{scene.Room.Room!.Index}");
+    }
+
+    /// <summary>
+    /// Field 14 to the first battle (longplay 512.8–531.4 s): the round room behind field 13's gate holds a chest the
+    /// footage's leader walks up to and opens ("Heal Berry acquired.", 514.6 s); back in field 13 (517.7 s) she climbs to
+    /// its upper way out (record 15) and enters the next room (524.8 s), where the first random encounter's red "!"
+    /// shows at 528.9 s and the battle begins at 531.4 s (one Kobold). The route walks the same rooms by the pad and
+    /// then walks the last room until an encounter's battle stops the field (BATTLE_STOP); the encounter's draws are the
+    /// game's own (deterministic) random numbers, so where it falls depends on the steps walked, not on luck.
+    /// </summary>
+    private void ChestAndOnward(FieldScene scene, Func<BattleRequest?> battle)
+    {
+        var host = scene.Host;
+        var world = host.World;
+        var room = scene.Room.Room!;
+        Expect(room.Index == 14, $"field 13's gate leads to field 14 ({room.Index})");
+        var chest = room.Markers.First(m => m.Record < host.Slot.Records.Length && host.Slot.Records[m.Record] is { Kind: 0x80, StateFlag: >= 952 and <= 959 });
+        var record = host.Slot.Records[chest.Record];
+        int item = record.Value, before = world.ItemCounts[item];
+        var target = new RoomMarker(chest.X, chest.Y, (short)(chest.Z - 32), -1);
+        var path = Path(scene, target, -1);
+        int next = 0;
+        for (int frame = 0; frame < 600; frame++)
+        {
+            var at = world.Leader.Position;
+            int lx = at.X >> 8, lz = at.Z >> 8;
+            if (Math.Abs(lx - target.X) <= 2 && Math.Abs(lz - target.Z) <= 2) break;
+            while (next < path.Count - 1 && Math.Abs(path[next].X - lx) <= 4 && Math.Abs(path[next].Z - lz) <= 4) next++;
+            var (tx, tz) = path[next];
+            double angle = Math.Atan2(tx - lx, tz - lz) * 16 / Math.Tau;
+            FieldControlContracts.Walk(host, new FieldPad(((int)Math.Round(angle / 2) * 2 + 16) & 15, false, false), 1);
+        }
+        FieldControlContracts.Walk(host, new FieldPad(0, false, false), 1);
+        FieldControlContracts.Walk(host, new FieldPad(-1, false, true), 1);
+        Expect(host.LastTalk is var (talked, _) && talked == chest.Record, $"Cross facing field 14's chest examines record {chest.Record} ({host.LastTalk})");
+        var shown = FieldControlContracts.Converse(host, 0);
+        GD.Print($"ROUTE_CHEST 14: record {chest.Record} (flag {record.StateFlag}, item 0x{item:x2}): {string.Join(" || ", shown.Select(s => FieldControlContracts.Plain(s.Message)))}");
+        Expect(world.ItemCounts[item] == before + 1 && world.Flags[record.StateFlag] != 0 && shown.Any(s => FieldControlContracts.Plain(s.Message).Contains("acquired.")),
+            $"field 14's chest gives its item (0x{item:x2}, the footage's Heal Berry) and sets its flag {record.StateFlag}");
+        // Back to field 13 and up to its upper way out.
+        var exits = room.Markers.Where(m => m.Record < host.Slot.Records.Length && host.Slot.Records[m.Record].Trigger == EventTrigger.Touch).ToList();
+        GD.Print($"ROUTE_EXITS 14: {string.Join(", ", exits)}");
+        var back = exits.First();
+        // The footage meets no encounter on the way back through field 13 (517.7–523.6 s); the route does not rest on
+        // this game's random numbers matching retail's there: it sets flag 1107, the game's own "no encounters in the room
+        // entered", for the return to field 13, and clears it before the room after (the footage's first battle).
+        world.Flags[FieldWorld.EncountersOffFlag] = 1;
+        var request = battle();
+        var change = WalkTo(scene, back, back.Record, ref request);
+        GD.Print($"ROUTE_ROOM: field 14 -> {scene.Room.Room!.Index} by record {back.Record} (footage 516.5 s): walked {change.Walked} game frames, darkened {change.Darken}, black {change.Black}, brightened {change.Brighten}");
+        Expect(scene.Room.Room!.Index == 13, "the round room's way out leads back to field 13");
+        world.Flags[FieldWorld.EncountersOffFlag] = 0;
+        var upper = scene.Room.Room!.Markers.First(m => m.Record == 15);
+        change = WalkTo(scene, upper, 15, ref request);
+        var leader = world.Leader.Position;
+        GD.Print($"ROUTE_ROOM: field 13 -> {scene.Room.Room!.Index} by record 15 (footage 523.6 s): walked {change.Walked} game frames, darkened {change.Darken}, black {change.Black}, brightened {change.Brighten}; leader at ({leader.X >> 8}, {leader.Y >> 8}, {leader.Z >> 8})");
+        Expect(host.HasControl && host.Battle == null, $"the player has control in field {scene.Room.Room!.Index}");
+        FirstBattle(scene);
+    }
+
+    /// <summary>
+    /// The route's end: the leader walks the room it reached back and forth by the pad until a random encounter's battle
+    /// stops the field. The "!" holds the leader, the battle starts two game frames later (red, forced) or thirty
+    /// (white, cancellable), and stops the field (FIELD_BATTLE). The footage's first battle: a red "!" (528.9 s), one
+    /// Kobold (531.4 s).
+    /// </summary>
+    private void FirstBattle(FieldScene scene)
+    {
+        var host = scene.Host;
+        var encounters = host.World.Encounters;
+        int checks = encounters.Checks;
+        long sign = -1, walked = 0;
+        (int X, int Z) held = default;
+        var room = scene.Room.Room!;
+        // Back and forth along the way the leader came in, clear of the room's ways out.
+        int from = host.World.Leader.Facing.Direction;
+        for (int frame = 0; frame < 60 * 600 && host.Battle == null; frame++)
+        {
+            bool turned = frame % 80 >= 40;
+            host.PadOverride = sign < 0 ? new FieldPad(turned ? (from + 8) & 15 : from, false, false) : FieldPad.None;
+            if (frame % 80 >= 36 && frame % 80 < 40 || frame % 80 >= 76) host.PadOverride = sign < 0 ? FieldPad.None : host.PadOverride;
+            host.Frame();
+            scene.Driver.Advance();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (scene.Room.Room!.Index != room.Index) throw new InvalidOperationException($"the walk left field {room.Index} for {scene.Room.Room.Index}");
+            if (sign < 0 && host.HasControl) walked++;
+            if (sign < 0 && encounters.Sign != EncounterSign.None) { sign = host.Frames; held = (host.World.Leader.Position.X, host.World.Leader.Position.Z); }
+            else if (sign >= 0 && host.Battle == null)
+                Expect(!host.HasControl && (host.World.Leader.Position.X, host.World.Leader.Position.Z) == held, "the \"!\" holds the leader");
+        }
+        host.PadOverride = null;
+        var battle = host.Battle ?? throw new InvalidOperationException($"no encounter in field {room.Index} after {encounters.Checks - checks} more checks");
+        var chosen = battle.Random ?? throw new InvalidOperationException("the battle is not a random encounter");
+        long shown = host.Frames - sign, expected = 2 * (chosen.Sign == EncounterSign.Forced ? 2 : EncounterState.CancelFrames);
+        Expect(battle.Field == room.Index && Math.Abs(shown - expected) <= 1, $"the battle is field {room.Index}'s and the \"!\" shows {expected / 2} game frames first ({battle.Field}, {shown} frames at 60 Hz)");
+        long stopped = host.Frames;
+        host.Frame(); host.Frame();
+        Expect(host.Frames == stopped, "the field stops at the battle");
+        GD.Print($"BATTLE_STOP: {battle.Description} (field {room.Index}, after {walked / 2} game frames of walking and {encounters.Checks - checks} more checks; the \"!\" {shown} frames at 60 Hz; footage: field after field 13's upper way out, a red \"!\" at 528.9 s, one Kobold)");
     }
 
     /// <summary>What one room change took, in game frames, and the facing the leader walked out with.</summary>

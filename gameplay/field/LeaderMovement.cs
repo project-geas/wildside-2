@@ -387,7 +387,13 @@ public sealed class LeaderMovement
         {
             if (state.OopsCounter == 0) { state.OopsCounter = 1; return; }
             state.OopsCounter++;
-            if (pad.Confirm) { StartLeap(state.OopsFacing, crouch: true, 0); return; }
+            if (pad.Confirm)
+            {
+                // The crouch's first frame is this one: the executable's air handler runs after the "oops" one.
+                StartLeap(state.OopsFacing, crouch: true, 0);
+                state.AirCounter = 1;
+                return;
+            }
             if (pad.Direction >= 0)
             {
                 int held = FieldDirection(pad.Direction, yaw);

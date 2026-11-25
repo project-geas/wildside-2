@@ -111,6 +111,12 @@ public partial class FieldHost
         {
             // Control starts: the leader's facing is the movement's, and the areas it stands in do not fire.
             if (leader.Facing.Kind == ActorFacingKind.Direction) Movement.Facing = leader.Facing.Direction;
+            // Scripts' moves leave the leader at their own height: slot 23's wake-up scene walks Ashley to y -16 on
+            // field 13's platform, whose floor is at -32. She stands on the ground within reach when control starts
+            // (inferred: in the footage she walks on from there, 492 s; the executable's handling was not read).
+            if (_room.Room?.Collision?.Ground(leader.Position.X >> 8, leader.Position.Y >> 8, leader.Position.Z >> 8, RoomCollision.MoveReach) is int ground
+                && Math.Abs(ground - (leader.Position.Y >> 8)) <= RoomCollision.MoveReach)
+                leader.Position.Y = ground << 8;
             _inside.Clear();
             foreach (var (record, x, y, z) in Areas(EventTrigger.Touch)) if (InArea(x, y, z)) _inside.Add(record);
         }

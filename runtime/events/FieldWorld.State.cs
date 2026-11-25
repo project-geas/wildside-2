@@ -411,13 +411,17 @@ public sealed partial class FieldWorld
 
     /// <summary>
     /// The flag a flag index names: -1 and -2 are the running record's +0x00 and +0x02 flags
-    /// (<see cref="EventRecord.StateFlag"/>, <see cref="EventRecord.HideFlag"/>) where it has them; every other index,
-    /// and -1, -2 without such a record, names itself. See <see cref="EventRecord"/> for the evidence (the chests).
+    /// (<see cref="EventRecord.StateFlag"/>, <see cref="EventRecord.HideFlag"/>); a record whose word is -1 has no such
+    /// flag (null: it reads 0 and a write is dropped); every other index, and -1, -2 without a running record, names
+    /// itself. See <see cref="EventRecord"/> for the evidence (the chests). That a record's -1 names no flag follows from
+    /// the chests: every chest's +0x02 is -1 and the chest routine sets <c>flag[-2]</c> after giving its item (slot 23
+    /// +0x00D6A), yet the footage's second chest (field 14, longplay 514.6 s, after field 31's at 365.5 s) still gives
+    /// its Heal Berry, which a flag shared through -1 would have marked empty.
     /// </summary>
-    public int FlagIndex(int index) => index switch
+    public int? FlagIndex(int index) => index switch
     {
-        -1 when RunningRecord is { StateFlag: >= 0 } record => record.StateFlag,
-        -2 when RunningRecord is { HideFlag: >= 0 } record => record.HideFlag,
+        -1 when RunningRecord is { } record => record.StateFlag >= 0 ? record.StateFlag : null,
+        -2 when RunningRecord is { } record => record.HideFlag >= 0 ? record.HideFlag : null,
         _ => index,
     };
 
