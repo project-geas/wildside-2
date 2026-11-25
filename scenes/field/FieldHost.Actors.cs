@@ -25,6 +25,8 @@ public sealed class FieldStepRun(ActorStepList list)
     public int Item;
     public int TicksLeft;
     public ActorMoveStep? Moving;
+    /// <summary>The moving item the last tick ran (null when none did): for the leader, the input its control frame takes.</summary>
+    public ActorMoveStep? Ran;
     public bool StopAtEnd;
 }
 
@@ -146,11 +148,14 @@ public partial class FieldHost
     private bool Step(FieldActor actor, FieldStepRun run)
     {
         int instant = 0;
+        run.Ran = null;
         while (true)
         {
             if (run.Moving is { } moving)
             {
-                Walk(actor, moving);
+                // The leader's moving items are its input, which the control frame runs (ListedInput).
+                run.Ran = moving;
+                if (!ReferenceEquals(actor, World.Leader)) Walk(actor, moving);
                 if (--run.TicksLeft <= 0) run.Moving = null;
                 return true;
             }
@@ -173,7 +178,7 @@ public partial class FieldHost
                 case ActorMoveStep move:
                     if (move.FacingMask == 0xF && move.Motion is { } motion)
                         _actors.PlayMotion(actor, new ActorMotion(ActorMotionKind.Motion, motion.Bank * 1000 + motion.Sequence), motion.Mode);
-                    else if (move.FacingMask != 0) actor.Facing = ActorFacing.FromMask(move.FacingMask);
+                    else if (move.FacingMask != 0 && !ReferenceEquals(actor, World.Leader)) actor.Facing = ActorFacing.FromMask(move.FacingMask);
                     run.Moving = move;
                     run.TicksLeft = Math.Max(1, move.Ticks);
                     break;
