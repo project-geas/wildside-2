@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using System.Linq;
 using Wol.Games.Wild2.Runtime;
 using Wol.Games.Wild2.Scenes.Field;
 using Wol.Games.Wild2.Scenes.Title;
@@ -38,8 +39,9 @@ public partial class TitleContracts : Node
 
     private TitleSequence NewTitle()
     {
+        // Under the root, as the game's scene manager places it, so the field it hands off to lands there too.
         var title = GD.Load<PackedScene>("res://scenes/title/title.tscn").Instantiate<TitleSequence>();
-        AddChild(title);
+        GetTree().Root.AddChild(title);
         return title;
     }
 
@@ -56,6 +58,18 @@ public partial class TitleContracts : Node
     private void Expect(bool condition, string what)
     {
         if (!condition) throw new InvalidOperationException(what);
+    }
+
+    /// <summary>The brightest channel value (0..255) in the window's picture (what the player sees, not the field's own
+    /// picture: a field that renders but is not shown fails).</summary>
+    private int Brightest()
+    {
+        var image = GetViewport().GetTexture().GetImage();
+        image.Convert(Image.Format.Rgba8);
+        var data = image.GetData();
+        int brightest = 0;
+        for (int i = 0; i < data.Length; i += 4) brightest = Math.Max(brightest, Math.Max(data[i], Math.Max(data[i + 1], data[i + 2])));
+        return brightest;
     }
 
     private void Capture(string name)
@@ -221,6 +235,13 @@ public partial class TitleContracts : Node
                 yield return 30;
                 Expect(landed.Host.Fault == null, $"slot 70 runs in the field host: {landed.Host.Fault?.Message}");
                 Capture("15_field_ashley");
+                // The prologue runs on its own clock as in the game (the field check reaches the first window at frame
+                // 1476): the picture must show something by then, not stay black.
+                for (int wait = 0; wait < 1500 && landed.Host.Fault == null; wait += 100) yield return 100;
+                GD.Print($"TITLE_FIELD_SHOWN: brightest {Brightest()} in the window at field frame {landed.Host.Frames}");
+                Capture("16_field_ashley_later");
+                Expect(landed.Host.Fault == null, $"slot 70 keeps running in the field host: {landed.Host.Fault?.Message}");
+                Expect(Brightest() >= 40, $"Ashley's prologue shows a picture after 1500 frames (brightest {Brightest()}, frame {landed.Host.Frames}, slot {landed.Host.Slot?.Index})");
             }
             landed!.QueueFree();
         }

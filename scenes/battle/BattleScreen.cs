@@ -54,7 +54,7 @@ public partial class BattleScreen : Control
     /// <paramref name="enemies"/>.</summary>
     public void Begin(RetailContent content, int stage, IReadOnlyList<int> party, IReadOnlyList<int> enemies)
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
         // The 3D picture fills the window at its own resolution (see Resize); the camera keeps the original screen's
         // height, so a wider window sees more of the stage at the sides.

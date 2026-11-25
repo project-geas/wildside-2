@@ -34,7 +34,7 @@ public partial class FieldScene : Control
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _content = GetNode<RetailContent>("/root/RetailContent");
         _art = new WindowArt(_content.Title, _content.MenuSkin);
         Host = new FieldHost();

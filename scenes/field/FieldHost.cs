@@ -113,7 +113,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
 
     public override void _Ready()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
         // The picture is rendered at the output's resolution (Layout) and fills the host whatever its aspect ratio.
         _screen = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
