@@ -70,7 +70,7 @@ public partial class FieldControlContracts : Node
             int x0 = leader.Position.X, z0 = leader.Position.Z;
             Walk(host, new FieldPad(4, false, false), 10);
             int walked = (leader.Position.X - x0) >> 8;
-            GD.Print($"CONTROL_WALK: 10 game frames right moved {walked} units (footage: 9 px a frame, 4 units); z {(leader.Position.Z - z0) >> 8}");
+            GD.Print($"CONTROL_WALK: 10 game frames right moved {walked} units (footage: 9 px a frame of 686 columns, half the dash); z {(leader.Position.Z - z0) >> 8}");
             Expect(walked == 40 && leader.Position.Z == z0, $"walking right moves 4 units a game frame ({walked} in 10)");
             Expect(world.Camera.FocusApplied.X == leader.Position.X && world.Camera.FocusApplied.Z == leader.Position.Z, "the camera's focus is the leader");
             Expect(leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 4 }, $"the leader faces right ({leader.Facing})");
