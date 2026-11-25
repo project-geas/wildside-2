@@ -109,6 +109,15 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// <summary>The objects drawn now (<see cref="ShowObjects"/>).</summary>
     public IReadOnlyCollection<RoomObject> Objects => _objects.Keys;
 
+    /// <summary>Whether the objects' models are drawn (true); checks hide them to find their pixels.</summary>
+    public bool ObjectsVisible
+    {
+        get => _objectsVisible;
+        set { _objectsVisible = value; foreach (var shown in _objects.Values) shown.Visible = value; }
+    }
+
+    private bool _objectsVisible = true;
+
     /// <summary>
     /// Draws the room's objects: each object's model (<see cref="FieldRoom.Models"/>, the first object of the model)
     /// at its marker, in field units from the model's foot point, unrotated, drawn as the room's mesh is. Field 31's
@@ -129,7 +138,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
                 var vertices = System.Array.ConvertAll(room.Models.Vertices(shown.Model), v => new RoomVertex(v.X, v.Y, v.Z, v.W));
                 _models[shown.Model] = model = Build(vertices, room.Models.Primitives(shown.Model));
             }
-            var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = Place(shown.X, shown.Y, shown.Z) };
+            var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = Place(shown.X, shown.Y, shown.Z), Visible = _objectsVisible };
             AddChild(instance);
             _objects[shown] = instance;
         }
