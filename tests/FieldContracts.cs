@@ -267,7 +267,7 @@ public partial class FieldContracts : Node
     /// Slot 23's entry 0 at field 7, from the hand-over: the oops lesson's watch starts (flag 1015 is clear), the
     /// fade-in from black, the area's name card and the fade's removal, timed against the footage from the fade's
     /// start; then entry 0 has ended and no event runs, and the field waits for the player (the leader's movement and
-    /// talk, which the field does not run yet): FIELD_STOP.
+    /// talk, which tests/field_control_contracts.tscn drives): FIELD_STOP.
     /// </summary>
     private void CheckRuinsEntrance(FieldScene scene)
     {
@@ -316,7 +316,7 @@ public partial class FieldContracts : Node
         Expect(world.Overlay.FindTask(13) >= 0 && host.Waits.Count == 0, "the oops watch runs and nothing waits");
         GD.Print($"FIELD_STOP: slot 23 at frame {host.Frames}: entry 0 ended at frame {entryEnd} (+0x0231D) after the name card; no event runs "
             + $"(programs not ended: [{string.Join(", ", running)}]; tasks [{string.Join(", ", tasks)}]); the field waits for the player's control "
-            + "(leader movement and talk; footage 278.2 s), which the field does not run yet.");
+            + "(leader movement and talk; footage 278.2 s); the pad drives it from here (field_control_contracts).");
 
         // The watch's path, with the leader's "oops" state set by hand as the movement code would at a ledge: it requests
         // entry 137, the lesson, which opens its narration window (slot 23 +0x01FBA).

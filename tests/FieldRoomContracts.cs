@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Installation;
@@ -59,7 +60,8 @@ public partial class FieldRoomContracts : Node
         var clock = Stopwatch.StartNew();
         using var map = StageMap.Open(disc);
         var badModels = new List<string>();
-        int rooms = 0, models = 0, meshes = 0, primitives = 0, vertices = 0, unloaded = 0;
+        int rooms = 0, models = 0, meshes = 0, primitives = 0, vertices = 0, unloaded = 0, markers = 0, starts = 0, grounded = 0;
+        var ungrounded = new List<string>();
         var unloadedRooms = new List<int>();
         for (int field = 0; field < map.Count; field++)
         {
@@ -81,8 +83,17 @@ public partial class FieldRoomContracts : Node
                 }
                 catch (System.IO.InvalidDataException exception) { badModels.Add($"{field}/{model} ({room.Models.Objects(model)} objects): {exception.Message}"); }
             }
+            markers += room.Markers.Count;
             if (room.Mesh is not { } mesh) continue;
             meshes++;
+            // Every start point stands on the room's collision: the ground under it lies within the movement reach.
+            var (sx, sy, sz) = room.Header.StartPoint;
+            if ((sx, sy, sz) != (0, 0, 0))
+            {
+                starts++;
+                if (room.Collision!.Ground(sx, sy, sz, RoomCollision.MoveReach) is int ground && Math.Abs(ground - sy) <= RoomCollision.MoveReach) grounded++;
+                else ungrounded.Add($"{field} ({sx}, {sy}, {sz})");
+            }
             primitives += mesh.Primitives.Count;
             vertices += mesh.Vertices.Count;
             var pages = new Dictionary<(int, int), bool>();
@@ -99,6 +110,8 @@ public partial class FieldRoomContracts : Node
         GD.Print($"fields {map.Count}, rooms {rooms}, models {models}, meshes {meshes}, primitives {primitives}, vertices {vertices}; " +
             $"rooms drawing a page they do not load: {unloaded} ({string.Join(", ", unloadedRooms)}); {clock.ElapsedMilliseconds} ms");
         GD.Print($"models whose first object does not decode: {badModels.Count}: {string.Join("; ", badModels.GetRange(0, Math.Min(12, badModels.Count)))}");
+        GD.Print($"markers {markers}; start points on the ground: {grounded} of {starts}; not: {string.Join(", ", ungrounded.GetRange(0, Math.Min(12, ungrounded.Count)))}");
+        Expect(starts == 106 && grounded >= 104, "the rooms' start points (header +0x08) stand on their collision's ground (104 of 106: fields 12 and 434 not)");
         Expect(badModels.Count == 8, "only the eight 65-object models do not decode as primitives");
         Expect(map.Count == 1483, $"the field table has 1483 fields, not {map.Count}");
         Expect(rooms == 1179, $"STGMAP.BIN holds 1179 rooms, not {rooms}");
@@ -106,6 +119,9 @@ public partial class FieldRoomContracts : Node
         Expect(unloaded <= 3, "every other room loads the pages it draws");
         var ruins = map.Room(7);
         Expect(ruins.Header.Unknown12 == 2048 && ruins.Header.Unknown10 == 512 && ruins.Mesh!.Primitives.Count == 1246, "the Withered Ruins entrance header and mesh");
+        Expect(ruins.Markers.Count(m => m.Record is >= 60 and <= 63) == 4 && ruins.Markers.Count(m => m.Record == 112) == 6, "the ruins' markers: the four Musketeers and the six brazier flames");
+        Expect(ruins.Collision!.Ground(288, -16, 96, RoomCollision.MoveReach) == -16 && ruins.Collision.Ground(20, 0, 100, RoomCollision.MoveReach) == null
+            && ruins.Collision.Ground(288, 0, 200, RoomCollision.MoveReach) == -8, "the ruins' ground: the entrance corridor at -16, the dais at -8, none outside the walls");
         Expect(map.Room(72).Header.StartPoint == (784, 0, 368), "T'Bok's start point is where slot 2 enters it");
         GD.Print("FIELD_ROOM_CONTRACTS_PASSED");
     }
