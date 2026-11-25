@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Collections.Generic;
+using Wol.Games.Wild2.Events;
+
+namespace Wol.Games.Wild2.Scenes.Field;
+
+/// <summary>
+/// The room's placed records that are not actors: the marker sprites (<see cref="EventRecord.MarkerSprite"/>, the
+/// brazier flames) and the objects' models (<see cref="EventRecord.ModelShown"/>, the chests), each at the running
+/// slot's markers in the room (<see cref="Wol.Games.Wild2.Field.RoomMarker"/>). Retail shows them without a script:
+/// slot 23 neither places nor shows the flames footage shows from field 7's fade-in (longplay 278 s) or field 31's
+/// chest (364 s).
+/// </summary>
+public partial class FieldHost
+{
+    private readonly List<RoomObject> _objects = new();
+
+    /// <summary>
+    /// The marker sprites of the running slot's records in the room, at their markers' points as stored (a flame's
+    /// marker stands on its brazier's top: field 7's at y −96 and −112 over the hall's floor at 0). Called with the
+    /// record actors (<see cref="PlaceRecordActors"/>): when a room is entered and when a slot takes over.
+    /// </summary>
+    private void PlaceMarkerSprites()
+    {
+        if (_room.Room is not { } room || Slot == null) return;
+        var sprites = new List<(int, int, int, int)>();
+        foreach (var marker in room.Markers)
+            if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record] is { MarkerSprite: true } record)
+                sprites.Add((record.Model, marker.X, marker.Y, marker.Z));
+        _actors.PlaceMarkerSprites(sprites);
+    }
+
+    /// <summary>
+    /// Once a game frame, after the event programs and the player's control: every object record's model at each of
+    /// its markers as its flags choose it now (a chest opens on the frame its flag is set), handed to the room.
+    /// </summary>
+    private void ShowObjects()
+    {
+        _objects.Clear();
+        if (_room.Room is { } room && Slot != null)
+            foreach (var marker in room.Markers)
+                if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record].ModelShown(flag => World.Flags[flag] != 0) is int model and >= 0)
+                    _objects.Add(new RoomObject(marker.Record, marker.X, marker.Y, marker.Z, model));
+        _room.ShowObjects(_objects);
+    }
+}

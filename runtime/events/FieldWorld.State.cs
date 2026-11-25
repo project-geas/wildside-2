@@ -404,7 +404,22 @@ public sealed partial class FieldWorld
     public const int EventQueueLength = 4;
 
     /// <summary>Events requested by <see cref="RequestEvent"/> that the field has not started yet.</summary>
-    public readonly Queue<(int Entry, int Flag, int Actor)> EventRequests = new();
+    public readonly Queue<(int Entry, int Flag, int Actor, EventRecord? Record)> EventRequests = new();
+
+    /// <summary>The P2 record whose program the running event is (a talk or touch), or null (<see cref="StartEvent"/>).</summary>
+    public EventRecord? RunningRecord;
+
+    /// <summary>
+    /// The flag a flag index names: -1 and -2 are the running record's +0x00 and +0x02 flags
+    /// (<see cref="EventRecord.StateFlag"/>, <see cref="EventRecord.HideFlag"/>) where it has them; every other index,
+    /// and -1, -2 without such a record, names itself. See <see cref="EventRecord"/> for the evidence (the chests).
+    /// </summary>
+    public int FlagIndex(int index) => index switch
+    {
+        -1 when RunningRecord is { StateFlag: >= 0 } record => record.StateFlag,
+        -2 when RunningRecord is { HideFlag: >= 0 } record => record.HideFlag,
+        _ => index,
+    };
 
     /// <summary>
     /// Service-table entry 0x60 (executable 0x80079454, read as the user's allowed last resort): requests the running
@@ -414,20 +429,31 @@ public sealed partial class FieldWorld
     /// starts it from <see cref="EventRequests"/> (<see cref="StartEvent"/>). Not modelled: its refusals while two
     /// engine words (0x800F5F10 and field state byte +0x6C) are set, and the camera reset it makes as the event starts.
     /// </summary>
-    public void RequestEvent(int entry, int flag, int actor)
+    public void RequestEvent(int entry, int flag, int actor, EventRecord? record = null)
     {
-        if (EventRequests.Count < EventQueueLength) EventRequests.Enqueue((entry, flag, actor));
+        if (EventRequests.Count < EventQueueLength) EventRequests.Enqueue((entry, flag, actor, record));
     }
+
+    /// <summary>
+    /// The flag a talk (Cross on an actor or object) requests its event with (<see cref="RequestEvent"/>): 961. The
+    /// chests' shared routine (slot 23 +0x1159) does nothing unless flag 961 is set, and the routine's other callers
+    /// (+0x1260) set 961 themselves before they call its giving part; since every event start clears 961, only the
+    /// request can have set it when the player opens a chest, as the footage does at 365.5 s.
+    /// </summary>
+    public const int TalkFlag = 961;
 
     /// <summary>
     /// A requested event starts (the field host calls it before it starts the entry): as the executable starts one, flags
     /// 960 to 964, 969, 972 and 973 are cleared, the request's flag is set and its actor becomes the running actor
-    /// (<see cref="RunningActor"/>, -1 for none).
+    /// (<see cref="RunningActor"/>, -1 for none). The request's record becomes <see cref="RunningRecord"/> and, when it has
+    /// one, its value (+0x0C) is var[10], where the chests' routine reads the item it gives (see <see cref="EventRecord"/>).
     /// </summary>
-    public void StartEvent(int flag, int actor)
+    public void StartEvent(int flag, int actor, EventRecord? record = null)
     {
         foreach (int cleared in (ReadOnlySpan<int>)[960, 961, 962, 963, 964, 969, 972, 973]) Flags[cleared] = 0;
         if (flag >= 0) Flags[flag] = 1;
         RunningActor = actor;
+        RunningRecord = record;
+        if (record is { } running) Variables[10] = running.Value;
     }
 }

@@ -259,6 +259,16 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   as the GPU does (4- and 8-bit colour tables, 15-bit texels, colour 0 transparent, texture times colour / 128, the
   four semi-transparency modes on texels with bit 15), back faces culled. Opaque untextured flat primitives are taken
   for editing markers and not drawn.
+- Placed records (`scenes/field/FieldHost.Objects.cs`, `EventRecord`): an object record (kind bit 7) with a model is
+  an entry of the actor table at its marker and the room view draws its section-17 model there, +0x06 instead of +0x04
+  once its +0x00 flag is set (the ruins' chests: model 0 closed, 1 open; flags -1 and -2 of a running record's program
+  are its +0x00 and +0x02 flags and var[10] its +0x0C item). A record with neither bit, a motion and no flags (the
+  brazier flames, room bank 0's sequence 5) is a marker sprite at each of its markers, animated at two steps a game
+  frame, its semi-transparent texels (clut word bit 15) added as the GPU does. A talk requests its event with flag 961,
+  which the chests' routine requires.
+- `scenes/field/ControlGem.cs`: the gem under the picture while the player has control, SY0.BIN picture 1's diamond
+  drawn mirrored and additively, pulsing over 64 game frames. Its colour table is not found in the data: the colours
+  are measured on the footage.
 - Task draws are drawn by `FieldHost.TaskDrawLayer` (`scenes/field/FieldHost.Screen.cs`) as the GPU draws the
   primitives the handlers describe: a field layer under the actor sprites for draws at field points (projected with
   the field camera: `TaskFieldQuad`, `TaskDustPuff`) and a screen layer over the field and under the fade for picture
@@ -316,7 +326,9 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 # 30, 10, 7, 12, 16 and 12, each room change checked against the footage (the way out, the field and entry point, the
 # camera, the actors, the music, the transition's 8/21/8 frames). It stops at field 12's pit (ROUTE_STOP: falling is
 # not implemented), with no encounter on the way, then walks field 12 until its first random encounter stops the field
-# (BATTLE_STOP). --capture=DIR (rendering display) saves each room as it is entered.
+# (BATTLE_STOP). In field 31 the flames' rate is checked and the chest is opened as the footage does (ROUTE_CHEST_OK:
+# the item, its flag, the open model, the gem gone during the event). --capture=DIR (rendering display) saves each room
+# as it is entered and checks field 31's flames, chest and gem from pixels against the footage (ROUTE_OBJECT_PIXELS_OK).
 godot-dotnet --headless --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-route
 ```
