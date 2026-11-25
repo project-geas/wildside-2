@@ -58,6 +58,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private bool _fieldStarted;
     private WindowArt _art = null!;
     private int? _handOver;
+    private bool _roomInit;
     private readonly FieldPoint _entered = new();
 
     /// <summary>The 3D field view: the room and camera nodes are added here.</summary>
@@ -128,6 +129,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _screen.AddChild(_fade);
         _capture = new TextureRect { Visible = false, TextureFilter = TextureFilterEnum.Nearest };
         _screen.AddChild(_capture);
+        _transitionFade = new ColorRect { Size = new Vector2(640, 480), Visible = false, Color = Colors.Black,
+            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub } };
+        _screen.AddChild(_transitionFade);
         Messages = new MessageWindow();
         _screen.AddChild(Messages);
     }
@@ -242,6 +246,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Overlay.RunTasks(World, Slot);
                 StartRequestedEvent();
+                TransitionFrame();
                 ControlFrame();
                 ScreenFrame();
                 _actors.Frame(World, _camera);
@@ -258,6 +263,12 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         try
         {
             step();
+            // A new field of the running slot: its init script runs again once the running step is over.
+            if (_roomInit && _handOver == null)
+            {
+                _roomInit = false;
+                Runtime.Start(_initProgram); Runtime.Drain();
+            }
             // Opcode 0x0D named another slot: once the running step is over, that slot's programs take over.
             while (_handOver is int next)
             {
@@ -320,13 +331,16 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// room's banks and the leading character's record, and the sound replays the current music
     /// (<see cref="IFieldSound.EnterRoom"/>). The leader is placed at the entry's position (a remembered axis
     /// takes the last entry's, which then remembers 0) and facing. A slot number other than the running one hands the
-    /// field over to that slot once the running step is over (see <see cref="Begin"/>).
+    /// field over to that slot once the running step is over (see <see cref="Begin"/>); a new field of the running slot
+    /// runs the slot's init script again (see <see cref="FieldWorld.FieldVariable"/>). When and how the screen changes
+    /// around it is the field transition's (FieldHost.Transition.cs).
     /// </summary>
-    public void EnterField(in FieldEntry entry)
+    private void LoadField(in FieldEntry entry)
     {
         _room.Enter(entry);
-        if (entry.Field != null && _room.Room is { } room)
+        if (entry.Field is int field && _room.Room is { } room)
         {
+            World.Variables[FieldWorld.FieldVariable] = field;
             World.Actors.Clear();
             World.Actors.Add(World.Leader);
             _stepRuns.Clear();
@@ -337,7 +351,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             _sound?.EnterRoom(new SoundSets(World.MusicBank, World.EffectBank, MusicKept: false, EffectsKept: false));
             // A new room is seen from the field's default angles, the cam_set_angles default (pitch 512, yaw 0, the
             // default distance 512): the camp's angles stay in force into the Withered Ruins otherwise, whose footage
-            // looks straight up the entrance at exactly these (FieldCameraRig's fit). Scripts set their own after.
+            // looks straight up the entrance at exactly these (FieldCameraRig's fit). Scripts set their own after. The ruins'
+            // other rooms on the footage's route (fields 10, 11, 12, 16, 30, 31) match the footage from these angles too.
             World.Camera.SetAngles(512, 0, FieldCamera.DefaultDistanceRequest, 0);
             Movement.Stop();
         }
@@ -360,7 +375,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         // angles after its entry.
         if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
         if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
-        else if (entry.Field != null) PlaceRecordActors();
+        else if (entry.Field != null) { PlaceRecordActors(); _roomInit = true; }
     }
 
     public void RequestBattle(in BattleRequest request) => BattleRequested?.Invoke(request);

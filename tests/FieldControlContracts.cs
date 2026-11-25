@@ -327,7 +327,7 @@ public partial class FieldControlContracts : Node
     }
 
     /// <summary>Game frames (two 60 Hz frames each) with the pad held.</summary>
-    private static void Walk(FieldHost host, FieldPad pad, int gameFrames)
+    internal static void Walk(FieldHost host, FieldPad pad, int gameFrames)
     {
         host.PadOverride = pad;
         for (int i = 0; i < 2 * gameFrames; i++)
@@ -339,7 +339,7 @@ public partial class FieldControlContracts : Node
     }
 
     /// <summary>Answers each window after a second until the player has control again (or 30 s).</summary>
-    private static void AnswerWindows(FieldHost host)
+    internal static void AnswerWindows(FieldHost host)
     {
         host.PadOverride = FieldPad.None;
         long awaiting = -1;
@@ -353,7 +353,7 @@ public partial class FieldControlContracts : Node
     }
 
     /// <summary>The prologue from CHARACTER SELECT to the first frame the player has control, every window answered.</summary>
-    private static void ToControl(FieldScene scene)
+    internal static void ToControl(FieldScene scene)
     {
         var host = scene.Host;
         host.PadOverride = FieldPad.None;
@@ -361,6 +361,7 @@ public partial class FieldControlContracts : Node
         for (long i = 0; i < 60L * 300; i++)
         {
             host.Frame();
+            scene.Driver.Advance();  // the sound driver keeps time with the game, as the scene ticks it
             if (host.Fault != null) throw new InvalidOperationException($"the prologue faulted at frame {host.Frames} in slot {host.Slot.Index}: {host.Fault.Message}");
             if (host.Slot.Index == 23 && host.HasControl) { host.PadOverride = null; return; }
             if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { host.Messages.Press(Cross); awaiting = -1; } }
