@@ -36,6 +36,9 @@ public sealed partial class EventCompiler
     /// 23's scenes, in field 7 (longplay 4:38); it enters (72, 254) at +0x22BC, and slot 72 holds the scenes the footage
     /// shows next; its other entries keep the slot (-1) and change field (252 the truck outside, 249 inside, 253 the
     /// camp). The prologue start table pairs slot 70 with 252, the field of its first 0x0D.
+    /// <para>The script waits until the field has loaded: a room change on a shown field first fades the screen out
+    /// (the stage's field transition, see FieldHost.Transition.cs), and the instruction after a 0x0D already acts in the
+    /// new room (slot 70 +0x185D places actors there).</para>
     /// </remarks>
     [EventOpcode(0x0D, "field.enter")]
     private void EnterField()
@@ -48,7 +51,7 @@ public sealed partial class EventCompiler
         ActorCoordinate Axis(short value) => value == -2 ? new ActorCoordinate(ActorCoordinateKind.Remembered) : new ActorCoordinate(ActorCoordinateKind.Value, value);
         var entry = new FieldEntry(slot < 0 ? null : slot, field == -1 ? null : field, Axis(x), Axis(y), Axis(z),
             facing == -1 ? ActorFacing.Keep : new ActorFacing(ActorFacingKind.Direction, facing & 0x7F));
-        Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.EnterField(entry))));
+        Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt receipt) => stage.EnterField(entry, receipt), OwnsCompletion: true)));
     }
 
     /// <summary>

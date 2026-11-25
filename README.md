@@ -180,8 +180,12 @@ camera nodes under `Stage`. `MessageWindow` presents 0x06 and 0x04 with the foot
 font are drawn by `scenes/WindowArt.cs`, which the start menu shares.
 
 Opcode 0x0D with a field loads its room, empties the actor table but for the leader, places the leader and points the
-camera at the entry point; with another slot, that slot's programs take over once the running step ends (slot 70
-hands over to slot 23 at field 7). Opcode 0x1E is a battle request (an enemy formation of WILDARM2.EXE), reported by
+camera at the entry point, sets var[12] to the field number and runs the slot's init script again; with another slot,
+that slot's programs take over once the running step ends (slot 70 hands over to slot 23 at field 7). The script waits
+at the 0x0D until the field has loaded. On a shown screen the change is the field transition
+(`scenes/field/FieldHost.Transition.cs`), measured on the footage's 29 room changes in the Withered Ruins: the screen
+darkens by subtraction in 8 game frames, the field loads, it stays black 21 frames in all and brightens in 8; the music
+plays on. Cut scenes that black the screen themselves (opcode 0x15) change field at once. Opcode 0x1E is a battle request (an enemy formation of WILDARM2.EXE), reported by
 `BattleRequested` and not handled yet.
 
 `scenes/field/FieldScene.cs` is the field as the game runs it: the host with `FieldRoomView` (`IFieldRoom`),
@@ -257,7 +261,7 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
 
 `scenes/field/FieldHost.Control.cs` runs the leader under the pad once a game frame, after the tasks and the event
 service, with the rules in `gameplay/field/LeaderMovement.cs`. The player has control when `FieldHost.ControlEnabled`
-is set, entry 0 has started, no event runs or is queued, and no window, game screen, fade or wait holds the field;
+is set, entry 0 has started, no event runs or is queued, and no window, game screen, fade, field transition or wait holds the field;
 `HasControl` reports it, so a script hand-over needs nothing more than its event ending.
 
 - Movement: the d-pad gives one of eight screen directions, turned into the field by the camera's yaw; the direction of
@@ -281,6 +285,15 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
 # the corridor's touch area. --capture=DIR (rendering display) saves the entrance, a walk and the talk.
 godot-dotnet --headless --audio-driver Dummy --path . res://tests/field_control_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_control_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-control
+```
+
+```sh
+# The Withered Ruins along the longplay's route from 4:38, by the pad: fields 7, 11, 7, 10, 30, 7 (the walkway), 31, 7,
+# 30, 10, 7, 12, 16 and 12, each room change checked against the footage (the way out, the field and entry point, the
+# camera, the actors, the music, the transition's 8/21/8 frames). It stops at field 12's pit (ROUTE_STOP: falling is
+# not implemented). --capture=DIR (rendering display) saves each room as it is entered.
+godot-dotnet --headless --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-route
 ```
 
 ## Field actors

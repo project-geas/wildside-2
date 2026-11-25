@@ -16,6 +16,15 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class FieldWorld
 {
     /// <summary>
+    /// var[12] is the number of the field the leader is in: a field load sets it. Established from the data: no script
+    /// writes var[12], and every one of the 102 comparisons of var[12] with a constant in the retail scripts (34 slots, for example
+    /// slot 23's init script, which starts entry 8 when var[12] is 12 and flag 966 is set) is a field that slot's own
+    /// 0x0D instructions enter. Slot 23 is only ever entered at field 7, so its test of 12 also shows that the init
+    /// script runs again when the slot enters another field.
+    /// </summary>
+    public const int FieldVariable = 12;
+
+    /// <summary>
     /// The block service-table entry 0x98 points to (next to the result register): a request byte, a byte and a
     /// halfword. The fireball's hit test fills it with 1, -1 and 100 when the request byte is clear; what the executable
     /// does with it (a hit on the leader is likely) is not established.
