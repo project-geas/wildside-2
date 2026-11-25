@@ -170,7 +170,9 @@ godot-dotnet --headless --audio-driver Dummy --path . res://tests/sound_contract
 `scenes/field/FieldHost.cs` runs a slot's compiled programs on the engine's `FlowRuntime` and is the one
 `IFieldStage`. `Load(slot, world, art)` takes a slot and an initialised `FieldWorld` (for example after
 `FieldWorld.BeginPrologue`), runs the init script (P3) to its end and then starts entry 0, the field's own program.
-`Talk(record)` and `Touch(record)` start a P2 record's program (`EventSlot.Records`, `EventRecord.Trigger`). Each 60 Hz
+`Talk(record)` and `Touch(record)` start a P2 record's program (`EventSlot.Records`, `EventRecord.Trigger`). An event
+a native or task handler requests (the executable's event service, `FieldWorld.RequestEvent`: an entry, a flag and an
+actor, queued up to four) starts once the field's running event (entry 0 or an earlier request) has ended. Each 60 Hz
 frame the message window advances; every second frame is a game frame and script tick (step lists, condition waits,
 `AdvanceTick`, `HandlerPhase`, `RunTasks`, fade and tint, actors). The room, actor sprites, camera rig and sound plug in
 through `IFieldRoom`, `IFieldActors`, `IFieldCamera` and `IFieldSound`; actor sprites go under `ActorLayer`, 3D room and
@@ -202,9 +204,10 @@ slot.
 ```sh
 # The game's field on slot 70: the truck drive, the briefing's windows, Musketeer B's name entry (default kept), the
 # reprimand and the camp, timed against the footage (the camp from its fade-in: the disc load before it is not
-# needed), and the hand-over to slot 23 at field 7, until Ashley's chapter stops (FIELD_STOP: slot 23 +0x22A3, native
-# af505a7eadefc952, is not implemented). --capture=DIR (on a rendering display) saves the first window with the truck,
-# its actors and the camera, the name entry, and the frame where the run stops.
+# needed), the hand-over to slot 23 at field 7 and the ruins' entrance (the fade-in and the name card, timed from the
+# fade), until entry 0 has ended and the field waits for the player's control (FIELD_STOP). --capture=DIR (on a
+# rendering display) saves the first window with the truck, its actors and the camera, the name entry, and the ruins
+# at longplay 278 s.
 godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
 ```

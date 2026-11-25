@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Godot;
+using Wol.Engine.Flow;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Formats;
@@ -23,7 +24,8 @@ namespace Wol.Games.Wild2.Tests;
 /// footage log, beats.json, converted to 60 Hz frames). The messages are identified by their offsets in the installed
 /// slot, decoded here, so no disc text is in the check. Arguments: <c>--install-root=</c>; <c>--capture=DIR</c> (on a
 /// rendering display) saves the first window's first page with the actors and the room, the name entry, and the ruins
-/// at longplay 278 s, for comparison with the footage.
+/// at longplay 278 s (timed from the ruins' fade-in) with the name card, for comparison with the footage. After the
+/// hand-over, slot 23's entry 0 runs on field 7 to the point where the player takes control (CheckRuinsEntrance).
 /// </summary>
 public partial class FieldContracts : Node
 {
@@ -238,19 +240,82 @@ public partial class FieldContracts : Node
         GD.Print($"FIELD_HANDOVER: slot 23, field 7 at frame {handOver - origin} from the first outline; in the footage the camp fades out at {fadeOut} and the ruins fade in at {fadeIn}");
         Expect(handOver - origin >= fadeOut && handOver - origin <= fadeIn + 30, "the hand-over falls between the camp's fade-out and the ruins' fade-in of the footage");
 
-        // Slot 23 runs on: report how far it gets in ten seconds (the footage's banner comes at 277.5 s).
-        for (int i = 0; i < 60 * 10 && host.Fault == null; i++) host.Frame();
+        CheckRuinsEntrance(scene);
+    }
+
+    /// <summary>
+    /// The ruins' fade-in starts at 276.317 s (the picture's first brightness at 276.333 s; full at 276.833 s, 30
+    /// frames). The name card's first lit column (screen x 80 of 320) shows at 276.867 s, and the last text column (x
+    /// 241) leaves at 280.933 s, when the card has wiped away. Measured on the footage's frames (bright pixels in the
+    /// card's rows).
+    /// </summary>
+    private const double RuinsFadeStart = 276.317, RuinsFadeEnd = 276.833, RuinsCardShown = 276.867, RuinsCardGone = 280.933;
+    /// <summary>The screen columns (of 320) where the footage's card text starts and ends.</summary>
+    private const int CardTextLeft = 80, CardTextRight = 241;
+
+    /// <summary>
+    /// Slot 23's entry 0 at field 7, from the hand-over: the oops lesson's watch starts (flag 1015 is clear), the
+    /// fade-in from black, the area's name card and the fade's removal, timed against the footage from the fade's
+    /// start; then entry 0 has ended and no event runs, and the field waits for the player (the leader's movement and
+    /// talk, which the field does not run yet): FIELD_STOP.
+    /// </summary>
+    private void CheckRuinsEntrance(FieldScene scene)
+    {
+        var host = scene.Host;
+        var world = host.World;
+        Expect(host.Fault == null && host.Slot.Index == 23, $"slot 23 runs on field 7 ({host.Fault?.Message ?? "no fault"})");
+        long fadeStart = -1, fadeEnd = -1, cardShown = -1, cardGone = -1, entryEnd = -1, watchStarted = -1;
+        var card = world.Overlay.NameCard;
+        for (int i = 0; i < 60 * 20 && host.Fault == null; i++)
+        {
+            host.Frame();
+            if (watchStarted < 0 && world.Overlay.FindTask(13) >= 0) watchStarted = host.Frames;
+            if (fadeStart < 0 && host.FadeCommand is { From.Red: 255, To.Red: 0, Step: > 0 and < 255 }) fadeStart = host.Frames;
+            if (fadeStart >= 0 && fadeEnd < 0 && !host.FadeRunning) fadeEnd = host.Frames;
+            bool cardRuns = world.Overlay.FindTask(9) >= 0;
+            if (cardShown < 0 && cardRuns && card.Phase == 0 && card.X + card.Right > CardTextLeft) cardShown = host.Frames;
+            if (cardShown >= 0 && cardGone < 0 && (!cardRuns || card.Phase == 1 && card.X + card.Left > CardTextRight)) cardGone = host.Frames;
+            if (entryEnd < 0 && host.Runtime.Status(0) == FlowStatus.Complete) entryEnd = host.Frames;
+            if (entryEnd >= 0 && cardGone >= 0 && !cardRuns) break;
+        }
         if (host.Fault != null)
         {
-            // Where Ashley's chapter stops: slot 23's first routine not implemented yet, as the ruins start.
             GD.Print($"FIELD_STOP: slot {host.Slot.Index} at frame {host.Frames}: {host.Fault.Message.Split('\n')[0]}");
-            Expect(host.Slot.Index == 23 && host.Fault.Message.Contains("+0x022A3", StringComparison.Ordinal) && host.Fault.Message.Contains("unresolved", StringComparison.Ordinal),
-                "the run stops only at slot 23 +0x22A3, the first native not implemented");
-            GD.Print($"FIELD_CONTRACTS_OK: {_checks} checks; slot 70 from its init through the briefing, the name entry and the camp to slot 23's field 7, timed against the footage; stopped as the ruins start (see FIELD_STOP)");
-            return;
+            throw new InvalidOperationException($"slot 23 faulted at the ruins' entrance: {host.Fault.Message}");
         }
-        GD.Print($"FIELD_RUINS: after 10 s slot 23 entry 0 is {host.Runtime.Status(0)} at instruction {host.Runtime.Instruction(0)}, waits [{string.Join(", ", host.Waits.Select(w => w.Kind))}], window {host.Messages.Phase}, fade {host.FadeColour?.ToString() ?? "none"}, fault {host.Fault?.Message ?? "none"}");
-        GD.Print($"FIELD_CONTRACTS_OK: {_checks} checks; slot 70 from its init through the briefing, the name entry and the camp to slot 23's field 7, timed against the footage");
+        Expect(watchStarted >= 0 && world.Flags[1015] == 0, "entry 0 starts the oops lesson's watch (task 13) with flag 1015 clear");
+        Expect(fadeStart >= 0 && fadeEnd >= 0 && cardShown >= 0 && cardGone >= 0 && entryEnd >= 0,
+            $"the ruins fade in, the name card shows and wipes away and entry 0 ends (fade {fadeStart}..{fadeEnd}, card {cardShown}..{cardGone}, entry 0 end {entryEnd})");
+        long fading = fadeEnd - fadeStart, footageFade = Frames(RuinsFadeEnd - RuinsFadeStart);
+        long shown = cardShown - fadeStart, footageShown = Frames(RuinsCardShown - RuinsFadeStart);
+        long gone = cardGone - fadeStart, footageGone = Frames(RuinsCardGone - RuinsFadeStart);
+        GD.Print($"FIELD_RUINS_FADE: the fade-in lasts {fading} frames (footage {footageFade})");
+        GD.Print($"FIELD_RUINS_CARD: the name card's text shows {shown} frames after the fade starts (footage {footageShown}) and is gone after {gone} (footage {footageGone})");
+        Expect(Math.Abs(fading - footageFade) <= 4, $"the ruins' fade-in lasts {fading} frames; the footage shows {footageFade}");
+        Expect(Math.Abs(shown - footageShown) <= 4, $"the name card's text shows {shown} frames after the fade starts; the footage shows {footageShown}");
+        Expect(Math.Abs(gone - footageGone) <= 10, $"the name card's text is gone {gone} frames after the fade starts; the footage shows {footageGone}");
+        Expect(host.FadeCommand == null && host.Messages.Phase == MessagePhase.Closed && world.EventRequests.Count == 0,
+            "entry 0 removes the fade and leaves no window and no event request");
+
+        // What runs now: the oops watch and the field's own tasks; no event. From here the footage's player walks
+        // (278.2 s) and talks to the Musketeers: the field waits for the player.
+        var running = Enumerable.Range(0, host.Script.Programs.Length).Where(p => host.Runtime.Status(p) is not (FlowStatus.Complete or FlowStatus.Cancelled or FlowStatus.Idle))
+            .Select(p => $"{p}:{host.Runtime.Status(p)}").ToList();
+        var tasks = Enumerable.Range(0, FieldOverlay.TaskCount).Where(r => world.Overlay.Tasks[r] != 0)
+            .Select(r => $"{world.Overlay.Tasks[r]}:{FieldOverlay.TaskHandlerName(FieldOverlay.TaskHandlerFingerprint(host.Slot, world.Overlay.Tasks[r]) ?? 0) ?? "?"}").ToList();
+        Expect(world.Overlay.FindTask(13) >= 0 && host.Waits.Count == 0, "the oops watch runs and nothing waits");
+        GD.Print($"FIELD_STOP: slot 23 at frame {host.Frames}: entry 0 ended at frame {entryEnd} (+0x0231D) after the name card; no event runs "
+            + $"(programs not ended: [{string.Join(", ", running)}]; tasks [{string.Join(", ", tasks)}]); the field waits for the player's control "
+            + "(leader movement and talk; footage 278.2 s), which the field does not run yet.");
+
+        // The watch's path, with the leader's "oops" state set by hand as the movement code would at a ledge: it requests
+        // entry 137, the lesson, which opens its narration window (slot 23 +0x01FBA).
+        world.LeaderOops = 1;
+        for (int i = 0; i < 60 * 5 && host.Fault == null && host.Messages.Phase != MessagePhase.Open; i++) host.Frame();
+        Expect(host.Fault == null && world.Overlay.FindTask(13) < 0 && host.Runtime.Status(137) != FlowStatus.Idle && host.Messages.Phase == MessagePhase.Open,
+            $"an oops ends the watch and starts entry 137, whose narration opens (fault {host.Fault?.Message ?? "none"}, entry 137 {host.Runtime.Status(137)}, window {host.Messages.Phase})");
+        GD.Print($"FIELD_OOPS: with the oops state set, the watch starts entry 137 and its lesson window is open at frame {host.Frames}");
+        GD.Print($"FIELD_CONTRACTS_OK: {_checks} checks; slot 70 from its init through the briefing, the name entry and the camp to slot 23's field 7, and field 7's entrance with its name card, timed against the footage; stopped where the player takes control (see FIELD_STOP)");
     }
 
     /// <summary>The truck's drive: from its fade-in to its fade-out against the footage's 182.8 s to 201.767 s, within 15 frames.</summary>
@@ -378,10 +443,15 @@ public partial class FieldContracts : Node
             await Save("field_name_entry");
             bool ruins = false;
             host.SlotEntered += slot => ruins |= slot == 23;
-            long entered = -1;
-            Drive(scene, () => { if (ruins && entered < 0) entered = host.Frames; return entered >= 0 && host.Frames >= entered + Frames(RuinsCapture - RuinsFadeIn); }, 90, stopOnFault: true);
+            long faded = -1;
+            Drive(scene, () =>
+            {
+                if (ruins && faded < 0 && host.FadeCommand is { From.Red: 255, To.Red: 0, Step: > 0 and < 255 }) faded = host.Frames;
+                return faded >= 0 && host.Frames >= faded + Frames(RuinsCapture - RuinsFadeStart);
+            }, 90, stopOnFault: true);
             if (host.Fault != null) GD.Print($"FIELD_STOP: {host.Fault.Message}");
             await Save(host.Fault == null ? "field_ruins" : "field_stop");
+            if (host.Fault == null) Describe(scene);
             GetTree().Quit(0);
         }
         catch (Exception error) { Fail(error.ToString()); }

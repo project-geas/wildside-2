@@ -388,4 +388,42 @@ public sealed partial class FieldWorld
     /// byte is in the executable and is not established.
     /// </summary>
     public byte ServiceByte7C;
+
+    /// <summary>
+    /// Field state (G+0x818) halfword +0x5C: the leader is in the "oops" state at a ledge's edge. The field's movement
+    /// code owns it; event code only reads it. Slots 23 and 25 watch it (<see cref="FieldOverlay.OopsWatchHandler"/>)
+    /// to start the lesson whose narration explains the state (slot 23 +0x01FBA), which is how its meaning was found.
+    /// </summary>
+    public short LeaderOops;
+
+    /// <summary>The most events <see cref="RequestEvent"/> holds while one runs (the executable's queue of four).</summary>
+    public const int EventQueueLength = 4;
+
+    /// <summary>Events requested by <see cref="RequestEvent"/> that the field has not started yet.</summary>
+    public readonly Queue<(int Entry, int Flag, int Actor)> EventRequests = new();
+
+    /// <summary>
+    /// Service-table entry 0x60 (executable 0x80079454, read as the user's allowed last resort): requests the running
+    /// slot's entry <paramref name="entry"/> as the field's event, with a flag to set (-1: none) and the actor whose
+    /// script it runs as (-1: none; the executable takes an actor pointer). The executable starts it at once when no
+    /// event runs and otherwise queues it (at most <see cref="EventQueueLength"/>; more are dropped); the field host
+    /// starts it from <see cref="EventRequests"/> (<see cref="StartEvent"/>). Not modelled: its refusals while two
+    /// engine words (0x800F5F10 and field state byte +0x6C) are set, and the camera reset it makes as the event starts.
+    /// </summary>
+    public void RequestEvent(int entry, int flag, int actor)
+    {
+        if (EventRequests.Count < EventQueueLength) EventRequests.Enqueue((entry, flag, actor));
+    }
+
+    /// <summary>
+    /// A requested event starts (the field host calls it before it starts the entry): as the executable starts one, flags
+    /// 960 to 964, 969, 972 and 973 are cleared, the request's flag is set and its actor becomes the running actor
+    /// (<see cref="RunningActor"/>, -1 for none).
+    /// </summary>
+    public void StartEvent(int flag, int actor)
+    {
+        foreach (int cleared in (ReadOnlySpan<int>)[960, 961, 962, 963, 964, 969, 972, 973]) Flags[cleared] = 0;
+        if (flag >= 0) Flags[flag] = 1;
+        RunningActor = actor;
+    }
 }
