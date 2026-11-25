@@ -170,6 +170,7 @@ public partial class FieldControlContracts : Node
         {
             host.Frame();
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: {battle.Description}");
             if (host.Messages.Message is { } message && !ReferenceEquals(message, last)) { shown.Add((host.Frames, message)); last = message; }
             bool choosing = host.Messages.Choice >= 0;
             if (!choosing && !host.Messages.AwaitingButton) { awaiting = -1; continue; }
@@ -269,6 +270,7 @@ public partial class FieldControlContracts : Node
         {
             host.Frame();
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: {battle.Description}");
         }
         host.PadOverride = null;
         Expect(loaded == 13 && host.HasControl && world.Overlay.FindTask(13) >= 0 && world.Flags[1015] == 0,
@@ -283,6 +285,7 @@ public partial class FieldControlContracts : Node
         {
             host.Frame();
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: {battle.Description}");
             if (host.Frames % 2 != 0) continue;
             if (stopped < 0 && leader.Position.Z == lastZ0 && host.HasControl) { stopped = host.Frames; edge = (leader.Position.X, leader.Position.Y, leader.Position.Z); }
             lastZ0 = leader.Position.Z;
@@ -309,6 +312,7 @@ public partial class FieldControlContracts : Node
         {
             host.Frame();
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: {battle.Description}");
             if (host.Messages.AwaitingButton)
             {
                 if (awaiting < 0) awaiting = host.Frames;
@@ -348,6 +352,7 @@ public partial class FieldControlContracts : Node
         {
             host.Frame();
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: {battle.Description}");
         }
         host.PadOverride = null;
     }

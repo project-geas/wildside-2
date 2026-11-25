@@ -86,9 +86,9 @@ public partial class EventContracts
             Call("ShowActor", EventActor.WithId(5), true), Call("ShowActor", EventActor.Current, false), Call("ShowActor", EventActor.Leader, true),
             Call("ShowActor", EventActor.WithId(12), false), Call("ShowActor", EventActor.Leader, false));
 
-        // 0x1E: s8 flags, s16 formation, u8 mode.
-        Gives(Present(Main().B(0x1E, 0x40).H(70).B(0).B(0x1E, 0xF0).H(0x1DF).B(1).B(0x00)), "0x1E",
-            Call("RequestBattle", new BattleRequest(70, 64, 0)), Call("RequestBattle", new BattleRequest(0x1DF, -16, 1)));
+        // 0x1E: u8 stage, s16 formation, u8 mode; the request names its slot and offset for the battle stop.
+        Gives(Present(Main().B(0x1E, 0x40).H(70).B(0).B(0x1E, 0x8E).H(0x1DF).B(1).B(0x00)), "0x1E",
+            Call("RequestBattle", new BattleRequest(64, 70, 0, 7, Code.Start)), Call("RequestBattle", new BattleRequest(0x8E, 0x1DF, 1, 7, Code.Start + 5)));
 
         // 0x1F: -3 reads var[0..2]; a negative actor below -1 reads var[20 + n].
         world = new FieldWorld();

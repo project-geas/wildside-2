@@ -10,11 +10,13 @@ namespace Wol.Games.Wild2.Events;
 public readonly record struct GuidedMove(EventActor Actor, ActorCoordinate X, ActorCoordinate Y, ActorCoordinate Z);
 
 /// <summary>
-/// Opcode 0x1E: a battle with enemy formation <paramref name="Formation"/> (a record of WILDARM2.EXE's 6-byte formation
-/// table) is requested. <paramref name="Flags"/> (0x40 or -16 in the data) and <paramref name="Mode"/> (0 or 1) are not
-/// established. No battle system exists yet: the field host reports the request and the field goes on.
+/// Opcode 0x1E at STGEVT slot <paramref name="Slot"/> +<paramref name="Offset"/>: a battle on stage
+/// <paramref name="Stage"/> (the battle setup's +0x08, where a random encounter puts its room's stage) with enemy formation
+/// <paramref name="Formation"/> (<see cref="Battle.FormationTable"/>). <paramref name="Mode"/> (0 or 1, the setup's
+/// +0x0A) is not established. No battle system exists yet: the field host stops the field there
+/// (<see cref="IFieldStage.RequestBattle"/>).
 /// </summary>
-public readonly record struct BattleRequest(int Formation, int Flags, int Mode);
+public readonly record struct BattleRequest(int Stage, int Formation, int Mode, int Slot, int Offset);
 
 /// <summary>
 /// Opcode 0x16: a game screen that takes over from the field (var[0] = <paramref name="Kind"/>, var[1..3] = its
@@ -70,7 +72,7 @@ public partial interface IFieldStage
     /// <summary>0x17 / 0x18: shows <paramref name="actor"/> (adding it to the field when no actor has its id) or hides it.</summary>
     void ShowActor(EventActor actor, bool shown);
     void StartGuidedMove(in GuidedMove move);
-    /// <summary>0x1E: a battle is requested (<see cref="BattleRequest"/>).</summary>
+    /// <summary>0x1E: a battle is requested (<see cref="BattleRequest"/>); the field stops until a battle system serves it.</summary>
     void RequestBattle(in BattleRequest request);
     /// <summary>Opens <paramref name="screen"/> and completes <paramref name="receipt"/> when it closes and the field resumes.</summary>
     void OpenSystemScreen(in SystemScreen screen, in PresentationReceipt receipt);
