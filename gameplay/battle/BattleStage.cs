@@ -82,7 +82,7 @@ public sealed class BattleStage
     }
 
     /// <summary>An upload of <paramref name="pixels"/> to <paramref name="rect"/>, as many whole rows as the pixels fill.</summary>
-    private static (int, int, int, int, byte[]) Upload(ReadOnlySpan<byte> rect, byte[] pixels, int stage)
+    internal static (int, int, int, int, byte[]) Upload(ReadOnlySpan<byte> rect, byte[] pixels, int stage)
     {
         int x = BitConverter.ToUInt16(rect), y = BitConverter.ToUInt16(rect[2..]), width = BitConverter.ToUInt16(rect[4..]), height = BitConverter.ToUInt16(rect[6..]);
         if (width == 0) throw new InvalidDataException($"Battle stage {stage} uploads an empty rectangle.");
@@ -121,7 +121,7 @@ public sealed class BattleStage
         }
     }
 
-    private static RoomPrimitive Primitive(ReadOnlySpan<byte> data, int kind, int obj, int first, int count, int stage)
+    internal static RoomPrimitive Primitive(ReadOnlySpan<byte> data, int kind, int obj, int first, int count, int stage)
     {
         bool quad = kind is 4 or 5, gouraud = kind is 3 or 5;
         int corners = quad ? 4 : 3, at = 4 * corners;

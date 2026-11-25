@@ -152,7 +152,20 @@ public partial class FieldRoomContracts : Node
     private void ViewStage(RetailContent content, int index)
     {
         var stage = Wol.Games.Wild2.Battle.BattleStage.Decode(content.Battle, index);
-        Stage().Show(stage.Vram(), stage.Vertices, stage.Primitives);
+        var vram = stage.Vram();
+        var vertices = new List<RoomVertex>(stage.Vertices);
+        var primitives = new List<RoomPrimitive>(stage.Primitives);
+        // --units=unit:x:y:z:yaw,...: battle units in their first motion's first pose, standing on the stage.
+        if (_arguments.TryGetValue("units", out string? units))
+            foreach (var (spec, slot) in units.Split(',').Select((spec, slot) => (spec, slot)))
+            {
+                int[] u = Array.ConvertAll(spec.Split(':'), v => int.Parse(v, CultureInfo.InvariantCulture));
+                var unit = Wol.Games.Wild2.Battle.BattleUnit.Decode(content.Battle, u[0]).InSlot(slot);
+                foreach (var (x, y, width, height, pixels) in unit.Uploads) vram.Upload(x, y, width, height, pixels);
+                var motion = Wol.Games.Wild2.Battle.BattleMotion.Decode(content.Battle.Part(Wol.Games.Wild2.Battle.BattleUnit.Entry(u[0]), 1));
+                motion.Pose(unit, u[1], u[2], u[3], u[4], vertices, primitives);
+            }
+        Stage().Show(vram, vertices, primitives);
         Shots(new float[] { 0, 0, 0 });
         GD.Print($"battle stage {index}: {stage.Primitives.Count} primitives");
         Aim();
