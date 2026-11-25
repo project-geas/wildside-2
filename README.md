@@ -255,11 +255,11 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
   uploads and its model, lit pieces in the stage mesh's layout (kinds 0 and 1 lit triangles with normals, 2 and 3 the
   prelit ones). Every unit loads to the same video memory, so `InSlot` moves a unit and its primitives to a slot of its
   own. `gameplay/battle/BattleMotion.cs`: a motion's setup (node pieces, parents, and transforms of rotation, scale and
-  translation; every motion's setup ends where its key blocks start); `Pose` places a unit's pieces in that first pose.
-  The key blocks are not decoded yet.
+  translation) and its keys (offsets from the setup; all 2,922 motions read to their end); `Pose` places a unit's pieces
+  at any key. When a key is shown is not established yet.
 
 The second command draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s);
-`--units=unit:x:y:z:yaw,...` adds units in their first pose (the Kobold is unit 18, Ashley unit 0). Units stand twice their
+`--units=unit:x:y:z:yaw[:scale%[:motion part[:key]]],...` adds units (the Kobold is unit 18, Ashley unit 0). Units stand twice their
 model's size, with the motion's angles negated, as the footage shows them (measured, see `BattleMotion`). Not
 established yet: the rotation order, lighting, the motions' later
 keys, the art some of Ashley's primitives read (page x 960, row 490), the battle camera, rules and screens.
