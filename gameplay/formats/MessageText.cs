@@ -88,7 +88,11 @@ public sealed record MessageWait(int Frames) : MessageRun;
 /// <summary><c>02</c>: a number parameter's value.</summary>
 public sealed record MessageNumber(int Value) : MessageRun;
 
-/// <summary><c>06 n</c>: the name of the item held in item slot n. The slot's source is not established.</summary>
+/// <summary>
+/// <c>06 n</c>: the name of the item numbered by <c>var[n]</c>. Data: the scripts set the variable just before the
+/// message: slot 23's chest routine does <c>var[0] = var[10]</c>, <c>cell26[-1] = var[0]</c>, then shows
+/// "<c>07 0</c> <c>06 0</c> acquired."; its tool routine sets <c>var[0]</c> and shows "<c>08 0</c>".
+/// </summary>
 public sealed record MessageItemName(int Slot) : MessageRun;
 
 /// <summary><c>07 n</c>: the icon of the item held in item slot n.</summary>

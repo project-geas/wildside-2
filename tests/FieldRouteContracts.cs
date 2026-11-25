@@ -279,6 +279,7 @@ public partial class FieldRouteContracts : Node
         host.PadOverride = FieldPad.None;
         Expect(host.LastTalk is (Chest, >= 0) && host.World.Actors[host.LastTalk.Value.Actor].Id == Chest, $"Cross facing the chest examines record 91, an object of the actor table ({host.LastTalk}, leader at {host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Z >> 8})");
         bool acquired = false, gemDuring = false;
+        string drawn = "";
         long awaiting = -1;
         for (int i = 0; i < 60 * 30 && (i < 8 || !host.HasControl); i++)
         {
@@ -291,12 +292,14 @@ public partial class FieldRouteContracts : Node
             {
                 if (!acquired) await Save(host, "route_chest_acquired");
                 acquired = true;
+                drawn = string.Join(" / ", message.Text.Pages.SelectMany(p => p.Lines).Select(host.Messages.Text));
             }
             if (!host.Messages.AwaitingButton) { awaiting = -1; continue; }
             if (awaiting < 0) awaiting = host.Frames;
             else if (host.Frames - awaiting >= 60) { host.Messages.Press(new InputEventAction { Action = "ps_cross", Pressed = true }); awaiting = -1; }
         }
         Expect(acquired, "the chest's window says the item was acquired");
+        Expect(drawn.Contains("Mini Carrot acquired."), $"the chest's window names the item as the footage does (\"Mini Carrot acquired.\"), drawn \"{drawn}\"");
         Expect(host.World.ItemCounts[0x1D] == 1 && host.World.Flags[955] == 1, $"item 0x1D is carried ({host.World.ItemCounts[0x1D]}) and the chest's flag 955 is set ({host.World.Flags[955]})");
         Expect(!gemDuring, "the gem is not shown while the chest's event runs");
         Expect(host.HasControl && host.Gem.Shown, "the player has control again, with the gem");
