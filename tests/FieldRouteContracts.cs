@@ -5,6 +5,7 @@ using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Formats;
 using Wol.Games.Wild2.Runtime;
 using Wol.Games.Wild2.Scenes.Field;
 using Wol.Games.Wild2.Title;
@@ -115,6 +116,7 @@ public partial class FieldRouteContracts : Node
                         Expect(host.World.Actors.Any(actor => actor.Id == marker.Record && scene.Actors.Shown(actor)), $"leg {leg}: record {marker.Record}'s actor stands at its marker in field {room.Index}");
                 }
                 await Save(host, $"route_{leg:00}_field{room.Index}");
+                if (room.Index == 31) await OpenChest(scene);
             }
             // Where the route stops: the footage's leader next walks into the pit at the long hall's north end and falls
             // (437.6 s), and the field changes to 13 with entry 8's scene. The pit's floor lies 96 units below the hall.
@@ -132,6 +134,73 @@ public partial class FieldRouteContracts : Node
             GD.PrintErr("ROUTE_CONTRACTS_FAILED: " + error);
             GetTree().Quit(1);
         }
+    }
+
+    /// <summary>
+    /// Field 31's chest (record 91, room model 0 at (64, 0, 144)), as the footage opens it: the leader walks up to it from
+    /// the south, faces it and presses Cross; the window says the item was acquired (the footage's "Mini Carrot acquired.",
+    /// 365.5 s), the item is carried, the chest's flag (952 + 3) is set and the room shows the open chest (model 1) from
+    /// then on. The gem under the picture (<see cref="ControlGem"/>) shows while the leader walks and goes with the event.
+    /// </summary>
+    private async System.Threading.Tasks.Task OpenChest(FieldScene scene)
+    {
+        var host = scene.Host;
+        var room = scene.Room.Room!;
+        const int Chest = 91;
+        var marker = room.Markers.First(m => m.Record == Chest);
+        var record = host.Slot.Records[Chest];
+        Expect(marker is { X: 64, Y: 0, Z: 144 } && record is { Kind: 0x80, Model: 0, AltModel: 1, StateFlag: 955, Value: 0x1D },
+            $"field 31's chest is record 91 at (64, 0, 144): an object of model 0 (open: 1), flag 955, item 0x1D ({record})");
+        Expect(scene.Room.Objects.Any(o => o.Record == Chest && o.Model == 0), "the room shows the closed chest (model 0) at its marker");
+        Expect(host.Gem.Shown, "the gem shows while the player has control");
+        // Up to the chest, 32 units south of it: the shortest way over the ground, then facing it (+z).
+        var target = new RoomMarker(64, 0, 112, -1);
+        var path = Path(scene, target, -1);
+        int next = 0;
+        for (int frame = 0; frame < 600; frame++)
+        {
+            var at = host.World.Leader.Position;
+            int lx = at.X >> 8, lz = at.Z >> 8;
+            if (Math.Abs(lx - target.X) <= 2 && Math.Abs(lz - target.Z) <= 2) break;
+            while (next < path.Count - 1 && Math.Abs(path[next].X - lx) <= 4 && Math.Abs(path[next].Z - lz) <= 4) next++;
+            var (tx, tz) = path[next];
+            double angle = Math.Atan2(tx - lx, tz - lz) * 16 / Math.Tau;
+            host.PadOverride = new FieldPad(((int)Math.Round(angle / 2) * 2 + 16) & 15, false, false);
+            host.Frame(); host.Frame();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+        }
+        host.PadOverride = new FieldPad(0, false, false);
+        host.Frame(); host.Frame();
+        host.PadOverride = new FieldPad(-1, false, true);
+        host.Frame(); host.Frame();
+        host.PadOverride = FieldPad.None;
+        Expect(host.LastTalk is (Chest, >= 0) && host.World.Actors[host.LastTalk.Value.Actor].Id == Chest, $"Cross facing the chest examines record 91, an object of the actor table ({host.LastTalk}, leader at {host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Z >> 8})");
+        bool acquired = false, gemDuring = false;
+        long awaiting = -1;
+        for (int i = 0; i < 60 * 30 && (i < 8 || !host.HasControl); i++)
+        {
+            host.Frame();
+            scene.Driver.Advance();
+            if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
+            gemDuring |= !host.HasControl && host.Gem.Shown;
+            if (host.Messages.Message is { } message && message.Text.Pages.SelectMany(p => p.Lines).SelectMany(l => l.Runs) is var runs
+                && runs.Any(r => r is MessageItemName) && runs.Any(r => r is MessageGlyphs { Text: var text } && text.Contains("acquired.")))
+            {
+                if (!acquired) await Save(host, "route_chest_acquired");
+                acquired = true;
+            }
+            if (!host.Messages.AwaitingButton) { awaiting = -1; continue; }
+            if (awaiting < 0) awaiting = host.Frames;
+            else if (host.Frames - awaiting >= 60) { host.Messages.Press(new InputEventAction { Action = "ps_cross", Pressed = true }); awaiting = -1; }
+        }
+        Expect(acquired, "the chest's window says the item was acquired");
+        Expect(host.World.ItemCounts[0x1D] == 1 && host.World.Flags[955] == 1, $"item 0x1D is carried ({host.World.ItemCounts[0x1D]}) and the chest's flag 955 is set ({host.World.Flags[955]})");
+        Expect(!gemDuring, "the gem is not shown while the chest's event runs");
+        Expect(host.HasControl && host.Gem.Shown, "the player has control again, with the gem");
+        host.Frame(); host.Frame();
+        Expect(scene.Room.Objects.Any(o => o.Record == Chest && o.Model == 1), "the room shows the open chest (model 1)");
+        GD.Print($"ROUTE_CHEST_OK: field 31's chest opened to item 0x1D (the footage's Mini Carrot), flag 955 set, the open chest shown");
+        await Save(host, "route_chest_open");
     }
 
     /// <summary>What one room change took, in game frames, and the facing the leader walked out with.</summary>
@@ -253,15 +322,29 @@ public partial class FieldRouteContracts : Node
         return path;
     }
 
-    private async System.Threading.Tasks.Task Save(FieldHost host, string name)
+    private async System.Threading.Tasks.Task<Image?> Save(FieldHost host, string name)
     {
-        if (_capture.Length == 0) return;
+        if (_capture.Length == 0) return null;
         System.IO.Directory.CreateDirectory(_capture);
-        for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        var image = host.Screen.GetTexture().GetImage();
-        image.Convert(Image.Format.Rgba8);
+        var image = await Grab(host);
         string path = System.IO.Path.Combine(_capture, name + ".png");
         image.SavePng(path);
         GD.Print($"ROUTE_CAPTURE_OK: {path} at frame {host.Frames}");
+        return image;
+    }
+
+    /// <summary>The field screen as drawn after a few rendered frames, in sRGB (converted when the screen renders 2D in HDR).</summary>
+    private async System.Threading.Tasks.Task<Image> Grab(FieldHost host)
+    {
+        for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = host.Screen.GetTexture().GetImage();
+        if (host.Screen.UseHdr2D)
+        {
+            image.Convert(Image.Format.Rgbaf);
+            for (int y = 0; y < image.GetHeight(); y++)
+                for (int x = 0; x < image.GetWidth(); x++) image.SetPixel(x, y, image.GetPixel(x, y).LinearToSrgb());
+        }
+        image.Convert(Image.Format.Rgba8);
+        return image;
     }
 }

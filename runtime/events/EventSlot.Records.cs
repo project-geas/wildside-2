@@ -31,8 +31,46 @@ public enum EventTrigger : byte
 /// <param name="Entry">+0x0A (u16): the entry of the P0 table the record's program is.</param>
 /// <param name="Area">+0x0E (u16): bit 0 marks a <see cref="EventTrigger.Touch"/> area.</param>
 /// <param name="Kind">+0x13 (u8): bit 6 an actor, bit 7 an object.</param>
-public readonly record struct EventRecord(int Index, short Model, ushort Flags, int Entry, ushort Area, byte Kind)
+/// <param name="StateFlag">+0x00 (s16): the flag that holds an object's state, -1 for none (<see cref="ModelShown"/>).</param>
+/// <param name="HideFlag">+0x02 (s16): a second flag, -1 for none (<see cref="ModelShown"/>).</param>
+/// <param name="AltModel">+0x06 (s16): the model an object shows once its <see cref="StateFlag"/> is set, -1 for none.</param>
+/// <param name="Value">+0x0C (s16): the record's value, -1 for none: a chest's item (<see cref="FieldWorld.StartEvent"/>).</param>
+/// <remarks>
+/// <para>+0x00, +0x02, +0x06 and +0x0C were read from slot 23's records against the room models and the footage. The
+/// eight chests (records 86–93, objects) hold +0x00 = 952..959, +0x04 = 0 and +0x06 = 1: the ruins' room model 0 is a
+/// closed chest and model 1 the same chest without its lid, as the footage shows field 31's chest before and after it is
+/// opened (longplay 364 s, 367 s); +0x0C is the item, 0x1D in field 31's chest ("Mini Carrot acquired.", 365.5 s).
+/// The switch and the door of records 103 and 104 share flag 11 at +0x00 and +0x02; the switch's models 3 and 4 differ
+/// only in their colour table. Every chest opens through slot 23's shared routine (+0x1159, and its copies in other
+/// slots), which says "It's empty!" when <c>flag[-2] | flag[-1]</c> is set and otherwise sets <c>flag[-1]</c> and gives
+/// <c>var[10]</c>: flags -1 and -2 are the running record's +0x00 and +0x02 flags, var[10] its +0x0C value
+/// (<see cref="FieldWorld.FlagIndex"/>).</para>
+/// </remarks>
+public readonly record struct EventRecord(int Index, short Model, ushort Flags, int Entry, ushort Area, byte Kind,
+    short StateFlag = -1, short HideFlag = -1, short AltModel = -1, short Value = -1)
 {
+    /// <summary>
+    /// The room model (STGMAP section 17, <c>RoomModels</c>) an object record shows at its markers, or -1 for none:
+    /// <see cref="AltModel"/> once <see cref="StateFlag"/> is set, otherwise <see cref="Model"/>; nothing while
+    /// <see cref="HideFlag"/> is set. Only object records (kind bit 7) show models. That the +0x02 flag hides the object
+    /// is read from records 103 and 104 (a switch and the door it opens) and not checked against footage.
+    /// </summary>
+    public int ModelShown(Func<int, bool> flag)
+    {
+        if ((Kind & 0x80) == 0 || HideFlag >= 0 && flag(HideFlag)) return -1;
+        return StateFlag >= 0 && flag(StateFlag) ? AltModel : Model;
+    }
+
+    /// <summary>
+    /// True for a record the room shows as a sprite at each of its markers: no actor or object bit, a motion
+    /// (<see cref="Model"/>, a motion number as for actors) and no flags. Slot 23's brazier flames are such records
+    /// (77, 94, 95, 112, 121, 127: motion 5, the room bank 0's eight-frame flame); field 7 places record 112 at six
+    /// braziers and 121 and 127 at two more. Records 78–85 (motion 1000, a kidnapper of field 7's bank 1, at eight
+    /// markers in the entrance) hold flag 999 at +0x00 and are not shown in the footage, so a record with a flag is
+    /// left to the scripts; what the flag means there is not established.
+    /// </summary>
+    public bool MarkerSprite => (Kind & 0xC0) == 0 && Model >= 0 && StateFlag < 0 && HideFlag < 0;
+
     public const int Size = 0x14;
 
     /// <summary>
@@ -81,7 +119,9 @@ public sealed partial class EventSlot
             if (entry != index) break;
             records.Add(new EventRecord(index, BinaryPrimitives.ReadInt16LittleEndian(record[0x04..]),
                 BinaryPrimitives.ReadUInt16LittleEndian(record[0x08..]), entry,
-                BinaryPrimitives.ReadUInt16LittleEndian(record[0x0E..]), record[0x13]));
+                BinaryPrimitives.ReadUInt16LittleEndian(record[0x0E..]), record[0x13], BinaryPrimitives.ReadInt16LittleEndian(record),
+                BinaryPrimitives.ReadInt16LittleEndian(record[0x02..]), BinaryPrimitives.ReadInt16LittleEndian(record[0x06..]),
+                BinaryPrimitives.ReadInt16LittleEndian(record[0x0C..])));
         }
         return records.ToArray();
     }

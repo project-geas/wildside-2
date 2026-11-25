@@ -68,28 +68,71 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     {
         _instance?.QueueFree();
         _instance = null;
+        foreach (var shown in _objects.Values) shown.QueueFree();
+        _objects.Clear();
+        _models.Clear();
         Room = room;
         var vram = Vram = VramTexture(room.Vram);
         if (room.Mesh is not { } mesh) return;
-        // Surface 0 is opaque; surfaces 1..4 hold the semi-transparent texels of blend modes 0..3.
+        _instance = new MeshInstance3D { Mesh = Build(mesh.Vertices, mesh.Primitives), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        AddChild(_instance);
+    }
+
+    /// <summary>
+    /// Primitives over their vertices as the room draws them: surface 0 opaque, then one surface for the
+    /// semi-transparent texels of each blend mode 0..3 that has any, with the room's video memory.
+    /// </summary>
+    private ArrayMesh Build(IReadOnlyList<RoomVertex> vertices, IEnumerable<RoomPrimitive> primitives)
+    {
         var surfaces = new Surface[5];
         for (int i = 0; i < surfaces.Length; i++) surfaces[i] = new Surface();
-        foreach (var primitive in mesh.Primitives)
+        foreach (var primitive in primitives)
         {
             if (IsMarker(primitive)) continue;
-            if (!primitive.SemiTransparent || primitive.Textured) surfaces[0].Add(mesh, primitive);
+            if (!primitive.SemiTransparent || primitive.Textured) surfaces[0].Add(vertices, primitive);
             // An untextured primitive names no texture page, so its blend mode is not in the data: mode 0 is assumed.
-            if (primitive.SemiTransparent) surfaces[1 + (primitive.Textured ? primitive.Blend : 0)].Add(mesh, primitive);
+            if (primitive.SemiTransparent) surfaces[1 + (primitive.Textured ? primitive.Blend : 0)].Add(vertices, primitive);
         }
         var arrays = new ArrayMesh();
         for (int i = 0; i < surfaces.Length; i++)
         {
             if (surfaces[i].Count == 0) continue;
             surfaces[i].AddTo(arrays);
-            arrays.SurfaceSetMaterial(arrays.GetSurfaceCount() - 1, Material(vram, i - 1));
+            arrays.SurfaceSetMaterial(arrays.GetSurfaceCount() - 1, Material(Vram!, i - 1));
         }
-        _instance = new MeshInstance3D { Mesh = arrays, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        AddChild(_instance);
+        return arrays;
+    }
+
+    private readonly Dictionary<RoomObject, MeshInstance3D> _objects = new();
+    private readonly Dictionary<int, ArrayMesh> _models = new();
+
+    /// <summary>The objects drawn now (<see cref="ShowObjects"/>).</summary>
+    public IReadOnlyCollection<RoomObject> Objects => _objects.Keys;
+
+    /// <summary>
+    /// Draws the room's objects: each object's model (<see cref="FieldRoom.Models"/>, the first object of the model)
+    /// at its marker, in field units from the model's foot point, unrotated, drawn as the room's mesh is. Field 31's
+    /// chest so stands on the floor between its two braziers where the footage shows it (longplay 364 s), closed as
+    /// model 0 and open as model 1 (367 s).
+    /// </summary>
+    public void ShowObjects(IReadOnlyList<RoomObject> objects)
+    {
+        if (Room is not { } room) return;
+        var wanted = new HashSet<RoomObject>(objects);
+        foreach (var gone in new List<RoomObject>(_objects.Keys))
+            if (!wanted.Contains(gone)) { _objects[gone].QueueFree(); _objects.Remove(gone); }
+        foreach (var shown in wanted)
+        {
+            if (_objects.ContainsKey(shown) || shown.Model < 0 || shown.Model >= room.Models.Count) continue;
+            if (!_models.TryGetValue(shown.Model, out var model))
+            {
+                var vertices = System.Array.ConvertAll(room.Models.Vertices(shown.Model), v => new RoomVertex(v.X, v.Y, v.Z, v.W));
+                _models[shown.Model] = model = Build(vertices, room.Models.Primitives(shown.Model));
+            }
+            var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = Place(shown.X, shown.Y, shown.Z) };
+            AddChild(instance);
+            _objects[shown] = instance;
+        }
     }
 
     /// <summary>
@@ -136,15 +179,15 @@ public partial class FieldRoomView : Node3D, IFieldRoom
 
         public int Count => _vertices.Count;
 
-        public void Add(RoomMesh mesh, RoomPrimitive primitive)
+        public void Add(IReadOnlyList<RoomVertex> vertices, RoomPrimitive primitive)
         {
-            Corner(mesh, primitive, 0); Corner(mesh, primitive, 1); Corner(mesh, primitive, 2);
-            if (primitive.Quad) { Corner(mesh, primitive, 1); Corner(mesh, primitive, 3); Corner(mesh, primitive, 2); }
+            Corner(vertices, primitive, 0); Corner(vertices, primitive, 1); Corner(vertices, primitive, 2);
+            if (primitive.Quad) { Corner(vertices, primitive, 1); Corner(vertices, primitive, 3); Corner(vertices, primitive, 2); }
         }
 
-        private void Corner(RoomMesh mesh, RoomPrimitive primitive, int k)
+        private void Corner(IReadOnlyList<RoomVertex> vertices, RoomPrimitive primitive, int k)
         {
-            var v = mesh.Vertices[primitive.Indices[k]];
+            var v = vertices[primitive.Indices[k]];
             _vertices.Add(Place(v.X, v.Y, v.Z));
             var (r, g, b) = primitive.Colours[k];
             _colours.Add(new Color(r / 255f, g / 255f, b / 255f));

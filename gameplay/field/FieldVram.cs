@@ -76,19 +76,23 @@ public sealed class FieldVram : ISpritePictures
     }
 
     /// <summary>A sprite part drawn from video memory: its texture page, colour table (bit 15 of the clut word is not a
-    /// GPU bit and is ignored) and texel rectangle.</summary>
-    public RasterImage Picture(SpritePart part)
+    /// GPU bit: it marks the part semi-transparent, <see cref="SpritePart.SemiTransparent"/>) and texel rectangle;
+    /// <paramref name="texels"/> keeps only the texels without or with bit 15.</summary>
+    public RasterImage Picture(SpritePart part, SpriteTexels texels = SpriteTexels.All)
     {
         var picture = new RasterImage(part.Width, part.Height);
         for (int y = 0; y < part.Height; y++)
             for (int x = 0; x < part.Width; x++)
-                picture.SetPixel(x, y, Colour(Texel(part.Source, (ushort)(part.Clut & 0x7FFF), part.U + x, part.V + y)));
+            {
+                ushort texel = Texel(part.Source, (ushort)(part.Clut & 0x7FFF), part.U + x, part.V + y);
+                bool blended = (texel & 0x8000) != 0;
+                if (texels == SpriteTexels.All || blended == (texels == SpriteTexels.Blended)) picture.SetPixel(x, y, Colour(texel));
+            }
         return picture;
     }
 
     /// <summary>A 15-bit PlayStation colour as a textured primitive draws it: colour 0 is not drawn; the others are
-    /// opaque. Semi-transparency (a primitive property together with bit 15) is not modelled: which parts the game draws
-    /// semi-transparent is not established.</summary>
+    /// opaque (a semi-transparent part's blended texels are drawn by their blend rule, see <see cref="SpritePart.SemiTransparent"/>).</summary>
     public static Rgba32 Colour(ushort value) => value == 0
         ? new Rgba32(0, 0, 0, 0)
         : new Rgba32((byte)((value & 31) * 255 / 31), (byte)((value >> 5 & 31) * 255 / 31), (byte)((value >> 10 & 31) * 255 / 31), 255);

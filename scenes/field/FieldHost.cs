@@ -71,6 +71,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public Node2D ActorLayer => _actorLayer;
     /// <summary>The screen layer of the task draws (over the field, under the fade); hidden, the field shows without them.</summary>
     internal TaskDrawLayer TaskDraws => _draws;
+    /// <summary>The gem under the field picture while the player has control (over the task draws, under the fade).</summary>
+    public ControlGem Gem { get; private set; } = null!;
     /// <summary>The composed 640 by 480 screen.</summary>
     public SubViewport Screen => _screen;
     public MessageWindow Messages { get; private set; } = null!;
@@ -125,6 +127,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _field.AddChild(_actorLayer);
         _draws = new TaskDrawLayer(this, projected: false);
         _screen.AddChild(_draws);
+        Gem = new ControlGem();
+        _screen.AddChild(Gem);
         _fade = new ColorRect { Size = new Vector2(640, 480), Visible = false, Material = new CanvasItemMaterial() };
         _screen.AddChild(_fade);
         _capture = new TextureRect { Visible = false, TextureFilter = TextureFilterEnum.Nearest };
@@ -172,7 +176,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         World.EventRequests.Clear();
         _waits.Clear(); _stepRuns.Clear(); _systemScreen = null;
         _initProgram = Script.Programs.Length - 1;
-        PlaceRecordActors();
+        PlaceRecordActors(); PlaceMarkerSprites();
         Runtime.Start(_initProgram); Runtime.Drain(); StartField();
     }
 
@@ -197,10 +201,10 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private void StartRequestedEvent()
     {
         if (World.EventRequests.Count == 0 || _event >= 0 && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) return;
-        var (entry, flag, actor) = World.EventRequests.Dequeue();
+        var (entry, flag, actor, record) = World.EventRequests.Dequeue();
         if (entry < 0 || entry >= Script.Programs.Length - 1)
             throw new InvalidOperationException($"STGEVT slot {Slot.Index}: event request for entry {entry}, which the slot does not have.");
-        World.StartEvent(flag, actor);
+        World.StartEvent(flag, actor, record);
         _event = entry;
         Runtime.Start(entry); Runtime.Drain();
     }
@@ -248,7 +252,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 StartRequestedEvent();
                 TransitionFrame();
                 ControlFrame();
+                Gem.Frame(HasControl);
                 ScreenFrame();
+                ShowObjects();
                 _actors.Frame(World, _camera);
             }
             _camera.Frame(World.Camera);
@@ -375,7 +381,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         // angles after its entry.
         if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
         if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
-        else if (entry.Field != null) { PlaceRecordActors(); _roomInit = true; }
+        else if (entry.Field != null) { PlaceRecordActors(); PlaceMarkerSprites(); _roomInit = true; }
     }
 
     public void RequestBattle(in BattleRequest request) => BattleRequested?.Invoke(request);
