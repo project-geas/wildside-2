@@ -73,7 +73,7 @@ public sealed partial class EventCompiler
             case 0x15: { int value = U16(); return new Operand(_ => value, value); }
             case 0x16: return Argument(U8());
             case 0x13: { var index = Expression(depth + 1).Evaluate; return new Operand(world => world.Variables[index(world)]); }
-            case 0x14: { var index = Expression(depth + 1).Evaluate; return new Operand(world => world.Flags[world.FlagIndex(index(world))]); }
+            case 0x14: { var index = Expression(depth + 1).Evaluate; return new Operand(world => world.FlagIndex(index(world)) is int flag ? world.Flags[flag] : 0); }
             case 0x22: case 0x26: case 0x28: case 0x2A:
             {
                 var cell = Expression(depth + 1);
@@ -136,7 +136,7 @@ public sealed partial class EventCompiler
             case 0x11: return static (world, value) => world.Result = value;
             case 0x21: return static (world, value) => world.StoreGella(value);
             case 0x13: { var index = Expression(1).Evaluate; return (world, value) => { world.Variables[index(world)] = value; return value; }; }
-            case 0x14: { var index = Expression(1).Evaluate; return (world, value) => { world.Flags[world.FlagIndex(index(world))] = value; return value; }; }
+            case 0x14: { var index = Expression(1).Evaluate; return (world, value) => { if (world.FlagIndex(index(world)) is int flag) world.Flags[flag] = value; return value; }; }
             case 0x22: case 0x26: case 0x28: case 0x2A:
             {
                 if (Expression(1).Constant is not int cell) throw Fail(EventFault.BadOperand, $"a write to bank 0x{tag:X2} names its cell with a computed index");
