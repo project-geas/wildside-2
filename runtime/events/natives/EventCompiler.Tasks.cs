@@ -123,11 +123,11 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// task_start_unless_1015(task): unless flag 1015 is set, starts the task in the first free record (no check that it
-    /// runs; the record's other words are left as they are). Slot 25 (2 sites, task 24) and slot 23 (1 site, task 13, as
-    /// the Withered Ruins entrance starts): the same instructions, linked to their slots' own copies of the flag test and
-    /// the record scan.
+    /// runs; the record's other words are left as they are). Slot 25 (2 sites, task 24), slot 23 (1 site, task 13, as
+    /// the Withered Ruins entrance starts) and slot 24 (1 site, Brad's prologue's first frame): the same instructions,
+    /// linked to their slots' own copies of the flag test and the record scan.
     /// </summary>
-    [EventNative("task.start_unless_1015", 0xddb4b53fc64e33cd, 0xaf505a7eadefc952)]
+    [EventNative("task.start_unless_1015", 0xddb4b53fc64e33cd, 0xaf505a7eadefc952, 0x908842183dfcb9a0)]
     private void TaskStartUnless1015(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
         if (world.Flags[1015] == 0) world.Overlay.StartTask(a[0]);
