@@ -399,6 +399,13 @@ public sealed partial class FieldWorld
     /// </summary>
     public byte ServiceByte7C;
 
+    /// <summary>
+    /// The word service-table entry 0xB4 points to: slot 23's rising-block handler (object handler 2) does not trigger
+    /// while its bit 0x02000000 is set. No native routine or handler writes it; what the executable keeps there is not
+    /// established, so it is 0 here.
+    /// </summary>
+    public uint ServiceWordB4;
+
 
     /// <summary>The most events <see cref="RequestEvent"/> holds while one runs (the executable's queue of four).</summary>
     public const int EventQueueLength = 4;

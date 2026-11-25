@@ -63,11 +63,15 @@ public sealed class SpriteMotionClock
     /// <summary>
     /// The key and its frames left <paramref name="frames"/> frames into keys of lengths <paramref name="ticks"/>: no
     /// offset is key 0 with <paramref name="left"/> kept; otherwise the first key whose end lies at or after the offset,
-    /// with the frames from the offset to that end. The routine has no bound and runs off its keys past the end; that
-    /// is refused here.
+    /// with the frames from the offset to that end. The routine has no bound and reads past the motion's keys when the
+    /// offset is longer than the motion (slot 24 gives an 18-frame offset to idle motions of one key); what it then
+    /// reads is not reproducible, so the offset wraps round the motion here, as the motion itself loops.
     /// </summary>
     public static (int Key, int Left) OffsetIn(IReadOnlyList<int> ticks, int frames, int left)
     {
+        int length = 0;
+        foreach (int tick in ticks) length += tick;
+        if (length > 0 && frames > length) frames = (frames - 1) % length + 1;
         int key = 0;
         while (frames > 0)
         {

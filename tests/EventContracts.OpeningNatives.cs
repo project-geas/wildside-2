@@ -64,8 +64,8 @@ public partial class EventContracts
         Expect(SpriteMotionClock.OffsetIn(lengths, 10, 7) == (0, 0), "an offset at the end of a key stays in it");
         Expect(SpriteMotionClock.OffsetIn(lengths, 13, 7) == (1, 2), "an offset into the second key");
         Expect(SpriteMotionClock.OffsetIn(lengths, 30, 7) == (2, 5), "an offset into the third key");
-        try { SpriteMotionClock.OffsetIn(lengths, 36, 7); Expect(false, "an offset past the motion is refused"); }
-        catch (InvalidOperationException) { Expect(true, "an offset past the motion is refused"); }
+        Expect(SpriteMotionClock.OffsetIn(lengths, 36, 7) == (0, 9), "an offset past the motion wraps round it (35 frames long)");
+        Expect(SpriteMotionClock.OffsetIn([1], 18, 0) == (0, 0), "an idle of one key takes any offset");
         var offsetActor = new FieldActor { Id = 3 };
         offsetActor.MotionOffset = 18;
         Expect(offsetActor.MotionOffset == 18, "the routine leaves the offset for the scene's motion clock");

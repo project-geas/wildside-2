@@ -107,7 +107,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
             {
                 int x = edit.X + column, y = edit.Y + line;
                 if (x < 0 || y < 0 || x >= FieldVram.Width || y >= FieldVram.Height) continue;
-                vram[x, y] = edit.Operation == ClutOperation.CopyRows ? vram[x, edit.SourceY + line] : edit.Apply(vram[x, y]);
+                vram[x, y] = edit.ReadsSource ? edit.From(vram[edit.SourceX + column, edit.SourceY + line], vram[x, y]) : edit.Apply(vram[x, y]);
             }
         _vramChanged = true;
     }

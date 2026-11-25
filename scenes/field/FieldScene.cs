@@ -70,7 +70,7 @@ public partial class FieldScene : Control
         world.BeginPrologue(start);
         world.ResetNames(_content.DefaultNames);
         world.ItemNames = _content.ItemNames;
-        Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), world, _art);
+        Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), world, _art, start.Field);
     }
 
     /// <summary>The battle screen while a battle shows, null otherwise.</summary>

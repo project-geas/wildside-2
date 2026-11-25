@@ -526,8 +526,9 @@ public sealed partial class FieldOverlay
             short life = Math.Clamp(DustLife[puff], (short)0, (short)4096);
             DustLife[puff] = life;
             if (life == 4096) DustSide[puff] = 0;
+            int v = 4096 - life;
             Draws.Add(new TaskDustPuff((short)(DustX[puff] + actor.Position.X / 256), (short)(DustY[puff] + actor.Position.Y / 256),
-                (short)(DustZ[puff] + actor.Position.Z / 256), life));
+                (short)(DustZ[puff] + actor.Position.Z / 256), new ScreenColor((byte)(3 * v / 128), (byte)(v / 64), (byte)(v / 64))));
             DustLife[puff] = (short)(life + 128);
             DustX[puff] -= 8;
             DustZ[puff] = (short)(DustZ[puff] - 3 + world.NextRandom(7));

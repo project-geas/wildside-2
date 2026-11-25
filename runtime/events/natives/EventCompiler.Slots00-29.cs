@@ -291,7 +291,7 @@ public sealed partial class EventCompiler
             }
             else if (world.Overlay.StartTask(task) >= 0)
                 edits = [new ClutEdit(0, SepiaBackupLine, 256, SepiaLines, ClutOperation.CopyRows, SourceY: SepiaLine),
-                    new ClutEdit(0, SepiaLine, 256, SepiaLines, ClutOperation.Monotone, 21 | 31 << 8)];
+                    new ClutEdit(0, SepiaLine, 256, SepiaLines, ClutOperation.Monotone, Hue: 21, Saturation: 31)];
             else edits = [];
             return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
             {
@@ -301,6 +301,24 @@ public sealed partial class EventCompiler
     }
 
     private const int SepiaLine = 479, SepiaBackupLine = 448, SepiaLines = 17;
+
+    /// <summary>Slot 23's flash launcher(task, hue, saturation, speed, row, x, width) (1 site, (8, 30, 1000, 256, 2, 3, 1)):
+    /// see <see cref="FieldOverlay.StartSlot23Flash"/>; the stage backs the run up. Code read as the user's allowed last
+    /// resort.</summary>
+    [EventNative("slot23.flash_start", 0x3db49923f9546713)]
+    private void Slot23FlashStart(EventNativeCall call)
+    {
+        NativeArguments(call, 7);
+        Emit(new Instruction(world =>
+        {
+            var a = call.Evaluate(world, 7);
+            var backup = world.Overlay.StartSlot23Flash(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
+            {
+                if (backup is { } edit) stage.EditClut(edit);
+            });
+        }));
+    }
 
     /// <summary>Slot 1's actor 85 toggle(task) (2 sites): see <see cref="FieldOverlay.ToggleSlot1Actor85"/>. Code read as
     /// the user's allowed last resort.</summary>

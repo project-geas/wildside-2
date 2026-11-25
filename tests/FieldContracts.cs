@@ -340,7 +340,7 @@ public partial class FieldContracts : Node
         nameof(OverlayQuad) => new OverlayQuad(default, default, default, default, 0, 0, false),
         nameof(TaskPrimitive) => new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 0, 0, default, null),
         nameof(TaskFieldQuad) => new TaskFieldQuad(default, default, default, default, null, TaskQuadDepth.Average, 0),
-        nameof(TaskDustPuff) => new TaskDustPuff(0, 0, 0, 0),
+        nameof(TaskDustPuff) => new TaskDustPuff(0, 0, 0, new ScreenColor(0, 0, 0)),
         _ => new UnknownDraw(),
     };
 
