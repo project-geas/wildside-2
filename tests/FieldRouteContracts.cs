@@ -123,6 +123,7 @@ public partial class FieldRouteContracts : Node
             var pit = scene.Room.Room!.Collision!.Ground(320, -96, 600, 128, out ushort pitFloor);
             Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
             await Fall(scene, () => battle);
+            await WakeUp(scene);
             GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13");
             GetTree().Quit(0);
         }
@@ -262,6 +263,33 @@ public partial class FieldRouteContracts : Node
         host.Frame(); host.Frame();
         Expect(host.Frames == stopped, "the field stops at the battle");
         GD.Print($"BATTLE_STOP: {battle.Description} (after {encounters.Checks - checks} more checks; the \"!\" {shown} frames at 60 Hz)");
+    }
+
+    /// <summary>
+    /// Field 13's fallen Musketeer (record 68, entry 68; footage 440.3–492 s): the leader walks up to him by the pad and
+    /// presses Cross; the scene runs with every window answered after a second.
+    /// </summary>
+    private async System.Threading.Tasks.Task WakeUp(FieldScene scene)
+    {
+        var host = scene.Host;
+        var world = host.World;
+        var musketeer = world.Actors.FirstOrDefault(actor => actor.Id == 68 && !ReferenceEquals(actor, world.Leader))
+            ?? throw new InvalidOperationException("field 13 has no actor of record 68");
+        int start = host.Frames is var f ? (int)f : 0;
+        for (int i = 0; i < 300 && host.LastTalk is not (68, _); i++)
+        {
+            var at = world.Leader.Position;
+            int dx = (musketeer.Position.X - at.X) >> 8, dz = (musketeer.Position.Z - at.Z) >> 8;
+            int direction = ((int)Math.Round(Math.Atan2(dx, dz) * 8 / Math.Tau) * 2 + 16) & 15;
+            bool near = dx * dx + dz * dz <= 28 * 28;
+            FieldControlContracts.Walk(host, new FieldPad(direction, false, near && i % 2 == 1), 1);
+        }
+        Expect(host.LastTalk is (68, _), $"Cross by the fallen Musketeer starts his talk (record 68; {host.LastTalk})");
+        long talked = host.Frames;
+        var shown = FieldControlContracts.Converse(host, 0);
+        foreach (var (frame, message) in shown) GD.Print($"ROUTE_SCENE 68: +{(frame - talked) / 60.0:0.00} s: {FieldControlContracts.Plain(message)}");
+        GD.Print($"ROUTE_SCENE 68: control at +{(host.Frames - talked) / 60.0:0.00} s; fault {host.Fault?.Message}");
+        await Save(host, "route_wake_up");
     }
 
     /// <summary>What one room change took, in game frames, and the facing the leader walked out with.</summary>

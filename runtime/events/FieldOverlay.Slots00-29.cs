@@ -519,6 +519,88 @@ public sealed partial class FieldOverlay
         return false;
     }
 
+    // ---- slot 23's thrown knife (task 10) ------------------------------------------------------------------------------
+
+    /// <summary>The object resource slot 23's thrown knife draws (service-table entry 0x50 with 500, 1, 0, 0, 0).</summary>
+    public const int Slot23KnifeResource = 500;
+    /// <summary>The flag the knife's burst sets as it fades (the switch it hit).</summary>
+    public const int Slot23KnifeFlag = 12;
+
+    /// <summary>One spark of the knife's burst: a screen offset and a velocity, 16.16 pixels.</summary>
+    public struct Slot23Spark { public int X, Y, VelocityX, VelocityY; }
+
+    /// <summary>
+    /// The state of slot 23's thrown knife at 0x801519C8: the phase (+0x00: 0 flying, 1 the burst), the knife's point
+    /// (+0x04..+0x08, whole field units), its colour (+0x29..+0x2B), the burst's brightness (+0x30) and 128 sparks
+    /// (+0x34, 16 bytes each).
+    /// </summary>
+    public int Slot23KnifePhase, Slot23KnifeBrightness;
+    public short Slot23KnifeX, Slot23KnifeY, Slot23KnifeZ;
+    public ScreenColor Slot23KnifeColour;
+    public readonly Slot23Spark[] Slot23Sparks = new Slot23Spark[128];
+
+    /// <summary>
+    /// slot23.throw_knife(task) (0x8014B7A0, entry 68 +0x03560, the fallen Musketeer's "Whoa!!"): starts the task in the
+    /// first free record (nothing when none is free); the knife starts 16 units west of and 16 above actor 68 (the
+    /// Musketeer) and 8 units further in z, in its object resource 500 with the colour 128, 128, 128, phase 0, and the
+    /// burst's brightness 64. Established from the routine's code (the user's allowed last resort); the script then sets
+    /// var[0] = 1 and waits until the task clears it.
+    /// </summary>
+    public void StartSlot23Knife(FieldWorld world, int task)
+    {
+        if (StartTask(task) < 0) return;
+        var thrower = world.Actor(EventActor.WithId(68)).Position;
+        Slot23KnifePhase = 0;
+        Slot23KnifeColour = new ScreenColor(128, 128, 128);
+        Slot23KnifeX = (short)(thrower.X / 256 - 16);
+        Slot23KnifeY = (short)(thrower.Y / 256 - 16);
+        Slot23KnifeZ = (short)(thrower.Z / 256 + 8);
+        Slot23KnifeBrightness = 64;
+    }
+
+    /// <summary>
+    /// Slot 23's task 10 (0x6f5304fce7b11194), the thrown knife. Phase 0: the knife moves 12 units west a frame and is
+    /// drawn (<see cref="TaskObject"/>); once west of x 32 (the room's wall, where the switch is) the burst begins: 128
+    /// sparks from the knife's point, each in a random direction (a random angle, 4096ths) at a random speed of 8..31
+    /// (16.16 pixels a frame: <c>cos · speed</c> across, <c>−sin · speed</c> down). Phase 1: each spark is drawn as a
+    /// one-pixel additive dot (<see cref="TaskPointDot"/>) at the projected knife point plus its offset, in grey at twice
+    /// the brightness, then moves; the brightness falls by 2 a frame; below 32 it sets flag 12; below 0 the task ends and
+    /// var[0] becomes 0. Established from the handler's code (the user's allowed last resort); footage: the Musketeer's
+    /// knife flies off to the left and strikes the wall (longplay 467–471 s).
+    /// </summary>
+    [FieldTaskHandler("slot23.thrown_knife", 0x6f5304fce7b11194ul)]
+    internal bool Slot23KnifeHandler(FieldWorld world, int record)
+    {
+        if (Slot23KnifePhase == 0)
+        {
+            Slot23KnifeX -= 12;
+            Draws.Add(new TaskObject(Slot23KnifeResource, Slot23KnifeX, Slot23KnifeY, Slot23KnifeZ, Slot23KnifeColour));
+            if (Slot23KnifeX >= 32) return true;
+            Slot23KnifePhase = 1;
+            for (int i = 0; i < Slot23Sparks.Length; i++)
+            {
+                int angle = world.NextRandom(32768) & 4095;
+                int speed = world.NextRandom(32768) % 24 + 8;
+                Slot23Sparks[i] = new Slot23Spark { VelocityX = Cosine(angle) * speed, VelocityY = -Sine(angle) * speed };
+            }
+            return true;
+        }
+        byte grey = (byte)Math.Clamp(Slot23KnifeBrightness * 2, 0, 255);
+        var at = new TaskPoint(Slot23KnifeX, Slot23KnifeY, Slot23KnifeZ);
+        for (int i = 0; i < Slot23Sparks.Length; i++)
+        {
+            ref var spark = ref Slot23Sparks[i];
+            Draws.Add(new TaskPointDot(at, (short)(spark.X >> 16), (short)(spark.Y >> 16), new ScreenColor(grey, grey, grey)));
+            spark.X += spark.VelocityX;
+            spark.Y += spark.VelocityY;
+        }
+        Slot23KnifeBrightness -= 2;
+        if (Slot23KnifeBrightness < 32) world.Flags[Slot23KnifeFlag] = 1;
+        if (Slot23KnifeBrightness >= 0) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
     // ---- slot 24's task 22: 32 actors set adrift -------------------------------------------------------------------------
 
     /// <summary>One of slot 24's 32 entries (24 bytes at 0x801535D8): the actor (+0, a pointer to its table entry, here its id), words +4 and +8, and halfwords +0x10, +0x12 and +0x14.</summary>

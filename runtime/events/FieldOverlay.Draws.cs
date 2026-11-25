@@ -66,6 +66,14 @@ public readonly record struct TaskVertex(TaskPoint Point, ScreenColor Colour);
 public sealed record TaskFieldDot(TaskPoint At, ScreenColor Colour) : TaskDraw;
 
 /// <summary>
+/// A one-pixel dot a task handler draws at a screen offset from a projected field point: the retail handler projects
+/// the point (one RTPS) and draws a semi-transparent 1 × 1 rectangle (GP0 0x6B) at the projected point plus
+/// (<paramref name="OffsetX"/>, <paramref name="OffsetY"/>) picture pixels in <paramref name="Colour"/>, after a
+/// draw-mode word of 0xE1000220 (blend rule 1, the picture plus the dot: <see cref="ScreenBlend.Add"/>).
+/// </summary>
+public sealed record TaskPointDot(TaskPoint At, short OffsetX, short OffsetY, ScreenColor Colour) : TaskDraw;
+
+/// <summary>
 /// A line a task handler draws between two field points, with the colour at each end and its semi-transparency rule
 /// (null: opaque). Where both colours are equal retail builds a flat line (GP0 0x42, mono, semi-transparent) preceded
 /// by a draw-mode primitive 0xE1000220 (blend rule 1, the picture plus the line, dithered), both linked at the head of
