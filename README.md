@@ -237,6 +237,23 @@ formation with its level and its enemies by name. The field checks report it as 
   white (cancellable; 30 frames; the cancel press is not implemented). The leader stands while it shows. The rules were
   read from the executable's encounter routines (the user's allowed last resort) and are written independently.
 
+## Battle data
+
+- `gameplay/battle/BattleArchive.cs`: BTL/BATL.BIN through WILDARM2.EXE's index of 1,319 sector numbers at file
+  0x164E0; every entry is a container of (offset, size) parts.
+- `gameplay/battle/BattleStage.cs`: the 143 battle stages (entries 3 + 2s and 4 + 2s): texture uploads (a video memory
+  rectangle and an LZSS page each), colour tables (parts 37–42) and the mesh (part 32: objects of (x, y, z) vertices
+  and six runs of primitives, four of which occur), decoded into the field's own vertices and primitives so
+  `FieldRoomView.Show` draws a stage as it draws a room. Stage 60 is the Withered Ruins' arena.
+
+```
+godot-dotnet --headless --path . res://tests/battle_contracts.tscn -- --install-root=/path/to/installation
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --stage=60 --pitch=128 --yaw=1536 --distance=2000 --capture=/tmp/wa2-stage60.png
+```
+
+The second draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s). Battle
+units (models, motions), the battle camera, rules and screens are not built yet.
+
 ## Field rooms
 
 A field is chosen by number: opcode 0x0D (`field.enter`) names an event slot (-1 keeps the running one) and a field.

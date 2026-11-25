@@ -117,10 +117,27 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         _models.Clear();
         _depthModels.Clear();
         Room = room;
-        var vram = Vram = VramTexture(room.Vram);
-        if (room.Mesh is not { } mesh) return;
-        _instance = new MeshInstance3D { Mesh = Build(mesh.Vertices, mesh.Primitives), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        _instance.AddChild(DepthTwin(Build(mesh.Vertices, mesh.Primitives, depth: true)));
+        Vram = VramTexture(room.Vram);
+        if (room.Mesh is { } mesh) ShowMesh(mesh.Vertices, mesh.Primitives);
+    }
+
+    /// <summary>
+    /// Shows a PlayStation mesh in the room's place: <paramref name="vram"/> as its video memory and the primitives over
+    /// their vertices, drawn as a room is. A battle stage (<see cref="Wol.Games.Wild2.Battle.BattleStage"/>) is drawn so.
+    /// </summary>
+    public void Show(FieldVram vram, IReadOnlyList<RoomVertex> vertices, IEnumerable<RoomPrimitive> primitives)
+    {
+        _instance?.QueueFree();
+        _instance = null;
+        Room = null;
+        Vram = VramTexture(vram);
+        ShowMesh(vertices, primitives);
+    }
+
+    private void ShowMesh(IReadOnlyList<RoomVertex> vertices, IEnumerable<RoomPrimitive> primitives)
+    {
+        _instance = new MeshInstance3D { Mesh = Build(vertices, primitives), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _instance.AddChild(DepthTwin(Build(vertices, primitives, depth: true)));
         AddChild(_instance);
     }
 

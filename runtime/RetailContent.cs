@@ -126,6 +126,10 @@ public partial class RetailContent : Node
 
     private DefaultNames? _defaultNames;
     private ItemNames? _itemNames;
+    private BattleArchive? _battle;
+
+    /// <summary>The battle data (BTL/BATL.BIN through the executable's index), read on first use.</summary>
+    public BattleArchive Battle => _battle ??= BattleArchive.Open(Executable, System.IO.File.ReadAllBytes(DiscFile(BattleArchive.File)));
     private SystemPictures? _systemPictures;
 
     /// <summary>The retail default names, read from the installed UTIL.OVR on first use.</summary>

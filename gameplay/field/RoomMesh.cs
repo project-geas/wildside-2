@@ -136,7 +136,7 @@ public sealed class RoomPrimitive
     public int ClutX => (Clut & 63) * 16;
     public int ClutY => Clut >> 6;
 
-    private RoomPrimitive(byte code, int cell, ushort[] indices, (byte, byte, byte)[] colours, (byte, byte)[] texCoords, ushort clut, ushort page, ushort attribute)
+    internal RoomPrimitive(byte code, int cell, ushort[] indices, (byte, byte, byte)[] colours, (byte, byte)[] texCoords, ushort clut, ushort page, ushort attribute)
     {
         Code = code; Cell = cell; Indices = indices; Colours = colours; TexCoords = texCoords; Clut = clut; TexturePage = page;
         Attribute = attribute;
