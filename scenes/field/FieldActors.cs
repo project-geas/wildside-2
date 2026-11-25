@@ -55,6 +55,8 @@ public partial class FieldActors : Node2D, IFieldActors
         public bool Mirrored;
         public bool Shown = true;
         public bool Paused;
+        /// <summary>Clock steps a game frame: 1, or 2 for a marker sprite (see <see cref="PlaceMarkerSprites"/>).</summary>
+        public int Steps = 1;
         public int LastX, LastZ;
     }
 
@@ -109,7 +111,11 @@ public partial class FieldActors : Node2D, IFieldActors
     /// The room's marker sprites (<see cref="EventRecord.MarkerSprite"/>: the brazier flames): one sprite playing the
     /// record's motion at each of its markers, on the ground point the marker gives, with no facing. They are not actors
     /// of the table (a record may stand at several markers) and leave with the room (<see cref="EnterRoom"/>); their
-    /// clocks are this layer's like the actors', so they run at the game's 30 Hz from the room's entry. A new list replaces
+    /// clocks are this layer's like the actors', but step twice a game frame: the flames' sequence holds each of its eight
+    /// frames 4 steps, and the footage's flames repeat every 16 game frames (longplay 290–295 s, field 7's flame over the
+    /// walkway while a window holds the camera: the picture matches itself at a lag of 16 frames, at no shorter lag;
+    /// eight distinct pictures), so a step there is a 60 Hz field. Whether other sets the game animates this way do the same is
+    /// not established. A new list replaces
     /// the one placed before (a slot that takes over reads the markers by its own records).
     /// </summary>
     public void PlaceMarkerSprites(IEnumerable<(int Motion, int X, int Y, int Z)> sprites)
@@ -121,7 +127,9 @@ public partial class FieldActors : Node2D, IFieldActors
         {
             var sprite = new FieldActor();
             sprite.Position.Set(x << 8, y << 8, z << 8);
-            View(sprite).Motion = new ActorMotion(ActorMotionKind.Motion, motion);
+            var view = View(sprite);
+            view.Motion = new ActorMotion(ActorMotionKind.Motion, motion);
+            view.Steps = 2;
             _markerSprites.Add(sprite);
         }
     }
@@ -203,7 +211,7 @@ public partial class FieldActors : Node2D, IFieldActors
         _running = world.Dash.Mode != 0 && world.Dash.Speed >= 8;
         foreach (var (actor, view) in _views)
         {
-            if (view.Clock is { } running && !view.Paused) running.Advance();
+            if (view.Clock is { } running && !view.Paused) for (int step = 0; step < view.Steps; step++) running.Advance();
             Choose(actor, view, yaw);
             var point = view.Clock != null && view.Shown ? camera.Project(actor.Position.X, actor.Position.Y, actor.Position.Z) : null;
             view.Sprite.Visible = point != null;
