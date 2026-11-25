@@ -260,8 +260,10 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
 
 - `scenes/battle/BattleScreen.cs`: when a battle stops the field, the field scene opens the battle screen: the
   battle's stage with the party and the formation's enemies standing where the footage's first battle has them, each
-  looping its first motion one key a game frame (not established). No rules, menus or camera moves yet; the field stays
-  stopped behind it.
+  looping its first motion one key a game frame (not established), and the first party member's command window
+  (`BattleWindow`: the marble window, the command icons from SY0 in colour tables 82–86, the name, HP and FP). The 3D
+  picture is rendered at the window's resolution and fills it at any aspect ratio; the windows keep the original 320 by
+  240 layout in a centred 4:3 area. No commands act, no rules or camera moves yet; the field stays stopped behind it.
 
 The second command draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s);
 `--units=unit:x:y:z:yaw[:scale%[:motion part[:key]]],...` adds units (the Kobold is unit 18, Ashley unit 0). Units stand twice their

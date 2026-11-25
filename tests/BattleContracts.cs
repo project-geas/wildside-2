@@ -62,6 +62,9 @@ public partial class BattleContracts : Node
                 }
             }
             var kobold = BattleUnit.Decode(archive, 18);
+            var ashley = BattleUnit.Decode(archive, 0);
+            Expect(kobold.Name == "Kobold" && kobold.MaxHp == 40 && ashley.Name == "Ashley" && ashley.MaxHp == 75,
+                $"unit records: the Kobold has 40 HP (the footage's first battle) and Ashley's record 75 ({kobold.Name} {kobold.MaxHp}, {ashley.Name} {ashley.MaxHp})");
             var pose = BattleMotion.Decode(archive.Part(BattleUnit.Entry(18), 1));
             Expect(kobold.Pieces.Count == 15 && pose.Nodes.Count(n => n.Piece >= 0) == 15 && pose.Nodes.Select(n => n.Piece).Where(p => p >= 0).Distinct().Count() == 15,
                 "the Kobold (unit 18) has 15 pieces, and its first motion shows each once");
