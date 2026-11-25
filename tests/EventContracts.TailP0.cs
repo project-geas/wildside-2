@@ -30,7 +30,7 @@ public partial class EventContracts
         world.DirectionToVariables(7);
         Expect(world.Variables[3] == -1 && world.Variables[4] == 0, "an unknown direction leaves var[3] and var[4]");
         var slot = DataSlot(10, 20, 30, 2, 2, 512);
-        Expect(FieldOverlay.DataHalfOf(slot, 0x6000, 3) == 2, "a data halfword is read at the script address");
+        Expect(new FieldOverlay().DataHalfOf(slot, 0x6000, 3) == 2, "a data halfword is read at the script address");
 
         // The slot 86 row: two of sixteen actors placed along +x.
         var rows = new FieldActor[16];

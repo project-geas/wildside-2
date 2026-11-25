@@ -261,6 +261,71 @@ public sealed partial class EventCompiler
     }
 
     /// <summary>
+    /// Slot 24's sepia toggle(task) (12 sites): when no record runs <paramref name="call"/>'s task it starts it in the first
+    /// free record, backs colour-table lines 479..495 up to lines 448..464 and turns them to one hue
+    /// (<see cref="ClutOperation.Monotone"/>, hue 21 and saturation 31: sepia); when a record runs it, it frees the record
+    /// and copies the backup back. With no free record it does nothing. Code read as the user's allowed last resort.
+    /// </summary>
+    [EventNative("slot24.sepia_toggle", 0x587e7351d3afcadc)]
+    private void SepiaToggle(EventNativeCall call)
+    {
+        NativeArguments(call, 1);
+        Emit(new Instruction(world =>
+        {
+            int task = call.Evaluate(world, 1)[0];
+            ClutEdit[] edits;
+            if (world.Overlay.FindTask((short)task) is var running and >= 0)
+            {
+                world.Overlay.Tasks[running] = 0;
+                edits = [new ClutEdit(0, SepiaLine, 256, SepiaLines, ClutOperation.CopyRows, SourceY: SepiaBackupLine)];
+            }
+            else if (world.Overlay.StartTask(task) >= 0)
+                edits = [new ClutEdit(0, SepiaBackupLine, 256, SepiaLines, ClutOperation.CopyRows, SourceY: SepiaLine),
+                    new ClutEdit(0, SepiaLine, 256, SepiaLines, ClutOperation.Monotone, 21 | 31 << 8)];
+            else edits = [];
+            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
+            {
+                foreach (var edit in edits) stage.EditClut(edit);
+            });
+        }));
+    }
+
+    private const int SepiaLine = 479, SepiaBackupLine = 448, SepiaLines = 17;
+
+    /// <summary>Slot 1's actor 85 toggle(task) (2 sites): see <see cref="FieldOverlay.ToggleSlot1Actor85"/>. Code read as
+    /// the user's allowed last resort.</summary>
+    [EventNative("slot1.actor85_toggle", 0xd01e6c04380b0694)]
+    private void Slot1Actor85Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot1Actor85(world, a[0]));
+
+    /// <summary>Slot 24's angle task(task) (2 sites, task 17): see <see cref="FieldOverlay.StartSlot24AngleTask"/>. Code
+    /// read as the user's allowed last resort.</summary>
+    [EventNative("slot24.angle_task", 0xba41bdc7fecafeab)]
+    private void Slot24AngleTask(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot24AngleTask(world, a[0]));
+
+    /// <summary>Slot 24's render point B(x, y, z) (2 sites, (-1, -60, 200)): <see cref="FieldWorld.PlaceRenderPointB"/>
+    /// with render anchor 1; its value goes to the result register. Code read as the user's allowed last resort.</summary>
+    [EventNative("slot24.render_point_b", 0x6fab6e3adcaede6e)]
+    private void Slot24RenderPointB(EventNativeCall call) => NativeValue(call, 3, (world, a) => world.PlaceRenderPointB(a[0], a[1], a[2], 1));
+
+    /// <summary>
+    /// Slot 24's point from actor(point) (2 sites, script points 0xA4BC and 0xA4CC, which the actor_arc_move calls after
+    /// them take as their targets): writes the position of actor 77 (<see cref="FieldWorld.Actor(int)"/>), in whole field
+    /// units, raised by 80 in y and 16 in z, into the three halfwords at the script address
+    /// (<see cref="FieldOverlay.WriteScriptPoint"/>). Returns a pointer in retail, which is not meaningful. Code read as
+    /// the user's allowed last resort.
+    /// </summary>
+    [EventNative("slot24.point_from_actor", 0xe386b299b02d4bbb)]
+    private void Slot24PointFromActor(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 1, (world, a) =>
+        {
+            var position = world.Actor(77).Position;
+            world.Overlay.WriteScriptPoint(slot, a[0], (short)(position.X / 256), (short)(position.Y / 256 + 80), (short)(position.Z / 256 + 16));
+        });
+    }
+
+    /// <summary>
     /// Slot 24's render_point_a(x, y, z): see <see cref="FieldWorld.PlaceRenderPointA"/>. Script context: slot 24 (in the
     /// opening) calls it with (-1, -60) and with fixed points such as (-200, -50, 350).
     /// </summary>
@@ -318,7 +383,11 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 27's actor_yaw_to_block(actor, block): see <see cref="FieldOverlay.CopyYawToBlock"/>; the value goes to the result register.</summary>
     [EventNative("slot27.actor_yaw_to_block", 0x195f67b1cd53c8e1)]
-    private void Slot27ActorYawToBlock(EventNativeCall call) => NativeValue(call, 2, (world, a) => world.Overlay.CopyYawToBlock(world, a[0], a[1]));
+    private void Slot27ActorYawToBlock(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeValue(call, 2, (world, a) => world.Overlay.CopyYawToBlock(world, slot, a[0], a[1]));
+    }
 
     /// <summary>slot27.actor_box(actor, x, y, z) (1 site): the actor's box sizes take the low bytes and bits 0x10001 of its <see cref="FieldActor.Flags"/> are set. Its value is not meaningful.</summary>
     [EventNative("slot27.actor_box", 0x7a92c1bb6102ea42)]

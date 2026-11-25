@@ -15,12 +15,13 @@ public sealed partial class EventCompiler
     /// address constants (the user's allowed last resort) and each was checked to hold the same 100 bytes. The table
     /// itself is read from the installed slot, never committed.
     /// </summary>
-    private static readonly Dictionary<int, int> RestTables = new()
+    private static int? RestTable(int slot) => slot switch
     {
-        [1] = 0xC978, [3] = 0x121FC, [4] = 0x14158, [6] = 0x150DC, [7] = 0x1450C, [8] = 0x13DA0, [9] = 0x14128,
-        [10] = 0x148B4, [11] = 0x14788, [12] = 0x10218, [13] = 0xB898, [15] = 0xF0EC, [16] = 0x12710, [17] = 0x14A20,
-        [18] = 0xB844, [20] = 0xC2D0, [23] = 0xC0C8, [25] = 0xC0BC, [27] = 0x116E4, [62] = 0xA528, [74] = 0xAB64,
-        [113] = 0x95F4,
+        1 => 0xC978, 3 => 0x121FC, 4 => 0x14158, 6 => 0x150DC, 7 => 0x1450C, 8 => 0x13DA0, 9 => 0x14128,
+        10 => 0x148B4, 11 => 0x14788, 12 => 0x10218, 13 => 0xB898, 15 => 0xF0EC, 16 => 0x12710, 17 => 0x14A20,
+        18 => 0xB844, 20 => 0xC2D0, 23 => 0xC0C8, 25 => 0xC0BC, 27 => 0x116E4, 62 => 0xA528, 74 => 0xAB64,
+        113 => 0x95F4,
+        _ => null,
     };
 
     /// <summary>
@@ -33,7 +34,7 @@ public sealed partial class EventCompiler
     [EventNative("party.rest", 0x64371667591e67ca)]
     private void PartyRest(EventNativeCall call)
     {
-        if (!RestTables.TryGetValue(Slot.Index, out int at))
+        if (RestTable(Slot.Index) is not { } at)
             throw Fail(EventFault.BadOperand, $"slot {Slot.Index} calls the rest routine but its rest table is not known");
         var table = Slot.Image.Slice(at, FieldCharacter.RestRows * FieldCharacter.RestColumns);
         NativeEffect(call, 0, (world, _) =>

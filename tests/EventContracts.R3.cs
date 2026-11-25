@@ -36,7 +36,10 @@ public partial class EventContracts
 
         // The yaw copy writes the block's +0x0A and answers the yaw zero-extended.
         world = R3World();
-        Expect(world.Overlay.CopyYawToBlock(world, 9, 0x91A8) == 0xFFFB && world.Overlay.BlockYaw[0x91A8] == -5, "the yaw copy stores the actor's yaw in the block");
+        var blocks = R2Slot(27, EventSlot.Base + (uint)EventSlot.OffsetOf(0x91A8), 1, 2, 3, 4, 5, 6, 7);
+        Expect(world.Overlay.CopyYawToBlock(world, blocks, 9, 0x91A8) == 0xFFFB && world.Overlay.ScriptHalf(blocks, 0x91A8 + 0x0A) == -5
+            && world.Overlay.ScriptHalf(blocks, 0x91A8 + 0x08) == 5 && blocks.Image.Span[EventSlot.OffsetOf(0x91A8) + 0x0A] == 6,
+            "the yaw copy writes the actor's yaw into the block's +0x0A in the overlay's script data, leaving the rest and the loaded image");
 
         // Actor placement from another actor or the leader.
         world = R3World();

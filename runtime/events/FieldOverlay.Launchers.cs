@@ -67,13 +67,7 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>The s16 at <paramref name="index"/> halfwords into the data a script address (expression 0x15) names in <paramref name="slot"/>.</summary>
-    internal static short DataHalfOf(EventSlot slot, int address, int index)
-    {
-        int offset = EventSlot.OffsetOf((ushort)address) + 2 * index;
-        if (offset < EventSlot.ScriptStart || offset + 2 > slot.ValidLength)
-            throw new InvalidOperationException($"data at {address:X4}+{2 * index} lies outside slot {slot.Index}'s valid image");
-        return BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[offset..]);
-    }
+    internal short DataHalfOf(EventSlot slot, int address, int index) => ScriptHalf(slot, address + 2 * index);
 
     // ---- an empty routine and task handler (C 0x4be1343fa7a2ff4c) -----------------------------------------------------
 

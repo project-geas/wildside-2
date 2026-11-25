@@ -84,7 +84,7 @@ public sealed partial class FieldOverlay
             ulong? fingerprint = TaskHandlerFingerprint(slot, id);
             if (fingerprint is not { } known || !Handlers.Steps.TryGetValue(known, out var step))
                 throw new InvalidOperationException($"STGEVT slot {slot.Index} task record {record} (id {id}) runs handler " +
-                    $"{(fingerprint is { } f ? f.ToString("x16") : "(none)")}, which has no behaviour.");
+                    $"{(fingerprint is { } f ? f.ToString("x16") : "(none)")} at {slot.TaskHandler(id):X8}, which has no behaviour.");
             if (!step(this, world, record) && Tasks[record] == id) Tasks[record] = 0;
         }
         RunObjects(world, slot);
@@ -112,7 +112,7 @@ public sealed partial class FieldOverlay
             ulong? fingerprint = TaskHandlerFingerprint(slot, id);
             if (fingerprint is not { } known || !Handlers.Steps.TryGetValue(known, out var step))
                 throw new InvalidOperationException($"STGEVT slot {slot.Index} object {actor.Id} (record +0x08 0x{record.Flags:x2}) runs handler " +
-                    $"{(fingerprint is { } f ? f.ToString("x16") : "(none)")}, which has no behaviour.");
+                    $"{(fingerprint is { } f ? f.ToString("x16") : "(none)")} at {slot.TaskHandler(id):X8}, which has no behaviour.");
             step(this, world, index);
         }
     }

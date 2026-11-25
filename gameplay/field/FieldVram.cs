@@ -28,7 +28,12 @@ public sealed class FieldVram : ISpritePictures
                 _words[(y + row) * Width + x + column] = (ushort)(pixels[2 * (row * width + column)] | pixels[2 * (row * width + column) + 1] << 8);
     }
 
-    public ushort this[int x, int y] => _words[y * Width + x];
+    /// <summary>The halfword at (<paramref name="x"/>, <paramref name="y"/>); the scripts' colour-table edits write it.</summary>
+    public ushort this[int x, int y]
+    {
+        get => _words[y * Width + x];
+        set => _words[y * Width + x] = value;
+    }
 
     /// <summary>All of video memory as little-endian halfwords, row by row (1024 × 512 × 2 bytes).</summary>
     public byte[] ToBytes()

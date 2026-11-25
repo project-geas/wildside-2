@@ -60,15 +60,6 @@ public sealed partial class FieldOverlay
         if ((body.Flags50 & ArcGuard) != 0) body.Flags50 |= ArcMark;
     }
 
-    private static (short X, short Y, short Z) Point(EventSlot slot, int address)
-    {
-        int offset = EventSlot.OffsetOf((ushort)address);
-        if (offset < EventSlot.ScriptStart || offset + 6 > slot.ValidLength)
-            throw new InvalidOperationException($"point {address:X4} lies outside slot {slot.Index}'s valid image");
-        var bytes = slot.Image.Span[offset..];
-        return (System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes), System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes[2..]),
-            System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(bytes[4..]));
-    }
 
     /// <summary>
     /// The actor_arc_move handler. For each jump: the actor is put at ((4096 - t) * from + t * to) / 4096 script units,

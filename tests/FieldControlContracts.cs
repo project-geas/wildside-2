@@ -404,13 +404,16 @@ public partial class FieldControlContracts : Node
     private async System.Threading.Tasks.Task Widescreen(FieldHost host)
     {
         host.OutputSize = new Vector2I(1280, 720);
-        for (int i = 0; i < 4; i++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);  // the host lays the output out every display frame
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         Expect(host.Screen.Size == new Vector2I(1280, 720) && host.ViewSize == new Vector2(1280, 720)
             && Mathf.IsEqualApprox(host.LayoutScale, 1.5f) && host.LayoutOrigin.IsEqualApprox(new Vector2(160, 0)),
             $"a 1280 by 720 output renders the field at its size with the layout 1.5 times in a centred 4:3 area ({host.Screen.Size}, {host.ViewSize}, {host.LayoutScale}, {host.LayoutOrigin})");
-        Expect(host.Picture().GetSize() == new Vector2I(640, 480), "the layout's picture is still 640 by 480");
         if (_capture.Length > 0)
         {
+            // Rendered frames come only on a display (a headless run renders nothing).
+            for (int i = 0; i < 4; i++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+            Expect(host.Picture().GetSize() == new Vector2I(640, 480), "the layout's picture is still 640 by 480");
             var image = host.Screen.GetTexture().GetImage();
             image.Convert(Image.Format.Rgba8);
             System.IO.Directory.CreateDirectory(_capture);

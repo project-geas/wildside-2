@@ -10,12 +10,13 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class FieldWorld
 {
     /// <summary>
-    /// Slot 112's routine 0x0c8cde645015eec5 (2 sites, (0, -300, -200)): sets <see cref="Render15136"/> to 2 and clears
-    /// <see cref="Render17D"/> and <see cref="Render17E"/>; then point B (<see cref="RenderPointBX"/>…) becomes
-    /// (x, y, z), or with x = -1 model 0's anchor x, y and the anchor z (each as 16 bits). Returns -1, or the anchor z as
-    /// an unsigned halfword in the -1 case (the routine's v0).
+    /// Sets <see cref="Render15136"/> to 2 and clears <see cref="Render17D"/> and <see cref="Render17E"/>; then point B
+    /// (<see cref="RenderPointBX"/>…) becomes (x, y, z), or with x = -1 render anchor <paramref name="anchor"/>'s x, y and
+    /// the anchor's z (each as 16 bits). Returns -1, or the anchor z as an unsigned halfword in the -1 case (the
+    /// routine's v0). Slot 112's routine 0x0c8cde645015eec5 (2 sites, (0, -300, -200)) uses anchor 0; slot 24's
+    /// 0x6fab6e3adcaede6e (2 sites, (-1, -60, 200)) anchor 1.
     /// </summary>
-    public int PlaceRenderPointB(int x, int y, int z)
+    public int PlaceRenderPointB(int x, int y, int z, int anchor)
     {
         Render15136 = 2; Render17E = 0; Render17D = 0;
         if (x != -1)
@@ -23,8 +24,8 @@ public sealed partial class FieldWorld
             RenderPointBX = (short)x; RenderPointBY = (short)y; RenderPointBZ = (short)z;
             return -1;
         }
-        RenderPointBY = (short)y; RenderPointBX = (short)RenderAnchorX[0]; RenderPointBZ = (short)RenderAnchorZ[0];
-        return (ushort)RenderAnchorZ[0];
+        RenderPointBY = (short)y; RenderPointBX = (short)RenderAnchorX[anchor]; RenderPointBZ = (short)RenderAnchorZ[anchor];
+        return (ushort)RenderAnchorZ[anchor];
     }
 
     /// <summary>

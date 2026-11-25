@@ -583,7 +583,7 @@ public sealed partial class FieldOverlay
     /// Where each slot's handler reads its four source points (x, z halfword pairs) in the slot's own data: the link
     /// addresses of the table in the three slots that carry the handler.
     /// </summary>
-    private static readonly Dictionary<int, uint> SparkSourceTables = new() { [3] = 0x8015719C, [4] = 0x801590C8, [41] = 0x8014FB7C };
+    private static uint? SparkSourceTable(int slot) => slot switch { 3 => 0x8015719C, 4 => 0x801590C8, 41 => 0x8014FB7C, _ => null };
 
     private static Spark[] CreateSparks()
     {
@@ -644,7 +644,7 @@ public sealed partial class FieldOverlay
     /// </summary>
     internal void RunSparks(FieldWorld world, EventSlot slot)
     {
-        if (!SparkSourceTables.TryGetValue(slot.Index, out uint table))
+        if (SparkSourceTable(slot.Index) is not { } table)
             throw new InvalidOperationException($"slot {slot.Index} has no spark fountain source table");
         int offset = (int)(table - EventSlot.Base);
         if (offset + 4 * SparkSources > slot.ValidLength)

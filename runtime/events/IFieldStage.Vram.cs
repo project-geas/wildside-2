@@ -28,6 +28,19 @@ public enum ClutOperation : byte
     /// (C0086) reads and writes its rectangle 16 pixels by 1 row at a time.
     /// </summary>
     KeepSemiTransparent,
+    /// <summary>
+    /// Every colour becomes the colour at the same column of line <see cref="ClutEdit.SourceY"/> + (its line − Y): rows
+    /// copied whole. Slot 24's sepia toggle (0x587e7351d3afcadc) backs its rows up and restores them so, storing each source
+    /// row and loading it at the destination.
+    /// </summary>
+    CopyRows,
+    /// <summary>
+    /// Every colour becomes one hue at its own brightness: brightness (3 red + 6 green + blue) / 10 of the 5-bit channels,
+    /// plus 2 when it is not 0, at most 31, as the value of the HSV colour with hue <see cref="ClutEdit.Hue"/> (0..191, 32
+    /// steps a sector: red, yellow, green, cyan, blue, magenta) and saturation <see cref="ClutEdit.Saturation"/> (0..31).
+    /// Bit 15 is dropped; a black colour stays 0 (transparent). Slot 24's sepia toggle uses hue 21, saturation 31.
+    /// </summary>
+    Monotone,
 }
 
 /// <summary>
@@ -41,8 +54,48 @@ public enum ClutOperation : byte
 /// transfer, so an edit takes effect before the next frame is drawn. Video memory is the stage's, so the edit is a
 /// presented command.
 /// </remarks>
-public readonly record struct ClutEdit(int X, int Y, int Width, int Height, ClutOperation Operation, ushort Colour = 0)
+public readonly record struct ClutEdit(int X, int Y, int Width, int Height, ClutOperation Operation, ushort Colour = 0, int SourceY = 0)
 {
+    /// <summary><see cref="ClutOperation.Monotone"/>'s hue (the low byte of <see cref="Colour"/>) and saturation (the high byte).</summary>
+    public int Hue => Colour & 0xFF;
+    public int Saturation => Colour >> 8;
+
+    /// <summary>The colour <paramref name="colour"/> becomes under the operation (every operation but <see cref="ClutOperation.CopyRows"/>,
+    /// which takes its colours from another line).</summary>
+    public ushort Apply(ushort colour) => Operation switch
+    {
+        ClutOperation.Fill => Colour,
+        ClutOperation.SetSemiTransparent => (ushort)(colour | 0x8000),
+        ClutOperation.SetSemiTransparentOpaque => colour == 0 ? colour : (ushort)(colour | 0x8000),
+        ClutOperation.ClearSemiTransparent => (ushort)(colour & 0x7FFF),
+        ClutOperation.KeepSemiTransparent => (colour & 0x8000) != 0 ? (ushort)(colour & 0x7FFF) : (ushort)0,
+        ClutOperation.Monotone => MonotoneOf(colour),
+        _ => throw new System.InvalidOperationException($"{Operation} does not change a colour by itself."),
+    };
+
+    private ushort MonotoneOf(ushort colour)
+    {
+        int brightness = (3 * (colour & 0x1F) + 6 * (colour >> 5 & 0x1F) + (colour >> 10 & 0x1F)) / 10;
+        if (brightness != 0) brightness = System.Math.Min(31, brightness + 2);
+        int value = brightness, saturation = Saturation;
+        if (saturation == 0) return (ushort)(value | value << 5 | value << 10);
+        int sector = Hue >> 5, step = Hue & 31;
+        // The three levels of 6-sector HSV in 31sts, rounded to the nearest (the routine adds half of 992 and divides).
+        int low = (value * (992 - 32 * saturation) + 496) / 992;
+        int falling = (value * (992 - saturation * step) + 496) / 992;
+        int rising = (value * (992 - saturation * (32 - step)) + 496) / 992;
+        var (red, green, blue) = sector switch
+        {
+            0 => (value, rising, low),
+            1 => (falling, value, low),
+            2 => (low, value, rising),
+            3 => (low, falling, value),
+            4 => (rising, low, value),
+            _ => (value, low, falling),
+        };
+        return (ushort)(red & 0x1F | (green & 0x1F) << 5 | (blue & 0x1F) << 10);
+    }
+
     /// <summary>The first VRAM line of the field's colour tables, which the launchers name by row (480 + row).</summary>
     public const int FirstRow = 480;
 
