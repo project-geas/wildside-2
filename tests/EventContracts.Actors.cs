@@ -206,8 +206,12 @@ public partial class EventContracts
 
         // 0x0D: field entry.
         {
-            var (_, stage, _) = Launch(Marked(c => c.B(0x0D).H(-1).H(552).H(160).H(0).H(-32).B(8)
-                .B(0x0D).H(3).H(-1).H(1).H(-2).H(1).B(0xFF).B(0x0D).H(-1).H(552).H(0).H(-2).H(0).B(0)));
+            Code Entries() => Marked(c => c.B(0x0D).H(-1).H(552).H(160).H(0).H(-32).B(8)
+                .B(0x0D).H(3).H(-1).H(1).H(-2).H(1).B(0xFF).B(0x0D).H(-1).H(552).H(0).H(-2).H(0).B(0));
+            var (_, held, _) = Launch(Entries());
+            Expect(held.Calls.Count(call => call.Method == nameof(IFieldStage.EnterField)) == 1 && held.Waits.Count == 1,
+                "the script waits at a 0x0D until the stage has loaded the field");
+            var (_, stage, _) = Launch(Entries(), satisfied: true);
             var entries = stage.Calls.Select(call => (FieldEntry)call.Arguments[0]!).ToArray();
             ActorCoordinate At(int value) => new(ActorCoordinateKind.Value, value);
             Expect(entries.Length == 2 && entries[0] == new FieldEntry(null, 552, At(160), At(0), At(-32), new(ActorFacingKind.Direction, 8))

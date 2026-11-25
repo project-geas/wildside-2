@@ -6,8 +6,11 @@ namespace Wol.Games.Wild2.Events;
 /// <summary>Actors, the leader and field entry (opcodes 0x0D, 0x19, 0x1A, 0x1B), and the waits of opcode 0x0E.</summary>
 public partial interface IFieldStage
 {
-    /// <summary>0x0D: the leader enters <paramref name="entry"/>'s field, or is placed in this one.</summary>
-    void EnterField(in FieldEntry entry);
+    /// <summary>
+    /// 0x0D: the leader enters <paramref name="entry"/>'s field, or is placed in this one. The stage completes
+    /// <paramref name="receipt"/> once the field has loaded.
+    /// </summary>
+    void EnterField(in FieldEntry entry, in PresentationReceipt receipt);
 
     /// <summary>0x19: places, turns and configures <paramref name="actor"/> (every actor with the id). The world has
     /// already applied <paramref name="setup"/> to its entries (<see cref="FieldWorld.SetUpActor"/>); the stage shows it.</summary>
