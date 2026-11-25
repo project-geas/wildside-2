@@ -248,8 +248,9 @@ public partial class FieldRouteContracts : Node
         // The flames (record 77, motion 5) at both braziers, cycling through their eight pictures every 16 game frames as
         // the footage's do (longplay 290–295 s).
         var flames = scene.Actors.MarkerSprites;
-        Expect(flames.Count == 2 && flames.All(f => (f.Position.X >> 8, f.Position.Y >> 8, f.Position.Z >> 8) is (16, -16, 144) or (112, -16, 144)),
-            "field 31's two flames stand on its braziers' markers (16, -16, 144) and (112, -16, 144)");
+        const int Rise = FieldHost.MarkerSpriteRise;
+        Expect(flames.Count == 2 && flames.All(f => (f.Position.X >> 8, f.Position.Y >> 8, f.Position.Z >> 8) is (16, -16 - Rise, 144) or (112, -16 - Rise, 144)),
+            $"field 31's two flames stand {Rise} units over its braziers' markers (16, -16, 144) and (112, -16, 144)");
         var shown = new List<SpriteFrame?>();
         host.PadOverride = FieldPad.None;
         for (int i = 0; i < 32; i++) { shown.Add(scene.Actors.SpriteOf(flames[0])!.Frame); host.Frame(); host.Frame(); }
@@ -448,14 +449,12 @@ public partial class FieldRouteContracts : Node
         var left = Box(flames.Where(p => p.X < 160));
         var right = Box(flames.Where(p => p.X >= 160));
         GD.Print($"ROUTE_FLAME_PIXELS: left {left}, right {right} (footage (139, 149, 22, 43), (225, 236, 22, 44))");
-        // The flames' columns and size match the footage; their lines do not yet: they stand about 7 lines lower than the
-        // footage's (top 29 against 22), though the brazier under them and the leader stand where the footage has them.
-        // Neither the record, the marker (on the brazier's top) nor the sprite's corners (3 below its point) account for
-        // it. Reported, not hidden: ROUTE_FLAME_LINES.
+        // A flame flickers through eight pictures of different heights (19 to 23 lines), so its top and bottom depend on the
+        // picture the capture meets; its middle line does not (the footage's: (22 + 43) / 2 and (22 + 44) / 2).
         foreach (var flame in new[] { left, right })
-            Expect(Math.Abs(flame.R - flame.L + 1 - 11) <= 2 && Math.Abs(flame.B - flame.T + 1 - 22) <= 3 && flame.L is >= 137 and <= 141 or >= 223 and <= 229,
-                $"a flame is 11 by 22 pixels at the footage's columns ({flame})");
-        GD.Print($"ROUTE_FLAME_LINES: the flames' tops are on lines {left.T} and {right.T}; the footage's on 22 (open: see the check's comment)");
+            Expect(Math.Abs(flame.R - flame.L + 1 - 11) <= 2 && Math.Abs(flame.B - flame.T + 1 - 22) <= 4 && Math.Abs((flame.T + flame.B) / 2.0 - 32.75) <= 2
+                && flame.L is >= 137 and <= 141 or >= 223 and <= 229,
+                $"a flame is about 11 by 22 pixels, its middle on the footage's line 33, at the footage's columns ({flame})");
 
         var chest = await Changed(() => scene.Room.ObjectsVisible = false, () => scene.Room.ObjectsVisible = true,
             c => c.R8 > 90 && c.G8 < 45 && c.B8 < 70 && c.R8 > 2 * c.B8, "");
@@ -618,6 +617,7 @@ public partial class FieldRouteContracts : Node
         var encounters = host.World.Encounters;
         int checks = encounters.Checks;
         long sign = -1, walked = 0;
+        int gemStep = -1;
         (int X, int Z) held = default;
         var room = scene.Room.Room!;
         // Back and forth along the way the leader came in, clear of the room's ways out.
@@ -632,9 +632,11 @@ public partial class FieldRouteContracts : Node
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
             if (scene.Room.Room!.Index != room.Index) throw new InvalidOperationException($"the walk left field {room.Index} for {scene.Room.Room.Index}");
             if (sign < 0 && host.HasControl) walked++;
-            if (sign < 0 && encounters.Sign != EncounterSign.None) { sign = host.Frames; held = (host.World.Leader.Position.X, host.World.Leader.Position.Z); }
+            if (sign < 0 && encounters.Sign != EncounterSign.None) { sign = host.Frames; held = (host.World.Leader.Position.X, host.World.Leader.Position.Z); gemStep = host.Gem.Step; }
             else if (sign >= 0 && host.Battle == null)
                 Expect(!host.HasControl && (host.World.Leader.Position.X, host.World.Leader.Position.Z) == held, "the \"!\" holds the leader");
+            if (sign >= 0)
+                Expect(host.Gem.Shown && host.Gem.Step == gemStep, $"the gem stays through the \"!\" with its pulse held, as the footage's (528.9–529.7 s) (step {host.Gem.Step}, was {gemStep})");
         }
         host.PadOverride = null;
         var battle = host.Battle ?? throw new InvalidOperationException($"no encounter in field {room.Index} after {encounters.Checks - checks} more checks");

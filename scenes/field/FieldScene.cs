@@ -43,7 +43,7 @@ public partial class FieldScene : Control
         Camera = new FieldCameraRig();
         Host.Stage.AddChild(Camera);
         Camera.Current = true;
-        Actors = new FieldActors();
+        Actors = new FieldActors { RoomDepth = Room.Depth };
         Host.ActorLayer.AddChild(Actors);
         NameEntry = new NameEntryScreen();
         Host.Screen.AddChild(NameEntry);

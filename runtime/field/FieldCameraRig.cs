@@ -56,6 +56,7 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
     public override void _Ready()
     {
         KeepAspect = KeepAspectEnum.Height;
+        CullMask &= ~FieldRoomView.DepthLayer;
         Near = 0.05f;
         Far = 500f;
     }
@@ -124,9 +125,11 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
     /// </summary>
     public float ScaleAt(int x, int y, int z)
     {
-        float depth = _forward.Dot(new Vector3(x / 256f, y / 256f, z / 256f) - _focus) + _distance;
+        float depth = DepthAt(x, y, z);
         return depth <= 1f ? 0f : ProjectionDistance / depth;
     }
+
+    public float DepthAt(int x, int y, int z) => _forward.Dot(new Vector3(x / 256f, y / 256f, z / 256f) - _focus) + _distance;
 
     public Vector2? Project(int x, int y, int z)
     {

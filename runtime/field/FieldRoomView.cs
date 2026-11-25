@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Collections.Generic;
+using System;
 using Godot;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
@@ -27,6 +28,49 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     private const string ShaderInclude = "res://runtime/field/FieldRoom.gdshaderinc";
 
     private MeshInstance3D? _instance;
+
+    /// <summary>The render layer only the depth pass draws (the field camera leaves it out).</summary>
+    public const uint DepthLayer = 1u << 19;
+    /// <summary>The camera distance, in field units, that the depth pass's 0 stands for; nearer is larger.</summary>
+    public const float DepthRange = 4096f;
+
+    private SubViewport? _depthView;
+    private Camera3D? _depthCamera;
+
+    /// <summary>
+    /// The room's depth as the field camera sees it, 640 by 480 like the room's picture: in each pixel the nearest opaque
+    /// texel's camera distance d (field units) as 1 − d / <see cref="DepthRange"/>, its 8-bit steps in red and the
+    /// remainder in green; 0 where the room has nothing. The field's sprites test their own distance against it
+    /// (<see cref="Wol.Games.Wild2.Scenes.Field.ActorSprite"/>), so walls nearer the camera hide them, as the
+    /// PlayStation's ordering table draws nearer polygons over farther sprites.
+    /// </summary>
+    public Texture2D Depth => DepthView().GetTexture();
+
+    private SubViewport DepthView()
+    {
+        if (_depthView != null) return _depthView;
+        _depthView = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, World3D = GetViewport().FindWorld3D() };
+        _depthCamera = new Camera3D
+        {
+            CullMask = DepthLayer, Current = true,
+            Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black },
+        };
+        _depthView.AddChild(_depthCamera);
+        AddChild(_depthView);
+        ProcessPriority = 1000;
+        return _depthView;
+    }
+
+    /// <summary>The depth pass's camera follows the field camera after it has moved this frame.</summary>
+    public override void _Process(double delta)
+    {
+        if (_depthCamera == null || GetViewport().GetCamera3D() is not { } camera) return;
+        _depthCamera.GlobalTransform = camera.GlobalTransform;
+        _depthCamera.KeepAspect = camera.KeepAspect;
+        _depthCamera.Fov = camera.Fov;
+        _depthCamera.Near = camera.Near;
+        _depthCamera.Far = camera.Far;
+    }
 
     /// <summary>The room shown, or null.</summary>
     public FieldRoom? Room { get; private set; }
@@ -71,18 +115,24 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         foreach (var shown in _objects.Values) shown.QueueFree();
         _objects.Clear();
         _models.Clear();
+        _depthModels.Clear();
         Room = room;
         var vram = Vram = VramTexture(room.Vram);
         if (room.Mesh is not { } mesh) return;
         _instance = new MeshInstance3D { Mesh = Build(mesh.Vertices, mesh.Primitives), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _instance.AddChild(DepthTwin(Build(mesh.Vertices, mesh.Primitives, depth: true)));
         AddChild(_instance);
     }
+
+    /// <summary>A mesh's depth-pass twin, drawn only in <see cref="DepthLayer"/>.</summary>
+    private static MeshInstance3D DepthTwin(ArrayMesh mesh) =>
+        new() { Mesh = mesh, Layers = DepthLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 
     /// <summary>
     /// Primitives over their vertices as the room draws them: surface 0 opaque, then one surface for the
     /// semi-transparent texels of each blend mode 0..3 that has any, with the room's video memory.
     /// </summary>
-    private ArrayMesh Build(IReadOnlyList<RoomVertex> vertices, IEnumerable<RoomPrimitive> primitives)
+    private ArrayMesh Build(IReadOnlyList<RoomVertex> vertices, IEnumerable<RoomPrimitive> primitives, bool depth = false)
     {
         var surfaces = new Surface[5];
         for (int i = 0; i < surfaces.Length; i++) surfaces[i] = new Surface();
@@ -94,17 +144,18 @@ public partial class FieldRoomView : Node3D, IFieldRoom
             if (primitive.SemiTransparent) surfaces[1 + (primitive.Textured ? primitive.Blend : 0)].Add(vertices, primitive);
         }
         var arrays = new ArrayMesh();
-        for (int i = 0; i < surfaces.Length; i++)
+        // The depth pass draws only the opaque surface: semi-transparent texels hide nothing behind them.
+        for (int i = 0; i < (depth ? 1 : surfaces.Length); i++)
         {
             if (surfaces[i].Count == 0) continue;
             surfaces[i].AddTo(arrays);
-            arrays.SurfaceSetMaterial(arrays.GetSurfaceCount() - 1, Material(Vram!, i - 1));
+            arrays.SurfaceSetMaterial(arrays.GetSurfaceCount() - 1, depth ? DepthMaterial(Vram!) : Material(Vram!, i - 1));
         }
         return arrays;
     }
 
     private readonly Dictionary<RoomObject, MeshInstance3D> _objects = new();
-    private readonly Dictionary<int, ArrayMesh> _models = new();
+    private readonly Dictionary<int, ArrayMesh> _models = new(), _depthModels = new();
 
     /// <summary>The objects drawn now (<see cref="ShowObjects"/>).</summary>
     public IReadOnlyCollection<RoomObject> Objects => _objects.Keys;
@@ -137,8 +188,10 @@ public partial class FieldRoomView : Node3D, IFieldRoom
             {
                 var vertices = System.Array.ConvertAll(room.Models.Vertices(shown.Model), v => new RoomVertex(v.X, v.Y, v.Z, v.W));
                 _models[shown.Model] = model = Build(vertices, room.Models.Primitives(shown.Model));
+                _depthModels[shown.Model] = Build(vertices, room.Models.Primitives(shown.Model), depth: true);
             }
             var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = Place(shown.X, shown.Y, shown.Z), Visible = _objectsVisible };
+            instance.AddChild(DepthTwin(_depthModels[shown.Model]));
             AddChild(instance);
             _objects[shown] = instance;
         }
@@ -173,6 +226,15 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         {
             Code = $"shader_type spatial;\nrender_mode unshaded, cull_back, {mode}{(blend < 0 ? "" : ", depth_draw_never")};\n{defines}#include \"{ShaderInclude}\"\n",
         };
+        var material = new ShaderMaterial { Shader = shader };
+        material.SetShaderParameter("vram", vram);
+        return material;
+    }
+
+    /// <summary>The depth pass's material: the opaque pass's texel tests, writing the fragment's camera distance.</summary>
+    private static ShaderMaterial DepthMaterial(Texture2D vram)
+    {
+        var shader = new Shader { Code = FormattableString.Invariant($"shader_type spatial;\nrender_mode unshaded, cull_back, blend_mix;\n#define DEPTH_PASS\n#define DEPTH_UNIT {UnitScale:0.000000}\n#define DEPTH_RANGE {DepthRange:0.0}\n#include \"{ShaderInclude}\"\n") };
         var material = new ShaderMaterial { Shader = shader };
         material.SetShaderParameter("vram", vram);
         return material;

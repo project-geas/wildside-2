@@ -33,7 +33,13 @@ void fragment()
 		blended = blended && (texel & 0x8000u) != 0u;
 		colour = min(vram_rgb(texel) * COLOR.rgb * (255.0 / 128.0), vec3(1.0));
 	}
-#ifdef BLEND_PASS
+#ifdef DEPTH_PASS
+	// The depth pass (FieldRoomView.Depth): opaque texels only; 1 - d / range in two 8-bit steps, written through
+	// linear_of so the viewport's sRGB conversion stores exactly the encoded values.
+	if (blended) discard;
+	float d = clamp(1.0 - (-VERTEX.z / DEPTH_UNIT) / DEPTH_RANGE, 0.0, 1.0) * 255.0;
+	ALBEDO = linear_of(vec3(floor(d) / 255.0, fract(d), 0.0));
+#elif defined(BLEND_PASS)
 	if (!blended) discard;
 #if BLEND_MODE == 0
 	ALPHA = 0.5;
@@ -46,5 +52,7 @@ void fragment()
 #else
 	if (blended) discard;
 #endif
+#ifndef DEPTH_PASS
 	ALBEDO = linear_of(colour);
+#endif
 }
