@@ -131,6 +131,15 @@ public partial class EventContracts
         world.Overlay.Draws.Add(new FieldGlow(1, 2, 3));
         world.Overlay.RunTasks(world, DataSlot());
         Expect(world.Overlay.Draws.Count == 0, "a frame's task draws start empty");
+
+        // The event service: at most four requests wait; starting one clears the event flags, sets its flag and its actor.
+        world = new FieldWorld();
+        for (int entry = 1; entry <= 5; entry++) world.RequestEvent(entry, -1, -1);
+        Expect(world.EventRequests.Count == FieldWorld.EventQueueLength && world.EventRequests.Peek().Entry == 1, "the event service queues four requests and drops the fifth");
+        world.Flags[960] = 1; world.Flags[973] = 1; world.Flags[965] = 1;
+        world.StartEvent(40, 3);
+        Expect(world.Flags[960] == 0 && world.Flags[973] == 0 && world.Flags[965] == 1 && world.Flags[40] == 1 && world.RunningActor == 3,
+            "an event's start clears flags 960-964, 969, 972 and 973, sets its flag and runs as its actor");
     }
 
     /// <summary>

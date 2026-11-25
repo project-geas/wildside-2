@@ -277,13 +277,6 @@ public sealed partial class EventCompiler
     [EventNative("slot25.clear", 0xdae79e72dca0e591)]
     private void Slot25Clear(EventNativeCall call) => NativeEffect(call, 0, (world, _) => System.Array.Clear(world.Overlay.Slot25Bytes));
 
-    /// <summary>slot25.start_unless_1015(task) (2 sites, task 24): unless flag 1015 is set, starts the task in the first free record (no check that it runs).</summary>
-    [EventNative("slot25.start_unless_1015", 0xddb4b53fc64e33cd)]
-    private void Slot25StartUnless1015(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
-    {
-        if (world.Flags[1015] == 0) world.Overlay.StartTask(a[0]);
-    });
-
     /// <summary>Slot 26 routine(task, value), 7 sites: see <see cref="FieldOverlay.AddSlot26Group"/>.</summary>
     [EventNative("slot26.group", 0x64ae41d116014019)]
     private void Slot26Group(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.AddSlot26Group(a[0], a[1]));

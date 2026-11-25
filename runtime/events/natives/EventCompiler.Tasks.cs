@@ -121,6 +121,18 @@ public sealed partial class EventCompiler
     [EventNative("task.start_latched_clear", 0xc4688c550ef369f4)]
     private void TaskStartLatchedClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartLatchedClear(world, a[0]));
 
+    /// <summary>
+    /// task_start_unless_1015(task): unless flag 1015 is set, starts the task in the first free record (no check that it
+    /// runs; the record's other words are left as they are). Slot 25 (2 sites, task 24) and slot 23 (1 site, task 13, as
+    /// the Withered Ruins entrance starts): the same instructions, linked to their slots' own copies of the flag test and
+    /// the record scan.
+    /// </summary>
+    [EventNative("task.start_unless_1015", 0xddb4b53fc64e33cd, 0xaf505a7eadefc952)]
+    private void TaskStartUnless1015(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        if (world.Flags[1015] == 0) world.Overlay.StartTask(a[0]);
+    });
+
     /// <summary>task_start_counted(id): see <see cref="FieldOverlay.StartCounted"/>.</summary>
     [EventNative("task.start_counted", 0x1d3326f2503e25b1)]
     private void TaskStartCounted(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartCounted(a[0]));

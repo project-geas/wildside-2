@@ -495,6 +495,30 @@ public sealed partial class FieldOverlay
         return true;
     }
 
+    // ---- slots 23 and 25: the "oops" lesson's watch ---------------------------------------------------------------------
+
+    /// <summary>
+    /// The entry each slot's watch requests: slot 23's 137 (+0x03ED7) and slot 25's 140 (+0x04D27). Both entries show
+    /// the lesson on the "oops" action at a ledge (slot 23 +0x01FBA's narration) and set flag 1015, which keeps their
+    /// launcher (<c>task.start_unless_1015</c>) from starting the watch again.
+    /// </summary>
+    private static readonly Dictionary<int, int> OopsLessons = new() { [23] = 137, [25] = 140 };
+
+    /// <summary>
+    /// The watch for the leader's first "oops" (slot 23's task 13, 0x80bb9ccb21fbe993; slot 25's task 24,
+    /// 0xeae77825b4a7d41a; the same instructions with the slot's own entry number): every frame, once
+    /// <see cref="FieldWorld.LeaderOops"/> is set, it requests the slot's lesson entry as an event with no flag and no actor
+    /// (<see cref="FieldWorld.RequestEvent"/>) and ends; until then it waits.
+    /// </summary>
+    [FieldTaskHandler("slot23.oops_watch", 0x80bb9ccb21fbe993ul, 0xeae77825b4a7d41aul)]
+    internal bool OopsWatchHandler(FieldWorld world, int record)
+    {
+        if (world.LeaderOops == 0) return true;
+        var slot = RunningSlot ?? throw new InvalidOperationException("the oops watch runs outside RunTasks");
+        world.RequestEvent(OopsLessons[slot.Index], -1, -1);
+        return false;
+    }
+
     // ---- slot 24's task 22: 32 actors set adrift -------------------------------------------------------------------------
 
     /// <summary>One of slot 24's 32 entries (24 bytes at 0x801535D8): the actor (+0, a pointer to its table entry, here its id), words +4 and +8, and halfwords +0x10, +0x12 and +0x14.</summary>

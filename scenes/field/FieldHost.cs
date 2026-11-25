@@ -159,6 +159,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         Runtime = new FlowRuntime<FieldWorld, EventCommand>(World, Script.Programs, this);
         Messages.Setup(_art, World, Runtime, AnchorPoint);
         _fieldStarted = false;
+        _event = -1;
+        World.EventRequests.Clear();
         _waits.Clear(); _stepRuns.Clear(); _systemScreen = null;
         _initProgram = Script.Programs.Length - 1;
         Runtime.Start(_initProgram); Runtime.Drain(); StartField();
@@ -169,7 +171,28 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     {
         if (_fieldStarted || Runtime.Status(_initProgram) is not (FlowStatus.Complete or FlowStatus.Cancelled)) return;
         _fieldStarted = true;
-        if (Script.Programs.Length > 1) { Runtime.Start(0); Runtime.Drain(); }
+        if (Script.Programs.Length > 1) { _event = 0; Runtime.Start(0); Runtime.Drain(); }
+    }
+
+    /// <summary>
+    /// The program of the field's running event: entry 0 once it starts, then each event started from
+    /// <see cref="FieldWorld.EventRequests"/>; -1 before entry 0.
+    /// </summary>
+    private int _event = -1;
+
+    /// <summary>
+    /// Starts the first of <see cref="FieldWorld.EventRequests"/> once no event runs (the field's event is complete or
+    /// cancelled), as the executable's event service does (<see cref="FieldWorld.RequestEvent"/>).
+    /// </summary>
+    private void StartRequestedEvent()
+    {
+        if (World.EventRequests.Count == 0 || _event >= 0 && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) return;
+        var (entry, flag, actor) = World.EventRequests.Dequeue();
+        if (entry < 0 || entry >= Script.Programs.Length - 1)
+            throw new InvalidOperationException($"STGEVT slot {Slot.Index}: event request for entry {entry}, which the slot does not have.");
+        World.StartEvent(flag, actor);
+        _event = entry;
+        Runtime.Start(entry); Runtime.Drain();
     }
 
     /// <summary>The player talked to (or examined) the actor or object with record <paramref name="record"/>: its program starts.</summary>
@@ -212,6 +235,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 StartField();
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Overlay.RunTasks(World, Slot);
+                StartRequestedEvent();
                 ScreenFrame();
                 _actors.Frame(World, _camera);
             }
