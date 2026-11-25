@@ -39,13 +39,14 @@ namespace Wol.Games.Wild2.Runtime;
 /// which is why the console plays the sequences slower than their tempo marks.</item>
 /// </list>
 /// <para>Host routines. The driver's only runtime-library call besides BIOS functions and critical sections (which the
-/// sandbox answers itself) is DMACallback (0x800E2560, through libetc's table), answered with
-/// <c>add_return</c>. Its SPU transfer, 0x800E8BB0 (direction, RAM address, length, SPU address), programs DMA
-/// channel 4 itself and is completed by the DMA interrupt (0x800E7F88), which the sandbox does not model; its argument
-/// order also fits neither of the sandbox's transfer hooks (<c>add_spu_transfer</c> takes the SPU address in the first
-/// argument of one routine and the RAM address and length in the first two of another). The transfer routine is
-/// therefore answered with <c>add_return</c> and the host writes the bank's samples to the DSP at the address the
-/// driver was given (<see cref="LoadBank"/>).</para>
+/// sandbox answers itself) is DMACallback (0x800E2560, through libetc's table), answered with <c>add_return</c>. Its SPU
+/// transfer, 0x800E8BB0 (direction, RAM address, length, SPU address), marks the driver busy (+0x20 of its state) and
+/// programs DMA channel 4, which the sandbox runs as the hardware does; loads made while it is busy are queued (+0x39)
+/// and the DMA interrupt handler, 0x800E7F88, clears the mark and starts the next. The host enables the channel's
+/// interrupt in DICR as libetc does at boot and, as the interrupt controller would, answers each finished transfer
+/// after the driver call that started it by acknowledging its DICR flag and calling the handler. The sandbox cannot
+/// interrupt a call, so the one routine that waits for a transfer to finish, 0x800E93CC (whether the driver is busy;
+/// its start polls it after sending a block of silence), is answered with <c>add_return</c> as not busy.</para>
 /// </remarks>
 public sealed partial class SoundDriver : Node
 {
@@ -65,7 +66,11 @@ public sealed partial class SoundDriver : Node
     private const long OpenSequenceRoutine = 0x800E9758, StartSequenceRoutine = 0x800EA58C, StopSequenceRoutine = 0x800EA63C, CloseSequenceRoutine = 0x800E996C;
     private const long SequenceVolumeRoutine = 0x800E9EC8, MoveSequenceVolume = 0x800EAA20, SequenceStateRoutine = 0x800EAB84;
     private const long PlayEffectRoutine = 0x800EACF0, StopEffectRoutine = 0x800EADD4, Tick = 0x800E31B8;
-    private const long DmaCallback = 0x800E2560, SpuTransfer = 0x800E8BB0;
+    private const long DmaCallback = 0x800E2560, TransferBusy = 0x800E93CC, DmaInterrupt = 0x800E7F88;
+    /// <summary>DICR's top two bytes: bit 20 (0x10 of the third byte) enables channel 4's interrupt and bit 23 (0x80) is
+    /// the master enable; bit 28 (0x10 of the fourth byte) is channel 4's flag, cleared by writing 1.</summary>
+    private const long DicrEnables = 0x1F8010F6, DicrFlags = 0x1F8010F7;
+    private const byte Channel4Enables = 0x90, Channel4Flag = 0x10;
     /// <summary>Where the game's loaders keep a bank's samples while they are transferred (the field's image area).</summary>
     private const long Staging = 0x801A8000;
     /// <summary>The sequence records: 24 of 0x120 bytes; +0x0C is the read offset into the sequence.</summary>
@@ -73,11 +78,10 @@ public sealed partial class SoundDriver : Node
     private const int SequenceRecord = 0x120;
     /// <summary>The sandbox's stack top: the fifth and sixth arguments of a call are at +0x10 and +0x14.</summary>
     private const long StackArguments = 0x801FF010;
-    private const int TransferAddress = 0x1A6 / 2, TransferData = 0x1A8 / 2;
 
     // The sandbox's methods, named once.
     private static readonly StringName AddReturnMethod = "add_return", CallMethod = "call", GetLastErrorMethod = "get_last_error", LoadExecutableMethod = "load_executable",
-        ReadMemoryMethod = "read_memory", RenderMethod = "render", SpuWriteMethod = "spu_write", WriteMemoryMethod = "write_memory";
+        ReadMemoryMethod = "read_memory", RenderMethod = "render", WriteMemoryMethod = "write_memory";
 
     private GodotObject? _sandbox;
     private AudioStreamGeneratorPlayback? _playback;
@@ -99,7 +103,8 @@ public sealed partial class SoundDriver : Node
         _sandbox = ClassDB.Instantiate("NativePs1AudioSandbox").AsGodotObject();
         if (!_sandbox.Call(LoadExecutableMethod, executable).AsBool()) throw new InvalidDataException("The game executable could not be loaded for its sound driver.");
         _sandbox.Call(AddReturnMethod, DmaCallback, 0);
-        _sandbox.Call(AddReturnMethod, SpuTransfer, 0);
+        _sandbox.Call(AddReturnMethod, TransferBusy, 0);
+        _sandbox.Call(WriteMemoryMethod, DicrEnables, new byte[] { Channel4Enables });
         Run(() =>
         {
             Call(Start);
@@ -170,8 +175,8 @@ public sealed partial class SoundDriver : Node
 
     /// <summary>
     /// Loads a bank as the game's loaders do: its header block to <paramref name="header"/> in RAM, where the driver
-    /// reads it while it plays, then 0x800E9404 with its samples for SPU memory at <paramref name="spuAddress"/>, which
-    /// the host writes to the DSP (see the remarks). Returns the driver's bank number, or -1.
+    /// reads it while it plays, and its samples to the loaders' staging area, then 0x800E9404, which sends the samples to
+    /// SPU memory at <paramref name="spuAddress"/> by DMA (see the remarks). Returns the driver's bank number, or -1.
     /// </summary>
     public int LoadBank(SoundBank bank, long header, int spuAddress)
     {
@@ -180,11 +185,8 @@ public sealed partial class SoundDriver : Node
         Run(() =>
         {
             _sandbox!.Call(WriteMemoryMethod, header, bank.Header);
+            _sandbox.Call(WriteMemoryMethod, Staging, bank.Samples);
             number = (short)Call(LoadBankRoutine, Staging, header, spuAddress);
-            if (number < 0) return;
-            _sandbox.Call(SpuWriteMethod, TransferAddress, spuAddress >> 3);
-            byte[] samples = bank.Samples;
-            for (int at = 0; at + 1 < samples.Length; at += 2) _sandbox.Call(SpuWriteMethod, TransferData, samples[at] | samples[at + 1] << 8);
         });
         return number;
     }
@@ -288,7 +290,19 @@ public sealed partial class SoundDriver : Node
     {
         var values = new int[arguments.Length];
         for (int i = 0; i < arguments.Length; i++) values[i] = unchecked((int)arguments[i]);
-        int result = _sandbox!.Call(CallMethod, address, values, Budget).AsInt32();
+        int result = Enter(address, values);
+        while ((_sandbox!.Call(ReadMemoryMethod, DicrFlags, 1).AsByteArray()[0] & Channel4Flag) != 0)
+        {
+            _sandbox.Call(WriteMemoryMethod, DicrFlags, new byte[] { Channel4Flag });
+            Enter(DmaInterrupt, Array.Empty<int>());
+        }
+        return result;
+    }
+
+    /// <summary>Runs one driver routine in the sandbox.</summary>
+    private int Enter(long address, int[] arguments)
+    {
+        int result = _sandbox!.Call(CallMethod, address, arguments, Budget).AsInt32();
         string error = _sandbox.Call(GetLastErrorMethod).AsString();
         if (error.Length != 0) throw new InvalidDataException("The sound driver failed: " + error);
         return result;
