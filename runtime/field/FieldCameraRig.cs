@@ -22,23 +22,29 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// (correlation of brightness and of edges); the executable's camera code was not read.
 /// <list type="bullet">
 /// <item>Withered Ruins entrance (field 7, longplay 4:38, the "Withered Ruins" banner): best at pitch 512, yaw 0,
-/// distance 512 (the values of cam_set_angles' most common call, (512, 0, 512)), H 560, focus (288, -16, 160), where
-/// Ashley stands; the pitch is sharp (480 and 544 score clearly lower).</item>
+/// distance 512 (the values of cam_set_angles' most common call, (512, 0, 512)), focus (288, -16, 160), where Ashley
+/// stands; the pitch is sharp (480 and 544 score clearly lower).</item>
 /// <item>Lilka's house (field 51, slot 1, which sets (384, 512, 448) and before it (384, 512, 384)): best at pitch
-/// 384, yaw 512, distance 384, H 560, focus (128, 0, 96), exactly the point slot 1's opcode 0x0D enters the room at.
+/// 384, yaw 512, distance 384, focus (128, 0, 96), exactly the point slot 1's opcode 0x0D enters the room at.
 /// Of yaws 512, 1536, 2560 and 3584 only 512 shows the house as the footage does, so the yaw is used as is and the
 /// picture is not mirrored.</item>
 /// </list>
-/// The two rooms agree on H = 560 (±20) on a 240-line screen (a vertical field of view of 24.2°). Retail pictures
-/// darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The per-frame
-/// easing of the applied values toward their targets is this rig's (<see cref="Frame"/>).
+/// <para><b>H = 512.</b> Those fits gave H 560 (±20), but they mapped the footage's field picture as 640 columns between
+/// side bars; the 320-column field picture fills all 686 columns of the capture (the bars belong to the 640-column title
+/// screens), which widens it by 686/640 = 1.072, and 512 × 1.072 ≈ 549. Measured with the field picture mapped to the
+/// full width, H 512 matches the footage where 560 is 8–9% too large: field 31's flames stand 86.2 columns apart (footage
+/// 87.8 at longplay 364.3 s; 560 gives 94.5); Ashley, at the focus, measures 37 lines (footage 38; 560 gives 41; at field
+/// 15's encounter, 528.95 s, 560 gives 36 against the footage's 33); the truck of the briefing (longplay 208 s) is as wide as the footage's.
+/// 512 is also the usual PlayStation projection distance for a 320 by 240 screen.</para>
+/// Retail pictures darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The
+/// per-frame easing of the applied values toward their targets is this rig's (<see cref="Frame"/>).
 /// </remarks>
 public partial class FieldCameraRig : Camera3D, IFieldCamera
 {
     /// <summary>The projection distance H, in pixels of the 240-line field screen.</summary>
     public float ProjectionDistance { get; set; } = DefaultProjectionDistance;
-    /// <summary>H as measured from footage (see the remarks).</summary>
-    public const float DefaultProjectionDistance = 560f;
+    /// <summary>H as measured from footage with the field picture mapped to the capture's full width (see the remarks).</summary>
+    public const float DefaultProjectionDistance = 512f;
     /// <summary>The screen height the projection distance is measured in.</summary>
     public const float ScreenLines = 240f;
     /// <summary>The screen centre on the 320 by 240 grid.</summary>
