@@ -180,6 +180,9 @@ public partial class TitleSequence : Control
 
     private void Handled() => GetViewport().SetInputAsHandled();
 
+    /// <summary>The lines of the video mode the opening movie plays in, which fill the screen's height.</summary>
+    private const int MovieModeLines = 224;
+
     private void PlayOpening()
     {
         _stage = Stage.Opening;
@@ -188,11 +191,15 @@ public partial class TitleSequence : Control
         _audio.StopMusic();
         _movie.Visible = true;
         _movie.Play();
+        // Retail shows the 320 by 176 movie in the PlayStation's 320 by 224 video mode: it spans the screen's width and
+        // 224 lines fill its height, so each movie line stands 480/224 of our lines tall (footage: lines 53 to 426 of
+        // 480, letterboxed with the full width filled).
         var shown = _movie.GetVideoTexture();
         if (shown != null)
         {
-            _movie.Size = new Vector2(shown.GetWidth() * 2, shown.GetHeight() * 2);
-            _movie.Position = new Vector2((640 - shown.GetWidth() * 2) / 2, (480 - shown.GetHeight() * 2) / 2);
+            var size = new Vector2(640, shown.GetHeight() * 480f / MovieModeLines);
+            _movie.Size = size;
+            _movie.Position = new Vector2(0, (480 - size.Y) / 2);
         }
     }
 
