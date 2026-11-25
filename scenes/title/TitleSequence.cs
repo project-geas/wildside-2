@@ -81,7 +81,7 @@ public partial class TitleSequence : Control
     public override void _Ready()
     {
         _content = GetNode<RetailContent>("/root/RetailContent");
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
         // Laid out on the PlayStation's 640 by 480 screen and rendered at the window's resolution (FitScreen): the 4:3
         // art is letterboxed, but not drawn at 640 by 480 and stretched.

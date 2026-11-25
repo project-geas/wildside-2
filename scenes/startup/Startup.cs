@@ -65,7 +65,7 @@ public partial class Startup : Control
 
     private void BuildInstaller()
     {
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
         var centre = new CenterContainer { AnchorRight = 1, AnchorBottom = 1 };
         AddChild(centre);
