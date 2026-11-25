@@ -85,6 +85,7 @@ public partial class FieldActors : Node2D, IFieldActors
             if (!ReferenceEquals(actor, leader)) view.Sprite.QueueFree();
         var kept = _views.GetValueOrDefault(leader);
         _views.Clear();
+        _markerSprites.Clear();
         _guided = null;
         // A field entry shows the leader again (the camp hides Ashley; the ruins' footage shows her from the fade-in).
         if (kept != null) { _views[leader] = kept; kept.Clock = null; kept.Sequence = -1; kept.Shown = true; }
@@ -104,10 +105,37 @@ public partial class FieldActors : Node2D, IFieldActors
         return view;
     }
 
+    /// <summary>
+    /// The room's marker sprites (<see cref="EventRecord.MarkerSprite"/>: the brazier flames): one sprite playing the
+    /// record's motion at each of its markers, on the ground point the marker gives, with no facing. They are not actors
+    /// of the table (a record may stand at several markers) and leave with the room (<see cref="EnterRoom"/>); their
+    /// clocks are this layer's like the actors', so they run at the game's 30 Hz from the room's entry. A new list replaces
+    /// the one placed before (a slot that takes over reads the markers by its own records).
+    /// </summary>
+    public void PlaceMarkerSprites(IEnumerable<(int Motion, int X, int Y, int Z)> sprites)
+    {
+        foreach (var placed in _markerSprites)
+            if (_views.Remove(placed, out var old)) old.Sprite.QueueFree();
+        _markerSprites.Clear();
+        foreach (var (motion, x, y, z) in sprites)
+        {
+            var sprite = new FieldActor();
+            sprite.Position.Set(x << 8, y << 8, z << 8);
+            View(sprite).Motion = new ActorMotion(ActorMotionKind.Motion, motion);
+            _markerSprites.Add(sprite);
+        }
+    }
+
+    /// <summary>The marker sprites placed in the room, for the checks.</summary>
+    public IReadOnlyList<FieldActor> MarkerSprites => _markerSprites;
+
+    private readonly List<FieldActor> _markerSprites = new();
+
     public void Add(FieldActor actor, EventRecord? record)
     {
         var view = View(actor);
-        if (record is { Model: >= 0 } r) view.Motion = new ActorMotion(ActorMotionKind.Motion, r.Model);
+        // An object's +0x04 is a room model (drawn by the room view), not a motion: it shows no sprite.
+        if (record is { Model: >= 0 } r && (r.Kind & 0x80) == 0) view.Motion = new ActorMotion(ActorMotionKind.Motion, r.Model);
     }
 
     public void Show(FieldActor actor, bool shown) => View(actor).Shown = shown;

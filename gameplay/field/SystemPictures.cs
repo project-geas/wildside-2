@@ -65,6 +65,13 @@ public sealed class SystemPictures
         return image;
     }
 
+    /// <summary>The 4-bit colour index at (<paramref name="x"/>, <paramref name="y"/>) of picture <paramref name="picture"/>.</summary>
+    public int Index(int picture, int x, int y)
+    {
+        if ((uint)picture >= Pictures || (uint)x >= Size || (uint)y >= Size) throw new ArgumentOutOfRangeException(nameof(picture), $"({picture}, {x}, {y}) is not a system picture pixel.");
+        return (_pictures[picture][(y * Size + x) / 2] >> (x % 2 * 4)) & 0xF;
+    }
+
     /// <summary>Character <paramref name="character"/>'s face (0..7), 32 by 32.</summary>
     public RasterImage Face(int character)
     {

@@ -26,7 +26,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// <para><b>Talk</b> (Cross newly pressed with control): the nearest actor of the table with a talk record
 /// (<see cref="EventTrigger.Talk"/>), shown, or marker of such a record (objects the room places but no actor shows),
 /// within <see cref="TalkReach"/> units and 45° of the leader's facing; its record's entry is requested as an event with
-/// the actor as the running actor. <b>Touch</b>: a marker of a touch record (<see cref="EventTrigger.Touch"/>) whose
+/// the actor as the running actor, the record as the running record and the talk flag (<see cref="FieldWorld.TalkFlag"/>). <b>Touch</b>: a marker of a touch record (<see cref="EventTrigger.Touch"/>) whose
 /// square of half-side <see cref="TouchReach"/> the leader enters (it was outside the frame before; standing inside when
 /// control starts does not count); its entry is requested. The reach, the angle and the square are not established (the
 /// executable's tests were not read); they fit the ruins' corridors (64 units wide, their exits' markers at the ends).</para>
@@ -131,11 +131,11 @@ public partial class FieldHost
         }
         if ((World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
         if (!HasControl) return;
-        if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, -1, actor); return; }
+        if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, FieldWorld.TalkFlag, actor, Slot.Records[talked]); return; }
         foreach (var (record, x, y, z) in Areas(EventTrigger.Touch))
         {
             bool inside = InArea(x, y, z);
-            if (inside && _inside.Add(record)) { LastTouch = record; World.RequestEvent(Slot.Records[record].Entry, -1, -1); }
+            if (inside && _inside.Add(record)) { LastTouch = record; World.RequestEvent(Slot.Records[record].Entry, -1, -1, Slot.Records[record]); }
             else if (!inside) _inside.Remove(record);
         }
     }
@@ -222,6 +222,11 @@ public partial class FieldHost
     /// is not in the table yet joins it at the marker, on the ground there, shown. Retail shows them without a script:
     /// slot 23's init and entry 0 never place the four Musketeers the footage shows in the ruins' entrance (records
     /// 60–63, at markers 60–63). Called when a room is entered and when a slot takes over.
+    /// An object with a model (kind bit 7: a chest) joins the table the same way, at its first marker: the game's
+    /// objects are entries of the actor table (an entry's object word +0x02 is the record's +0x02 flag,
+    /// <see cref="FieldActor.ObjectFlag"/>), and the chests' routine asks the running actor's flags (C0021, slot 23
+    /// +0x0D57), so a chest examined is the running actor. Its model is drawn by the room (FieldHost.Objects.cs), not
+    /// as a sprite.
     /// </summary>
     private void PlaceRecordActors()
     {
@@ -230,9 +235,9 @@ public partial class FieldHost
         {
             if (marker.Record >= Slot.Records.Length) continue;
             var record = Slot.Records[marker.Record];
-            if ((record.Kind & 0x40) == 0 || record.Model < 0 || World.Actors.Exists(actor => actor.Id == marker.Record && !ReferenceEquals(actor, World.Leader))) continue;
+            if ((record.Kind & 0xC0) == 0 || record.Model < 0 || World.Actors.Exists(actor => actor.Id == marker.Record && !ReferenceEquals(actor, World.Leader))) continue;
             int y = room.Collision?.Ground(marker.X, marker.Y, marker.Z, RoomCollision.MoveReach) ?? marker.Y;
-            var added = new FieldActor { Id = (byte)marker.Record };
+            var added = new FieldActor { Id = (byte)marker.Record, ObjectFlag = (record.Kind & 0x80) != 0 ? record.HideFlag : (short)-1 };
             added.Position.Set(marker.X << 8, y << 8, marker.Z << 8);
             World.Actors.Add(added);
             _actors.Add(added, record);

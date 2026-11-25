@@ -35,4 +35,13 @@ public interface IFieldRoom
 
     /// <summary>The ground height under a point (<see cref="IFieldStage.GroundHeight"/>), from the room's collision.</summary>
     int GroundHeight(int x, int y, int z, int mode);
+
+    /// <summary>
+    /// The room's objects as they stand now (<see cref="EventRecord.ModelShown"/> at each object record's markers): the
+    /// room draws each object's model at its point and none it is not given. The host hands the list every game frame.
+    /// </summary>
+    void ShowObjects(System.Collections.Generic.IReadOnlyList<RoomObject> objects);
 }
+
+/// <summary>An object of the room: record <paramref name="Record"/>'s model <paramref name="Model"/> (STGMAP section 17) at a marker, whole field units.</summary>
+public readonly record struct RoomObject(int Record, int X, int Y, int Z, int Model);

@@ -16,7 +16,7 @@ namespace Wol.Games.Wild2.Events;
 /// +0x3A66 pushes 3072, 1647, 145, 144 and calls +0x399C, which copies args 3, 2, 1, 0 into var[1..4]; var[1] and
 /// var[2] (= 144 and 145) are then passed as actor numbers to the same native routine, var[3] (= 1647) is the flag the
 /// caller tested before the call, and var[4] (= 3072) is compared with values the natives return.</para>
-/// <para><b>Unary:</b> 0x13 <c>var[e]</c>; 0x14 <c>flag[e]</c>; 0x22 the party (<see cref="FieldWorld.PartyCell"/>),
+/// <para><b>Unary:</b> 0x13 <c>var[e]</c>; 0x14 <c>flag[e]</c> (flags -1 and -2 name the running record's, <see cref="FieldWorld.FlagIndex"/>); 0x22 the party (<see cref="FieldWorld.PartyCell"/>),
 /// 0x26 the items (<see cref="FieldWorld.Carries"/>), 0x28 the second roster (<see cref="FieldWorld.GroupCell"/>), 0x2A
 /// the tools (<see cref="FieldWorld.HasTool"/>); 0x09 logical not; 0x12 random. 0x12 is applied only to
 /// immediates (2, 6, 8) and its result is stored and then tested: slot 36 +0x1E80 stores <c>0x12(2)</c> and branches on
@@ -73,7 +73,7 @@ public sealed partial class EventCompiler
             case 0x15: { int value = U16(); return new Operand(_ => value, value); }
             case 0x16: return Argument(U8());
             case 0x13: { var index = Expression(depth + 1).Evaluate; return new Operand(world => world.Variables[index(world)]); }
-            case 0x14: { var index = Expression(depth + 1).Evaluate; return new Operand(world => world.Flags[index(world)]); }
+            case 0x14: { var index = Expression(depth + 1).Evaluate; return new Operand(world => world.Flags[world.FlagIndex(index(world))]); }
             case 0x22: case 0x26: case 0x28: case 0x2A:
             {
                 var cell = Expression(depth + 1);
@@ -136,7 +136,7 @@ public sealed partial class EventCompiler
             case 0x11: return static (world, value) => world.Result = value;
             case 0x21: return static (world, value) => world.StoreGella(value);
             case 0x13: { var index = Expression(1).Evaluate; return (world, value) => { world.Variables[index(world)] = value; return value; }; }
-            case 0x14: { var index = Expression(1).Evaluate; return (world, value) => { world.Flags[index(world)] = value; return value; }; }
+            case 0x14: { var index = Expression(1).Evaluate; return (world, value) => { world.Flags[world.FlagIndex(index(world))] = value; return value; }; }
             case 0x22: case 0x26: case 0x28: case 0x2A:
             {
                 if (Expression(1).Constant is not int cell) throw Fail(EventFault.BadOperand, $"a write to bank 0x{tag:X2} names its cell with a computed index");

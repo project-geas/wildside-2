@@ -54,6 +54,18 @@ public sealed record SpritePart(byte U, byte V, ushort Clut, byte Width, byte He
 
     /// <summary>The cel a character part shows.</summary>
     public int Cel => Source & 0xFFF;
+
+    /// <summary>
+    /// A part drawn from video memory is semi-transparent when bit 15 of its clut word is set (the GPU's colour-table
+    /// word has only 15 bits): its texels with bit 15 blend by <see cref="BlendRule"/>, the others are opaque, as the GPU
+    /// draws a semi-transparent textured primitive. Established on the ruins' brazier flames (the room bank 0's sequence
+    /// 5, clut 0xFA86, page word 0x2F: rule 1, additive), whose texels but the outline have bit 15 and which the footage
+    /// shows lighter than their pictures where they overlap the lit wall (longplay 281–290 s).
+    /// </summary>
+    public bool SemiTransparent => (Clut & 0x8000) != 0;
+
+    /// <summary>The page word's blend rule (bits 5–6): 0 (B + F) / 2, 1 B + F, 2 B − F, 3 B + F / 4.</summary>
+    public int BlendRule => Source >> 5 & 3;
 }
 
 /// <summary>

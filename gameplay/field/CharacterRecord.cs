@@ -7,12 +7,23 @@ using Wol.Engine.Imaging;
 
 namespace Wol.Games.Wild2.Field;
 
+/// <summary>Which texels of a part a picture holds: all, or those a semi-transparent part draws opaque or blends.</summary>
+public enum SpriteTexels : byte
+{
+    All,
+    /// <summary>The texels without bit 15, which a semi-transparent part draws opaque.</summary>
+    Opaque,
+    /// <summary>The texels with bit 15, which a semi-transparent part blends (<see cref="SpritePart.SemiTransparent"/>).</summary>
+    Blended,
+}
+
 /// <summary>The pictures of a sprite set's parts: the room's video memory, or a character record's cels.</summary>
 public interface ISpritePictures
 {
     /// <summary>The part's texture, <see cref="SpritePart.Width"/> by <see cref="SpritePart.Height"/>, transparent where
-    /// the PlayStation draws nothing (colour 0).</summary>
-    RasterImage Picture(SpritePart part);
+    /// the PlayStation draws nothing (colour 0) and, unless <paramref name="texels"/> is <see cref="SpriteTexels.All"/>,
+    /// where the texel is not of that kind.</summary>
+    RasterImage Picture(SpritePart part, SpriteTexels texels = SpriteTexels.All);
 }
 
 /// <summary>
@@ -97,9 +108,13 @@ public sealed class CharacterRecord : ISpritePictures
     /// <summary>The byte length of cel <paramref name="cel"/> as the table stores it.</summary>
     public int CelLength(int cel) => _cels[cel + 1] - _cels[cel];
 
-    /// <summary>A part of <see cref="Character"/>: its cel drawn with the palette its clut word's column names.</summary>
-    public RasterImage Picture(SpritePart part)
+    /// <summary>
+    /// A part of <see cref="Character"/>: its cel drawn with the palette its clut word's column names. The characters'
+    /// parts are not semi-transparent, so every drawn texel counts as opaque.
+    /// </summary>
+    public RasterImage Picture(SpritePart part, SpriteTexels texels = SpriteTexels.All)
     {
+        if (texels == SpriteTexels.Blended) return new RasterImage(part.Width, part.Height);
         if (part.Cel >= CelCount) throw new InvalidDataException($"CH0 record {Index} has no cel {part.Cel}.");
         int palette = part.Clut & 0x3F, rowBytes = (part.Width + 1) / 2;
         if (palette >= 16) throw new InvalidDataException($"CH0 record {Index}: clut 0x{part.Clut:X4} names palette {palette}.");
