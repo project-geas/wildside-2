@@ -194,7 +194,7 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// Slot 32 routine(), 4 sites: in the G+0x818 block, +0x64 (s16) and +0x6C (u8) become 1 and +0x66 (s16) takes the
-    /// leader record's byte +0x15, sign-extended. See <see cref="FieldWorld.FieldState64"/>.
+    /// leader record's byte +0x15, sign-extended: see <see cref="FieldWorld.SetSlot32FieldBlock"/>.
     /// </summary>
     [EventNative("slot32.field_block", 0x054c7472c16435b2)]
     private void Slot32FieldBlock(EventNativeCall call) =>

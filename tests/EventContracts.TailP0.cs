@@ -257,7 +257,7 @@ public partial class EventContracts
         Expect(world.Variables[0] == 1, "an actor left of the leader gives var[0] = 1");
         world.LeaderByte15 = -3;
         world.SetSlot32FieldBlock();
-        Expect(world is { FieldState64: 1, FieldState66: -3, FieldState6C: 1 }, "the slot 32 field block takes the leader byte signed");
+        Expect(world.LeaderState is { Air: 1, AirDirection: -3, FallOut: 1 }, "the slot 32 field block takes the leader byte signed");
         world.PlaceLeader(112, -16, 128);
         Expect(world.FieldStateCC == 2 && world.Leader.Position is { X: 112 << 8, Y: -16 << 8, Z: 128 << 8 }, "the slot 1 placement moves the leader");
         var near = new FieldActor { Id = 83 };

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Wol.Games.Wild2.Field;
+
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
@@ -35,9 +37,9 @@ public sealed partial class EventCompiler
     [EventNative("game.word0", 0x9b3c960c6b3edfb5)]
     private void GameWord0(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.GameWord0 = a[0]);
 
-    /// <summary>field_word_5e(): <see cref="FieldWorld.FieldWord5E"/> (sign-extended) to the result register. Slots 23..25.</summary>
+    /// <summary>field_word_5e(): the "oops" facing, field state +0x5E (<see cref="LeaderState.OopsFacing"/>), to the result register. Slots 23..25.</summary>
     [EventNative("field.word_5e", 0x4d8dbf8664d265ca)]
-    private void FieldWord5E(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.FieldWord5E);
+    private void FieldWord5E(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.LeaderState.OopsFacing);
 
     /// <summary>C0028 room_change_parameters(a, b): <see cref="FieldWorld.RoomChangeA"/> = a, <see cref="FieldWorld.RoomChangeB"/> = b (16 bits each). 99 sites in 51 slots.</summary>
     [EventNative("room_change_parameters", 0xc05e53435a386090)]

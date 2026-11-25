@@ -3,6 +3,8 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 
+using Wol.Games.Wild2.Field;
+
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
@@ -177,10 +179,13 @@ public sealed partial class FieldWorld
         if ((short)ScenarioProgress[Scenario].Second == 494) Overlay.StartSlot36Effect(this, 11, 60);
     }
 
-    /// <summary>The slot 32 field block routine: +0x64 and +0x6C become 1 and +0x66 takes <see cref="LeaderByte15"/>.</summary>
+    /// <summary>
+    /// The slot 32 field block routine: +0x64 and +0x6C become 1 and +0x66 takes <see cref="LeaderByte15"/>: the leader
+    /// falls out of the room in its facing (<see cref="LeaderState"/>; the crouch count +0x6A is left as it is).
+    /// </summary>
     public void SetSlot32FieldBlock()
     {
-        FieldState64 = 1; FieldState6C = 1;
-        FieldState66 = LeaderByte15;
+        LeaderState.Air = LeaderMovement.Airborne; LeaderState.FallOut = 1; LeaderState.FallFrames = 0;
+        LeaderState.AirDirection = LeaderByte15;
     }
 }

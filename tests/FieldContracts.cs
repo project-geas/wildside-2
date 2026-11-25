@@ -320,7 +320,7 @@ public partial class FieldContracts : Node
 
         // The watch's path, with the leader's "oops" state set by hand as the movement code would at a ledge: it requests
         // entry 137, the lesson, which opens its narration window (slot 23 +0x01FBA).
-        world.LeaderOops = 1;
+        world.LeaderState.Oops = 1;
         for (int i = 0; i < 60 * 5 && host.Fault == null && host.Messages.Phase != MessagePhase.Open; i++) host.Frame();
         Expect(host.Fault == null && world.Overlay.FindTask(13) < 0 && host.Runtime.Status(137) != FlowStatus.Idle && host.Messages.Phase == MessagePhase.Open,
             $"an oops ends the watch and starts entry 137, whose narration opens (fault {host.Fault?.Message ?? "none"}, entry 137 {host.Runtime.Status(137)}, window {host.Messages.Phase})");

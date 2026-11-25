@@ -190,14 +190,16 @@ public sealed partial class EventCompiler
     private void Slot19Entries(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot19Entries(a[0]));
 
     /// <summary>
-    /// slot19.field_state_64() (1 site; its three arguments are not read): <see cref="FieldWorld.FieldState64"/> = 1,
-    /// <see cref="FieldWorld.FieldState6C"/> = 1, <see cref="FieldWorld.FieldState6A"/> = 8 and
-    /// <see cref="FieldWorld.FieldState66"/> = <see cref="FieldWorld.LeaderByte15"/>.
+    /// slot19.field_state_64() (1 site; its three arguments are not read): the leader falls out of the room in the
+    /// direction <see cref="FieldWorld.LeaderByte15"/> without the crouch (<see cref="FieldWorld.LeaderState"/> +0x64 = 1,
+    /// +0x6C = 1, +0x6A = 8, +0x66).
     /// </summary>
     [EventNative("slot19.field_state_64", 0x7f612cd3d35e3b63)]
     private void Slot19FieldState64(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
     {
-        world.FieldState64 = 1; world.FieldState6C = 1; world.FieldState6A = 8; world.FieldState66 = world.LeaderByte15;
+        var leader = world.LeaderState;
+        leader.Air = Wol.Games.Wild2.Field.LeaderMovement.Airborne; leader.FallOut = 1; leader.FallFrames = 0;
+        leader.AirCounter = Wol.Games.Wild2.Field.LeaderMovement.WindUpFrames; leader.AirDirection = world.LeaderByte15;
     });
 
     /// <summary>C0098(task, actor, x, y, z, step) (slot 21, 21 sites): see <see cref="FieldOverlay.StartSlot21Turn"/>.</summary>

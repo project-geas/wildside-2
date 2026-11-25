@@ -60,6 +60,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private int? _handOver;
     private bool _roomInit;
     private readonly FieldPoint _entered = new();
+    /// <summary>Where and how turned the leader entered the room (a fall out of it puts the leader back there).</summary>
+    private (int X, int Y, int Z) _roomEntry;
+    private ActorFacing _roomFacing = ActorFacing.Keep;
 
     /// <summary>The 3D field view: the room and camera nodes are added here.</summary>
     public SubViewport Stage => _view;
@@ -264,7 +267,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         {
             step();
             // A new field of the running slot: its init script runs again once the running step is over.
-            if (_roomInit && _handOver == null)
+            // (Deferred while the init script itself still runs: slot 23's entry 8, which its init calls, enters field 13
+            // and goes on there.)
+            if (_roomInit && _handOver == null && Runtime.Status(_initProgram) is FlowStatus.Complete or FlowStatus.Cancelled)
             {
                 _roomInit = false;
                 Runtime.Start(_initProgram); Runtime.Drain();
@@ -370,6 +375,15 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         leader.Set(Axis(entry.X, ref x, leader.X), Axis(entry.Y, ref y, leader.Y), Axis(entry.Z, ref z, leader.Z));
         _entered.Set(x, y, z);
         if (entry.Facing.Kind != ActorFacingKind.Keep) World.Leader.Facing = entry.Facing;
+        if (entry.Field != null && _room.Room?.Collision is { } collision)
+        {
+            // The first frame in a room settles the leader on the ground under it (the executable's field code does so
+            // once after each load, read as the user's allowed last resort).
+            if (collision.Ground(leader.X >> 8, leader.Y >> 8, leader.Z >> 8, RoomCollision.MoveReach) is int ground) leader.Set(leader.X, ground << 8, leader.Z);
+            _roomEntry = (leader.X, leader.Y, leader.Z);
+            _roomFacing = World.Leader.Facing;
+            World.LeaderState.ClearAir(); World.LeaderState.ClearOops();
+        }
         // A new field's camera looks at the entry point: the rig's fit to the footage of Lilka's house found its focus
         // exactly at the point slot 1's 0x0D enters field 51 at, and slot 70's truck interior (field 249) only sets the
         // angles after its entry.

@@ -291,11 +291,12 @@ public sealed partial class FieldWorld
     public short Level9C;
 
     /// <summary>
-    /// Halfword +0x5E of the field-state block (G+0x818). field_word_5e returns it; slot 23 +0x03ED7 stores it in var[4]
-    /// and turns it into a yaw as (256·var[4]) mod 2048, so it reads as an eighth-of-a-turn direction. Nothing in the
-    /// event routines writes it; its owner is the field code, and its meaning is not established.
+    /// The leader's words of the field-state block (G+0x818) that the field's movement owns
+    /// (<see cref="LeaderMovement"/>): the "oops" state at an edge (+0x5C..+0x60) and the air state of a jump or fall
+    /// (+0x64..+0x6D). Event code reads them (field_word_5e, the "oops" watch of slots 23 and 25) and starts falls with
+    /// them (C0151, the slot 19 and slot 32 routines).
     /// </summary>
-    public short FieldWord5E;
+    public readonly LeaderState LeaderState = new();
 
     /// <summary>
     /// G+0x0E and G+0x0C (s16): the pair <c>room_change_parameters(a, b)</c> writes. Script context: all 99 call sites
@@ -356,18 +357,16 @@ public sealed partial class FieldWorld
     }
 
     /// <summary>
-    /// Field state (G+0x818) halfwords +0x64, +0x66, +0x68, +0x6A and byte +0x6C, written by C0151 and (+0x64, +0x66,
-    /// +0x6C) by the slot 32 field block routine (<see cref="SetSlot32FieldBlock"/>). Their meaning is not established; the values (1, a copy of +0x5E (<see cref="FieldWord5E"/>), 4096, 8, 0) look like a mode, a start value, a 1.0 scale and a
-    /// step.
+    /// C0151() (slot 3, 12 sites): the leader drops from the "oops" edge: in the air (+0x64 = 1) in the "oops" facing
+    /// (+0x66 = +0x5E) at the fastest fall at once (+0x68 = 4096), without the crouch (+0x6A = 8), a fall that lands
+    /// (+0x6C = 0). Established from the routine's code; the words' meaning from the field's movement code
+    /// (<see cref="LeaderMovement"/>).
     /// </summary>
-    public short FieldState64, FieldState66, FieldState68, FieldState6A;
-
-    public byte FieldState6C;
-
-    /// <summary>C0151() (slot 3, 12 sites): +0x64 = 1, +0x66 = +0x5E, +0x68 = 4096, +0x6A = 8, +0x6C = 0. Established from the routine's code.</summary>
     public void StartFieldState64()
     {
-        FieldState64 = 1; FieldState66 = FieldWord5E; FieldState68 = 4096; FieldState6A = 8; FieldState6C = 0;
+        LeaderState.ClearOops();
+        LeaderState.Air = LeaderMovement.Airborne; LeaderState.AirDirection = LeaderState.OopsFacing;
+        LeaderState.AirVelocity = 4096; LeaderState.AirCounter = LeaderMovement.WindUpFrames; LeaderState.FallOut = 0;
     }
 
     /// <summary>Field state (G+0x818) byte +0x00, which C0208 copies into an actor's bytes +0x20 and +0x21. Meaning not established.</summary>
@@ -398,12 +397,6 @@ public sealed partial class FieldWorld
     /// </summary>
     public byte ServiceByte7C;
 
-    /// <summary>
-    /// Field state (G+0x818) halfword +0x5C: the leader is in the "oops" state at a ledge's edge. The field's movement
-    /// code owns it; event code only reads it. Slots 23 and 25 watch it (<see cref="FieldOverlay.OopsWatchHandler"/>)
-    /// to start the lesson whose narration explains the state (slot 23 +0x01FBA), which is how its meaning was found.
-    /// </summary>
-    public short LeaderOops;
 
     /// <summary>The most events <see cref="RequestEvent"/> holds while one runs (the executable's queue of four).</summary>
     public const int EventQueueLength = 4;

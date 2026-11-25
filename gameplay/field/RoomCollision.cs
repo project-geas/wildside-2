@@ -41,7 +41,7 @@ public sealed class RoomCollision
     {
         public required (int X, int Y, int Z)[] Corners;
         public long A, B, C, D;
-        public int Top;
+        public int Top, Tilt;
         public ushort Attribute;
     }
 
@@ -70,6 +70,7 @@ public sealed class RoomCollision
             };
             face.D = -(face.A * corners[0].X + face.B * corners[0].Y + face.C * corners[0].Z);
             foreach (var c in corners) face.Top = Math.Min(face.Top, c.Y);
+            face.Tilt = (int)Math.Round(Math.Atan2(Math.Sqrt((double)face.A * face.A + (double)face.C * face.C), Math.Abs((double)face.B)) * 4096 / Math.Tau);
             if (face.B != 0) _cells[primitive.Cell].Add(face);
         }
     }
@@ -82,9 +83,17 @@ public sealed class RoomCollision
 
     /// <inheritdoc cref="Ground(int, int, int, int)"/>
     /// <param name="attribute">The <see cref="RoomPrimitive.Attribute"/> of the face found (0 when none).</param>
-    public int? Ground(int x, int y, int z, int reach, out ushort attribute)
+    public int? Ground(int x, int y, int z, int reach, out ushort attribute) => Ground(x, y, z, reach, out attribute, out _);
+
+    /// <inheritdoc cref="Ground(int, int, int, int, out ushort)"/>
+    /// <param name="tilt">
+    /// The face's tilt from level in 4096ths of a turn (0 for a level face, 1024 for an upright one; 0 when none): the
+    /// angle between its normal and the vertical, which the executable's ground query keeps for each probe point and the
+    /// movement compares with 512 (45°, <see cref="LeaderMovement.SteepTilt"/>).
+    /// </param>
+    public int? Ground(int x, int y, int z, int reach, out ushort attribute, out int tilt)
     {
-        attribute = 0;
+        attribute = 0; tilt = 0;
         int? best = null;
         int column = Cell(x), row = Cell(z);
         int nextColumn = Near(x), nextRow = Near(z);
@@ -100,7 +109,7 @@ public sealed class RoomCollision
                 if (!reached || !Inside(face, x, z)) continue;
                 int height = (int)(-(face.A * x + face.C * z + face.D) / face.B);
                 if (best is int known && height >= known) continue;
-                best = height; attribute = face.Attribute;
+                best = height; attribute = face.Attribute; tilt = face.Tilt;
             }
         }
         return best;
