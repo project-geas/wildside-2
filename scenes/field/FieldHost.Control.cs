@@ -16,7 +16,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// <remarks>
 /// <para><b>When the player has control.</b> Once a game frame, after the tasks and the event service: the player has
 /// control when <see cref="ControlEnabled"/> is set, entry 0 has started, no event runs (entry 0 or the last requested
-/// event has ended) and none is queued, no message window is open, no game screen and no fade runs, and nothing waits.
+/// event has ended) and none is queued, no message window is open, no game screen, fade or field transition runs, and nothing waits.
 /// Retail takes control away while an event runs: the footage's leader stands still through every conversation and
 /// moves again on the frame its window has closed. A scripted dash (<see cref="FieldWorld.Dash"/> mode 1 with length
 /// 4096, as player.dash and player.dash_forward start it) moves the leader without control and ends its mode when it ends.</para>
@@ -79,7 +79,7 @@ public partial class FieldHost
     private bool ControlAllowed() =>
         ControlEnabled && _fieldStarted && (_event < 0 || Runtime.Status(_event) is FlowStatus.Complete or FlowStatus.Cancelled)
         && World.EventRequests.Count == 0 && Messages.Phase == MessagePhase.Closed && _systemScreen == null && !FadeRunning
-        && _waits.Count == 0 && _handOver == null;
+        && _waits.Count == 0 && _handOver == null && _transition == null;
 
     /// <summary>One game frame of player control (see the remarks), after the tasks and the event service.</summary>
     private void ControlFrame()
