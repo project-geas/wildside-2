@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using Wol.Games.Wild2.Installation;
+
+namespace Wol.Games.Wild2.Battle;
+
+/// <summary>A run of battle text in one colour: 0 the window's white, 1 the highlight (the footage's yellow numbers).</summary>
+public readonly record struct BattleTextRun(string Text, int Colour);
+
+/// <summary>
+/// The battle's lines in the installed WILDARM2.EXE, read by their addresses: zero-terminated text with the message
+/// codes 0x11 n (colour n from here on), 0x02 (a number), 0x01 (a word) and 0x05 followed by a digit (the acting
+/// character's name).
+/// </summary>
+/// <remarks>The addresses are the lines' places in the executable (file offsets 0xD2CC–0xDA90, the battle messages and
+/// the command help); which routine prints which is not traced, so each is named by its text.</remarks>
+public sealed class BattleText
+{
+    public const uint GotExp = 0x8001DCD6, AcquiredGella = 0x8001DCE4, AchievedLevel = 0x8001DC0E, RanAway = 0x8001DBF0,
+        PartyRanAway = 0x8001DBFC, FailedToEscape = 0x8001DC91, CannotEscape = 0x8001E3A3, Attack = 0x8001E2D5, Defend = 0x8001E301;
+
+    private readonly byte[] _executable;
+
+    private BattleText(byte[] executable) => _executable = executable;
+
+    /// <summary>The lines of the installed WILDARM2.EXE.</summary>
+    public static BattleText Read(byte[] executable)
+    {
+        var text = new BattleText(executable);
+        if (text.Raw(Attack) != "Attack" || text.Raw(Defend) != "Defend")
+            throw new System.IO.InvalidDataException("WILDARM2.EXE does not hold the retail battle lines.");
+        return text;
+    }
+
+    /// <summary>The line at <paramref name="address"/> as stored, codes included.</summary>
+    public string Raw(uint address)
+    {
+        var bytes = GameExecutable.From(_executable, address);
+        int end = bytes.IndexOf((byte)0);
+        return Encoding.Latin1.GetString(end < 0 ? bytes[..Math.Min(bytes.Length, 256)] : bytes[..end]);
+    }
+
+    /// <summary>
+    /// The line at <paramref name="address"/> in coloured runs, with <paramref name="numbers"/> for its 0x02 codes in
+    /// turn, <paramref name="words"/> for its 0x01 codes, and <paramref name="name"/> for 0x05.
+    /// </summary>
+    public IReadOnlyList<BattleTextRun> Format(uint address, string name = "", IReadOnlyList<int>? numbers = null, IReadOnlyList<string>? words = null)
+    {
+        string raw = Raw(address);
+        var runs = new List<BattleTextRun>();
+        var run = new StringBuilder();
+        int colour = 0, number = 0, word = 0;
+        void Flush() { if (run.Length > 0) { runs.Add(new BattleTextRun(run.ToString(), colour)); run.Clear(); } }
+        for (int i = 0; i < raw.Length; i++)
+        {
+            switch (raw[i])
+            {
+                case '\x11' when i + 1 < raw.Length:
+                    Flush();
+                    colour = raw[++i] - '0';
+                    break;
+                case '\x02':
+                    run.Append(numbers != null && number < numbers.Count ? numbers[number++].ToString(CultureInfo.InvariantCulture) : "");
+                    break;
+                case '\x01':
+                    run.Append(words != null && word < words.Count ? words[word++] : "");
+                    break;
+                case '\x05' when i + 1 < raw.Length:
+                    i++;
+                    run.Append(name);
+                    break;
+                default:
+                    run.Append(raw[i]);
+                    break;
+            }
+        }
+        Flush();
+        return runs;
+    }
+}

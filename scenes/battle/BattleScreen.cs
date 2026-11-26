@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Battle;
 using Wol.Games.Wild2.Field;
@@ -10,16 +11,22 @@ using Wol.Games.Wild2.Runtime.Field;
 namespace Wol.Games.Wild2.Scenes.Battle;
 
 /// <summary>
-/// The battle's picture as far as it is built: the battle stage, the party and the formation's enemies standing in it,
-/// each playing its first motion, seen from the camera that best matches the footage's first battle. There are no rules,
-/// menus or camera moves yet. The 3D picture is rendered at the window's resolution and fills it whatever its aspect
-/// ratio; the windows keep the original 320 by 240 layout in a centred 4:3 area.
+/// A battle on screen: the battle stage with the party and the enemies standing in it, each playing its first motion,
+/// seen from the camera that best matches the footage's first battle, and the rounds of its <see cref="BattleState"/>:
+/// each living member's command (Fight, then a target; or Flee), the round's attacks with their damage numbers, and
+/// at the end the result lines (<see cref="BattleText"/>) before <see cref="Finished"/> is raised. The 3D picture is
+/// rendered at the window's resolution and fills it whatever its aspect ratio; the windows keep the original 320 by
+/// 240 layout in a centred 4:3 area.
 /// </summary>
 /// <remarks>
 /// <para><b>Camera and places.</b> Stage 60 matches the footage (longplay 536.5 s) from pitch 128, yaw 1536 and distance
 /// 2000 about (0, 0, 0) (<see cref="BattleStage"/>); its Kobold stands on the floor at (−30, 0, −290) and Ashley at
 /// (80, 0, 500), facing each other (enemies yaw 0, the party yaw 2048, chosen against the footage). Further enemies stand
 /// <see cref="EnemySpacing"/> apart along x: the formations' arrangement byte is not established.</para>
+/// <para><b>Input.</b> Left and right move the cursor between Fight and Flee (Auto, Equip and Form are not built) and
+/// between the living enemies; the cross confirms and the circle goes back. Each result line waits for the cross. The
+/// action phase plays an attack in <see cref="EventSeconds"/>; the footage's camera moves, motions and named-skill
+/// windows are not built, and a fallen enemy is simply no longer drawn.</para>
 /// <para><b>Motion.</b> Each unit loops its first motion (part 1) one key a 30 Hz game frame: Ashley's 31 keys then loop
 /// in about a second, the period the footage shows for her (547.9–548.9 s). Neither the key timing nor that part 1 is the
 /// standing motion is established.</para>
@@ -29,15 +36,29 @@ public partial class BattleScreen : Control
     public const int Pitch = 128, Yaw = 1536, Distance = 2000, EnemySpacing = 250;
     public static readonly (int X, int Z) EnemyPlace = (-30, -290), PartyPlace = (80, 500);
     public const int EnemyYaw = 0, PartyYaw = 2048, MotionPart = 1;
-    public const double KeyRate = 30;
+    public const double KeyRate = 30, EventSeconds = 1.0;
+    /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
+    public const int MarkHeight = 170;
+
+    private enum Phase { Command, Target, Playing, Result, Done }
 
     private SubViewport _screen = null!;
     private Control _hud = null!;
     private FieldRoomView _view = null!;
-    private readonly List<(BattleUnit Unit, BattleMotion Motion, int X, int Z, int Yaw)> _units = new();
+    private FieldCameraRig _camera = null!;
+    private readonly List<(Combatant Fighter, BattleUnit Unit, BattleMotion Motion, int X, int Z, int Yaw)> _units = new();
     private BattleStage _stage = null!;
     private int _key;
     private double _time;
+    private RetailContent _content = null!;
+    private BattleText _text = null!;
+    private Func<int> _random = null!;
+    private Phase _phase;
+    private Combatant? _member;
+    private int _target;
+    private readonly Queue<BattleEvent> _events = new();
+    private readonly Queue<IReadOnlyList<BattleTextRun>> _results = new();
+    private double _eventTime;
 
     /// <summary>The stage shown.</summary>
     public int StageIndex => _stage.Index;
@@ -45,15 +66,30 @@ public partial class BattleScreen : Control
     public int UnitCount => _units.Count;
     /// <summary>The command window.</summary>
     public BattleWindow Window { get; private set; } = null!;
+    /// <summary>The message, target and damage layer.</summary>
+    public BattleOverlay Overlay { get; private set; } = null!;
     /// <summary>The battle's 3D picture at its current size (the windows are drawn over it, outside it).</summary>
     public Texture2D Picture => _screen.GetTexture();
     /// <summary>The key the units show now (counted from the battle's start).</summary>
     public int Key => _key;
+    /// <summary>The rules this screen plays.</summary>
+    public BattleState State { get; private set; } = null!;
+    /// <summary>Whether the screen waits for a command (<see cref="Command"/>) or a target.</summary>
+    public bool AwaitingCommand => _phase is Phase.Command or Phase.Target;
+    /// <summary>Whether a result line waits for the cross.</summary>
+    public bool AwaitingResult => _phase == Phase.Result;
+    /// <summary>The levels the win gave.</summary>
+    public IReadOnlyList<LevelGain> LevelGains { get; private set; } = [];
 
-    /// <summary>Shows a battle on stage <paramref name="stage"/> between <paramref name="party"/> (battle unit ids) and
-    /// <paramref name="enemies"/>.</summary>
-    public void Begin(RetailContent content, int stage, IReadOnlyList<int> party, IReadOnlyList<int> enemies)
+    /// <summary>Raised once the battle is over and its last line has been read.</summary>
+    public event Action<BattleOutcome>? Finished;
+
+    /// <summary>Shows a battle on stage <paramref name="stage"/> playing <paramref name="state"/>; <paramref name="random"/>
+    /// draws the game's generator.</summary>
+    public void Begin(RetailContent content, int stage, BattleState state, Func<int> random)
     {
+        _content = content; State = state; _random = random;
+        _text = BattleText.Read(content.Executable);
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
         // The 3D picture fills the window at its own resolution (see Resize); the camera keeps the original screen's
@@ -72,30 +108,33 @@ public partial class BattleScreen : Control
         frame.AddChild(_hud);
         _view = new FieldRoomView();
         _screen.AddChild(_view);
-        var camera = new FieldCameraRig();
-        _screen.AddChild(camera);
-        camera.Current = true;
-        camera.Place(0, 0, 0, Pitch, Yaw, Distance);
+        _camera = new FieldCameraRig();
+        _screen.AddChild(_camera);
+        _camera.Current = true;
+        _camera.Place(0, 0, 0, Pitch, Yaw, Distance);
 
         _stage = BattleStage.Decode(content.Battle, stage);
         var vram = _stage.Vram();
         int slot = 0;
-        void Add(int id, int x, int z, int yaw)
+        void Add(Combatant fighter, int x, int z, int yaw)
         {
-            var unit = BattleUnit.Decode(content.Battle, id).OwnArtOnly().InSlot(slot++);
+            var unit = BattleUnit.Decode(content.Battle, fighter.Unit).OwnArtOnly().InSlot(slot++);
             foreach (var (ux, uy, width, height, pixels) in unit.Uploads) vram.Upload(ux, uy, width, height, pixels);
-            _units.Add((unit, BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(id), MotionPart)), x, z, yaw));
+            _units.Add((fighter, unit, BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(fighter.Unit), MotionPart)), x, z, yaw));
         }
-        for (int i = 0; i < party.Count; i++) Add(party[i], PartyPlace.X + EnemySpacing * i, PartyPlace.Z, PartyYaw);
-        for (int i = 0; i < enemies.Count; i++) Add(enemies[i], EnemyPlace.X + EnemySpacing * i, EnemyPlace.Z, EnemyYaw);
+        for (int i = 0; i < state.Party.Count; i++) Add(state.Party[i], PartyPlace.X + EnemySpacing * i, PartyPlace.Z, PartyYaw);
+        for (int i = 0; i < state.Enemies.Count; i++) Add(state.Enemies[i], EnemyPlace.X + EnemySpacing * i, EnemyPlace.Z, EnemyYaw);
         _view.Show(vram, _stage.Vertices, _stage.Primitives);
         Pose();
-        // The first party member's turn: the command window (no commands act yet).
-        var first = _units[0].Unit;
         Window = new BattleWindow { Name = "Window" };
         _hud.AddChild(Window);
-        Window.Setup(content, first.Name, first.MaxHp, first.MaxHp, 0);
+        var first = state.Party[0];
+        Window.Setup(content, first.Name, first.Record.Hp, first.Record.MaxHp, first.Record.Fp / 10);
+        Overlay = new BattleOverlay { Name = "Overlay" };
+        _hud.AddChild(Overlay);
+        Overlay.Setup(content);
         Resize();
+        NextCommand();
     }
 
     public override void _Process(double delta)
@@ -105,6 +144,171 @@ public partial class BattleScreen : Control
         bool stepped = false;
         for (_time += delta; _time >= 1 / KeyRate; _time -= 1 / KeyRate) { _key++; stepped = true; }
         if (stepped) Pose();
+        if (_phase == Phase.Playing)
+        {
+            _eventTime -= delta;
+            if (_eventTime <= 0) PlayNext();
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent input)
+    {
+        if (input is InputEventKey { Echo: true }) return;
+        bool handled = true;
+        if (input.IsActionPressed("ps_left")) Move(-1);
+        else if (input.IsActionPressed("ps_right")) Move(1);
+        else if (input.IsActionPressed("ps_cross")) Confirm();
+        else if (input.IsActionPressed("ps_circle")) Back();
+        else handled = false;
+        if (handled) GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>Moves the cursor: between Fight and Flee, or between the living enemies.</summary>
+    public void Move(int step)
+    {
+        if (_phase == Phase.Command)
+            Window.Selected = Window.Selected == BattleWindow.FightIcon ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
+        else if (_phase == Phase.Target)
+        {
+            var living = LivingEnemies();
+            if (living.Count == 0) return;
+            int at = Math.Max(0, living.IndexOf(State.Enemies[_target]));
+            _target = State.Enemies.ToList().IndexOf(living[(at + step + living.Count) % living.Count]);
+            ShowTarget();
+        }
+    }
+
+    /// <summary>The cross: Fight opens the target choice, Flee flees, a target attacks it, a result line goes on.</summary>
+    public void Confirm()
+    {
+        switch (_phase)
+        {
+            case Phase.Command when Window.Selected == BattleWindow.FleeIcon:
+                if (!State.CanFlee) { Overlay.ShowMessage(_text.Format(BattleText.CannotEscape)); return; }
+                State.Command(_member!, new BattleCommand(BattleCommandKind.Flee));
+                NextCommand();
+                break;
+            case Phase.Command:
+                _phase = Phase.Target;
+                _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
+                ShowTarget();
+                break;
+            case Phase.Target:
+                Overlay.ShowTarget(null, null);
+                State.Command(_member!, new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target]));
+                NextCommand();
+                break;
+            case Phase.Result:
+                NextResult();
+                break;
+        }
+    }
+
+    /// <summary>The circle: back from the target choice to the commands.</summary>
+    public void Back()
+    {
+        if (_phase != Phase.Target) return;
+        Overlay.ShowTarget(null, null);
+        _phase = Phase.Command;
+    }
+
+    private List<Combatant> LivingEnemies() => State.Enemies.Where(enemy => enemy.Alive).ToList();
+
+    private void ShowTarget()
+    {
+        var enemy = State.Enemies[_target];
+        Overlay.ShowTarget($"{enemy.Name} {enemy.Letter}", Mark(enemy));
+    }
+
+    /// <summary>The next member without a command takes one; when all have, the round plays.</summary>
+    private void NextCommand()
+    {
+        Overlay.ShowMessage(null);
+        if (State.NextCommander is { } member)
+        {
+            _member = member;
+            _phase = Phase.Command;
+            Window.Selected = BattleWindow.FightIcon;
+            Window.Show(member.Name, member.Record.Hp, member.Record.MaxHp, member.Record.Fp / 10);
+            return;
+        }
+        _member = null;
+        Window.Selected = -1;
+        foreach (var happened in State.PlayRound(_random)) _events.Enqueue(happened);
+        _phase = Phase.Playing;
+        _eventTime = 0;
+    }
+
+    /// <summary>Shows the next thing the round did, or what follows the round.</summary>
+    private void PlayNext()
+    {
+        if (_events.TryDequeue(out var happened))
+        {
+            _eventTime = EventSeconds;
+            switch (happened.Kind)
+            {
+                case BattleEventKind.Attack:
+                    Overlay.ShowMessage(null);
+                    if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
+                    break;
+                case BattleEventKind.Defend:
+                    Overlay.ShowMessage(_text.Format(BattleText.Defend));
+                    break;
+                case BattleEventKind.FleeFailed:
+                    Overlay.ShowMessage(_text.Format(BattleText.FailedToEscape));
+                    break;
+                case BattleEventKind.Escaped:
+                    Overlay.ShowMessage(_text.Format(State.Party.Count(member => member.Alive) > 1 ? BattleText.PartyRanAway : BattleText.RanAway, happened.Actor.Name));
+                    break;
+                case BattleEventKind.Defeated:
+                    _eventTime = EventSeconds / 2;
+                    Pose();
+                    break;
+            }
+            var shown = State.Party[0];
+            Window.Show(shown.Name, shown.Record.Hp, shown.Record.MaxHp, shown.Record.Fp / 10);
+            return;
+        }
+        switch (State.Outcome)
+        {
+            case BattleOutcome.None:
+                NextCommand();
+                break;
+            case BattleOutcome.Victory:
+                var rewards = State.Rewards;
+                LevelGains = State.Win(_content.Growth, _content.ItemStats, _random);
+                _results.Enqueue(_text.Format(BattleText.GotExp, numbers: [rewards.Exp]));
+                _results.Enqueue(_text.Format(BattleText.AcquiredGella, numbers: [rewards.Gella]));
+                foreach (var gain in LevelGains) _results.Enqueue(_text.Format(BattleText.AchievedLevel, gain.Member.Name, [gain.Level]));
+                _phase = Phase.Result;
+                NextResult();
+                break;
+            default:
+                Finish();
+                break;
+        }
+    }
+
+    private void NextResult()
+    {
+        if (_results.TryDequeue(out var line)) { Overlay.ShowMessage(line); return; }
+        Finish();
+    }
+
+    private void Finish()
+    {
+        if (_phase == Phase.Done) return;
+        _phase = Phase.Done;
+        Overlay.ShowMessage(null);
+        Finished?.Invoke(State.Outcome);
+    }
+
+    /// <summary>Where over <paramref name="fighter"/> its marks show, in the screen layout (null when behind the camera).</summary>
+    private Vector2? Mark(Combatant fighter)
+    {
+        foreach (var (owner, _, _, x, z, _) in _units)
+            if (owner == fighter) return _camera.Project(x << 8, -MarkHeight << 8, z << 8);
+        return null;
     }
 
     /// <summary>
@@ -123,15 +327,17 @@ public partial class BattleScreen : Control
         if (_screen.Size != size) _screen.Size = size;
         float scale = _hud.Size.Y / BattleWindow.Screen.Y;
         Window.Scale = new Vector2(scale, scale);
+        Overlay.Scale = new Vector2(scale, scale);
     }
 
-    /// <summary>The stage and every unit at the current key.</summary>
+    /// <summary>The stage and every standing unit at the current key (a fallen enemy is no longer drawn).</summary>
     private void Pose()
     {
         var vertices = new List<RoomVertex>(_stage.Vertices);
         var primitives = new List<RoomPrimitive>(_stage.Primitives);
-        foreach (var (unit, motion, x, z, yaw) in _units)
-            motion.Pose(unit, x, 0, z, yaw, vertices, primitives, BattleMotion.BattleScale, _key % motion.Keys);
+        foreach (var (fighter, unit, motion, x, z, yaw) in _units)
+            if (fighter.Side == BattleSide.Party || fighter.Alive)
+                motion.Pose(unit, x, 0, z, yaw, vertices, primitives, BattleMotion.BattleScale, _key % motion.Keys);
         _view.Redraw(vertices, primitives);
     }
 }

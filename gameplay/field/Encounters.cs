@@ -160,6 +160,9 @@ public sealed class EncounterState
         return EncounterStep.Battle;
     }
 
+    /// <summary>The battle the last <see cref="EncounterStep.Battle"/> started is over: nothing is pending.</summary>
+    public void EndBattle() => Pending = null;
+
     /// <summary>0x80074BA0 and 0x800747B0: the group, the formation and the kind of sign (see the remarks); null for formation 0.</summary>
     private static EncounterBattle? Choose(EncounterRecord record, Func<int, EnemyFormation> formations, EncounterParty party, Func<int> random)
     {
