@@ -372,6 +372,9 @@ public partial class FieldHost
             var added = new FieldActor { Id = (byte)marker.Record, ObjectFlag = (record.Kind & 0x80) != 0 ? record.HideFlag : (short)-1 };
             // An object is active (+0x1E) unless its +0x02 flag is already set as it joins: an opened gate stays away.
             if ((record.Kind & 0x80) != 0) added.Word1E = (short)(record.HideFlag >= 0 && World.Flags[record.HideFlag] != 0 ? 0 : 1);
+            // An object moves a field unit a tick under a step list (inferred: slot 25's switch 80 slides block 81 for 96
+            // ticks from field 89's first column into the gap of its second, 96 units east).
+            if ((record.Kind & 0x80) != 0) added.Speed = 1 << 8;
             added.Position.Set(marker.X << 8, y << 8, marker.Z << 8);
             World.Actors.Add(added);
             _actors.Add(added, record);
