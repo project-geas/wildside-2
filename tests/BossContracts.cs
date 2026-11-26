@@ -70,6 +70,10 @@ public partial class BossContracts : Node
                 var parts2 = listing["--records=".Length..].Split(':').Select(int.Parse).ToArray();
                 var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), parts2[0]);
                 var room = content.StageMap.Room(parts2[1]);
+                // The room's ground heights (the highest face, objects aside) on a 16-unit grid around the markers.
+                if (room.Collision is { } heights)
+                    for (int gz = 912; gz >= 432; gz -= 16)
+                        GD.Print($"HEIGHTS z {gz,4}: " + string.Join(" ", Enumerable.Range(0, 31).Select(k => heights.Ground(352 + 16 * k, -1000, gz, 2000, out _, out _, objects: false) is int h ? $"{h,4}" : "   .")));
                 foreach (var m in room.Markers.Where(m => m.Record >= 0 && m.Record < slot.Records.Length))
                 {
                     var r = slot.Records[m.Record];
@@ -117,7 +121,7 @@ public partial class BossContracts : Node
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
             bool captured = false, capturedFrame = false;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
-            bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot");
+            bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
             int? lastHit = null;
             int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
             List<(int X, int Z)>? path = null;
@@ -203,6 +207,14 @@ public partial class BossContracts : Node
                     }
                     double angle = Math.Atan2(aim.X - (at.X >> 8), aim.Z - (at.Z >> 8)) * 16 / Math.Tau;
                     int direction = ((int)Math.Round(angle / 2) * 2 + 16) & 15;
+                    if (aimOnly)
+                    {
+                        // --aim: face the point (a one-frame press) and fire, without walking.
+                        host.PadOverride = new FieldPad(host.Frames % 60 < 2 ? direction : -1, false, false, host.Frames % 60 is >= 30 and < 34);
+                        if (host.LastToolHit is int aimed && aimed != lastHit) { lastHit = aimed; GD.Print($"BOSS_TOOL_HIT: record {aimed} at frame {host.Frames}"); }
+                        if (host.Frames % 60 == 40) GD.Print($"BOSS_SHOT: frame {host.Frames} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) facing {host.Movement.Facing} last end {host.LastShotEnd}");
+                        continue;
+                    }
                     bool near = Math.Abs(to.X - (at.X >> 8)) <= 40 && Math.Abs(to.Z - (at.Z >> 8)) <= 40 && (walkHeight is not int level || Math.Abs((at.Y >> 8) - level) <= 32);
                     // --talk: within reach, face the point and press Cross every other frame (a press, not a hold).
                     host.PadOverride = shoot && near ? new FieldPad(host.Frames % 60 < 2 ? direction : -1, false, false, host.Frames % 60 is >= 30 and < 34)

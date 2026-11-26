@@ -70,7 +70,7 @@ public partial class PrologueContracts : Node
                 scene.Driver.Advance();
                 if (host.Slot is { } slot && (slots.Count == 0 || slots[^1] != slot.Index)) slots.Add(slot.Index);
                 if (trace && (host.Frames % 30 == 0 || host.LeaderStep != null) && scene.Room.Room is { } traced && host.Slot?.Index == 25)
-                    GD.Print($"PROLOGUE_TRACE: frame {host.Frames} slot {host.Slot?.Index} field {traced.Index} leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing} control {host.HasControl}; step {host.LeaderStep}; {host.ControlBlockers}");
+                    GD.Print($"PROLOGUE_TRACE: frame {host.Frames} slot {host.Slot?.Index} field {traced.Index} leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing} control {host.HasControl}; solids {string.Join(" ", System.Linq.Enumerable.Select(scene.Room.Room?.Collision?.Solids ?? [], b => $"({b.X},{b.Z} {b.Base}..{b.Top})"))}; step {host.LeaderStep}; dash mode {host.World.Dash.Mode} dir {host.World.Dash.Direction} len {host.World.Dash.Length} speed {host.World.Dash.Speed} blocked {host.Movement.Blocked} oops {host.Movement.Oops} flags971 {host.World.Flags[971]} flags1015 {host.World.Flags[1015]} air {host.World.LeaderState.Air} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget}; {host.ControlBlockers}");
                 if (host.Fault != null)
                     return $"{character} (slot {start.Slot}): fault at frame {host.Frames} in slot {host.Slot?.Index} after slots {string.Join(" ", slots)}: {host.Fault.Message}";
                 if (host.HasControl)

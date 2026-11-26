@@ -77,7 +77,7 @@ public sealed class RoomCollision
     }
 
     /// <summary>A solid box standing in the room (whole field units): an object the leader can stand on and walk into.
-    /// It spans x ± <paramref name="HalfX"/>, z ± <paramref name="HalfZ"/>, from its base <paramref name="Base"/> up to
+    /// It spans x − <paramref name="HalfX"/> to just under x + <paramref name="HalfX"/>, and likewise z, from its base <paramref name="Base"/> up to
     /// <paramref name="Top"/> (negative up).</summary>
     public readonly record struct Solid(int X, int Z, int HalfX, int HalfZ, int Base, int Top);
 
@@ -105,14 +105,17 @@ public sealed class RoomCollision
     /// angle between its normal and the vertical, which the executable's ground query keeps for each probe point and the
     /// movement compares with 512 (45°, <see cref="LeaderMovement.SteepTilt"/>).
     /// </param>
-    public int? Ground(int x, int y, int z, int reach, out ushort attribute, out int tilt)
+    /// <param name="objects">Whether the room's <see cref="Solids"/> count: the leader stands on them; a wand shot's
+    /// probe reads the room's faces alone and strikes objects by their boxes instead.</param>
+    public int? Ground(int x, int y, int z, int reach, out ushort attribute, out int tilt, bool objects = true)
     {
         attribute = 0; tilt = 0;
         int? best = null;
         // A solid object: its top is ground when within reach; a body that rises out of reach where the point stands is a wall.
-        foreach (var solid in _solids)
+        foreach (var solid in objects ? _solids : [])
         {
-            if (Math.Abs(x - solid.X) >= solid.HalfX || Math.Abs(z - solid.Z) >= solid.HalfZ) continue;
+            // Half-open spans, so blocks set side by side (slot 25's 55 and 61, 32 apart) meet without a gap.
+            if (x < solid.X - solid.HalfX || x >= solid.X + solid.HalfX || z < solid.Z - solid.HalfZ || z >= solid.Z + solid.HalfZ) continue;
             if (solid.Top >= y - reach) { if (best is not int known || solid.Top < known) best = solid.Top; }
             else if (solid.Base > y - reach) return null;
         }
