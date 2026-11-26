@@ -53,6 +53,8 @@ public sealed class BattleUnit
     public int Level { get; private init; }
     public IReadOnlyList<int> Stats { get; private init; } = [];
     public IReadOnlyList<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads { get; }
+    /// <summary>The unit's elemental affinities, record +0x2B..+0x2E (<see cref="BattleElements"/>).</summary>
+    public BattleElements Elements { get; private init; }
     public IReadOnlyList<BattleUnitPiece> Pieces { get; }
 
     private BattleUnit(int index, List<(int, int, int, int, byte[])> uploads, List<BattleUnitPiece> pieces) { Index = index; Uploads = uploads; Pieces = pieces; }
@@ -131,6 +133,7 @@ public sealed class BattleUnit
             Status = BitConverter.ToInt32(record[0x04..]), Level = record[0x2F],
             Stats = stats,
             Name = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]).TrimEnd(),
+            Elements = new BattleElements(record[0x2B], record[0x2C], record[0x2D], record[0x2E]),
         };
     }
 

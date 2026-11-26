@@ -9,11 +9,11 @@ namespace Wol.Games.Wild2.Battle;
 
 public enum BattleSide { Party, Enemies }
 
-public enum BattleCommandKind { Attack, Defend, Flee, Item }
+public enum BattleCommandKind { Attack, Defend, Flee, Item, Cast }
 
-/// <summary>A party member's command for a round: attack a target, defend, flee (the whole party), or use
-/// <paramref name="Item"/> on a party member.</summary>
-public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1);
+/// <summary>A party member's command for a round: attack a target, defend, flee (the whole party), use
+/// <paramref name="Item"/> on a party member, or cast <paramref name="Spell"/> on an enemy or a party member.</summary>
+public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1, BattleSpell? Spell = null);
 
 /// <summary>One fighter: a party member over its character record, or an enemy over a record of its own.</summary>
 public sealed class Combatant
@@ -27,6 +27,11 @@ public sealed class Combatant
     public required int Unit { get; init; }
     /// <summary>The character number of a party member, -1 for an enemy.</summary>
     public int Character { get; init; } = -1;
+    /// <summary>The spells the member can cast (Lilka's, <see cref="BattleSpells"/>), in the spell window's order.</summary>
+    public IReadOnlyList<BattleSpell> Spells { get; init; } = [];
+    /// <summary>The fighter's elemental affinities (an enemy's unit record; none for the party here: what the members'
+    /// equipment adds is not established).</summary>
+    public BattleElements Elements { get; init; }
     /// <summary>An enemy's rewards (its unit record's EXP and Gella).</summary>
     public int Exp { get; init; }
     public int Gella { get; init; }
@@ -39,10 +44,12 @@ public sealed class Combatant
     public bool Alive => Record.Hp > 0;
 }
 
-public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item }
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell }
 
 /// <summary>What happened, in order, for the screen to play: an attack with its damage, an item with the HP it restored
 /// (<paramref name="Damage"/>) and its number (<paramref name="Item"/>), a defence, a flee, or a fighter falling.</summary>
+/// <remarks>A spell's event holds its number in <paramref name="Item"/> and its damage, or for a heal the HP restored, in
+/// <paramref name="Damage"/>.</remarks>
 public readonly record struct BattleEvent(BattleEventKind Kind, Combatant Actor, Combatant? Target = null, int Damage = 0, int Item = -1);
 
 public enum BattleOutcome { None, Victory, Defeat, Escaped }
@@ -95,6 +102,7 @@ public sealed class BattleState
     private readonly BattleAction _attack;
     private readonly byte[] _escapeLuck;
     private readonly int[] _itemCounts;
+    private readonly BattleActions _actions;
     private readonly ItemStats _items;
 
     public IReadOnlyList<Combatant> Party => _party;
@@ -117,9 +125,10 @@ public sealed class BattleState
             _enemies.Add(new Combatant
             {
                 Side = BattleSide.Enemies, Record = FieldCharacter.FromUnit(unit), Name = unit.Name, Unit = unit.Index,
-                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++,
+                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++, Elements = unit.Elements,
             });
         _attack = actions[BattleActions.Attack];
+        _actions = actions;
         _escapeLuck = GameExecutable.At(executable, EscapeLuckAddress, 5).ToArray();
         CanFlee = canFlee;
         if (_party.Count == 0 || _enemies.Count == 0) throw new ArgumentException("A battle needs a party and enemies.");
@@ -136,6 +145,9 @@ public sealed class BattleState
         if (command.Kind == BattleCommandKind.Attack && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
         if (command.Kind == BattleCommandKind.Item && (command.Target is not { Side: BattleSide.Party } || !Usable(command.Item)))
             throw new ArgumentException("An item needs one the party carries that heals, and a party member.");
+        if (command.Kind == BattleCommandKind.Cast && (command.Spell is not { } spell || !member.Spells.Contains(spell) || !CanCast(member, spell)
+            || command.Target is not { } aim || (aim.Side == BattleSide.Enemies) != spell.OnEnemy))
+            throw new ArgumentException("A spell needs one the member knows and has the FP for, and a target on the side it is cast on.");
         if (command.Kind == BattleCommandKind.Flee)
             foreach (var other in _party.Where(other => other.Alive)) other.Command = command;
         else member.Command = command;
@@ -198,6 +210,13 @@ public sealed class BattleState
                     events.Add(new BattleEvent(BattleEventKind.Item, fighter, ally, ally.Record.UseItem(_items, command.Item), command.Item));
                     continue;
                 }
+                if (command.Kind == BattleCommandKind.Cast && command.Spell is { } spell)
+                {
+                    var on = command.Target is { Alive: true } aimed ? aimed : spell.OnEnemy ? RandomLiving(_enemies, random) : fighter;
+                    if (on != null && CanCast(fighter, spell)) Cast(fighter, spell, on, random, events);
+                    Settle();
+                    continue;
+                }
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
                 if (target != null) Attack(fighter, target, random, events);
             }
@@ -250,6 +269,56 @@ public sealed class BattleState
             events.Add(new BattleEvent(BattleEventKind.Defeated, target));
         }
     }
+
+    /// <summary>Whether <paramref name="member"/> has the FP for <paramref name="spell"/>.</summary>
+    public static bool CanCast(Combatant member, BattleSpell spell) => member.Record.Fp >= spell.FpCost;
+
+    /// <summary>
+    /// Casts <paramref name="spell"/>: its FP cost is spent and its action's formula resolved. Formula 36 (Flame,
+    /// Freeze: 0x800A4AF8) is the target's MGR less the caster's SOR × power / 10, as formula 30 is DFP less ATP: a
+    /// negative value is damage; formula 39 (Heal: 0x800A4C3C) is the caster's SOR × power / 10, HP restored. Both are
+    /// read from the executable's code (the user's allowed last resort), the powers from the action table (3 and 5,
+    /// × 10). The variance and then the target's elements (<see cref="BattleElements"/>) are applied as the value-applying
+    /// routine does (0x800A9AE4); the FP a struck fighter gains is the attack's and the caster gains none (inferred).
+    /// Footage (Lilka's prologue): Flame takes 18 HP from a Gohm, which halves fire; Heal restores 62 HP.
+    /// </summary>
+    public void Cast(Combatant caster, BattleSpell spell, Combatant target, Func<int> random, List<BattleEvent> events)
+    {
+        caster.Record.Fp -= spell.FpCost;
+        var action = _actions[spell.Action];
+        int power = action.Power * 10;
+        var a = caster.Record; var t = target.Record;
+        int sor = a.Stats[FieldCharacter.Sor].Current;
+        int value = action.Formula switch
+        {
+            MagicDamageFormula => t.Stats[FieldCharacter.Mgr].Current - sor * power / 10,
+            HealFormula => sor * power / 10,
+            _ => throw new InvalidOperationException($"Spell {spell.Name} uses formula {action.Formula}, which is not built."),
+        };
+        value = value * (100 + (random() >> 4) % 11) / 100;
+        value -= (random() >> 4) % 2;
+        value = target.Elements.Apply(value, action.Elements);
+        if (action.Formula == HealFormula)
+        {
+            int restored = Math.Clamp(value, 0, t.MaxHp - t.Hp);
+            t.Hp += restored;
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, restored, spell.Number));
+            return;
+        }
+        int damage = Math.Max(0, -value);
+        t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
+        int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
+        GainFp(target, (target.Defending ? gain * 2 : gain) * 10);
+        events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
+        if (!target.Alive)
+        {
+            if (target.Side == BattleSide.Party) t.Status = 0;
+            events.Add(new BattleEvent(BattleEventKind.Defeated, target));
+        }
+    }
+
+    /// <summary>The formulas the spells built here use: magic damage (Flame, Freeze) and healing (Heal).</summary>
+    public const int MagicDamageFormula = 36, HealFormula = 39;
 
     private static void GainFp(Combatant fighter, int tenths) =>
         fighter.Record.Fp = Math.Clamp(fighter.Record.Fp + tenths, 0, FieldCharacter.MaxFp);

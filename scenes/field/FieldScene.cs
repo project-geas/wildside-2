@@ -97,6 +97,7 @@ public partial class FieldScene : Control
         {
             Side = BattleSide.Party, Record = world.Characters[member], Name = FieldWorld.NameText(world.CharacterNames[member]),
             Unit = member, Character = member,
+            Spells = member == FieldWorld.SpellCaster ? world.Spells.Where(n => n != 0xFF).Select(n => _content.Spells[n]).ToList() : [],
         });
         var enemies = new List<BattleUnit>();
         foreach (var (unit, count) in battle.Formation.Enemies)

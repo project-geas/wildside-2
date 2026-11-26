@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Numerics;
+
+namespace Wol.Games.Wild2.Battle;
+
+/// <summary>
+/// A fighter's elemental affinities: four element bit sets, from a unit record's +0x2B (halved), +0x2C (nullified),
+/// +0x2D (absorbed) and +0x2E (weak, tripled).
+/// </summary>
+/// <remarks>
+/// <para>Established from the executable's code (the user's allowed last resort), the routine 0x800A2D9C that the
+/// value-applying routine calls with the action's value: with n the number of the action's element bits (action byte
+/// +0x0D), each element bit of the action that the target is weak to contributes value / n × 3, one it absorbs −value /
+/// n, one it nullifies nothing, one it halves value / n / 2, and the rest value / n; a mask higher in that order takes
+/// the bit from the lower ones. An action with no element, or none the target has, keeps its value.</para>
+/// <para>Data and footage: the Gohm (unit 220) halves fire (4) and is weak to 0x20; Olivier (unit 336) halves 0x20 and is
+/// weak to fire, and the footage's Flame takes a red 126 from him (Lilka's prologue, longplay 5181 s). The footage's
+/// Freeze (action 23, element 0x20) also takes a red 138 (longplay 5092 s), which this rule does not give: the halving
+/// mask is as read, and what makes that hit large is not established.</para>
+/// </remarks>
+public readonly record struct BattleElements(int Halved, int Nullified, int Absorbed, int Weak)
+{
+    /// <summary><paramref name="value"/> after an action of <paramref name="elements"/> meets these affinities.</summary>
+    public int Apply(int value, int elements)
+    {
+        if ((elements & (Halved | Nullified | Absorbed | Weak)) == 0) return value;
+        int n = BitOperations.PopCount((uint)(elements & 0xFF));
+        int absorbed = Absorbed & ~Weak, nullified = Nullified & ~absorbed, halved = Halved & ~nullified;
+        int weak = BitOperations.PopCount((uint)(elements & Weak)), absorb = BitOperations.PopCount((uint)(elements & absorbed)),
+            none = BitOperations.PopCount((uint)(elements & nullified)), half = BitOperations.PopCount((uint)(elements & halved));
+        return value * weak / n * 3 - value * absorb / n + value * half / n / 2 + value * (n - weak - absorb - none - half) / n;
+    }
+}

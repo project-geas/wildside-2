@@ -222,8 +222,14 @@ public sealed partial class FieldWorld
         data.PartyMembers.CopyTo(PartyMembers, 0);
         for (int i = 0; i < ItemCounts.Length && i < data.ItemCounts.Length; i++) ItemCounts[i] = data.ItemCounts[i];
         Gella = Math.Min(data.Gella, MaximumGella);
+        data.Spells.CopyTo(Spells, 0);
         PartyRevision++;
     }
+
+    /// <summary>The party's spell list (G+0x864, <see cref="NewGameData.Spells"/>): spell numbers, 0xFF for none. Lilka
+    /// (character 2) casts them; whose list it is beyond her is not established.</summary>
+    public readonly byte[] Spells = new byte[NewGameData.SpellSlots];
+    public const int SpellCaster = 2;
 
     /// <summary>
     /// The names of the people met in the story (text code <c>0A n</c>, name entry bank 4), <see cref="NameLength"/>

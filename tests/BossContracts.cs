@@ -179,7 +179,7 @@ public partial class BossContracts : Node
                     BattleOutcome? outcome = null;
                     shown.Finished += result => outcome = result;
                     var state = shown.State;
-                    int rounds = 0, heals = 0;
+                    int rounds = 0, heals = 0, casts = 0;
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
                         if (shown.AwaitingCommand)
@@ -187,15 +187,28 @@ public partial class BossContracts : Node
                             // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
                             // member's HP is under 40 %, otherwise attack the first enemy.
                             var member = shown.Commander;
-                            bool low = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 4 && shown.State.UsableItems.Any();
-                            if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && low) { shown.Move(-1); heals++; }
+                            bool hurt = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 4;
+                            // A member with spells: Heal when hurt and Flame otherwise, while the FP lasts.
+                            BattleSpell? wanted = member?.Spells.Where(spell => (hurt ? spell.Name == "Heal" : spell.OnEnemy) && BattleState.CanCast(member, spell))
+                                .Select(spell => (BattleSpell?)spell).FirstOrDefault();
+                            bool low = hurt && shown.State.UsableItems.Any();
+                            if (trace && frame % 30 == 0) GD.Print($"BOSS_BOT: frame {frame} member {member?.Name} spells {member?.Spells.Count} fp {member?.Record.Fp} wanted {wanted?.Name} cursor {shown.FightCursor} spell {shown.SpellCursor?.Name} choosing {shown.ChoosingSpell}");
+                            if (shown.ChoosingSpell)
+                            {
+                                if (wanted == null) shown.Back();
+                                else if (shown.SpellCursor?.Number != wanted.Value.Number) shown.Move(1);
+                                else { casts++; shown.Confirm(); }
+                            }
+                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && wanted != null) shown.Move(2);
+                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Powers && wanted == null) shown.Move(-2);
+                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && low) { shown.Move(-1); heals++; }
                             else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
                         }
                         else if (shown.AwaitingResult) shown.Confirm();
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
                     battles++;
-                    GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} ({e.Record.MaxHp} HP)"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks and {heals} heals; "
+                    GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} ({e.Record.MaxHp} HP)"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks, {casts} spells and {heals} heals; "
                         + string.Join(", ", state.Party.Select(m => $"{m.Name} {m.Record.Hp}/{m.Record.MaxHp} HP, level {m.Record.Level + 1}")));
                     if (outcome != BattleOutcome.Victory) throw new InvalidOperationException($"the battle was not won ({outcome})");
                     slotsAtBattle = slots.Count;

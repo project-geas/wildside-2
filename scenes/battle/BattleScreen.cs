@@ -42,11 +42,13 @@ public partial class BattleScreen : Control
     /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
     public const int MarkHeight = 170;
 
-    private enum Phase { Command, Fight, Target, Items, Ally, Playing, Result, Done }
+    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Playing, Result, Done }
 
     /// <summary>The second cross under Fight, as the footage shows it: Items left, Attack in the middle, Defend right
     /// (Force above and the star below are not built).</summary>
-    public enum FightChoice { Items, Attack, Defend }
+    /// <summary>The Fight cross: Items, Attack, Defend and, for a member with spells, Original Powers (the spell window;
+    /// the battle line at 0x8001E2E2 names it).</summary>
+    public enum FightChoice { Items, Attack, Defend, Powers }
 
     private SubViewport _screen = null!;
     private Control _hud = null!;
@@ -63,6 +65,8 @@ public partial class BattleScreen : Control
     private Combatant? _member;
     private int _target;
     private FightChoice _fight = FightChoice.Attack;
+    private int _spellAt;
+    private BattleSpell? _spell;
     private List<int> _usable = new();
     private int _itemAt, _ally;
     private readonly Queue<BattleEvent> _events = new();
@@ -84,7 +88,10 @@ public partial class BattleScreen : Control
     /// <summary>The rules this screen plays.</summary>
     public BattleState State { get; private set; } = null!;
     /// <summary>Whether the screen waits for the player's choice (a command, a target, an item or an ally).</summary>
-    public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally;
+    public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells;
+    /// <summary>Whether the spell window is open, and the spell under the cursor.</summary>
+    public bool ChoosingSpell => _phase == Phase.Spells;
+    public BattleSpell? SpellCursor => _phase == Phase.Spells ? _member!.Spells[_spellAt] : null;
     /// <summary>The choice the cursor is on in the Fight cross (while it is open).</summary>
     public FightChoice? FightCursor => _phase == Phase.Fight ? _fight : null;
     /// <summary>Whether the item list or the ally choice is open.</summary>
@@ -185,7 +192,8 @@ public partial class BattleScreen : Control
     {
         if (_phase == Phase.Command)
             Window.Selected = Window.Selected == BattleWindow.FightIcon ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
-        else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, 2); ShowFight(); }
+        else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, _member!.Spells.Count > 0 ? 3 : 2); ShowFight(); }
+        else if (_phase == Phase.Spells) { _spellAt = (_spellAt + step + _member!.Spells.Count) % _member.Spells.Count; ShowSpell(); }
         else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
         else if (_phase == Phase.Ally)
         {
@@ -218,7 +226,22 @@ public partial class BattleScreen : Control
                 _fight = FightChoice.Attack;
                 ShowFight();
                 break;
+            case Phase.Fight when _fight == FightChoice.Powers:
+                _phase = Phase.Spells;
+                _spellAt = 0;
+                ShowSpell();
+                break;
+            case Phase.Spells:
+            {
+                var spell = _member!.Spells[_spellAt];
+                if (!BattleState.CanCast(_member, spell)) return;
+                _spell = spell;
+                if (spell.OnEnemy) { _phase = Phase.Target; _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]); ShowTarget(); }
+                else { _phase = Phase.Ally; _ally = Math.Max(0, State.Party.Where(member => member.Alive).ToList().IndexOf(_member)); ShowAlly(); }
+                break;
+            }
             case Phase.Fight when _fight == FightChoice.Attack:
+                _spell = null;
                 _phase = Phase.Target;
                 _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
                 ShowTarget();
@@ -229,6 +252,7 @@ public partial class BattleScreen : Control
                 NextCommand();
                 break;
             case Phase.Fight:
+                _spell = null;
                 _usable = State.UsableItems.ToList();
                 if (_usable.Count == 0) return;
                 _phase = Phase.Items;
@@ -242,12 +266,15 @@ public partial class BattleScreen : Control
                 break;
             case Phase.Ally:
                 Overlay.ShowTarget(null, null);
-                State.Command(_member!, new BattleCommand(BattleCommandKind.Item, State.Party.Where(member => member.Alive).ToList()[_ally], _usable[_itemAt]));
+                var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
+                State.Command(_member!, _spell is { } healing ? new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing)
+                    : new BattleCommand(BattleCommandKind.Item, ally, _usable[_itemAt]));
                 NextCommand();
                 break;
             case Phase.Target:
                 Overlay.ShowTarget(null, null);
-                State.Command(_member!, new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target]));
+                State.Command(_member!, _spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast)
+                    : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target]));
                 NextCommand();
                 break;
             case Phase.Result:
@@ -262,7 +289,8 @@ public partial class BattleScreen : Control
     {
         switch (_phase)
         {
-            case Phase.Target or Phase.Items: _phase = Phase.Fight; ShowFight(); break;
+            case Phase.Target or Phase.Ally when _spell != null: _phase = Phase.Spells; ShowSpell(); break;
+            case Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
             case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
             case Phase.Fight: Overlay.ShowTarget(null, null); _phase = Phase.Command; break;
         }
@@ -270,8 +298,15 @@ public partial class BattleScreen : Control
 
     private void ShowFight()
     {
-        uint line = _fight switch { FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, _ => BattleText.Attack };
+        uint line = _fight switch { FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, FightChoice.Powers => BattleText.OriginalPowers, _ => BattleText.Attack };
         Overlay.ShowTarget(_text.Raw(line), null);
+    }
+
+    /// <summary>The spell under the cursor with its cost, as the footage's spell window lists them ("Flame FP 12").</summary>
+    private void ShowSpell()
+    {
+        var spell = _member!.Spells[_spellAt];
+        Overlay.ShowTarget($"{spell.Name} FP{spell.FpCost / 10}", null);
     }
 
     private void ShowItem()
@@ -328,6 +363,10 @@ public partial class BattleScreen : Control
                     break;
                 case BattleEventKind.Defend:
                     Overlay.ShowMessage(_text.Format(BattleText.Defend));
+                    break;
+                case BattleEventKind.Spell:
+                    Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
+                    if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck);
                     break;
                 case BattleEventKind.Item:
                     Overlay.ShowMessage([new BattleTextRun(new string((_content.ItemNames[happened.Item] ?? "").Where(c => c >= ' ').ToArray()), 0)]);

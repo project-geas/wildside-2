@@ -10,7 +10,7 @@ namespace Wol.Games.Wild2.Field;
 /// its sections; the ones read here are each character's number of levels (section 0, a byte each), the item counts
 /// (section 1, a byte per item number), the Gella (section 2, a u32), each character's five equipment slots (section 3,
 /// s16 item numbers, -1 for none), each character's three field tools (section 4) and the four scenarios' party lists
-/// (section 5, six signed bytes each).
+/// (section 5, six signed bytes each) and the party's spell list (section 8).
 /// </summary>
 /// <remarks>Established from the executable's code (the user's allowed last resort): the new-game routine 0x80055418
 /// loads this resource and copies each section into the game state. Ashley, Brad and Lilka start at level 1 with
@@ -33,6 +33,12 @@ public sealed class NewGameData
     /// <summary>Member i of scenario s's party is <c>PartyMembers[s × 6 + i]</c>, -1 for an empty place.</summary>
     public sbyte[] PartyMembers { get; } = new sbyte[Scenarios * PartySize];
 
+    /// <summary>The party's spell list (section 8, 32 bytes, copied to G+0x864; 0xFF for none): spell numbers in the
+    /// order the spell window lists them (<c>Wol.Games.Wild2.Battle.BattleSpells</c>). A new game holds 1, 5 and 7, Lilka's Flame,
+    /// Freeze and Heal.</summary>
+    public byte[] Spells { get; } = new byte[SpellSlots];
+    public const int SpellSlots = 32;
+
     /// <summary>Decodes the file.</summary>
     public static NewGameData Decode(ReadOnlySpan<byte> file)
     {
@@ -48,6 +54,7 @@ public sealed class NewGameData
         Section(file, 4, Characters * 3).CopyTo(data.Tools);
         var parties = Section(file, 5, Scenarios * PartySize);
         for (int i = 0; i < data.PartyMembers.Length; i++) data.PartyMembers[i] = (sbyte)parties[i];
+        Section(file, 8, SpellSlots).CopyTo(data.Spells);
         return data;
     }
 
