@@ -151,12 +151,14 @@ public partial class FieldHost
         }
         _hadControl = HasControl;
         bool wasOops = Movement.Oops;
-        var pad = HasControl ? read : listed is { TurnOnly: false } input ? new FieldPad(input.Direction, false, false) : FieldPad.None;
+        var pad = HasControl ? read : listed is { TurnOnly: false } input ? new FieldPad(input.Direction, false, input.Cross) : FieldPad.None;
         int px = leader.Position.X, py = leader.Position.Y, pz = leader.Position.Z;
         var collision = _room.Room?.Collision;
         if (listed is { TurnOnly: true, Direction: >= 0 } turn) Movement.Facing = turn.Direction;
-        // A step list's directions are the field's (yaw 0), not the screen's.
-        Movement.Step(ref px, ref py, ref pz, pad, listed != null ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash });
+        // A step list's and a scripted dash's directions are the field's (yaw 0), not the screen's. The dash's is inferred
+        // from the footage (clip 3:35 of Lilka's prologue): slot 25's dash 8, under camera yaw 1024, takes Lilka south off
+        // block 55 onto block 61 beside small Switchblock 65, where she has control.
+        Movement.Step(ref px, ref py, ref pz, pad, listed != null || Movement.ScriptedDash ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash });
         _stepped = HasControl && (px != leader.Position.X || pz != leader.Position.Z);
         leader.Position.Set(px, py, pz);
         var state = World.LeaderState;
@@ -277,11 +279,16 @@ public partial class FieldHost
     /// <summary>The step of a list the leader is running now (code and heading), for the checks.</summary>
     public string? LeaderStep => _stepRuns.TryGetValue(World.Leader, out var run) && run.Ran is { } step ? $"code 0x{step.Code:X2} heading 0x{step.Heading:X2}" : null;
 
-    private (int Direction, bool TurnOnly)? ListedInput()
+    /// <summary>
+    /// The leader's input from its running step list: the step's direction, whether it only turns (code bit 0x10) and
+    /// whether it presses Cross (bit 0x80). The codes are taken as pad bits: bit 0x40 marks Lilka's casts at slot 25's
+    /// big Switchblock, the executable's tool button bit; bit 0x80 then hops her off block 55 (see LeaderMovement's edge).
+    /// </summary>
+    private (int Direction, bool TurnOnly, bool Cross)? ListedInput()
     {
         if (!_stepRuns.TryGetValue(World.Leader, out var run) || run.Ran is not { } step) return null;
         int direction = ActorFacing.FromMask(step.Heading) is { Kind: ActorFacingKind.Direction } heading ? heading.Direction : -1;
-        return (direction, (step.Code & 0x10) != 0);
+        return (direction, (step.Code & 0x10) != 0, (step.Code & 0x80) != 0);
     }
 
     /// <summary>Whether the leader stands in the touch square around (x, y, z), whole units.</summary>
@@ -300,12 +307,14 @@ public partial class FieldHost
                 yield return (marker.Record, marker.X, marker.Y, marker.Z);
     }
 
-    /// <summary>Whether a whole-unit point lies in another shown actor's box (<see cref="FieldActor.BoxSizeX"/>, <see cref="FieldActor.BoxSizeZ"/>).</summary>
+    /// <summary>Whether a whole-unit point lies in another shown actor's box (<see cref="FieldActor.BoxSizeX"/>, <see cref="FieldActor.BoxSizeZ"/>).
+    /// Objects are left out: they are the collision's solids (<see cref="UpdateSolids"/>), walls or ground by height.</summary>
     private bool Obstacle(int x, int z)
     {
         foreach (var actor in World.Actors)
         {
             if (ReferenceEquals(actor, World.Leader) || actor.BoxSizeX == 0 || actor.BoxSizeZ == 0 || !_actors.Shown(actor)) continue;
+            if (Slot != null && actor.Id < Slot.Records.Length && (Slot.Records[actor.Id].Kind & 0x80) != 0) continue;
             if (Math.Abs(x - (actor.Position.X >> 8)) * 2 < actor.BoxSizeX && Math.Abs(z - (actor.Position.Z >> 8)) * 2 < actor.BoxSizeZ) return true;
         }
         return false;

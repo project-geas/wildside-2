@@ -351,7 +351,11 @@ public sealed class LeaderMovement
                 Blocked = LeaderBlock.Drop;
                 bool dashing = Dashing;
                 Stop();
-                if (rules.EdgesHold || rules.Scripted) return false;
+                if (rules.EdgesHold) return false;
+                // A scripted walk stops at the edge; its Cross (a list step's bit 0x80) jumps off as Cross does in the
+                // "oops" state: slot 25's list 02, 82 walks Lilka to block 55's edge and hops her down onto block 61, as the
+                // footage shows (clip 4:47 of her prologue).
+                if (rules.Scripted) { if (pad.Confirm) { StartLeap(Facing & ~1, crouch: true, 0); State.AirCounter = 1; } return false; }
                 if (dashing && rules.DashJumps) { StartLeap(travel, crouch: false, 0); return false; }
                 state.Oops = 1; state.OopsCounter = 0;
                 state.OopsFacing = dashing ? travel : Facing & ~1;

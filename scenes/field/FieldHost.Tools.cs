@@ -78,7 +78,7 @@ public partial class FieldHost
         var at = shot.Position;
         int x = at.X + (FieldOverlay.Sine(angle) * ShotStep >> 12), z = at.Z + (FieldOverlay.Cosine(angle) * ShotStep >> 12);
         int probe = World.FieldBlock78Word02 == WandLast ? -ShotProbe : ShotProbe;
-        int? ground = _room.Room?.Collision?.Ground(x >> 8, at.Y >> 8, z >> 8, probe);
+        int? ground = _room.Room?.Collision?.Ground(x >> 8, at.Y >> 8, z >> 8, probe, out _, out _, objects: false);
         if (ground is not int floor || floor < at.Y >> 8) { EndShot($"wall: ground {ground?.ToString() ?? "none"} under ({x >> 8}, {at.Y >> 8}, {z >> 8})"); return; }
         at.X = x; at.Z = z;
         if (Struck() is var (record, actor))
