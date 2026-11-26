@@ -543,6 +543,7 @@ public partial class EventContracts : Node
             var compiler = new EventCompiler(slot);
             int entry = entryIndex < 0 ? slot.Init : slot.Entries[entryIndex];
             compiler.CompileEntry(entry);
+            GD.Print($"LIST {slotIndex}:{entryIndex} starts at +0x{entry:X5}");
             foreach (var (offset, opcode, bytes) in compiler.Listing.DistinctBy(item => item.Offset).OrderBy(item => item.Offset))
                 GD.Print($"LIST {slotIndex}:{entryIndex} +0x{offset:X5} {EventCompiler.OpcodeName(opcode) ?? $"0x{opcode:X2}",-24} {Convert.ToHexString(bytes)}");
         }

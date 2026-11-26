@@ -342,6 +342,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 StartRequestedEvent();
                 TransitionFrame();
                 ControlFrame();
+                ToolFrame();
                 EncounterFrame();
                 // The "!" stays up once its battle has begun, until the battle takes the screen (footage 528.9 s).
                 Sign.Frame(Battle?.Random is { } encounter ? encounter.Sign : World.Encounters.Sign, _camera.Project(World.Leader.Position.X, World.Leader.Position.Y, World.Leader.Position.Z));

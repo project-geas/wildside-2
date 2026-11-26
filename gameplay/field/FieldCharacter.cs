@@ -92,6 +92,27 @@ public sealed class FieldCharacter
         set => Words[5] = (short)((Words[5] & 0xFF) | value << 8);
     }
 
+    /// <summary>The character's field tool in place <paramref name="place"/> (0..2): the bytes at +0x6A + place (a new game
+    /// gives Lilka tool 6, her wand), 0xFF for none.</summary>
+    public int Tool(int place) => (uint)place < ToolPlaces
+        ? (byte)(Words[(ToolByte + place) / 2] >> (ToolByte + place) % 2 * 8)
+        : throw new ArgumentOutOfRangeException(nameof(place));
+
+    /// <summary>Sets tool place <paramref name="place"/> to <paramref name="tool"/> (0xFF for none).</summary>
+    public void SetTool(int place, int tool)
+    {
+        if ((uint)place >= ToolPlaces) throw new ArgumentOutOfRangeException(nameof(place));
+        int word = (ToolByte + place) / 2, shift = (ToolByte + place) % 2 * 8;
+        Words[word] = (short)(Words[word] & ~(0xFF << shift) | (tool & 0xFF) << shift);
+    }
+
+    /// <summary>The three tool places start at <see cref="Words"/> byte 12 (record +0x6A).</summary>
+    public const int ToolPlaces = 3, ToolByte = 12;
+
+    /// <summary>The tool the character uses: <see cref="Tool"/> at <see cref="ByteA1"/> (the field code reads
+    /// <c>record[+0x6A + ByteA1]</c> when the tool button is pressed).</summary>
+    public int CurrentTool => Tool(Math.Clamp((int)ByteA1, 0, 2));
+
     /// <summary>+0x6D (byte): how many levels the record has gained.</summary>
     public int LevelsGained;
     /// <summary>+0x6E (byte): the tenths the equipped stats are taken at (10, all of them, on a new game; 0 reads as 10).</summary>
@@ -126,10 +147,10 @@ public sealed class FieldCharacter
     /// <summary>
     /// A new game's record of character <paramref name="character"/> (0x80055418): everything cleared, the luck 2 and
     /// the stat scale 10, then <paramref name="levels"/> levels gained in turn from level 0 (<see cref="LevelUp"/>),
-    /// the level set to <paramref name="levels"/> − 1, the EXP to that level's, full HP, and the equipment put on
+    /// the level set to <paramref name="levels"/> − 1, the EXP to that level's, full HP, its tools, and the equipment put on
     /// (<see cref="Derive"/>). <paramref name="random"/> draws the game's generator for the levels after the first.
     /// </summary>
-    public static FieldCharacter Begin(int character, int levels, ReadOnlySpan<short> equipment, CharacterGrowth growth, ItemStats items, Func<int> random)
+    public static FieldCharacter Begin(int character, int levels, ReadOnlySpan<short> equipment, ReadOnlySpan<byte> tools, CharacterGrowth growth, ItemStats items, Func<int> random)
     {
         var record = new FieldCharacter();
         record.RestLevel = 2;
@@ -138,6 +159,7 @@ public sealed class FieldCharacter
         record.Exp = growth.Step(character, record.Level).Exp;
         record.Hp = record.MaxHp;
         for (int slot = 0; slot < EquipmentSlots; slot++) record.Words[slot] = slot < equipment.Length ? equipment[slot] : (short)-1;
+        for (int place = 0; place < ToolPlaces; place++) record.SetTool(place, place < tools.Length ? tools[place] : 0xFF);
         record.Derive(items);
         return record;
     }

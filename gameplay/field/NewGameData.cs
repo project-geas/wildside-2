@@ -9,7 +9,8 @@ namespace Wol.Games.Wild2.Field;
 /// The installed <see cref="File"/>: what a new game starts with. It opens with <see cref="Sections"/> u32 offsets to
 /// its sections; the ones read here are each character's number of levels (section 0, a byte each), the item counts
 /// (section 1, a byte per item number), the Gella (section 2, a u32), each character's five equipment slots (section 3,
-/// s16 item numbers, -1 for none) and the four scenarios' party lists (section 5, six signed bytes each).
+/// s16 item numbers, -1 for none), each character's three field tools (section 4) and the four scenarios' party lists
+/// (section 5, six signed bytes each).
 /// </summary>
 /// <remarks>Established from the executable's code (the user's allowed last resort): the new-game routine 0x80055418
 /// loads this resource and copies each section into the game state. Ashley, Brad and Lilka start at level 1 with
@@ -26,6 +27,9 @@ public sealed class NewGameData
     public int Gella { get; private set; }
     /// <summary>Character c's equipment slot s is <c>Equipment[c × 5 + s]</c>.</summary>
     public short[] Equipment { get; } = new short[Characters * EquipmentSlots];
+    /// <summary>Character c's three field tools are <c>Tools[c × 3 ..]</c> (section 4; 0xFF for none; Lilka starts with
+    /// tool 6, her wand).</summary>
+    public byte[] Tools { get; } = new byte[Characters * 3];
     /// <summary>Member i of scenario s's party is <c>PartyMembers[s × 6 + i]</c>, -1 for an empty place.</summary>
     public sbyte[] PartyMembers { get; } = new sbyte[Scenarios * PartySize];
 
@@ -41,6 +45,7 @@ public sealed class NewGameData
         data.Gella = (int)BinaryPrimitives.ReadUInt32LittleEndian(Section(file, 2, 4));
         var equipment = Section(file, 3, Characters * EquipmentSlots * 2);
         for (int i = 0; i < data.Equipment.Length; i++) data.Equipment[i] = BinaryPrimitives.ReadInt16LittleEndian(equipment[(2 * i)..]);
+        Section(file, 4, Characters * 3).CopyTo(data.Tools);
         var parties = Section(file, 5, Scenarios * PartySize);
         for (int i = 0; i < data.PartyMembers.Length; i++) data.PartyMembers[i] = (sbyte)parties[i];
         return data;
@@ -52,6 +57,9 @@ public sealed class NewGameData
         if (offset < Sections * 4 || offset + length > file.Length) throw new InvalidDataException($"{File}'s section {index} lies outside it.");
         return file.Slice(offset, length);
     }
+
+    /// <summary>Character <paramref name="character"/>'s tools.</summary>
+    public ReadOnlySpan<byte> ToolsOf(int character) => Tools.AsSpan(character * 3, 3);
 
     /// <summary>Character <paramref name="character"/>'s equipment.</summary>
     public ReadOnlySpan<short> EquipmentOf(int character) => Equipment.AsSpan(character * EquipmentSlots, EquipmentSlots);

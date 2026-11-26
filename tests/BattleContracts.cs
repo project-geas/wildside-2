@@ -92,13 +92,13 @@ public partial class BattleContracts : Node
         int Random() { seed = seed * 1103515245 + 12345; return (seed >> 16) & 0x7FFF; }
         Expect(data.Levels[0] == 1 && data.Gella == 300 && data.EquipmentOf(0).ToArray().SequenceEqual(new short[] { 112, -1, 128, 144, -1 }),
             "PC0.BIN: level 1, 300 Gella, Ashley's weapon and armour");
-        FieldCharacter Ashley() => FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), growth, items, Random);
+        FieldCharacter Ashley() => FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
         var ashley = Ashley();
         Expect(ashley is { MaxHp: 80, Hp: 80, Fp: 10, Level: 0, Exp: 0 } && ashley.Stats[FieldCharacter.Atp].Current == 29
             && ashley.Stats[FieldCharacter.Dfp].Current == 16 && ashley.Stats[FieldCharacter.Res].Current == 10,
             $"a new game's Ashley: 80 HP, FP 1, ATP 29, DFP 16, RES 10 ({ashley.MaxHp}, {ashley.Fp}, {ashley.Stats[4].Current}, {ashley.Stats[5].Current}, {ashley.Stats[3].Current})");
-        var brad = FieldCharacter.Begin(1, data.Levels[1], data.EquipmentOf(1), growth, items, Random);
-        var lilka = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), growth, items, Random);
+        var brad = FieldCharacter.Begin(1, data.Levels[1], data.EquipmentOf(1), data.ToolsOf(1), growth, items, Random);
+        var lilka = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
         Expect(brad.MaxHp == 95 && lilka.MaxHp == 60, $"Brad starts with 95 HP and Lilka 60 ({brad.MaxHp}, {lilka.MaxHp})");
         var koboldUnit = BattleUnit.Decode(content.Battle, 18);
         var kobold = FieldCharacter.FromUnit(koboldUnit);
