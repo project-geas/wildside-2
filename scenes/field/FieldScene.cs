@@ -67,6 +67,7 @@ public partial class FieldScene : Control
     public void Begin(PrologueStart start)
     {
         var world = new FieldWorld();
+        world.BeginNewGame(_content.NewGame, _content.Growth, _content.ItemStats);
         world.BeginPrologue(start);
         world.ResetNames(_content.DefaultNames);
         world.ItemNames = _content.ItemNames;

@@ -4,6 +4,8 @@ using Instruction = Wol.Engine.Flow.FlowInstruction<Wol.Games.Wild2.Events.Field
 using System.Buffers.Binary;
 using Wol.Engine.Flow;
 
+using Wol.Games.Wild2.Field;
+
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using Wol.Games.Wild2.Installation;
+
+namespace Wol.Games.Wild2.Field;
+
+/// <summary>
+/// The items' stat effects in the installed WILDARM2.EXE: <see cref="ItemNames.Count"/> records of
+/// <see cref="RecordSize"/> bytes at <see cref="TableAddress"/>. Stat k's effect is a signed 10-bit field, bits
+/// 10·(k mod 3) of the word at +4 + 4·(k / 3): a value of 0 or more adds itself, one of −399..−1 sets the stat to
+/// −value percent of its base, and one below −399 adds value + 400.
+/// </summary>
+/// <remarks>Established from the executable's code (the user's allowed last resort): the stat lookup 0x80035334 and its
+/// caller 0x800353BC. Checked against the footage: Ashley's starting weapon adds 8 to stat 4 (ATP) and her armour 2 to
+/// stat 5 (DFP), which with her start stats give the footage's damage both ways.</remarks>
+public sealed class ItemStats
+{
+    public const uint TableAddress = 0x80014FC4;
+    public const int RecordSize = 36, Stats = 9;
+
+    private readonly byte[] _records;
+
+    private ItemStats(byte[] records) => _records = records;
+
+    /// <summary>Reads the table from the installed WILDARM2.EXE.</summary>
+    public static ItemStats Read(ReadOnlySpan<byte> executable) =>
+        new(GameExecutable.At(executable, TableAddress, ItemNames.Count * RecordSize).ToArray());
+
+    /// <summary>Item <paramref name="item"/>'s raw effect on stat <paramref name="stat"/> (0 for no item, -1).</summary>
+    public int Effect(int item, int stat)
+    {
+        if (item < 0) return 0;
+        if (item >= ItemNames.Count) throw new ArgumentOutOfRangeException(nameof(item), $"There is no item {item}.");
+        if ((uint)stat >= Stats) throw new ArgumentOutOfRangeException(nameof(stat), $"There is no stat {stat}.");
+        uint word = BitConverter.ToUInt32(_records, item * RecordSize + 4 + 4 * (stat / 3));
+        int value = (int)(word >> 10 * (stat % 3)) & 0x3FF;
+        return value >= 0x200 ? value - 0x400 : value;
+    }
+
+    /// <summary>What item <paramref name="item"/> adds to stat <paramref name="stat"/> of base <paramref name="baseValue"/>.</summary>
+    public int Bonus(int item, int stat, int baseValue)
+    {
+        int effect = Effect(item, stat);
+        if (effect >= 0) return effect;
+        if (effect < -399) return effect + 400;
+        return baseValue * -effect / 100 - baseValue;
+    }
+}

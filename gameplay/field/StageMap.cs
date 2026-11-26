@@ -59,19 +59,17 @@ public sealed class StageMap : IDisposable
 
     private static ushort[] ReadTable(ReadOnlySpan<byte> exe)
     {
-        // A PS-X EXE: a 0x800-byte header whose word at 0x18 is the load address of what follows.
-        if (exe.Length < 0x800 || !exe[..8].SequenceEqual("PS-X EXE"u8)) throw new InvalidDataException("WILDARM2.EXE is not an executable.");
-        long offset = TableAddress - BitConverter.ToUInt32(exe.Slice(0x18, 4)) + 0x800;
-        if (offset < 0x800 || offset >= exe.Length) throw new InvalidDataException("The field table lies outside WILDARM2.EXE.");
+        // The table runs while its sector numbers rise, as far as the file goes.
+        var rest = Installation.GameExecutable.From(exe, TableAddress);
         int count = 1;
-        while (offset + 2 * (count + 1) <= exe.Length && Value(exe, offset, count) >= Value(exe, offset, count - 1)) count++;
+        while (2 * (count + 1) <= rest.Length && Value(rest, count) >= Value(rest, count - 1)) count++;
         var table = new ushort[count];
-        for (int i = 0; i < count; i++) table[i] = Value(exe, offset, i);
+        for (int i = 0; i < count; i++) table[i] = Value(rest, i);
         if (count < 2) throw new InvalidDataException("The field table is empty.");
         return table;
     }
 
-    private static ushort Value(ReadOnlySpan<byte> exe, long offset, int index) => BitConverter.ToUInt16(exe.Slice((int)offset + 2 * index, 2));
+    private static ushort Value(ReadOnlySpan<byte> table, int index) => BitConverter.ToUInt16(table.Slice(2 * index, 2));
 
     /// <summary>The bytes of field <paramref name="field"/>.</summary>
     public byte[] Read(int field)

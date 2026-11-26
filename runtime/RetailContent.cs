@@ -126,6 +126,10 @@ public partial class RetailContent : Node
 
     private DefaultNames? _defaultNames;
     private ItemNames? _itemNames;
+    private ItemStats? _itemStats;
+    private CharacterGrowth? _growth;
+    private Wol.Games.Wild2.Battle.BattleActions? _battleActions;
+    private NewGameData? _newGame;
     private BattleArchive? _battle;
 
     /// <summary>The battle data (BTL/BATL.BIN through the executable's index), read on first use.</summary>
@@ -137,6 +141,15 @@ public partial class RetailContent : Node
 
     /// <summary>The items' names, read from the installed WILDARM2.EXE on first use.</summary>
     public ItemNames ItemNames => _itemNames ??= ItemNames.Decode(Executable);
+
+    /// <summary>The items' stat effects, read from the installed WILDARM2.EXE on first use.</summary>
+    public ItemStats ItemStats => _itemStats ??= ItemStats.Read(Executable);
+    /// <summary>The characters' level tables, read from the installed WILDARM2.EXE on first use.</summary>
+    public CharacterGrowth Growth => _growth ??= CharacterGrowth.Read(Executable);
+    /// <summary>The battle actions, read from the installed WILDARM2.EXE on first use.</summary>
+    public Wol.Games.Wild2.Battle.BattleActions BattleActions => _battleActions ??= Wol.Games.Wild2.Battle.BattleActions.Read(Executable);
+    /// <summary>What a new game starts with, decoded from the installed PC0.BIN on first use.</summary>
+    public NewGameData NewGame => _newGame ??= NewGameData.Decode(System.IO.File.ReadAllBytes(DiscFile(NewGameData.File)));
 
     /// <summary>The system pictures (font, icons, faces), decoded from the installed SY0.BIN on first use.</summary>
     public SystemPictures SystemPictures => _systemPictures ??= SystemPictures.Decode(System.IO.File.ReadAllBytes(DiscFile(SystemPictures.File)));

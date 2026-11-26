@@ -82,10 +82,7 @@ public sealed class FormationTable
     /// <summary>Reads the table from the installed WILDARM2.EXE.</summary>
     public static FormationTable Read(ReadOnlySpan<byte> executable)
     {
-        if (executable.Length < 0x800 || !executable[..8].SequenceEqual("PS-X EXE"u8)) throw new InvalidDataException("WILDARM2.EXE is not an executable.");
-        long offset = TableAddress - BitConverter.ToUInt32(executable.Slice(0x18, 4)) + 0x800;
-        if (offset < 0x800 || offset + Count * RecordSize > executable.Length) throw new InvalidDataException("The enemy formation table lies outside WILDARM2.EXE.");
-        var table = executable.Slice((int)offset, Count * RecordSize);
+        var table = Installation.GameExecutable.At(executable, TableAddress, Count * RecordSize);
         var formations = new EnemyFormation[Count];
         for (int i = 0; i < Count; i++) formations[i] = EnemyFormation.Decode(i, table.Slice(i * RecordSize, RecordSize));
         if (!formations[0].Empty || formations.Skip(1).Count(formation => !formation.Empty) != Count - 8)

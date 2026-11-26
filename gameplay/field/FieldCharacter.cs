@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using Wol.Games.Wild2.Battle;
+
+namespace Wol.Games.Wild2.Field;
+
+/// <summary>One stat of a <see cref="FieldCharacter"/>: 8 bytes at +0x16 + 8k (base, middle, bonus, current).</summary>
+/// <remarks>The middle is the base with the equipment (<see cref="FieldCharacter.Derive"/>); the bonus is what battle
+/// effects add; the current value, the one the rules read, is middle + bonus kept to 0..999.</remarks>
+public struct CharacterStat
+{
+    public int Base, Middle, Bonus, Current;
+}
+
+/// <summary>
+/// One character record: the 124-byte record of character n at G + 0x38 + 124·n in the game-state block, the one owner
+/// of every byte of it the routines name. A battle gives each enemy a record of the same layout
+/// (<see cref="FromUnit"/>), which its rules read and write like a character's. Offsets below are from the record's
+/// start.
+/// </summary>
+/// <remarks>
+/// Established from the executable's code (the user's allowed last resort): the rest routine copies
+/// <see cref="MaxHp"/> (+0x08) into <see cref="Hp"/> (+0x04), clears <see cref="Status"/> (+0x00) and rolls
+/// <see cref="RestLevel"/> (+0x56) again unless <see cref="Keeper"/> (+0x60) holds; character_word reads
+/// <see cref="Words"/>, C0341 swaps <see cref="ByteA1"/> and character_mark sets bits of <see cref="Mark"/>. The battle
+/// rules (the stat routines 0x80036734, 0x80035434 and 0x800364F0, the level-up 0x80036A38, the new-game routine
+/// 0x80055418 and the battle's enemy set-up 0x800AB9A8) read the rest: the nine <see cref="Stats"/>, FP, the level,
+/// the equipment and the EXP.
+/// </remarks>
+public sealed class FieldCharacter
+{
+    public const int Size = 124, StatCount = 9, EquipmentSlots = 5;
+    /// <summary>The stats by index: STR, VIT, SOR and RES, which levels raise; ATP and DFP, which the physical damage
+    /// formula reads; MGR; stat 7 (0..99); and the luck (0..4), which a rest and a level roll again. RES is the
+    /// initiative a round sorts by.</summary>
+    public const int Str = 0, Vit = 1, Sor = 2, Res = 3, Atp = 4, Dfp = 5, Mgr = 6, Stat7 = 7, Luck = 8;
+    /// <summary><see cref="Kind"/> of an enemy, whose stats are its own (equipment adds nothing).</summary>
+    public const int EnemyKind = 0xFF;
+    /// <summary>The most FP a record holds: <see cref="Fp"/> counts tenths, so 100 FP.</summary>
+    public const int MaxFp = 1000;
+
+    /// <summary>+0x00: status word; a rest clears it.</summary>
+    public int Status;
+    /// <summary>+0x04 and +0x08: HP and its maximum.</summary>
+    public int Hp;
+    public int MaxHp;
+    /// <summary>+0x0C: the maximum HP the levels have given (each level adds to it and to <see cref="MaxHp"/>).</summary>
+    public int GrownMaxHp;
+
+    /// <summary>
+    /// +0x10 (byte): the level less one (a new game's level 1 is 0). The encounter rules read it (the party's mean of
+    /// (level + 1) × 10, the executable's formation loader 0x800747B0; see <see cref="EncounterState"/>), and so does
+    /// the escape chance.
+    /// </summary>
+    public int Level;
+    /// <summary>+0x11 (byte): <see cref="EnemyKind"/> for an enemy; a character's own byte otherwise.</summary>
+    public int Kind;
+    /// <summary>+0x12: FP in tenths (the window shows FP / 10), at most <see cref="MaxFp"/>.</summary>
+    public int Fp;
+    /// <summary>+0x14: the FP each level restores to; a level adds 10.</summary>
+    public int FpFloor;
+
+    /// <summary>+0x16 + 8k: the nine stats (see <see cref="Str"/> to <see cref="Luck"/>).</summary>
+    public readonly CharacterStat[] Stats = new CharacterStat[StatCount];
+
+    /// <summary>
+    /// +0x56: the luck (<see cref="Stats"/>[<see cref="Luck"/>]'s base), 0..4, which a rest rolls again from
+    /// <see cref="RestTable"/>.
+    /// </summary>
+    public int RestLevel { get => Stats[Luck].Base; set => Stats[Luck].Base = value; }
+
+    /// <summary>
+    /// The eleven half-words at +0x5E + 2·k (k 0..10) that character_word (C0162) reads: words 0 to 4 are the five
+    /// equipment slots (item numbers, -1 for none; word 1 is <see cref="Keeper"/>) and the high byte of word 5 is
+    /// <see cref="ByteA1"/>; the others' meanings are not established.
+    /// </summary>
+    public readonly short[] Words = new short[11];
+
+    /// <summary>Equipment slot <paramref name="slot"/> (0..4): an item number, -1 for none.</summary>
+    public int Equipment(int slot) => (uint)slot < EquipmentSlots ? Words[slot] : throw new ArgumentOutOfRangeException(nameof(slot));
+
+    /// <summary>
+    /// +0x60 (<see cref="Words"/>[1], the second equipment slot): when it holds item <see cref="RestKeeper"/>, a rest
+    /// does not lower <see cref="RestLevel"/>.
+    /// </summary>
+    public int Keeper { get => Words[1]; set => Words[1] = (short)value; }
+
+    /// <summary>+0x69 (the high byte of <see cref="Words"/>[5]): the byte C0341 swaps. Its meaning is not established.</summary>
+    public byte ByteA1
+    {
+        get => (byte)(Words[5] >> 8);
+        set => Words[5] = (short)((Words[5] & 0xFF) | value << 8);
+    }
+
+    /// <summary>+0x6D (byte): how many levels the record has gained.</summary>
+    public int LevelsGained;
+    /// <summary>+0x6E (byte): the tenths the equipped stats are taken at (10, all of them, on a new game; 0 reads as 10).</summary>
+    public int StatScale = 10;
+    /// <summary>+0x74 (32 bits): character_mark (C0116) sets bit 28 + b of it. Its meaning is not established.</summary>
+    public uint Mark;
+    /// <summary>+0x78: the EXP gained in all.</summary>
+    public int Exp;
+
+    /// <summary>The <see cref="Keeper"/> value that keeps <see cref="RestLevel"/> from falling.</summary>
+    public const int RestKeeper = 98;
+
+    /// <summary>The rest table has a row of <see cref="RestColumns"/> outcomes for each <see cref="RestLevel"/> 0..4.</summary>
+    public const int RestRows = 5, RestColumns = 20;
+
+    /// <summary>
+    /// A rest (an inn, or the Health Official in the Withered Ruins, slot 23 +0x2AD9 and +0x390F, who heals the party
+    /// with a screen flash): HP back to the maximum, status cleared, and the new rest level is
+    /// <c>table[level * 20 + (random >> 4) % 20]</c>, kept at the old level when it would fall and
+    /// <see cref="Keeper"/> is <see cref="RestKeeper"/>. <paramref name="random"/> is a draw of the game's generator.
+    /// </summary>
+    public void Rest(ReadOnlySpan<byte> table, int random)
+    {
+        if (table.Length < RestRows * RestColumns) throw new ArgumentException($"the rest table has {table.Length} bytes, not {RestRows * RestColumns}.", nameof(table));
+        if (RestLevel < 0 || RestLevel >= RestRows) throw new InvalidOperationException($"rest level {RestLevel} is outside 0..{RestRows - 1}.");
+        Hp = MaxHp;
+        Status = 0;
+        int rolled = table[RestLevel * RestColumns + (random >> 4) % RestColumns];
+        if (!(Keeper == RestKeeper && rolled < RestLevel)) RestLevel = rolled;
+    }
+
+    /// <summary>
+    /// A new game's record of character <paramref name="character"/> (0x80055418): everything cleared, the luck 2 and
+    /// the stat scale 10, then <paramref name="levels"/> levels gained in turn from level 0 (<see cref="LevelUp"/>),
+    /// the level set to <paramref name="levels"/> − 1, the EXP to that level's, full HP, and the equipment put on
+    /// (<see cref="Derive"/>). <paramref name="random"/> draws the game's generator for the levels after the first.
+    /// </summary>
+    public static FieldCharacter Begin(int character, int levels, ReadOnlySpan<short> equipment, CharacterGrowth growth, ItemStats items, Func<int> random)
+    {
+        var record = new FieldCharacter();
+        record.RestLevel = 2;
+        record.Level = levels - 1;
+        for (int step = 0; step < levels; step++) record.LevelUp(growth, character, step, random);
+        record.Exp = growth.Step(character, record.Level).Exp;
+        record.Hp = record.MaxHp;
+        for (int slot = 0; slot < EquipmentSlots; slot++) record.Words[slot] = slot < equipment.Length ? equipment[slot] : (short)-1;
+        record.Derive(items);
+        return record;
+    }
+
+    /// <summary>
+    /// An enemy's record for a battle (0x800AB9A8): the unit record's status, HP and level, FP 990 (99), and its nine
+    /// stats as base, middle and current, with no bonus.
+    /// </summary>
+    public static FieldCharacter FromUnit(BattleUnit unit)
+    {
+        var record = new FieldCharacter { Status = unit.Status, Hp = unit.Hp, MaxHp = unit.MaxHp, Level = unit.Level, Kind = EnemyKind, Fp = 990 };
+        Array.Fill(record.Words, (short)-1);
+        for (int k = 0; k < StatCount; k++) record.Stats[k] = new CharacterStat { Base = unit.Stats[k], Middle = unit.Stats[k], Current = unit.Stats[k] };
+        record.Refresh();
+        return record;
+    }
+
+    /// <summary>
+    /// Gains level <paramref name="step"/> (0x80036A38, without the abilities' bonuses): the HP its entry gives is added
+    /// to <see cref="MaxHp"/> and <see cref="GrownMaxHp"/>; <see cref="FpFloor"/> rises by 10 and FP returns to it;
+    /// STR, VIT, SOR and RES take the start stats (level 0) or the entry's (kept to 999); ATP's base becomes STR, DFP's
+    /// VIT / 2, MGR's SOR / 2 and stat 7's RES / 10; after level 0 the luck changes by a draw of the game's generator
+    /// (<see cref="CharacterGrowth.LuckChange"/>, kept to 0..4); then every middle is its base and the current values
+    /// follow (<see cref="Refresh"/>).
+    /// </summary>
+    public void LevelUp(CharacterGrowth growth, int character, int step, Func<int> random)
+    {
+        LevelsGained++;
+        var entry = growth.Step(character, step);
+        MaxHp += entry.Hp;
+        GrownMaxHp += entry.Hp;
+        FpFloor += 10;
+        Fp = FpFloor;
+        var (str, vit, sor, res) = step == 0 ? growth.Start(character) : (entry.Str, entry.Vit, entry.Sor, entry.Res);
+        Stats[Str].Base = Math.Min(Stats[Str].Base + str, 999);
+        Stats[Vit].Base = Math.Min(Stats[Vit].Base + vit, 999);
+        Stats[Sor].Base = Math.Min(Stats[Sor].Base + sor, 999);
+        Stats[Res].Base = Math.Min(Stats[Res].Base + res, 999);
+        Stats[Atp].Base = Stats[Str].Base;
+        Stats[Dfp].Base = Stats[Vit].Base / 2;
+        Stats[Mgr].Base = Stats[Sor].Base / 2;
+        Stats[Stat7].Base = Stats[Res].Base / 10;
+        if (step != 0) RestLevel = Math.Clamp(RestLevel + growth.LuckChange(RestLevel, random()), 0, 4);
+        for (int k = 0; k < StatCount; k++) Stats[k].Middle = Stats[k].Base;
+        Refresh();
+    }
+
+    /// <summary>
+    /// Puts the equipment on (0x80036734 with 0x80035434): an enemy's middles are its bases; a character's are, for
+    /// each stat, the equipped items' bonuses (<see cref="ItemStats.Bonus"/> of the stat's base) plus ATP: STR's base,
+    /// DFP: VIT's base / 2, MGR: SOR's base / 2, stat 7: RES's base / 10, any other its own base; kept to 0..99 for
+    /// stat 7, 0..4 for the luck and 0..999 for the rest, and taken at <see cref="StatScale"/> tenths. Then the current
+    /// values follow (<see cref="Refresh"/>).
+    /// </summary>
+    public void Derive(ItemStats items)
+    {
+        if (Kind == EnemyKind)
+        {
+            for (int k = 0; k < StatCount; k++) Stats[k].Middle = Stats[k].Base;
+            Refresh();
+            return;
+        }
+        int scale = StatScale == 0 ? 10 : StatScale;
+        for (int k = 0; k < StatCount; k++)
+        {
+            int total = 0;
+            for (int slot = 0; slot < EquipmentSlots; slot++) total += items.Bonus(Words[slot], k, Stats[k].Base);
+            total += k switch
+            {
+                Atp => Stats[Str].Base,
+                Dfp => Stats[Vit].Base / 2,
+                Mgr => Stats[Sor].Base / 2,
+                Stat7 => Stats[Res].Base / 10,
+                _ => Stats[k].Base,
+            };
+            total = k switch { Stat7 => Math.Clamp(total, 0, 99), Luck => Math.Clamp(total, 0, 4), _ => Math.Clamp(total, 0, 999) };
+            Stats[k].Middle = total * scale / 10;
+        }
+        Refresh();
+    }
+
+    /// <summary>Every stat's current value from its middle and bonus, kept to 0..999 (0x800364F0).</summary>
+    public void Refresh()
+    {
+        for (int k = 0; k < StatCount; k++) Stats[k].Current = Math.Clamp(Stats[k].Middle + Stats[k].Bonus, 0, 999);
+    }
+}

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Battle;
+using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Runtime;
 
 namespace Wol.Games.Wild2.Tests;
@@ -71,10 +72,72 @@ public partial class BattleContracts : Node
             Expect(kobold.Pieces.Count == 15 && pose.Nodes.Count(n => n.Piece >= 0) == 15 && pose.Nodes.Select(n => n.Piece).Where(p => p >= 0).Distinct().Count() == 15,
                 "the Kobold (unit 18) has 15 pieces, and its first motion shows each once");
             Expect(unparsed == 0, $"every motion decodes with its keys ({motions}, {unparsed} do not)");
+            Rules(content);
             GD.Print($"BATTLE_CONTRACTS_OK: {_checks} checks; {BattleStage.Count} stages, {primitives} primitives, {vertices} vertices, {uploads} uploads, every page and colour table uploaded; {units} units decode, {motions} motions decode with their keys; {clock.ElapsedMilliseconds} ms");
             GetTree().Quit(0);
         }
         catch (Exception exception) { Fail(exception.ToString()); }
+    }
+
+    /// <summary>
+    /// The battle rules on the retail data against the footage's first battle (longplay 532–568 s): a new game's
+    /// Ashley (80 HP, FP 1) fights a Kobold (40 HP); her hits are 38–42 (the footage: 39, 38, 40) and its 6–7 (7, 6);
+    /// a hit dealt gives her 16 FP and 7 taken 7; she acts first; the win gives 4 EXP and 16 Gella, and 15 EXP her
+    /// second level with 100 HP. Synthetic draws, no footage bytes.
+    /// </summary>
+    private void Rules(RetailContent content)
+    {
+        var growth = content.Growth; var items = content.ItemStats; var data = content.NewGame;
+        int seed = 12345;
+        int Random() { seed = seed * 1103515245 + 12345; return (seed >> 16) & 0x7FFF; }
+        Expect(data.Levels[0] == 1 && data.Gella == 300 && data.EquipmentOf(0).ToArray().SequenceEqual(new short[] { 112, -1, 128, 144, -1 }),
+            "PC0.BIN: level 1, 300 Gella, Ashley's weapon and armour");
+        FieldCharacter Ashley() => FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), growth, items, Random);
+        var ashley = Ashley();
+        Expect(ashley is { MaxHp: 80, Hp: 80, Fp: 10, Level: 0, Exp: 0 } && ashley.Stats[FieldCharacter.Atp].Current == 29
+            && ashley.Stats[FieldCharacter.Dfp].Current == 16 && ashley.Stats[FieldCharacter.Res].Current == 10,
+            $"a new game's Ashley: 80 HP, FP 1, ATP 29, DFP 16, RES 10 ({ashley.MaxHp}, {ashley.Fp}, {ashley.Stats[4].Current}, {ashley.Stats[5].Current}, {ashley.Stats[3].Current})");
+        var brad = FieldCharacter.Begin(1, data.Levels[1], data.EquipmentOf(1), growth, items, Random);
+        var lilka = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), growth, items, Random);
+        Expect(brad.MaxHp == 95 && lilka.MaxHp == 60, $"Brad starts with 95 HP and Lilka 60 ({brad.MaxHp}, {lilka.MaxHp})");
+        var koboldUnit = BattleUnit.Decode(content.Battle, 18);
+        var kobold = FieldCharacter.FromUnit(koboldUnit);
+        Expect(kobold.Stats[FieldCharacter.Atp].Current == 11 && kobold.Stats[FieldCharacter.Dfp].Current == 20 && kobold.Stats[FieldCharacter.Res].Current == 8,
+            "the Kobold fights with ATP 11, DFP 20, RES 8");
+        int lowest = int.MaxValue, highest = 0, lowestTaken = int.MaxValue, highestTaken = 0;
+        for (int round = 0; round < 400; round++)
+        {
+            var party = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
+            var battle = new BattleState([party], [koboldUnit], content.BattleActions, content.Executable, canFlee: true);
+            var order = battle.Order(Random);
+            Expect(order[0] == party, "Ashley (RES 10) acts before the Kobold (RES 8)");
+            var events = new System.Collections.Generic.List<BattleEvent>();
+            battle.Attack(party, battle.Enemies[0], Random, events);
+            int dealt = events[0].Damage;
+            lowest = Math.Min(lowest, dealt); highest = Math.Max(highest, dealt);
+            Expect(party.Record.Fp == 170, $"a hit dealt gives 16 FP (FP {party.Record.Fp / 10})");
+            events.Clear();
+            battle.Attack(battle.Enemies[0], party, Random, events);
+            int taken = events[0].Damage;
+            lowestTaken = Math.Min(lowestTaken, taken); highestTaken = Math.Max(highestTaken, taken);
+            Expect(party.Record.Fp == 170 + (taken * 40 / 80 + 4) * 10, "a hit taken gives damage × 40 / max HP + 4 FP");
+        }
+        Expect(lowest == 38 && highest == 42, $"Ashley's hits on the Kobold are 38–42 ({lowest}–{highest})");
+        Expect(lowestTaken == 6 && highestTaken == 7, $"the Kobold's hits on Ashley are 6–7 ({lowestTaken}–{highestTaken})");
+        var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
+        var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true);
+        for (int round = 0; round < 2 && won.Outcome == BattleOutcome.None; round++)
+        {
+            won.Command(winner, new BattleCommand(BattleCommandKind.Attack, won.Enemies[0]));
+            won.PlayRound(Random);
+        }
+        Expect(won.Outcome == BattleOutcome.Victory && won.Rewards == new BattleRewards(4, 16), $"at most two hits win: 4 EXP and 16 Gella ({won.Outcome}, {won.Rewards})");
+        Expect(won.Win(growth, items, Random).Count == 0 && winner.Record.Exp == 4, "4 EXP is not a level");
+        winner.Record.Exp = 11;
+        var gains = won.Win(growth, items, Random);
+        Expect(gains.Count == 1 && gains[0].Level == 2 && winner.Record.MaxHp == 100 && winner.Record.Fp == 20,
+            $"15 EXP gives level 2 with 100 HP and FP 2 ({gains.Count}, {winner.Record.MaxHp}, {winner.Record.Fp})");
+        Expect(won.EscapePercent() == 70, $"escape odds against an equal level: 70 % ({won.EscapePercent()})");
     }
 
     private void Expect(bool condition, string what)
