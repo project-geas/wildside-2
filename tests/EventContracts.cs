@@ -528,6 +528,9 @@ public partial class EventContracts : Node
             pending.UnionWith(compiler.Pending);
             natives.UnionWith(compiler.UnresolvedNatives);
             resolved.UnionWith(compiler.ResolvedNatives);
+            if (FirstAreaSlots.Contains(index))
+                foreach (var battle in compiler.Battles.Distinct())
+                    GD.Print($"FIRST_AREA_BATTLE: slot {index} +0x{battle.Offset:X5}: stage {battle.Stage}, formation {battle.Formation}, mode {battle.Mode}");
         }
         GD.Print($"EVENT_GATE: {slots} slots, {programs} programs, {instructions} flow instructions, {failures.Count} failures");
         GD.Print("EVENT_GATE: decoded, not yet implemented (distinct sites):");

@@ -79,6 +79,15 @@ public sealed partial class FieldWorld
         MarkScenario(first, second);
     }
 
+    /// <summary>
+    /// The 32 records of 60 bytes the field state (G+0x818) points to at +0xD8: their halfwords +0 and +6, which slot
+    /// 72's routine clears (<see cref="ClearFieldRecords"/>). Their meaning is not established.
+    /// </summary>
+    public readonly short[,] FieldRecords = new short[32, 2];
+
+    /// <summary>Halfwords +0 and +6 of every one of the 32 <see cref="FieldRecords"/> become 0.</summary>
+    public void ClearFieldRecords() => Array.Clear(FieldRecords);
+
     /// <summary>Byte +1 of the request block <see cref="ServiceByte7C"/> is byte +0 of: slot 85's lightning writes 46 (thunder, by its moment) into it.</summary>
     public byte ServiceByte7C1;
 

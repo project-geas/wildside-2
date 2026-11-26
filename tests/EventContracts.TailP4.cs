@@ -80,10 +80,14 @@ public partial class EventContracts
 
         // The slot 72 periodic task writes its byte every b frames, starting at phase c.
         world = TailP4World(); overlay = world.Overlay;
-        overlay.StartSlot72Task(1, 5, 3, 2);
+        overlay.StartSlot72Task(0, 1, 5, 3, 2);
         int writes = 0;
         for (int frame = 0; frame < 7; frame++) { world.ServiceByte7C = 0; overlay.Slot72Handler(world, 0); if (world.ServiceByte7C == 5) writes++; }
         Expect(writes == 2, "the periodic task writes on frames 1 and 4 of 7");
+        overlay.StartSlot72Task(1, 2, 9, 2, 0);
+        writes = 0;
+        for (int frame = 0; frame < 4; frame++) { world.ServiceByte7C1 = 0; overlay.Slot72SecondSignal(world, 1); if (world.ServiceByte7C1 == 9) writes++; }
+        Expect(writes == 2 && world.ServiceByte7C == 0, "the second signal block writes byte +1 every 2 frames, and only it");
 
         // Toggles that seed record +0x04; the name card waits on flag 1017.
         world = TailP4World(); overlay = world.Overlay;

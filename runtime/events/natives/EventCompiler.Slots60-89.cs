@@ -146,9 +146,27 @@ public sealed partial class EventCompiler
     [EventNative("slot70.dust_trail", 0xf83fa9e431b7e472)]
     private void DustTrail(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleDustTrail(a[0], a[1]));
 
-    /// <summary>C0166(task, a, b, c) (slot 72, 10 sites): see <see cref="FieldOverlay.StartSlot72Task"/>.</summary>
+    /// <summary>C0166(task, a, b, c) (slot 72, 10 sites): see <see cref="FieldOverlay.StartSlot72Task"/>. The routine at
+    /// 0x8014968C fills signal block 0 and its copy at 0x8014976C block 1.</summary>
     [EventNative("slot72.task", 0xdce58bf7fb747db1)]
-    private void Slot72Task(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.StartSlot72Task(a[0], a[1], a[2], a[3]));
+    private void Slot72Task(EventNativeCall call)
+    {
+        int block = call.Address switch
+        {
+            0x8014968C => 0,
+            0x8014976C => 1,
+            _ => throw Fail(EventFault.BadOperand, $"slot72.task at {call.Address:X8} names no signal block"),
+        };
+        NativeEffect(call, 4, (world, a) => world.Overlay.StartSlot72Task(block, a[0], a[1], a[2], a[3]));
+    }
+
+    /// <summary>
+    /// Slot 72's routine 0x2ed900bad122166b (1 site): halfwords +0 and +6 of each of the 32 records the field state
+    /// points to at +0xD8 become 0 (<see cref="FieldWorld.ClearFieldRecords"/>). Established from the routine's code (the
+    /// user's allowed last resort).
+    /// </summary>
+    [EventNative("slot72.clear_field_records", 0x2ed900bad122166b)]
+    private void Slot72ClearFieldRecords(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ClearFieldRecords());
 
     /// <summary>Slot 72's word_task(task, a, b, c, d): see <see cref="FieldOverlay.StartSlot72Words"/>.</summary>
     [EventNative("slot72.word_task", 0xcef2d85497091de7)]

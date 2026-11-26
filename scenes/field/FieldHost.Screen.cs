@@ -130,9 +130,9 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -233,6 +233,32 @@ public partial class FieldHost
                     var colour = Colour(dot.Colour.Red, dot.Colour.Green, dot.Colour.Blue);
                     Quad([a, a + new Vector2(1, 0), a + new Vector2(0, 1), a + new Vector2(1, 1)], [colour, colour, colour, colour], null,
                         (ushort)((int)dot.Blend << 5), 0, false, true);
+                    break;
+                }
+                case TaskAnchoredSprites sprites:
+                {
+                    if (host._camera.Project(sprites.X << 8, sprites.Y << 8, sprites.Z << 8) is not { } origin) return;
+                    foreach (var quad in sprites.Quads)
+                    {
+                        Vector2 At(OverlayVertex v) => origin + new Vector2(v.X, v.Y);
+                        Color Lit(OverlayVertex v) => Colour(v.Red, v.Green, v.Blue);
+                        Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)],
+                            [new(quad.A.U, quad.A.V), new(quad.B.U, quad.B.V), new(quad.C.U, quad.C.V), new(quad.D.U, quad.D.V)],
+                            quad.TexturePage, quad.Clut, textured: true, semi: true);
+                    }
+                    break;
+                }
+                case TaskTexturedFieldQuad textured:
+                {
+                    var corners = new[] { textured.V0, textured.V1, textured.V2, textured.V3 };
+                    var points = new Vector2[4];
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (host._camera.Project(corners[k].Point.X << 8, corners[k].Point.Y << 8, corners[k].Point.Z << 8) is not { } p) return;
+                        points[k] = p;
+                    }
+                    var lit = Colour(textured.Colour.Red, textured.Colour.Green, textured.Colour.Blue);
+                    Quad(points, [lit, lit, lit, lit], Array.ConvertAll(corners, c => new Vector2(c.U, c.V)), textured.TexturePage, textured.Clut, textured: true, semi: true);
                     break;
                 }
                 case TaskAnchoredQuads anchored:

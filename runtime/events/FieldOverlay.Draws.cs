@@ -242,6 +242,25 @@ public sealed record ScreenColourQuad(ScreenVertex A, ScreenVertex B, ScreenVert
 public sealed record TaskAnchoredQuads(int X, int Y, int Z, ScreenColourQuad[] Quads) : TaskDraw;
 
 /// <summary>
+/// Textured screen quads a task handler draws round a point of the field this frame: the point in script units, which
+/// the field scene projects, and each quad's corners in screen pixels relative to the projected point with their
+/// texels (<see cref="OverlayQuad"/>: page, colour table, semi-transparent and modulated by the corners' colour). Slot
+/// 72's drips draw this way.
+/// </summary>
+public sealed record TaskAnchoredSprites(int X, int Y, int Z, OverlayQuad[] Quads) : TaskDraw;
+
+/// <summary>A field point of a <see cref="TaskTexturedFieldQuad"/> with its texel.</summary>
+public readonly record struct TaskTexturedVertex(TaskPoint Point, byte U, byte V);
+
+/// <summary>
+/// A textured quadrilateral a task handler draws at four field points (vertex order as <see cref="TaskFieldQuad"/>),
+/// flat-coloured <paramref name="Colour"/> modulating the texels of <paramref name="TexturePage"/> and
+/// <paramref name="Clut"/>, semi-transparent by the page's blend (GP0 0x2E). Slot 72's floor grid draws 144.
+/// </summary>
+public sealed record TaskTexturedFieldQuad(TaskTexturedVertex V0, TaskTexturedVertex V1, TaskTexturedVertex V2, TaskTexturedVertex V3,
+    ScreenColor Colour, ushort TexturePage, ushort Clut) : TaskDraw;
+
+/// <summary>
 /// An opaque gouraud quad (GP0 0x38) a handler links at the back of the ordering table (entry 1792), so the field is
 /// drawn over it: the picture's backdrop, corners in the GPU's order over the 320 × 224 picture. Slot 25's sky draws
 /// one.

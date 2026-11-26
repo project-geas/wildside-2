@@ -89,8 +89,8 @@ public partial class EventContracts
             && EventCompiler.NativeName(0xf677fdba99af527a) == "actor.place_at", "the opening natives are bound by fingerprint");
     }
 
-    /// <summary>The slots of the three prologues' first areas: Ashley 70 and 23, Brad 24, Lilka 1 and 25.</summary>
-    private static readonly int[] FirstAreaSlots = [70, 23, 24, 1, 25];
+    /// <summary>The slots of the three prologues' first areas: Ashley 70, 23 and 72 (the Withered Ruins' depths, where Kalivos waits), Brad 24, Lilka 1 and 25.</summary>
+    private static readonly int[] FirstAreaSlots = [70, 23, 72, 24, 1, 25];
 
     /// <summary>
     /// The first-area gate: in <see cref="FirstAreaSlots"/> every native call site is bound and every entry of the task

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using System.Collections.Generic;
 using Wol.Engine.Flow;
 using Instruction = Wol.Engine.Flow.FlowInstruction<Wol.Games.Wild2.Events.FieldWorld, Wol.Games.Wild2.Events.EventCommand>;
 
@@ -98,12 +99,17 @@ public sealed partial class EventCompiler
     /// own formation, mostly with mode 1 (bosses, by the formations' single enemies and high levels). The mode is not
     /// established. Not verified against footage of a scripted battle yet.
     /// </remarks>
+    private readonly List<BattleRequest> _battles = new();
+    /// <summary>The scripted battles (opcode 0x1E) compiled so far.</summary>
+    public IReadOnlyList<BattleRequest> Battles => _battles;
+
     [EventOpcode(0x1E, "battle.request")]
     private void RequestBattle()
     {
         int at = _at;
         int stage = U8(), formation = S16();
         var request = new BattleRequest(stage, formation, U8(), Slot.Index, at);
+        _battles.Add(request);
         Emit(new Instruction(_ => new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) => stage.RequestBattle(request))));
         Emit(new Instruction(FlowOperation.Delay, 1));
     }
