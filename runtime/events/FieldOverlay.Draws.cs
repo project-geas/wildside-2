@@ -132,6 +132,15 @@ public sealed record TaskDottedLoop(TaskPoint[] Points, ScreenColor[] SegmentCol
 public sealed record TaskScreenRing(short X, short Y, short Z, short InnerRadius, short OuterRadius, ScreenColor Inner, ScreenColor Outer) : TaskDraw;
 
 /// <summary>
+/// A glowing disc a task handler draws around a point of the field this frame (script units, projected by the field
+/// scene): 8 gouraud-shaded semi-transparent triangles (GP0 0x32) from the projected point in <paramref name="Centre"/>
+/// to the rim at angles k × 512 and (k + 1) × 512 in <paramref name="Rim"/>, the rim <paramref name="Radius"/> screen
+/// pixels out (x offset <c>(cos · r) &gt;&gt; 12</c>, y offset <c>-(sin · r) &gt;&gt; 12</c>), blended by addition (draw mode
+/// 0xE1000220), linked at the projected depth / 4. Slot 70's converging sparks draw one each.
+/// </summary>
+public sealed record TaskScreenDisc(short X, short Y, short Z, short Radius, ScreenColor Centre, ScreenColor Rim) : TaskDraw;
+
+/// <summary>
 /// A glowing disc a slot's task handler draws at a point of the field (whole field units, before projection). The
 /// retail handler projects the point with the camera's transform and, when the projected point (sx, sy) lies within
 /// -64..384 by -64..288, draws with additive blending (draw mode 0xE1000220) twelve sectors of 30° from angle 0
