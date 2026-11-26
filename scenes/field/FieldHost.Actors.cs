@@ -186,11 +186,37 @@ public partial class FieldHost
         }
     }
 
-    private static void Walk(FieldActor actor, ActorMoveStep step)
+    /// <summary>
+    /// One tick of a moving step: the actor moves its speed along the heading. The two masks of opposite bits move it
+    /// up and down instead: 0x3 up, 0xC down (inferred from slot 25's puzzles, the executable's mover was not read:
+    /// the first strike of field 87's switch 75 gives block 76, flush in the column's dip, 0x3 and so lifts Lilka on it
+    /// to switch 77's height, whose first strike gives block 78, a step above the crossing, 0xC and so sinks it flush).
+    /// </summary>
+    /// <remarks>An object carries the leader standing on its top (inferred from slot 25's puzzles: field 87's block 74
+    /// carries Lilka from the right arm to the inner floor as switch 73 slides it 64 units west; no other position of it
+    /// joins the two).</remarks>
+    private void Walk(FieldActor actor, ActorMoveStep step)
     {
-        if (!step.Walks || ActorFacing.FromMask(step.Heading) is not { Kind: ActorFacingKind.Direction } heading) return;
-        double angle = heading.Direction * Math.PI / 8;
-        actor.Position.X += (int)Math.Round(actor.Speed * Math.Sin(angle));
-        actor.Position.Z += (int)Math.Round(actor.Speed * Math.Cos(angle));
+        int dx = 0, dy = 0, dz = 0;
+        if (step.Walks && step.Heading is 0x3 or 0xC) dy = step.Heading == 0x3 ? -actor.Speed : actor.Speed;
+        else if (step.Walks && ActorFacing.FromMask(step.Heading) is { Kind: ActorFacingKind.Direction } heading)
+        {
+            double angle = heading.Direction * Math.PI / 8;
+            dx = (int)Math.Round(actor.Speed * Math.Sin(angle));
+            dz = (int)Math.Round(actor.Speed * Math.Cos(angle));
+        }
+        else return;
+        if (Carries(actor)) { World.Leader.Position.X += dx; World.Leader.Position.Y += dy; World.Leader.Position.Z += dz; }
+        actor.Position.X += dx; actor.Position.Y += dy; actor.Position.Z += dz;
+    }
+
+    /// <summary>Whether the leader stands on the top of object <paramref name="actor"/> (its box, <see cref="ObjectBox"/>).</summary>
+    private bool Carries(FieldActor actor)
+    {
+        if (Slot == null || actor.Id >= Slot.Records.Length || (Slot.Records[actor.Id].Kind & 0x80) == 0 || Movement.InAir) return false;
+        var (half, height) = ObjectBox(actor, Slot.Records[actor.Id]);
+        var at = World.Leader.Position;
+        int x = at.X >> 8, z = at.Z >> 8, ox = actor.Position.X >> 8, oz = actor.Position.Z >> 8;
+        return x >= ox - half && x < ox + half && z >= oz - half && z < oz + half && Math.Abs((at.Y >> 8) - ((actor.Position.Y >> 8) - height)) <= 2;
     }
 }

@@ -36,6 +36,8 @@ public partial class FieldHost
 
     /// <summary>The record the last tool shot struck, for the checks.</summary>
     public int? LastToolHit { get; private set; }
+    /// <summary>How many objects shots have struck (for the checks).</summary>
+    public int ToolHits { get; private set; }
     /// <summary>How and where the last shot ended (map units), for the checks.</summary>
     public string? LastShotEnd { get; private set; }
 
@@ -83,7 +85,7 @@ public partial class FieldHost
         at.X = x; at.Z = z;
         if (Struck() is var (record, actor))
         {
-            LastToolHit = record;
+            LastToolHit = record; ToolHits++;
             World.Variables[ToolVariable] = World.FieldBlock78Word02;
             World.RequestEvent(Slot.Records[record].Entry, ToolFlag, actor, Slot.Records[record]);
             EndShot($"struck record {record}");

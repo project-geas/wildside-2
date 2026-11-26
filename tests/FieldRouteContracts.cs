@@ -804,7 +804,9 @@ public partial class FieldRouteContracts : Node
     /// <summary>A way over the room's ground from the leader to <paramref name="exit"/> in 16-unit steps the movement
     /// can make, away from walls and the other touch areas; with <paramref name="height"/> the goal must also lie within
     /// 24 units of that height (a platform over the floor). Shared by the boss check.</summary>
-    internal static List<(int X, int Z)> Path(FieldScene scene, RoomMarker exit, int record, int? height = null)
+    /// <remarks>With <paramref name="jumps"/> a step that meets an edge may jump down from it (Cross in the "oops"
+    /// state); the follower presses Cross while the leader is in that state.</remarks>
+    internal static List<(int X, int Z)> Path(FieldScene scene, RoomMarker exit, int record, int? height = null, int reach = 16, bool jumps = false)
     {
         var host = scene.Host;
         var room = scene.Room.Room!;
@@ -820,7 +822,7 @@ public partial class FieldRouteContracts : Node
         while (queue.TryDequeue(out var cell, out int spent))
         {
             if (spent > cost[(cell.X, cell.Z)]) continue;
-            if (Math.Abs(cell.X - exit.X) < 16 && Math.Abs(cell.Z - exit.Z) < 16 && (height is not int h || Math.Abs(cell.Y - h) <= 24)) { goal = (cell.X, cell.Z); break; }
+            if (Math.Abs(cell.X - exit.X) < reach && Math.Abs(cell.Z - exit.Z) < reach && (height is not int h || Math.Abs(cell.Y - h) <= 24)) { goal = (cell.X, cell.Z); break; }
             foreach (var (dx, dz, direction) in new[] { (16, 0, 4), (-16, 0, 12), (0, 16, 0), (0, -16, 8), (16, 16, 2), (16, -16, 6), (-16, 16, 14), (-16, -16, 10) })
             {
                 int nx = cell.X + dx, nz = cell.Z + dz;
@@ -829,14 +831,30 @@ public partial class FieldRouteContracts : Node
                 int wx = cell.X << 8, wy = cell.Y << 8, wz = cell.Z << 8;
                 for (int i = 0; i < 8 && (Math.Abs((wx >> 8) - nx) > 2 || Math.Abs((wz >> 8) - nz) > 2); i++)
                     if (!walker.Step(ref wx, ref wy, ref wz, new FieldPad(direction, false, false), 0, collision, null)) break;
+                bool jumped = false;
+                if (walker.Oops && jumps)
+                {
+                    // An edge: the player jumps down with Cross from the "oops" state; the leap runs until it lands.
+                    for (int i = 0; i < 90 && (walker.Oops || walker.InAir || !jumped); i++)
+                    {
+                        walker.Step(ref wx, ref wy, ref wz, new FieldPad(direction, false, walker.Oops), 0, collision, null);
+                        jumped |= walker.InAir;
+                        if (walker.State.FallOut != 0) break;
+                    }
+                    if (!jumped || walker.InAir || walker.State.FallOut != 0) continue;
+                    nx = (int)Math.Round((wx >> 8) / 16.0) * 16; nz = (int)Math.Round((wz >> 8) / 16.0) * 16;
+                    if (collision.Ground(nx, wy >> 8, nz, RoomCollision.MoveReach) is not int landed || Math.Abs(landed - (wy >> 8)) > 2) continue;
+                    wx = nx << 8; wz = nz << 8;
+                }
                 if (Math.Abs((wx >> 8) - nx) > 2 || Math.Abs((wz >> 8) - nz) > 2) continue;
                 int ny = wy >> 8;
-                // Away from walls (cells around without ground within reach) and the other touch areas.
+                // Away from walls and drops (cells around without ground within a ramp's slope, 12 units: the movement's
+                // side probes stop the leader beside a drop of 24 on slot 25's narrow ramps) and the other touch areas.
                 int open = 0;
                 for (int ox = -16; ox <= 16; ox += 16)
                     for (int oz = -16; oz <= 16; oz += 16)
-                        if (collision.Ground(nx + ox, ny, nz + oz, RoomCollision.MoveReach) is int g && Math.Abs(g - ny) <= RoomCollision.MoveReach) open++;
-                int step = (dx != 0 && dz != 0 ? 23 : 16) + (9 - open) * 24;
+                        if (collision.Ground(nx + ox, ny, nz + oz, RoomCollision.MoveReach) is int g && Math.Abs(g - ny) <= 12) open++;
+                int step = (dx != 0 && dz != 0 ? 23 : 16) + (9 - open) * 24 + (jumped ? 80 : 0);
                 if (avoid.Any(marker => Math.Abs(marker.X - nx) < FieldHost.TouchReach + 16 && Math.Abs(marker.Z - nz) < FieldHost.TouchReach + 16)) step += 400;
                 int total = spent + step;
                 if (cost.TryGetValue((nx, nz), out int previous) && previous <= total) continue;
@@ -845,7 +863,7 @@ public partial class FieldRouteContracts : Node
                 queue.Enqueue((nx, ny, nz), total);
             }
         }
-        if (goal is not { } end) throw new InvalidOperationException($"no way over the ground of field {room.Index} from {start} to record {record} at ({exit.X}, {exit.Z})");
+        if (goal is not { } end) throw new InvalidOperationException($"no way over the ground of field {room.Index} from {start} to record {record} at ({exit.X}, {exit.Z}); reached {cost.Count} cells: {string.Join(" ", cost.Keys.OrderBy(c => c.Item2).ThenBy(c => c.Item1).Select(c => $"{c.Item1}:{c.Item2}"))}");
         var path = new List<(int X, int Z)> { (exit.X, exit.Z) };
         for (var cell = end; from.ContainsKey(cell); cell = from[cell]) path.Insert(0, cell);
         return path;
