@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Wol.Engine.Flow;
 using Wol.Games.Wild2.Events;
@@ -82,6 +83,30 @@ public partial class FieldHost
         && World.EventRequests.Count == 0 && Messages.Phase == MessagePhase.Closed && _systemScreen == null && !FadeRunning
         && _waits.Count == 0 && _handOver == null && _transition == null && World.Encounters.Sign == EncounterSign.None && Battle == null
         && !Movement.InAir;
+
+    /// <summary>What keeps the player from control now (the terms of <see cref="ControlAllowed"/> that fail), for checks
+    /// and fault reports; empty when nothing does.</summary>
+    public string ControlBlockers
+    {
+        get
+        {
+            var reasons = new System.Collections.Generic.List<string>();
+            if (!ControlEnabled) reasons.Add("control disabled");
+            if (!_fieldStarted) reasons.Add("field not started");
+            if (_event >= 0 && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) reasons.Add($"event program running ({Runtime.Status(_event)})");
+            if (Runtime.Status(_initProgram) is not (FlowStatus.Complete or FlowStatus.Cancelled)) reasons.Add($"init program running ({Runtime.Status(_initProgram)})");
+            if (World.EventRequests.Count > 0) reasons.Add($"{World.EventRequests.Count} event requests");
+            if (Messages.Phase != MessagePhase.Closed) reasons.Add($"message {Messages.Phase}");
+            if (_systemScreen != null) reasons.Add("system screen");
+            if (FadeRunning) reasons.Add("fade");
+            if (_waits.Count > 0) reasons.Add($"waits: {string.Join(", ", _waits.Select(wait => wait.ToString()))}");
+            if (_handOver != null) reasons.Add("hand-over");
+            if (_transition != null) reasons.Add("transition");
+            if (Battle != null) reasons.Add("battle");
+            if (Movement.InAir) reasons.Add("in air");
+            return string.Join("; ", reasons);
+        }
+    }
 
     /// <summary>The game flags the movement obeys (see <see cref="LeaderRules"/>).</summary>
     private LeaderRules Rules => new(World.Flags[1015] != 0, World.Flags[971] != 0, World.Flags[982] != 0);

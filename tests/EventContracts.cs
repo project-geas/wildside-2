@@ -531,6 +531,35 @@ public partial class EventContracts : Node
             if (FirstAreaSlots.Contains(index))
                 foreach (var battle in compiler.Battles.Distinct())
                     GD.Print($"FIRST_AREA_BATTLE: slot {index} +0x{battle.Offset:X5}: stage {battle.Stage}, formation {battle.Formation}, mode {battle.Mode}");
+            if (FirstAreaSlots.Contains(index))
+                foreach (var (_, offset, to, field) in compiler.HandOvers.Distinct())
+                    GD.Print($"FIRST_AREA_HANDOVER: slot {index} +0x{offset:X5} to slot {to}, field {field}");
+        }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--list=", StringComparison.Ordinal)) is { } list)
+        {
+            // --list=slot:entry prints the instructions one entry reaches, in address order (a reading aid; no disc bytes kept).
+            var (slotIndex, entryIndex) = (int.Parse(list["--list=".Length..].Split(':')[0]), int.Parse(list.Split(':')[1]));
+            var slot = EventSlot.Read(installation, slotIndex);
+            var compiler = new EventCompiler(slot);
+            int entry = entryIndex < 0 ? slot.Init : slot.Entries[entryIndex];
+            compiler.CompileEntry(entry);
+            foreach (var (offset, opcode, bytes) in compiler.Listing.DistinctBy(item => item.Offset).OrderBy(item => item.Offset))
+                GD.Print($"LIST {slotIndex}:{entryIndex} +0x{offset:X5} {EventCompiler.OpcodeName(opcode) ?? $"0x{opcode:X2}",-24} {Convert.ToHexString(bytes)}");
+        }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--find=", StringComparison.Ordinal)) is { } find)
+        {
+            // --find=slot:offset prints the entries whose code reaches the offset and the records that start them.
+            var parts = find["--find=".Length..].Split(':');
+            int slotIndex = int.Parse(parts[0]), target = Convert.ToInt32(parts[1], 16);
+            var slot = EventSlot.Read(installation, slotIndex);
+            for (int e = 0; e < slot.Entries.Length; e++)
+            {
+                var compiler = new EventCompiler(slot);
+                try { compiler.CompileEntry(slot.Entries[e]); } catch (EventCompileException) { continue; }
+                if (!compiler.Listing.Any(item => item.Offset == target)) continue;
+                var starters = slot.Records.Where(record => record.Entry == e).Select(record => $"record {record.Index} ({record.Trigger})");
+                GD.Print($"FIND {slotIndex}:+0x{target:X5} in entry {e} (+0x{slot.Entries[e]:X5}); started by {string.Join(", ", starters.DefaultIfEmpty("no record"))}");
+            }
         }
         GD.Print($"EVENT_GATE: {slots} slots, {programs} programs, {instructions} flow instructions, {failures.Count} failures");
         GD.Print("EVENT_GATE: decoded, not yet implemented (distinct sites):");

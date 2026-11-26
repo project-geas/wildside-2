@@ -40,11 +40,17 @@ public sealed partial class EventCompiler
     /// (the stage's field transition, see FieldHost.Transition.cs), and the instruction after a 0x0D already acts in the
     /// new room (slot 70 +0x185D places actors there).</para>
     /// </remarks>
+    private readonly List<(int Slot, int Offset, int To, int Field)> _handOvers = new();
+    /// <summary>The hand-overs to another slot (opcode 0x0D) compiled so far.</summary>
+    public IReadOnlyList<(int Slot, int Offset, int To, int Field)> HandOvers => _handOvers;
+
     [EventOpcode(0x0D, "field.enter")]
     private void EnterField()
     {
+        int at = _at;
         short slot = S16(), field = S16(), x = S16(), y = S16(), z = S16();
         sbyte facing = (sbyte)U8();
+        if (slot >= 0 && slot != Slot.Index) _handOvers.Add((Slot.Index, at, slot, field));
         if (facing == -2) throw Fail(EventFault.BadOperand, "0x0D restores a remembered facing");
         if (field < -1) throw Fail(EventFault.BadOperand, $"0x0D field {field}");
         if (x is 0 or -2 && y is 0 or -2 && z is 0 or -2) return;

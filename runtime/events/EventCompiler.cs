@@ -181,6 +181,10 @@ public sealed partial class EventCompiler
         return new EventScript(slot, programs, compiler.Pending, compiler.UnresolvedNatives);
     }
 
+    private readonly List<(int Offset, byte Opcode, byte[] Bytes)> _listing = new();
+    /// <summary>Every instruction compiled so far: its offset, opcode and bytes (for listings in checks).</summary>
+    public IReadOnlyList<(int Offset, byte Opcode, byte[] Bytes)> Listing => _listing;
+
     /// <summary>Compiles the code reached from one entry offset into one flow program.</summary>
     public Program CompileEntry(int entry)
     {
@@ -216,6 +220,7 @@ public sealed partial class EventCompiler
             var handler = Registered.Handlers[_opcode] ?? throw Fail(EventFault.UnknownOpcode, "no handler is registered for this opcode");
             handler(this);
             Decoded();
+            _listing.Add((_at, _opcode, Slot.Image.Span[_at.._pc].ToArray()));
             if (_site.Open is { Message: true } && _opcode != 0x0F && _next is not { Open: null })
                 throw Fail(EventFault.BadOperand, "message parameters pushed by 0x0F are not consumed by a 0x06 message");
             if (_stops) return;
