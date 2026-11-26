@@ -48,7 +48,8 @@ public sealed partial class FieldOverlay
         actor.Word4A = 0;
     }
 
-    /// <summary>Slot 70's 64 eight-byte entries at slot +0xB080 (four halfwords each) that its task start clears for the task.</summary>
+    /// <summary>Slot 70's 64 converging sparks (8 bytes at slot +0xB080): a start point in map units (x, y, z) and the
+    /// progress (+6; 0 free), which its task start clears and its task 8 (<see cref="Slot70Sparks"/>) runs.</summary>
     public readonly short[,] Slot70Entries = new short[64, 4];
 
     /// <summary>Slot 70's task start(task): starts the task in the first free record and, when one was free, clears
@@ -1107,5 +1108,47 @@ public sealed partial class FieldOverlay
                 new(x, bottom, 0, 255, 192, 192, 192), new(right, bottom, 255, 255, 192, 192, 192), 0xA8, 0x78C0));
         }
         return true;
+    }
+
+    /// <summary>Slot 70's spark level (0x8014F06C) and frame count (0x8014F070), which only <see cref="Slot70Sparks"/> changes.</summary>
+    public int Slot70SparkLevel, Slot70SparkFrames;
+
+    /// <summary>
+    /// Slot 70's task 8 (0x0ba8bfe5c50af2b1), sparks converging on a point: from frame 61 the level grows by 96 (while below 4096); the
+    /// frames count, from 81 var[0] is cleared, and at 101 the task ends (still drawing that frame). Each frame the first
+    /// free spark starts at (560 + r % 128, -464 + r % 64, 704 - r % 64) map units; every spark in use, by its progress
+    /// t, is a <see cref="TaskScreenDisc"/> of radius t / 1024 white at the centre and black at the rim at the point
+    /// ((x (4096 - t) + 624 t) / 4096, -408, (z (4096 - t) + 960 t) / 4096); t then grows by 128 and past 4096 the spark
+    /// is free. The game's random generator is not reproduced (<see cref="FieldWorld.NextRandom"/>). Established from
+    /// the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot70.sparks", 0x0ba8bfe5c50af2b1ul)]
+    internal bool Slot70Sparks(FieldWorld world, int record)
+    {
+        if (Slot70SparkLevel < 4096 && Slot70SparkFrames >= 61) Slot70SparkLevel += 96;
+        Slot70SparkFrames++;
+        if (Slot70SparkFrames >= 81) world.Variables[0] = 0;
+        bool running = Slot70SparkFrames < 101;
+        for (int i = 0; i < 64; i++)
+        {
+            if (Slot70Entries[i, 3] != 0) continue;
+            Slot70Entries[i, 0] = (short)(world.NextRandom(32768) % 128 + 560);
+            Slot70Entries[i, 1] = (short)(world.NextRandom(32768) % 64 - 464);
+            Slot70Entries[i, 2] = (short)(704 - world.NextRandom(32768) % 64);
+            Slot70Entries[i, 3] = 1;
+            break;
+        }
+        var white = new ScreenColor(255, 255, 255);
+        var black = new ScreenColor(0, 0, 0);
+        for (int i = 0; i < 64; i++)
+        {
+            int t = Slot70Entries[i, 3];
+            if (t == 0) continue;
+            short x = (short)((Slot70Entries[i, 0] * (4096 - t) + 624 * t) / 4096), z = (short)((Slot70Entries[i, 2] * (4096 - t) + 960 * t) / 4096);
+            Draws.Add(new TaskScreenDisc(x, -408, z, (short)(t / 1024), white, black));
+            t += 128;
+            Slot70Entries[i, 3] = (short)(t > 4096 ? 0 : t);
+        }
+        return running;
     }
 }

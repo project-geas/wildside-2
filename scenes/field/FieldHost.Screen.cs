@@ -130,9 +130,9 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -233,6 +233,20 @@ public partial class FieldHost
                     var colour = Colour(dot.Colour.Red, dot.Colour.Green, dot.Colour.Blue);
                     Quad([a, a + new Vector2(1, 0), a + new Vector2(0, 1), a + new Vector2(1, 1)], [colour, colour, colour, colour], null,
                         (ushort)((int)dot.Blend << 5), 0, false, true);
+                    break;
+                }
+                case TaskScreenDisc disc:
+                {
+                    if (host._camera.Project(disc.X << 8, disc.Y << 8, disc.Z << 8) is not { } centre) return;
+                    var middle = Colour(disc.Centre.Red, disc.Centre.Green, disc.Centre.Blue);
+                    var rim = Colour(disc.Rim.Red, disc.Rim.Green, disc.Rim.Blue);
+                    for (int k = 0; k < 8; k++)
+                    {
+                        Vector2 Rim(int angle) => centre + new Vector2(FieldOverlay.Cosine(angle) * disc.Radius >> 12, -(FieldOverlay.Sine(angle) * disc.Radius >> 12));
+                        var a = Rim(k * 512);
+                        var b = Rim((k + 1) * 512);
+                        Quad([centre, a, b, b], [middle, rim, rim, rim], null, (ushort)((int)ScreenBlend.Add << 5), 0, false, true);
+                    }
                     break;
                 }
                 case TaskWorldLine line:
