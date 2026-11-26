@@ -74,7 +74,7 @@ public sealed partial class EventCompiler
     [EventNative("effect.spokes", 0x80c74f651f3f6560)]
     private void SpokeEffect(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.StartSpokes(world, a[0], a[1], a[2]));
 
-    /// <summary>sparkle_effect(task, mode, r, g, b): see <see cref="FieldOverlay.StartSparkles"/>.</summary>
+    /// <summary>sparkle_effect(task, actor, r, g, b): see <see cref="FieldOverlay.StartSparkles"/>.</summary>
     [EventNative("effect.sparkles", 0xd095bd6e8ff01af3)]
     private void SparkleEffect(EventNativeCall call) =>
         NativeEffect(call, 5, (world, a) => world.Overlay.StartSparkles(world, a[0], a[1], a[2], a[3], a[4]));

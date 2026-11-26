@@ -552,6 +552,7 @@ public partial class EventContracts : Node
             System.IO.File.WriteAllLines(dump["--native-sites=".Length..], lines.Prepend("slot\toffset\taddress\tfingerprint\tbehaviour"));
         }
         TaskGate(installation, resolved);
+        FirstAreaGate(installation, natives);
         foreach (var failure in failures.Take(20)) GD.PrintErr("  " + failure);
         if (slots != 120) throw new InvalidOperationException($"STGEVT.BIN has {slots} slots, not 120");
         if (failures.Count != 0) throw new InvalidOperationException($"{failures.Count} entries do not compile");
