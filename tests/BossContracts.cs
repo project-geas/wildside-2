@@ -19,6 +19,7 @@ namespace Wol.Games.Wild2.Tests;
 /// must be won, and the scripts must go on after it, until the player has control or the slot hands over. A fault, a
 /// lost battle or no battle at all fails the check. Arguments: <c>--install-root=</c>, <c>--start=</c>; <c>--walk=x:z</c>
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
+/// <c>--warp=field:x:y:z</c> moves the leader to that field and place once the player first has control;
 /// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record.
 /// </summary>
 public partial class BossContracts : Node
@@ -78,6 +79,9 @@ public partial class BossContracts : Node
                 host.World.Leader.Position.Set(p[0] << 8, p[1] << 8, p[2] << 8);
             }
             host.PadOverride = FieldPad.None;
+            // --warp=field:x:y:z: once the player first has control in the start slot, the leader is moved to that
+            // field and place (the story's own way there is not walked).
+            var warp = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--warp=", StringComparison.Ordinal))?["--warp=".Length..].Split(':').Select(int.Parse).ToArray();
             (int X, int Z)? walk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } w
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
             long awaiting = -1, naming = -1;
@@ -113,6 +117,13 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CONTRACTS_OK: {character} from slot {start.Slot} field {start.Field}: {battles} battle(s) won, then {(host.HasControl ? "control" : "a hand-over")} at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
                     GetTree().Quit(0);
                     return;
+                }
+                if (host.HasControl && warp != null && battles == 0)
+                {
+                    GD.Print($"BOSS_WARP: control at frame {host.Frames} in field {scene.Room.Room?.Index}; to field {warp[0]} at ({warp[1]}, {warp[2]}, {warp[3]})");
+                    host.Warp(warp[0], warp[1], warp[2], warp[3]);
+                    warp = null;
+                    continue;
                 }
                 if (host.HasControl && walk is { } to && slots[^1] == start.Slot)
                 {
