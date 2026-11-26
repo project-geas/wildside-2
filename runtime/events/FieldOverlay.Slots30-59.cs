@@ -539,14 +539,14 @@ public sealed partial class FieldOverlay
     {
         var actor = world.Actor(42);
         Slot33SavedBoxX = actor.BoxSizeX; Slot33SavedBoxY = actor.BoxSizeY; Slot33SavedBoxZ = actor.BoxSizeZ;
-        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0;
+        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0; actor.BoxFromShape = false;
     }
 
     /// <summary>C0495 (slot 33, 2 sites): gives actor 42 back the box size <see cref="SaveSlot33Box"/> saved.</summary>
     public void RestoreSlot33Box(FieldWorld world)
     {
         var actor = world.Actor(42);
-        actor.BoxSizeX = Slot33SavedBoxX; actor.BoxSizeY = Slot33SavedBoxY; actor.BoxSizeZ = Slot33SavedBoxZ;
+        actor.BoxSizeX = Slot33SavedBoxX; actor.BoxSizeY = Slot33SavedBoxY; actor.BoxSizeZ = Slot33SavedBoxZ; actor.BoxFromShape = false;
     }
 
     /// <summary>Slot 33's word at 0x80151424, which 0x7827ba2efe25b211 lowers and clamps to 0..255.</summary>

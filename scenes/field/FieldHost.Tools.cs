@@ -105,27 +105,31 @@ public partial class FieldHost
             if (ReferenceEquals(actor, World.Leader) || actor.Id < 0 || actor.Id >= Slot.Records.Length) continue;
             var record = Slot.Records[actor.Id];
             if ((record.Kind & 0x80) == 0) continue;
-            var (half, height) = ObjectBox(actor, record);
+            // The executable's test (0x80066F08): |dx| and |dz| within the half sizes, the point from the base up to the top.
+            var (halfX, halfZ, height) = ObjectBox(actor, record);
             int dx = Math.Abs((at.X >> 8) - (actor.Position.X >> 8)), dz = Math.Abs((at.Z >> 8) - (actor.Position.Z >> 8));
             int dy = (actor.Position.Y >> 8) - (at.Y >> 8);
-            if (dx < half && dz < half && dy >= -8 && dy <= height + 8) return (actor.Id, i);
+            if (dx <= halfX && dz <= halfZ && dy >= 0 && dy <= height) return (actor.Id, i);
         }
         return null;
     }
 
-    /// <summary>An object's half width and height: its actor's box bytes when set, else the bounds of the room model it
-    /// shows, else 16 and 32.</summary>
-    private (int Half, int Height) ObjectBox(FieldActor actor, EventRecord record)
+    /// <summary>An object's half sizes along x and z and its height: its actor's box bytes when set, else the bounds of
+    /// the room model it shows (a door, slot 1's model 2, is 32 wide and 4 deep), else 16, 16 and 32.</summary>
+    /// <remarks>With <paramref name="body"/> the model's bounds come first: an object's box bytes (its record shape,
+    /// <see cref="RecordShape"/>) are what the executable tests contact and strikes against, and a door's is larger than
+    /// the door (slot 1's field 32 puts Lilka inside door 48's box as she comes out of field 51).</remarks>
+    private (int HalfX, int HalfZ, int Height) ObjectBox(FieldActor actor, EventRecord record, bool body = false)
     {
-        if (actor.BoxSizeX != 0) return (actor.BoxSizeX >> 1, actor.BoxSizeY);
+        if (actor.BoxSizeX != 0 && !body) return (actor.BoxSizeX >> 1, actor.BoxSizeZ >> 1, actor.BoxSizeY);
         int model = record.StateFlag >= 0 && World.Flags[record.StateFlag] != 0 ? record.AltModel : record.Model;
         if (World.RoomModels is { } models && model >= 0 && model < models.Count && models.Vertices(model) is { Length: > 0 } vertices)
         {
-            int half = 0, top = 0;
-            foreach (var v in vertices) { half = Math.Max(half, Math.Max(Math.Abs((int)v.X), Math.Abs((int)v.Z))); top = Math.Max(top, -v.Y); }
-            return (Math.Max(half, 8), Math.Max(top, 16));
+            int halfX = 0, halfZ = 0, top = 0;
+            foreach (var v in vertices) { halfX = Math.Max(halfX, Math.Abs((int)v.X)); halfZ = Math.Max(halfZ, Math.Abs((int)v.Z)); top = Math.Max(top, -v.Y); }
+            return (Math.Max(halfX, 2), Math.Max(halfZ, 2), Math.Max(top, 16));
         }
-        return (16, 32);
+        return (16, 16, 32);
     }
 
     private void EndShot(string how)
@@ -153,9 +157,9 @@ public partial class FieldHost
             if ((record.Kind & 0x80) == 0 || record.HideFlag >= 0 && World.Flags[record.HideFlag] != 0) continue;
             int model = record.StateFlag >= 0 && World.Flags[record.StateFlag] != 0 ? record.AltModel : record.Model;
             if (model < 0) continue;
-            var (half, height) = ObjectBox(actor, record);
+            var (halfX, halfZ, height) = ObjectBox(actor, record, body: true);
             int baseY = actor.Position.Y >> 8;
-            solids.Add(new RoomCollision.Solid(actor.Position.X >> 8, actor.Position.Z >> 8, half, half, baseY, baseY - height));
+            solids.Add(new RoomCollision.Solid(actor.Position.X >> 8, actor.Position.Z >> 8, halfX, halfZ, baseY, baseY - height));
         }
         collision.SetSolids(solids);
     }

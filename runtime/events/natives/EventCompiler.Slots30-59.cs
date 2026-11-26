@@ -252,7 +252,7 @@ public sealed partial class EventCompiler
         {
             var actor = world.Actor(id);
             actor.RotationZ = (short)(actor.RotationZ - 512);
-            actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0;
+            actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0; actor.BoxFromShape = false;
         }
     });
 
@@ -435,7 +435,7 @@ public sealed partial class EventCompiler
     private void Slot38BoxR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
         var actor = world.Actor((short)a[0]);
-        actor.BoxSizeX = 16; actor.BoxSizeY = 32; actor.BoxSizeZ = 16;
+        actor.BoxSizeX = 16; actor.BoxSizeY = 32; actor.BoxSizeZ = 16; actor.BoxFromShape = false;
     });
 
     /// <summary>Slot 38 grow_toggle(task, actor, mode), 4 sites: see <see cref="FieldOverlay.ToggleSlot38Grow"/>.</summary>
@@ -470,7 +470,7 @@ public sealed partial class EventCompiler
     private void Slot39Box117(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
     {
         var actor = world.Actor(117);
-        actor.BoxSizeX = 16; actor.BoxSizeY = 32; actor.BoxSizeZ = 16;
+        actor.BoxSizeX = 16; actor.BoxSizeY = 32; actor.BoxSizeZ = 16; actor.BoxFromShape = false;
     });
 
     /// <summary>C0611(task, word, a, b, c) (slot 39, 1 site): see <see cref="FieldOverlay.StartParticleField"/> over <see cref="FieldOverlay.Slot39Field"/>.</summary>

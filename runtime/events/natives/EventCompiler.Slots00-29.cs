@@ -62,7 +62,7 @@ public sealed partial class EventCompiler
     private void Slot3BoxClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.BoxSizeX = 0; actor.BoxSizeY = 0; actor.BoxSizeZ = 0;
+        actor.BoxSizeX = 0; actor.BoxSizeY = 0; actor.BoxSizeZ = 0; actor.BoxFromShape = false;
     });
 
     /// <summary>slot3.box_61() (1 site): actor 61's box sizes become 16, 32, 16 and its box offset 0, 0, 0. Its value is an address and not meaningful.</summary>
@@ -70,7 +70,7 @@ public sealed partial class EventCompiler
     private void Slot3Box61(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
     {
         var actor = world.Actor(61);
-        actor.BoxSizeX = 16; actor.BoxSizeZ = 16; actor.BoxSizeY = 32;
+        actor.BoxSizeX = 16; actor.BoxSizeZ = 16; actor.BoxSizeY = 32; actor.BoxFromShape = false;
         actor.BoxOffsetX = 0; actor.BoxOffsetY = 0; actor.BoxOffsetZ = 0;
     });
 
@@ -432,7 +432,7 @@ public sealed partial class EventCompiler
     private void Slot27ActorBox(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.BoxSizeX = (byte)a[1]; actor.BoxSizeY = (byte)a[2]; actor.BoxSizeZ = (byte)a[3];
+        actor.BoxSizeX = (byte)a[1]; actor.BoxSizeY = (byte)a[2]; actor.BoxSizeZ = (byte)a[3]; actor.BoxFromShape = false;
         actor.Flags |= 0x10001;
     });
 

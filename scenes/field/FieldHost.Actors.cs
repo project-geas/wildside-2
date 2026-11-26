@@ -47,6 +47,7 @@ public partial class FieldHost
         if (actor.Kind == EventActorKind.Id && !World.Actors.Exists(entry => entry.Id == actor.Id))
         {
             var added = new FieldActor { Id = (byte)actor.Id };
+            TakeShape(added);
             World.Actors.Add(added);
             _actors.Add(added, actor.Id < Slot.Records.Length ? Slot.Records[actor.Id] : null);
         }
@@ -214,9 +215,9 @@ public partial class FieldHost
     private bool Carries(FieldActor actor)
     {
         if (Slot == null || actor.Id >= Slot.Records.Length || (Slot.Records[actor.Id].Kind & 0x80) == 0 || Movement.InAir) return false;
-        var (half, height) = ObjectBox(actor, Slot.Records[actor.Id]);
+        var (halfX, halfZ, height) = ObjectBox(actor, Slot.Records[actor.Id], body: true);
         var at = World.Leader.Position;
         int x = at.X >> 8, z = at.Z >> 8, ox = actor.Position.X >> 8, oz = actor.Position.Z >> 8;
-        return x >= ox - half && x < ox + half && z >= oz - half && z < oz + half && Math.Abs((at.Y >> 8) - ((actor.Position.Y >> 8) - height)) <= 2;
+        return x >= ox - halfX && x < ox + halfX && z >= oz - halfZ && z < oz + halfZ && Math.Abs((at.Y >> 8) - ((actor.Position.Y >> 8) - height)) <= 2;
     }
 }

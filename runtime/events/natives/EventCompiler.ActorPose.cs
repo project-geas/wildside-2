@@ -65,13 +65,14 @@ public sealed partial class EventCompiler
     /// <c>actor_slot_yaw(index, yaw)</c>: <see cref="FieldActor.RotationY"/> of the actor at table index <c>index</c>
     /// (no lookup by id: the routine indexes the table directly) becomes <c>yaw</c>. Script context: slot 1 +0x1C69
     /// passes 85 and 3071 right after actor_set_anim(85, 1) and the animation toggle on actor 85, so the script uses
-    /// the id as the index; an index outside the table faults here.
+    /// the id as the index. Retail's table is a fixed array, so an index past the actors in use writes an unused entry,
+    /// whose rotation the actor builder clears (0x8005E028..30) before any actor uses it: nothing here. Slot 1's field 54
+    /// (after Lilka hears of the granary) holds two actors when +0x1C69 runs.
     /// </summary>
     [EventNative("actor.index_yaw", 0x23af72802d0d69aa)]
     private void ActorIndexYaw(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
     {
-        if (a[0] < 0 || a[0] >= world.Actors.Count)
-            throw new System.InvalidOperationException($"actor table index {a[0]} is outside the {world.Actors.Count} actors.");
+        if (a[0] < 0 || a[0] >= world.Actors.Count) return;
         world.Actors[a[0]].RotationY = (short)a[1];
     });
 

@@ -18,7 +18,7 @@ public sealed partial class EventCompiler
     private void ActorSetBoxSize(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.BoxSizeX = (byte)a[1]; actor.BoxSizeY = (byte)a[2]; actor.BoxSizeZ = (byte)a[3];
+        actor.BoxSizeX = (byte)a[1]; actor.BoxSizeY = (byte)a[2]; actor.BoxSizeZ = (byte)a[3]; actor.BoxFromShape = false;
     });
 
     /// <summary>C0013 actor_set_motion(actor, motion): <see cref="FieldActor.Motion"/> (16 bits).</summary>
@@ -492,7 +492,7 @@ public sealed partial class EventCompiler
     private void ActorClearBoxSize(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
         var actor = world.Actor(a[0]);
-        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0;
+        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0; actor.BoxFromShape = false;
     });
 
     /// <summary>

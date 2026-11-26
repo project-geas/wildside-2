@@ -103,6 +103,10 @@ public partial class BossContracts : Node
                     string bounds = "";
                     if (room.Models is { } models && r.Model >= 0 && r.Model < models.Count && models.Vertices(r.Model) is { Length: > 0 } vs)
                         bounds = $" model bounds x {vs.Min(v => v.X)}..{vs.Max(v => v.X)} y {vs.Min(v => v.Y)}..{vs.Max(v => v.Y)} z {vs.Min(v => v.Z)}..{vs.Max(v => v.Z)}";
+                    // Section 2 (resource 202): 24 bytes a record; +0..2 signed position offsets, +3..5 box offsets, +6..8 box sizes.
+                    var descriptors = room.Sections[2];
+                    if (m.Record * 24 + 24 <= descriptors.Length)
+                        bounds += $" descriptor {Convert.ToHexString(descriptors, m.Record * 24, 24)}";
                     GD.Print($"RECORD:{bounds} {m.Record} at ({m.X},{m.Y},{m.Z}) kind 0x{r.Kind:X2} model {r.Model} flags 0x{r.Flags:X4} entry {r.Entry} area 0x{r.Area:X4} state {r.StateFlag} hide {r.HideFlag} alt {r.AltModel} value {r.Value} trigger {r.Trigger}");
                 }
                 GetTree().Quit(0);
@@ -150,15 +154,15 @@ public partial class BossContracts : Node
             // --route=T2,T8,S66,...: in turn, walk to record n's actor and talk to it (T), or shoot it from where the
             // leader stands (S); a step is done once its talk starts an event or its shot strikes.
             string? routeSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--route=", StringComparison.Ordinal))?["--route=".Length..];
-            if (routeSpec == "lilka-puzzle") routeSpec = LilkaPuzzleRoute;
+            if (routeSpec?.StartsWith("lilka-puzzle", StringComparison.Ordinal) == true) routeSpec = LilkaPuzzleRoute + routeSpec["lilka-puzzle".Length..];
             var route = routeSpec?
                 .Split(',').Select(step => step[0] == 'P'
                     ? (Kind: 'P', Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
                     : (Kind: step[0], Record: int.Parse(step[1..]))).ToList();
             int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1;
             long struckAt = -1, waitFrom = -1;
-            int hitsAtStep = 0;
-            bool precise = false;
+            int hitsAtStep = 0, stepField = -1;
+            bool precise = false, lining = false;
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
@@ -242,9 +246,12 @@ public partial class BossContracts : Node
                 {
                     var (kind, record) = route[routeAt];
                     var here = host.World.Leader.Position;
+                    if (stepField < 0 && host.HasControl) stepField = scene.Room.Room?.Index ?? -1;
                     bool done = kind switch
                     {
                         'T' => !host.HasControl && host.LastTalk?.Record == record,
+                        // A point in a touch area that changes the room is reached when the room changes.
+                        'P' when stepField >= 0 && scene.Room.Room?.Index != stepField => true,
                         'P' => host.HasControl && !host.Movement.InAir && Math.Abs((here.X >> 8) - record / 65536) <= 6 && Math.Abs((here.Z >> 8) - record % 65536) <= 6,
                         // Z: stand still for that many frames (slot 25's floor switches count how long the leader stands).
                         'Z' => (waitFrom < 0 ? (waitFrom = host.Frames) < 0 : false) || host.Frames - waitFrom >= record,
@@ -255,7 +262,7 @@ public partial class BossContracts : Node
                     {
                         GD.Print($"BOSS_ROUTE: step {routeAt + 1} {kind}{record} done at frame {host.Frames} in field {scene.Room.Room?.Index}");
                         if (trace) GD.Print($"BOSS_OBJECTS: presses {string.Join(",", host.World.Overlay.Slot25Bytes)} flag69 {host.World.Flags[69]} flag30 {host.World.Flags[30]} flag963 {host.World.Flags[963]} var11 {host.World.Variables[11]}; {string.Join(" ", host.World.Actors.Where(a => a.Id > 0).Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) f{a.Flags:X}"))}; solids {string.Join(" ", scene.Room.Room?.Collision?.Solids.Select(b => $"({b.X},{b.Z} {b.Base}..{b.Top})") ?? [])}");
-                        routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits; waitFrom = -1;
+                        routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits; waitFrom = -1; stepField = -1; lining = false;
                         if (routeAt == route.Count) { battlesAtRouteEnd = battles; GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}"); }
                     }
                 }
@@ -264,12 +271,15 @@ public partial class BossContracts : Node
                     var (kind, record) = route[routeAt];
                     if (kind == 'Z') { host.PadOverride = FieldPad.None; continue; }
                     int tx, ty, tz;
+                    bool boxed = false;
                     if (kind == 'P') { tx = record / 65536; tz = record % 65536; ty = host.World.Leader.Position.Y >> 8; }
                     else
                     {
                         var target = host.World.Actors.FirstOrDefault(a => a.Id == record && !ReferenceEquals(a, host.World.Leader))
                             ?? throw new InvalidOperationException($"route step {routeAt + 1}: no actor of record {record} in field {scene.Room.Room?.Index}");
                         (tx, ty, tz) = (target.Position.X >> 8, target.Position.Y >> 8, target.Position.Z >> 8);
+                        // A talk reaches the actor's box (its record shape), which may stand off the actor: a counter's front.
+                        if (kind == 'T' && target.BoxSizeX != 0) { tx += target.BoxOffsetX; tz += target.BoxOffsetZ; boxed = true; }
                     }
                     var at = host.World.Leader.Position;
                     double angle = Math.Atan2(tx - (at.X >> 8), tz - (at.Z >> 8)) * 16 / Math.Tau;
@@ -309,12 +319,22 @@ public partial class BossContracts : Node
                     bool along = reachedAt == pathAt && pathAt < last;
                     var aim = along ? path[pathAt + 1] : path[pathAt];
                     var from = along ? path[pathAt] : (lx, lz);
-                    bool arrived = kind != 'P' && pathAt == last && Distance(path[last]) <= 4 || path.Count < 2;
+                    bool arrived = kind != 'P' && pathAt == last && Distance(path[last]) <= 8 || path.Count < 2;
                     double heading = Math.Atan2(aim.X - from.Item1, aim.Z - from.Item2) * 16 / Math.Tau;
                     int direction = (((int)Math.Round(heading / 2) * 2 + turn) % 16 + 16) & 15;
+                    // At a boxed actor, line up with its box first (the probe ahead must land in it), then face it and talk.
+                    if (arrived && boxed) lining = true;
+                    if (lining) arrived = true;
+                    if (lining && Math.Abs(tx - lx) > 3 && Math.Abs(tz - lz) > 12)
+                    {
+                        int side = tx > lx ? 4 : 12;
+                        host.PadOverride = new FieldPad((side + turn + 16) & 15, false, false);
+                        if (trace && host.Frames % 8 == 0) GD.Print($"BOSS_LINEUP: frame {host.Frames} leader ({lx},{lz}) box ({tx},{tz}) side {side} facing {host.Movement.Facing}");
+                        continue;
+                    }
                     host.PadOverride = arrived ? new FieldPad(host.Frames % 8 < 2 ? facing : -1, false, host.Frames % 8 is 4 or 5)
                         : new FieldPad(direction, false, host.Movement.Oops);
-                    if (host.Frames % (trace ? 4 : 240) == 0) GD.Print($"BOSS_WALK: frame {host.Frames} field {scene.Room.Room?.Index} oops {host.Movement.Oops} air {host.World.LeaderState.Air} fallout {host.World.LeaderState.FallOut} pad {host.PadOverride} yaw {host.World.Camera.YawApplied} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) to record {record} blocked {host.Movement.Blocked}");
+                    if (host.Frames % (trace ? 4 : 240) == 0) GD.Print($"BOSS_WALK: frame {host.Frames} field {scene.Room.Room?.Index} oops {host.Movement.Oops} air {host.World.LeaderState.Air} fallout {host.World.LeaderState.FallOut} pad {host.PadOverride} facing {host.Movement.Facing} arrived {arrived} boxed {boxed} yaw {host.World.Camera.YawApplied} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) to record {record} blocked {host.Movement.Blocked}");
                     continue;
                 }
                 if (host.HasControl && walk is { } to && battles == 0)
