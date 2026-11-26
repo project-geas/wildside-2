@@ -842,10 +842,12 @@ public sealed partial class FieldOverlay
 
     // ---- slots 76 and 70: a shell of points around an actor ----------------------------------------------------------
 
-    /// <summary>One shell point (20 bytes; slot 76's 48 at 0x8014D9B8, slot 70's 192 at 0x80150288): state (+0), +2, the centre (+4..+8, script units) and a point on a sphere around it (+0x0C..+0x10).</summary>
+    /// <summary>One shell point (20 bytes; slot 76's 48 at 0x8014D9B8, slot 70's 192 at 0x80150288): state (+0), its life
+    /// (+2, 0..4096), where it is (+4..+8, script units; it starts at the centre) and the point on a sphere around the
+    /// centre it moves toward (+0x0C..+0x10).</summary>
     public sealed class ShellPoint
     {
-        public short State, Word2, X, Y, Z, SphereX, SphereY, SphereZ;
+        public short State, Life, X, Y, Z, SphereX, SphereY, SphereZ;
     }
 
     /// <summary>The most points a shell launcher fills (slot 70's 192).</summary>
@@ -866,8 +868,8 @@ public sealed partial class FieldOverlay
     /// The shell launchers: slot 76's 0x6cbbed6cc3192d7d (10 sites: task 8, actors 34..37, offsets (0, -24 or -16, 0); 48
     /// points of radius 16) and slot 70's 0x1e6192957eb94224 (1 site: task 17, actor 1, (0, -32, 0); 192 points of radius
     /// 64). Each looks the actor up and stops the task if it runs; otherwise, when a record is free, starts it, stores the
-    /// actor and offset, and fills its points: state 1, +2 = 0, the centre = offset + the actor's position (whole script
-    /// units, toward zero), and a sphere point from two draws a, b of the game's random generator modulo 4096 (not
+    /// actor and offset, and fills its points: state 1, the centre = offset + the actor's position (whole script
+    /// units, toward zero), life 0, and a sphere point from two draws a, b of the game's random generator modulo 4096 (not
     /// reproduced: <see cref="FieldWorld.NextRandom"/>): y - (R · sin a) / 4096 and, with r = (R · cos a) &gt;&gt; 12,
     /// x + (cos b · r) / 4096 and z - (sin b · r) / 4096, each as <c>((c &lt;&lt; 12) ± p) &gt;&gt; 12</c> (arithmetic
     /// shifts; R = 1 &lt;&lt; <paramref name="radiusShift"/>).
@@ -882,7 +884,7 @@ public sealed partial class FieldOverlay
         for (int i = 0; i < count; i++)
         {
             var point = ShellPoints[i];
-            point.State = 1; point.Word2 = 0;
+            point.State = 1; point.Life = 0;
             point.X = (short)(ShellOffsetX + at.X / 256); point.Y = (short)(ShellOffsetY + at.Y / 256); point.Z = (short)(ShellOffsetZ + at.Z / 256);
             int a = world.NextRandom(32768) % 4096;
             point.SphereY = (short)(((point.Y << 12) - (Sine(a) << radiusShift)) >> 12);
@@ -891,6 +893,35 @@ public sealed partial class FieldOverlay
             point.SphereX = (short)(((point.X << 12) + Cosine(b) * r) >> 12);
             point.SphereZ = (short)(((point.Z << 12) - Sine(b) * r) >> 12);
         }
+    }
+
+    /// <summary>
+    /// Slot 70's shell handler, task 17 (0x426724e426577f13), over <see cref="ShellPoints"/> (all 192): it looks the
+    /// shell's actor up (and does nothing with it); each point in use is a puff (<see cref="TaskDustPuff"/>, sized
+    /// 0x10000 / depth) in ((4096 - life) / 32, (4096 - life) / 64, (4096 - life) / 128), then its life grows by 192 and
+    /// it moves a sixth of the way to its sphere point (each axis, rounded toward zero); with its life kept to
+    /// 0..4096, at 4096 it is free. With none in use the task ends. Established from the handler's code (the user's
+    /// allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot70.shell", 0x426724e426577f13ul)]
+    internal bool ShellHandler(FieldWorld world, int record)
+    {
+        world.Actor(ShellActor);
+        int used = 0;
+        foreach (var point in ShellPoints)
+        {
+            if (point.State == 0) continue;
+            int fade = 4096 - point.Life;
+            Draws.Add(new TaskDustPuff(point.X, point.Y, point.Z, new ScreenColor((byte)(fade >> 5), (byte)(fade >> 6), (byte)(fade >> 7)), 0x10000));
+            int life = point.Life + 192;
+            point.X += (short)((point.SphereX - point.X) / 6);
+            point.Y += (short)((point.SphereY - point.Y) / 6);
+            point.Z += (short)((point.SphereZ - point.Z) / 6);
+            point.Life = (short)Math.Clamp(life, 0, 4096);
+            if (point.Life == 4096) point.State = 0;
+            used++;
+        }
+        return used > 0;
     }
 
     // ---- slot 17's task 20: flakes around the camera --------------------------------------------------------------------

@@ -146,11 +146,11 @@ public sealed record FieldGlow(int X, int Y, int Z) : TaskDraw;
 /// One puff of smoke or dust a task handler draws this frame: centred on the field point (X, Y, Z) in whole field units
 /// (before projection), in <paramref name="Colour"/>. The retail handlers project the point with the camera's transform
 /// and draw a semi-transparent textured quad (primitive 0x2E, texture page 47, colour table 0x7A83, texture rectangle
-/// (0, 72)–(32, 104)) of width and height 0xC000 / depth plus 0 or 1 at random, centred on the projected point. Slot
-/// 70's dust trail colours it (3v / 128, v / 64, v / 64) for v = 4096 - life; slot 23's burst (128 - 4 age) grey. The
+/// (0, 72)–(32, 104)) of width and height <paramref name="Size"/> / depth plus 0 or 1 at random (0xC000 for the dust trail
+/// and slot 23's burst, 0x10000 for slot 70's shell), centred on the projected point. Slot 70's dust trail colours it (3v / 128, v / 64, v / 64) for v = 4096 - life; slot 23's burst (128 - 4 age) grey. The
 /// field scene owns the projection and the texture page, so it draws this from the point.
 /// </summary>
-public sealed record TaskDustPuff(int X, int Y, int Z, ScreenColor Colour) : TaskDraw;
+public sealed record TaskDustPuff(int X, int Y, int Z, ScreenColor Colour, int Size = 0xC000) : TaskDraw;
 
 /// <summary>
 /// A chain of sprites a task handler draws at a point of the field this frame: the anchor in script units (the scene

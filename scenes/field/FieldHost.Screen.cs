@@ -253,7 +253,7 @@ public partial class FieldHost
                     if (host._camera.Project(puff.X << 8, puff.Y << 8, puff.Z << 8) is not { } centre) return;
                     // 0xC000 / depth pixels, where the camera gives H / depth pixels a unit. Retail adds 0 or 1 at random; 0 here.
                     float projection = (host._camera as FieldCameraRig)?.ProjectionDistance ?? FieldCameraRig.DefaultProjectionDistance;
-                    float size = MathF.Floor(0xC000 * host._camera.ScaleAt(puff.X << 8, puff.Y << 8, puff.Z << 8) / projection);
+                    float size = MathF.Floor(puff.Size * host._camera.ScaleAt(puff.X << 8, puff.Y << 8, puff.Z << 8) / projection);
                     if (size <= 0) return;
                     var colour = Colour(puff.Colour.Red, puff.Colour.Green, puff.Colour.Blue);
                     var a = centre - new Vector2(size / 2, size / 2);
