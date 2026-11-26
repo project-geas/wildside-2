@@ -617,31 +617,278 @@ public sealed partial class FieldOverlay
         Slot72A = a; Slot72B = b; Slot72C = c; Slot72D = d;
     }
 
-    /// <summary>The overlay words C0166 fills (+0x00, +0x04, +0x08).</summary>
-    public int Slot72Word0, Slot72Word4, Slot72Word8;
+    /// <summary>One of slot 72's two signal blocks: the byte to write (+0x00), a frame counter (+0x04) and the period (+0x08).</summary>
+    public sealed class Slot72Signal
+    {
+        public int Value, Counter, Period;
+    }
+
+    /// <summary>Slot 72's signal blocks: 0 at 0x8014D748 (its task 1 writes byte +0 of the request block,
+    /// <see cref="FieldWorld.ServiceByte7C"/>) and 1 at 0x8014D7E0 (its task 15 writes byte +1,
+    /// <see cref="FieldWorld.ServiceByte7C1"/>).</summary>
+    public readonly Slot72Signal[] Slot72Signals = [new(), new()];
 
     /// <summary>
-    /// C0166(task, a, b, c) (slot 72, 10 sites): stops the task when it runs; otherwise, when a record is free, starts it
-    /// and stores a at +0x00, c at +0x04 and b at +0x08 (the scripts pass three or four arguments; a missing c is 0).
+    /// C0166(task, a, b, c) (slot 72, 10 sites; two copies of the routine, one per signal block): stops the task when it
+    /// runs; otherwise, when a record is free, starts it and stores a as the value, c as the counter and b as the period
+    /// of <see cref="Slot72Signals"/>[<paramref name="block"/>] (the scripts pass three or four arguments; a missing c is 0).
     /// </summary>
-    public void StartSlot72Task(int task, int a, int b, int c)
+    public void StartSlot72Task(int block, int task, int a, int b, int c)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
-        Slot72Word0 = a; Slot72Word4 = c; Slot72Word8 = b;
+        var signal = Slot72Signals[block];
+        signal.Value = a; signal.Counter = c; signal.Period = b;
     }
 
     /// <summary>
-    /// The handler of C0166's task (slot 72): on each frame where the counter (+0x04, starting at C0166's c) is 0 the
-    /// low byte of a (+0x00) is written to <see cref="FieldWorld.ServiceByte7C"/>; then the counter goes up by one and
-    /// wraps to 0 when it reaches b (+0x08). So the byte is written every b frames. The task runs until it is stopped.
+    /// Slot 72's signal handlers, tasks 1 and 15: on each frame where the block's counter is 0 its value's low byte is
+    /// written to the request block (<see cref="FieldWorld.ServiceByte7C"/> for task 1, byte +1,
+    /// <see cref="FieldWorld.ServiceByte7C1"/>, for task 15); then the counter goes up by one and wraps to 0 when it
+    /// reaches the period. The task runs until it is stopped. Established from the handlers' code (the user's allowed
+    /// last resort).
     /// </summary>
     [FieldTaskHandler("slot72.periodic_signal", 0xa74e6d338ad85b3bul)]
-    internal bool Slot72Handler(FieldWorld world, int record)
+    internal bool Slot72Handler(FieldWorld world, int record) => Signal(Slot72Signals[0], value => world.ServiceByte7C = value);
+
+    [FieldTaskHandler("slot72.periodic_signal_1", 0x888f108de6224a85ul)]
+    internal bool Slot72SecondSignal(FieldWorld world, int record) => Signal(Slot72Signals[1], value => world.ServiceByte7C1 = value);
+
+    private static bool Signal(Slot72Signal signal, Action<byte> write)
     {
-        if (Slot72Word4 == 0) world.ServiceByte7C = (byte)Slot72Word0;
-        Slot72Word4++;
-        if (Slot72Word8 == Slot72Word4) Slot72Word4 = 0;
+        if (signal.Counter == 0) write((byte)signal.Value);
+        signal.Counter++;
+        if (signal.Period == signal.Counter) signal.Counter = 0;
+        return true;
+    }
+
+    // ---- slot 72: the camera and actor 6 in Kalivos's hall ---------------------------------------------------------------
+
+    /// <summary>Ends a slot 72 task the way its handlers do: the record freed and var[0] cleared.</summary>
+    private bool EndSlot72Task(FieldWorld world, int record)
+    {
+        Tasks[record] = 0;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>Slot 72's task 3 (0x0d0d37e9b748f6e3): the camera's distance target falls by 32 while it is 513 or more; below that
+    /// the task ends with var[0] cleared. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.camera_in", 0x0d0d37e9b748f6e3ul)]
+    internal bool Slot72CameraIn(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        if (camera.DistanceTarget >= 513) { camera.DistanceTarget -= 32; if (camera.DistanceTarget >= 513) return true; }
+        return EndSlot72Task(world, record);
+    }
+
+    /// <summary>Slot 72's task 4 (0x069ac001d815d97a): the distance target falls by 8 while 301 or more, the pitch target rises
+    /// by 8 while below 384, and the yaw target by 48 while below 1536; once the yaw is there the task ends with var[0]
+    /// cleared. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.camera_swing", 0x069ac001d815d97aul)]
+    internal bool Slot72CameraSwing(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        if (camera.DistanceTarget >= 301) camera.DistanceTarget -= 8;
+        if (camera.PitchTarget < 384) camera.PitchTarget += 8;
+        if (camera.YawTarget < 1536) { camera.YawTarget += 48; if (camera.YawTarget < 1536) return true; }
+        return EndSlot72Task(world, record);
+    }
+
+    /// <summary>Slot 72's task 5 (0xd5de440d5746edf0): each frame the camera's focus target (not the applied focus) goes to
+    /// <see cref="Slot72A"/>'s position plus (<see cref="Slot72B"/>, <see cref="Slot72C"/>, <see cref="Slot72D"/>) map
+    /// units (<see cref="FieldWorld.FocusCamera"/> with flag 0x8000). The task runs on. Established from the handler's
+    /// code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.camera_follow", 0xd5de440d5746edf0ul)]
+    internal bool Slot72CameraFollow(FieldWorld world, int record)
+    {
+        world.FocusCamera(Slot72A, 0x8000, Slot72B, Slot72C, Slot72D);
+        return true;
+    }
+
+    /// <summary>Slot 72's task 6 (0x0a15f4b26fda71d9): actor 6 turns (model rotation y) by -128 while at 3073 or more; the yaw
+    /// target rises by 128 while below 3072, the pitch target by 16 while below 768, and the distance target falls by
+    /// 16 while 385 or more; once the actor's turn is below 3073 the task ends with var[0] cleared. Established from the
+    /// handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.turn_and_swing", 0x0a15f4b26fda71d9ul)]
+    internal bool Slot72TurnAndSwing(FieldWorld world, int record)
+    {
+        var actor = world.Actor(EventActor.WithId(6));
+        var camera = world.Camera;
+        if (actor.RotationY >= 3073) actor.RotationY -= 128;
+        if (camera.YawTarget < 3072) camera.YawTarget += 128;
+        if (camera.PitchTarget < 768) camera.PitchTarget += 16;
+        if (camera.DistanceTarget >= 385) camera.DistanceTarget -= 16;
+        return actor.RotationY >= 3073 || EndSlot72Task(world, record);
+    }
+
+    /// <summary>Slot 72's three trailing points (8 bytes at 0x8014D7C8, map units) and the objects drawn at them (36
+    /// bytes at 0x8014D758: resource 404, colour bytes +0x1D..+0x1F), and the actor they trail (0x8014D7EC). Their
+    /// launcher (0x80148CD8) is reached by no script, so nothing fills them.</summary>
+    public readonly short[,] Slot72TrailPoints = new short[3, 3];
+    public int Slot72TrailActor;
+    public const int Slot72TrailResource = 404;
+
+    /// <summary>Slot 72's task 7 (0x4a41b8e7421a00a4): point i (i 0..2) moves toward the trailed actor's position (map units, rounded
+    /// toward zero) by the difference / (4 + 4i), rounded away from zero; then its object is drawn
+    /// (<see cref="TaskObject"/>) with red 192 - 64i, green -92 - 109i and blue 255 - 85i (bytes). The task runs on.
+    /// Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.trail", 0x4a41b8e7421a00a4ul)]
+    internal bool Slot72Trail(FieldWorld world, int record)
+    {
+        var at = world.Actor(EventActor.WithId(Slot72TrailActor)).Position;
+        int[] target = [at.X / 256, at.Y / 256, at.Z / 256];
+        for (int i = 0; i < 3; i++)
+        {
+            int step = 4 + 4 * i;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                int difference = target[axis] - Slot72TrailPoints[i, axis];
+                Slot72TrailPoints[i, axis] += (short)(difference > 0 ? (difference - 1 + step) / step : (difference + 1 - step) / step);
+            }
+            Draws.Add(new TaskObject(Slot72TrailResource, Slot72TrailPoints[i, 0], Slot72TrailPoints[i, 1], Slot72TrailPoints[i, 2],
+                new ScreenColor((byte)(-64 - 64 * i), (byte)(-92 - 656 * i / 6), (byte)(-1 - 85 * i))));
+        }
+        return true;
+    }
+
+    /// <summary>Slot 72's task 8 (0x222446bd2c369a36): the yaw target rises by 48 while below 2560; once there the task ends with
+    /// var[0] cleared. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.yaw_up", 0x222446bd2c369a36ul)]
+    internal bool Slot72YawUp(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        if (camera.YawTarget < 2560) { camera.YawTarget += 48; if (camera.YawTarget < 2560) return true; }
+        return EndSlot72Task(world, record);
+    }
+
+    /// <summary>Slot 72's tasks 9 (0xf6f526b8f688016f) and 11 (0x0d32feaec97bfc6e): actor 6 turns by -16 (task 9, down to 2048) or -8 (task 11,
+    /// down to 1024) while at the limit + 1 or more; then the task ends with var[0] cleared. Established from the
+    /// handlers' code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.turn_fast", 0xf6f526b8f688016ful)]
+    internal bool Slot72TurnFast(FieldWorld world, int record) => TurnSlot72Actor(world, record, 16, 2048);
+
+    [FieldTaskHandler("slot72.turn_slow", 0x0d32feaec97bfc6eul)]
+    internal bool Slot72TurnSlow(FieldWorld world, int record) => TurnSlot72Actor(world, record, 8, 1024);
+
+    private bool TurnSlot72Actor(FieldWorld world, int record, int step, int limit)
+    {
+        var actor = world.Actor(EventActor.WithId(6));
+        if (actor.RotationY > limit) { actor.RotationY -= (short)step; if (actor.RotationY > limit) return true; }
+        return EndSlot72Task(world, record);
+    }
+
+    /// <summary>Slot 72's task 10 (0x525cf1dbb770e2e6): the distance target rises by 16 while below 512; once there the task ends
+    /// with var[0] cleared. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot72.camera_out", 0x525cf1dbb770e2e6ul)]
+    internal bool Slot72CameraOut(FieldWorld world, int record)
+    {
+        var camera = world.Camera;
+        if (camera.DistanceTarget < 512) { camera.DistanceTarget += 16; if (camera.DistanceTarget < 512) return true; }
+        return EndSlot72Task(world, record);
+    }
+
+    /// <summary>
+    /// Slot 72's task 12 (0xddd256f887f773c1), drips over <see cref="Slot34Entries"/> (the twelve entries its launcher, C0330,
+    /// clears: x, y, z in map units, the state, and the age as a word). Each frame the first free entry (state 0) takes a
+    /// new drip 128 over the camera's focus target (field mode bit 2; otherwise the low halfwords of
+    /// <see cref="FieldCamera.Point14"/>) at x and z ± 256 (r % 512 − 256, two draws), drawn again until the place is in
+    /// the hall's open ground (<see cref="Slot72DripGround"/>), in state 1. Every drip in use: state 1 falls by 12 until
+    /// its y is within 32 over 0 (then state 2); from state 2 the state counts up and at 10 the drip is gone; the age
+    /// counts up. Drawn at its projected point with size s = (1024 − camera distance) / 128: falling, one s × s sprite;
+    /// splashing, two halves s/2 wide moved apart and up by the state; their texels (8 × 8, or two 4 × 8 halves) cycle
+    /// through six cells of the slot's table at 0x80147C28 by the age, on texture page 0x2D with colour table 0x7A00,
+    /// grey 128 (<see cref="TaskAnchoredSprites"/>). The task runs on. The game's random generator is not reproduced
+    /// (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot72.drips", 0xddd256f887f773c1ul)]
+    internal bool Slot72Drips(FieldWorld world, int record)
+    {
+        var image = (RunningSlot ?? throw new InvalidOperationException("slot 72's drips run outside a slot")).Image.Span;
+        var cells = image.Slice((int)(Slot72DripCells - EventSlot.Base), 12);
+        var camera = world.Camera;
+        bool focus = (world.FieldMode & 2) != 0;
+        int cx = focus ? camera.FocusTarget.X / 256 : (ushort)camera.Point14.X;
+        int cy = focus ? camera.FocusTarget.Y / 256 : (ushort)camera.Point14.Y;
+        int cz = focus ? camera.FocusTarget.Z / 256 : (ushort)camera.Point14.Z;
+        for (int i = 0; i < 12; i++)
+        {
+            if (Slot34Entries[i, 3] != 0) continue;
+            int x = 0, z = 0;
+            while (!Slot72DripGround(x, z))
+            {
+                x = cx - 256 + world.NextRandom(32768) % 512;
+                z = cz - 256 + world.NextRandom(32768) % 512;
+            }
+            Slot34Entries[i, 0] = (short)x; Slot34Entries[i, 1] = (short)(cy - 128); Slot34Entries[i, 2] = (short)z;
+            Slot34Entries[i, 3] = 1; Slot34Entries[i, 4] = 0; Slot34Entries[i, 5] = 0;
+            break;
+        }
+        int size = (1024 - camera.DistanceTarget) / 128, half = size / 2;
+        for (int i = 0; i < 12; i++)
+        {
+            int state = Slot34Entries[i, 3];
+            if (state == 0) continue;
+            if (state == 1)
+            {
+                Slot34Entries[i, 1] += 12;
+                if ((ushort)Slot34Entries[i, 1] > 0xFFE0) Slot34Entries[i, 3] = 2;
+            }
+            if (Slot34Entries[i, 3] >= 2) Slot34Entries[i, 3]++;
+            if (Slot34Entries[i, 3] >= 10) Slot34Entries[i, 3] = 0;
+            int age = (ushort)Slot34Entries[i, 4] | Slot34Entries[i, 5] << 16;
+            age++;
+            Slot34Entries[i, 4] = (short)age; Slot34Entries[i, 5] = (short)(age >> 16);
+            int cell = age % 6;
+            byte u = cells[2 * cell], v = cells[2 * cell + 1];
+            int now = Slot34Entries[i, 3];
+            OverlayQuad Sprite(int x0, int y0, int width, byte u0, byte u1) => new(
+                new((short)x0, (short)y0, u0, v, 128, 128, 128), new((short)(x0 + width), (short)y0, u1, v, 128, 128, 128),
+                new((short)x0, (short)(y0 + size), u0, (byte)(v + 8), 128, 128, 128), new((short)(x0 + width), (short)(y0 + size), u1, (byte)(v + 8), 128, 128, 128),
+                0x2D, 0x7A00, false);
+            OverlayQuad[] quads = now < 2
+                ? [Sprite(-half, -half, size, u, (byte)(u + 8))]
+                : [Sprite(-half - now, -half - now, half, u, (byte)(u + 4)), Sprite(-half + now, -half - now, half, (byte)(u + 4), (byte)(u + 8))];
+            Draws.Add(new TaskAnchoredSprites(Slot34Entries[i, 0], Slot34Entries[i, 1], Slot34Entries[i, 2], quads));
+        }
+        return true;
+    }
+
+    /// <summary>The six texel cells of slot 72's drips (12 bytes at this address of the slot image, read at run time).</summary>
+    public const uint Slot72DripCells = 0x80147C28;
+
+    /// <summary>Where slot 72's drips may start (map units): x 672..1056 with z 1216..1344; x 544..672 with z 192..1344;
+    /// or x 32..1568 with z 64..192.</summary>
+    public static bool Slot72DripGround(int x, int z)
+    {
+        bool strip = x is >= 32 and <= 1568 && z is >= 64 and < 193;
+        if (x is >= 672 and <= 1056 && z >= 1216) return z < 1345 || strip;
+        if (x is >= 544 and <= 672 && z >= 192) return z < 1345 || strip;
+        return strip;
+    }
+
+    /// <summary>
+    /// Slot 72's task 16 (0x62e48896cba31641): a 12 × 12 grid of 9-unit floor tiles centred on actor 6 (corners from its position
+    /// − 56 map units), each a textured quad (<see cref="TaskTexturedFieldQuad"/>) grey 64 with texels 8 × 7 from
+    /// (80 + 8 × column, 160 + 8 × row) on texture page 0x4D with colour table 0x7A08. The task runs on. Established from
+    /// the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot72.floor_grid", 0x62e48896cba31641ul)]
+    internal bool Slot72FloorGrid(FieldWorld world, int record)
+    {
+        var at = world.Actor(EventActor.WithId(6)).Position;
+        int ax = at.X / 256, ay = at.Y / 256, az = at.Z / 256;
+        var grey = new ScreenColor(64, 64, 64);
+        for (int tile = 0; tile < 144; tile++)
+        {
+            int column = tile % 12, row = tile / 12;
+            short x = (short)(ax + 9 * column - 56), z = (short)(az + 9 * row - 56), y = (short)ay;
+            byte u = (byte)(8 * column + 80), v = (byte)(8 * row - 96);
+            Draws.Add(new TaskTexturedFieldQuad(
+                new(new(x, y, z), u, v), new(new(x, y, (short)(z + 9)), (byte)(u + 8), v),
+                new(new((short)(x + 9), y, z), u, (byte)(v + 7)), new(new((short)(x + 9), y, (short)(z + 9)), (byte)(u + 8), (byte)(v + 7)),
+                grey, 0x4D, 0x7A08));
+        }
         return true;
     }
 
