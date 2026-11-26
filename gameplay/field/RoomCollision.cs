@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace Wol.Games.Wild2.Field;
@@ -75,6 +76,19 @@ public sealed class RoomCollision
         }
     }
 
+    /// <summary>A solid box standing in the room (whole field units): an object the leader can stand on and walk into.
+    /// It spans x ± <paramref name="HalfX"/>, z ± <paramref name="HalfZ"/>, from its base <paramref name="Base"/> up to
+    /// <paramref name="Top"/> (negative up).</summary>
+    public readonly record struct Solid(int X, int Z, int HalfX, int HalfZ, int Base, int Top);
+
+    private Solid[] _solids = [];
+
+    /// <summary>The room's solid objects now (the field sets them each frame from its shown objects).</summary>
+    public IReadOnlyList<Solid> Solids => _solids;
+
+    /// <summary>Sets the room's solid objects (<see cref="Solids"/>).</summary>
+    public void SetSolids(IEnumerable<Solid> solids) => _solids = solids.ToArray();
+
     /// <summary>
     /// The height (y, whole field units, negative up) of the highest collidable face under (x, z) that is not wholly more
     /// than <paramref name="reach"/> above <paramref name="y"/>, or null when there is none (a wall, or off the room).
@@ -95,6 +109,13 @@ public sealed class RoomCollision
     {
         attribute = 0; tilt = 0;
         int? best = null;
+        // A solid object: its top is ground when within reach; a body that rises out of reach where the point stands is a wall.
+        foreach (var solid in _solids)
+        {
+            if (Math.Abs(x - solid.X) >= solid.HalfX || Math.Abs(z - solid.Z) >= solid.HalfZ) continue;
+            if (solid.Top >= y - reach) { if (best is not int known || solid.Top < known) best = solid.Top; }
+            else if (solid.Base > y - reach) return null;
+        }
         int column = Cell(x), row = Cell(z);
         int nextColumn = Near(x), nextRow = Near(z);
         for (int dr = 0; dr < 2; dr++)

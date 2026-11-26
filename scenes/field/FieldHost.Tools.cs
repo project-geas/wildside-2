@@ -134,6 +134,30 @@ public partial class FieldHost
         World.FieldBlock78Word00 = 0; World.FieldBlock78Word04 = 0; World.FieldBlock78Word06 = 0;
     }
 
+    /// <summary>
+    /// The shown objects as solids of the room's collision (<see cref="RoomCollision.SetSolids"/>): each object actor
+    /// whose record shows a model, its box (<see cref="ObjectBox"/>) from its base up. The leader stands on them and
+    /// walks into them: Lilka starts the Millennium Puzzle on block 55 (top -304), as the footage shows her on a block.
+    /// The executable's actor box handling in its ground query was not read; this is inferred from the data and footage.
+    /// </summary>
+    private void UpdateSolids()
+    {
+        if (_room.Room?.Collision is not { } collision || Slot == null) return;
+        var solids = new System.Collections.Generic.List<RoomCollision.Solid>();
+        foreach (var actor in World.Actors)
+        {
+            if (ReferenceEquals(actor, World.Leader) || actor.Id >= Slot.Records.Length || actor.Word1E == 0) continue;
+            var record = Slot.Records[actor.Id];
+            if ((record.Kind & 0x80) == 0 || record.HideFlag >= 0 && World.Flags[record.HideFlag] != 0) continue;
+            int model = record.StateFlag >= 0 && World.Flags[record.StateFlag] != 0 ? record.AltModel : record.Model;
+            if (model < 0) continue;
+            var (half, height) = ObjectBox(actor, record);
+            int baseY = actor.Position.Y >> 8;
+            solids.Add(new RoomCollision.Solid(actor.Position.X >> 8, actor.Position.Z >> 8, half, half, baseY, baseY - height));
+        }
+        collision.SetSolids(solids);
+    }
+
     /// <summary>The shot's head and the trail behind it (see the remarks), as glowing puffs.</summary>
     private void DrawShot()
     {
