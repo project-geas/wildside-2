@@ -10,23 +10,7 @@ namespace Wol.Games.Wild2.Events;
 public sealed partial class EventCompiler
 {
     /// <summary>
-    /// Where each slot that calls the rest routine keeps the routine's rest table (100 bytes: five rows of twenty).
-    /// Every slot links its own copy of the table, at its own place; these offsets were read from each routine's
-    /// address constants (the user's allowed last resort) and each was checked to hold the same 100 bytes. The table
-    /// itself is read from the installed slot, never committed.
-    /// </summary>
-    private static int? RestTable(int slot) => slot switch
-    {
-        1 => 0xC978, 3 => 0x121FC, 4 => 0x14158, 6 => 0x150DC, 7 => 0x1450C, 8 => 0x13DA0, 9 => 0x14128,
-        10 => 0x148B4, 11 => 0x14788, 12 => 0x10218, 13 => 0xB898, 15 => 0xF0EC, 16 => 0x12710, 17 => 0x14A20,
-        18 => 0xB844, 20 => 0xC2D0, 23 => 0xC0C8, 25 => 0xC0BC, 27 => 0x116E4, 62 => 0xA528, 74 => 0xAB64,
-        113 => 0x95F4,
-        _ => null,
-    };
-
-    /// <summary>
-    /// <c>party_rest()</c>: every one of the six character records rests (<see cref="FieldCharacter.Rest"/>), in record
-    /// order, one draw of the random generator each. Established from the routine's code (the user's allowed last
+    /// <c>party_rest()</c>: the party rests (<see cref="FieldWorld.RestParty"/>). Established from the routine's code (the user's allowed last
     /// resort); script context: after "It's important to carry out your mission" the Health Official in the Withered
     /// Ruins (slot 23 +0x2AD9, +0x390F) calls it and the screen flashes, and slot 1 +0x3C32 calls it after the inn has
     /// taken its fee ("You don't seem to have enough money" is the other branch).
@@ -34,13 +18,10 @@ public sealed partial class EventCompiler
     [EventNative("party.rest", 0x64371667591e67ca)]
     private void PartyRest(EventNativeCall call)
     {
-        if (RestTable(Slot.Index) is not { } at)
+        if (FieldWorld.RestTable(Slot.Index) is null)
             throw Fail(EventFault.BadOperand, $"slot {Slot.Index} calls the rest routine but its rest table is not known");
-        var table = Slot.Image.Slice(at, FieldCharacter.RestRows * FieldCharacter.RestColumns);
-        NativeEffect(call, 0, (world, _) =>
-        {
-            foreach (var character in world.Characters) character.Rest(table.Span, world.NextRandom(0x8000));
-        });
+        var slot = Slot;
+        NativeEffect(call, 0, (world, _) => world.RestParty(slot));
     }
 
     /// <summary>

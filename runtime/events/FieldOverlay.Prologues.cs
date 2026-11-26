@@ -701,4 +701,62 @@ public sealed partial class FieldOverlay
         if (Slot23DiamondLevel > 4096) Slot23DiamondLevel = 4096;
         return true;
     }
+
+    /// <summary>Slot 23's heal flash: its direction (0x80152940; 0 opens) and progress (0x80152942, 0..4096).</summary>
+    public short Slot23HealDirection, Slot23HealProgress;
+
+    /// <summary>
+    /// Slot 23's heal flash launcher (0x801508F0; task, direction), which no reached script calls: a running task
+    /// stops; otherwise, when a record is free, it starts with the direction, progress 0 (opening) or 4096 (closing),
+    /// and overlay bit 1 set. Established from the routine's code (the user's allowed last resort).
+    /// </summary>
+    public void StartSlot23Heal(int task, int direction)
+    {
+        if (FindTask((short)task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot23HealDirection = (short)direction;
+        Slot23HealProgress = (short)(direction == 0 ? 0 : 4096);
+        SetBit(1);
+    }
+
+    /// <summary>
+    /// Slot 23's heal flash, task 20 (0xae2d16f0ab1f6f8c): an elliptical iris (half as high as wide) around the picture's centre
+    /// (160, 112). The progress p is kept within 0..4096; the radius is r = p × 15 / 128 (480 at 4096) and the ring's
+    /// inside max(0, min(4096, r - 64)). Each of 32 segments of 128ths of a turn is a gouraud quad from black at the
+    /// inside to white at r, subtracted from the picture (draw mode 0xE1000240), and an opaque black quad from r out to
+    /// 480 whose outer corners are kept to the picture; a point at angle a and radius q is (160 + q cos a,
+    /// 112 - q sin a / 2). Then, opening (direction 0), p grows by 48, and at 4096 instead the task ends, overlay bit 1
+    /// clears and the party rests (<see cref="FieldWorld.RestParty"/>); closing, p falls by 48 and does so at 0.
+    /// Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot23.heal_flash", 0xae2d16f0ab1f6f8cul)]
+    internal bool Slot23HealFlash(FieldWorld world, int record)
+    {
+        Slot23HealProgress = (short)Math.Clamp((int)Slot23HealProgress, 0, 4096);
+        int radius = Slot23HealProgress * 15 >> 7, inside = Math.Clamp(radius - 64, 0, 4096);
+        var black = new ScreenColor(0, 0, 0);
+        var white = new ScreenColor(255, 255, 255);
+        static ScreenVertex At(int angle, int q, ScreenColor colour, bool clamp)
+        {
+            int x = (160 * 4096 + Cosine(angle) * q) >> 12;
+            int y = (112 * 4096 - Sine(angle) * q / 2) >> 12;
+            if (clamp) { x = Math.Clamp(x, 0, 320); y = Math.Clamp(y, 0, 224); }
+            return new ScreenVertex((short)x, (short)y, colour);
+        }
+        for (int k = 0; k < 32; k++)
+        {
+            int a0 = k * 128, a1 = (k + 1) * 128;
+            Draws.Add(new ScreenColourQuad(At(a0, inside, black, false), At(a1, inside, black, false), At(a0, radius, white, false), At(a1, radius, white, false), ScreenBlend.Subtract));
+            Draws.Add(new ScreenColourQuad(At(a0, radius, black, false), At(a1, radius, black, false), At(a0, 480, black, true), At(a1, 480, black, true), null));
+        }
+        bool opening = Slot23HealDirection == 0;
+        if (Slot23HealProgress != (opening ? 4096 : 0))
+        {
+            Slot23HealProgress += (short)(opening ? 48 : -48);
+            return true;
+        }
+        ClearBit(1);
+        world.RestParty(RunningSlot ?? throw new InvalidOperationException("the heal flash runs outside RunTasks"));
+        return false;
+    }
 }
