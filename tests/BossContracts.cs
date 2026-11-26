@@ -25,6 +25,14 @@ namespace Wol.Games.Wild2.Tests;
 /// </summary>
 public partial class BossContracts : Node
 {
+    /// <summary>
+    /// The Millennium Puzzle (slot 25) from Lilka's control to switch 68, worked out from the room data and the
+    /// footage: the south branch (fields 85, 87, 86, 89, 90, 92; switch 66), the west (94, 95, 98, 97, 99; switch 67)
+    /// and the east (101, 104 with its floor switches pressed 3, 2, 1 and 3 times, 106; switch 68). T: walk to a record
+    /// and talk; P x:z: walk to a point; S: shoot a record; Z: stand for that many frames.
+    /// </summary>
+    private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68";
+
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
     private const long FrameLimit = 60L * 900;
 
@@ -71,13 +79,23 @@ public partial class BossContracts : Node
                 var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), parts2[0]);
                 var room = content.StageMap.Room(parts2[1]);
                 // The room's ground heights (the highest face, objects aside) on a 16-unit grid around the markers.
+                // --fine=x:z: the ground from --level on a 4-unit grid 32 units around (x, z).
+                if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--fine=", StringComparison.Ordinal)) is { } fine && room.Collision is { } fineCollision)
+                {
+                    var c = fine["--fine=".Length..].Split(':').Select(int.Parse).ToArray();
+                    int fineLevel = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--level=", StringComparison.Ordinal)) is { } fl ? int.Parse(fl["--level=".Length..]) : -1000;
+                    for (int fz = c[1] + 32; fz >= c[1] - 32; fz -= 4)
+                        GD.Print($"FINE z {fz,4}: " + string.Join(" ", Enumerable.Range(0, 17).Select(k => fineCollision.Ground(c[0] - 32 + 4 * k, fineLevel, fz, RoomCollision.MoveReach, out _, out _, objects: false) is int h ? $"{-h,3}" : "  .")));
+                }
+                // --level=y: the ground as the movement sees it from height y (whole units, negative up), else the top.
+                int level = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--level=", StringComparison.Ordinal)) is { } lv ? int.Parse(lv["--level=".Length..]) : -1000;
                 if (room.Collision is { } heights && room.Markers.Count > 0)
                 {
-                    int x0 = room.Markers.Min(m => (int)m.X) / 16 * 16 - 32, x1 = room.Markers.Max(m => (int)m.X) + 32;
+                    int x0 = room.Markers.Min(m => (int)m.X) / 16 * 16 - 96, x1 = room.Markers.Max(m => (int)m.X) + 96;
                     int z0 = room.Markers.Min(m => (int)m.Z) / 16 * 16 - 32, z1 = room.Markers.Max(m => (int)m.Z) + 32;
                     GD.Print($"HEIGHTS x from {x0} by 16 to {x1}");
                     for (int gz = z1 / 16 * 16; gz >= z0; gz -= 16)
-                        GD.Print($"HEIGHTS z {gz,4}: " + string.Join(" ", Enumerable.Range(0, (x1 - x0) / 16 + 1).Select(k => heights.Ground(x0 + 16 * k, -1000, gz, 2000, out _, out _, objects: false) is int h ? $"{-h,3}" : "  .")));
+                        GD.Print($"HEIGHTS z {gz,4}: " + string.Join(" ", Enumerable.Range(0, (x1 - x0) / 16 + 1).Select(k => heights.Ground(x0 + 16 * k, level, gz, level == -1000 ? 2000 : RoomCollision.MoveReach, out _, out _, objects: false) is int h ? $"{-h,3}" : "  .")));
                 }
                 foreach (var m in room.Markers.Where(m => m.Record >= 0 && m.Record < slot.Records.Length))
                 {
@@ -131,13 +149,17 @@ public partial class BossContracts : Node
             int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
             // --route=T2,T8,S66,...: in turn, walk to record n's actor and talk to it (T), or shoot it from where the
             // leader stands (S); a step is done once its talk starts an event or its shot strikes.
-            var route = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--route=", StringComparison.Ordinal))?["--route=".Length..]
+            string? routeSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--route=", StringComparison.Ordinal))?["--route=".Length..];
+            if (routeSpec == "lilka-puzzle") routeSpec = LilkaPuzzleRoute;
+            var route = routeSpec?
                 .Split(',').Select(step => step[0] == 'P'
                     ? (Kind: 'P', Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
                     : (Kind: step[0], Record: int.Parse(step[1..]))).ToList();
             int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1;
-            long struckAt = -1;
+            long struckAt = -1, waitFrom = -1;
             int hitsAtStep = 0;
+            bool precise = false;
+            int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
@@ -224,20 +246,23 @@ public partial class BossContracts : Node
                     {
                         'T' => !host.HasControl && host.LastTalk?.Record == record,
                         'P' => host.HasControl && !host.Movement.InAir && Math.Abs((here.X >> 8) - record / 65536) <= 6 && Math.Abs((here.Z >> 8) - record % 65536) <= 6,
+                        // Z: stand still for that many frames (slot 25's floor switches count how long the leader stands).
+                        'Z' => (waitFrom < 0 ? (waitFrom = host.Frames) < 0 : false) || host.Frames - waitFrom >= record,
                         // A strike is done once its event has run: control lost and back, or 60 frames without one.
                         _ => host.ToolHits > hitsAtStep && host.LastToolHit == record && (struckAt < 0 ? (struckAt = host.Frames) < 0 : !host.HasControl ? (lostAfterStrike = true) && false : lostAfterStrike || host.Frames - struckAt >= 60),
                     };
                     if (done)
                     {
                         GD.Print($"BOSS_ROUTE: step {routeAt + 1} {kind}{record} done at frame {host.Frames} in field {scene.Room.Room?.Index}");
-                        if (trace) GD.Print($"BOSS_OBJECTS: flag30 {host.World.Flags[30]} flag963 {host.World.Flags[963]} var11 {host.World.Variables[11]}; {string.Join(" ", host.World.Actors.Where(a => a.Id > 0).Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; solids {string.Join(" ", scene.Room.Room?.Collision?.Solids.Select(b => $"({b.X},{b.Z} {b.Base}..{b.Top})") ?? [])}");
-                        routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits;
+                        if (trace) GD.Print($"BOSS_OBJECTS: presses {string.Join(",", host.World.Overlay.Slot25Bytes)} flag69 {host.World.Flags[69]} flag30 {host.World.Flags[30]} flag963 {host.World.Flags[963]} var11 {host.World.Variables[11]}; {string.Join(" ", host.World.Actors.Where(a => a.Id > 0).Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) f{a.Flags:X}"))}; solids {string.Join(" ", scene.Room.Room?.Collision?.Solids.Select(b => $"({b.X},{b.Z} {b.Base}..{b.Top})") ?? [])}");
+                        routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits; waitFrom = -1;
                         if (routeAt == route.Count) { battlesAtRouteEnd = battles; GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}"); }
                     }
                 }
                 if (host.HasControl && route != null && routeAt < route.Count)
                 {
                     var (kind, record) = route[routeAt];
+                    if (kind == 'Z') { host.PadOverride = FieldPad.None; continue; }
                     int tx, ty, tz;
                     if (kind == 'P') { tx = record / 65536; tz = record % 65536; ty = host.World.Leader.Position.Y >> 8; }
                     else
@@ -262,7 +287,7 @@ public partial class BossContracts : Node
                     }
                     if (path == null)
                     {
-                        path = FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)tx, (short)ty, (short)tz, -1), kind == 'P' ? -1 : record, null, kind == 'P' ? 16 : 32, jumps: true);
+                        path = FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)tx, (short)ty, (short)tz, -1), kind == 'P' ? -1 : record, null, kind == 'P' ? 16 : 40, jumps: true);
                         GD.Print($"BOSS_PATH: field {scene.Room.Room?.Index} to record {record}: {string.Join(" ", path.Select(p => $"({p.X},{p.Z})"))}");
                     }
                     // Follow the waypoints in turn: the nearest of the next few is where the leader is; aim at the one after
@@ -274,7 +299,13 @@ public partial class BossContracts : Node
                     int last = kind == 'P' ? path.Count - 1 : Math.Max(0, path.Count - 2);
                     if (pathAt > last) pathAt = last;
                     // At a waypoint, steer along the segment to the next (the planner's exact eighth of a turn); else to it.
-                    if (Distance(path[pathAt]) <= 4) reachedAt = pathAt;
+                    // No progress for 24 frames: move on to the next waypoint (an object's box can stand between the
+                    // leader and the one it is heading for).
+                    if (lx == stallX && lz == stallZ) { if (++stalled >= 24 && pathAt < path.Count - 1) { pathAt++; reachedAt = -1; precise = false; stalled = 0; } }
+                    else { stallX = lx; stallZ = lz; stalled = 0; }
+                    // Stopped by a wall off a waypoint: go back to it and reach it within a unit before setting off again.
+                    if (host.Movement.Blocked == LeaderBlock.Wall && reachedAt == pathAt) { reachedAt = -1; precise = true; }
+                    if (Distance(path[pathAt]) <= (precise ? 1 : 4)) { reachedAt = pathAt; precise = false; }
                     bool along = reachedAt == pathAt && pathAt < last;
                     var aim = along ? path[pathAt + 1] : path[pathAt];
                     var from = along ? path[pathAt] : (lx, lz);
