@@ -1009,4 +1009,66 @@ public sealed partial class FieldOverlay
         Slot24FlightCount++;
         return true;
     }
+
+    /// <summary>Slot 24's hop: the actor (0x80153B28), its start and end points in map units (0x80153B20, 0x80153B18), its
+    /// progress (0x80153D50, 0..4096), speed (0x80153D54) and height (0x80153F58), which the slot's launcher at 0x8014CABC
+    /// (task, actor, start, end, speed, height) sets; no reached script calls it.</summary>
+    public int Slot24HopActor, Slot24HopProgress, Slot24HopSpeed, Slot24HopHeight;
+    public short Slot24HopFromX, Slot24HopFromY, Slot24HopFromZ, Slot24HopToX, Slot24HopToY, Slot24HopToZ;
+
+    /// <summary>
+    /// Slot 24's task 12 (0xe1484fcc04c9165d): the hop's actor stands at the start and end points mixed by the progress t (each
+    /// axis (start × (4096 - t) + end × t) / 4096 map units), raised by sin(t / 2) × height / 16 (24.8); the progress then
+    /// grows by cos(t / 8) × speed / 4096 (eased), and once it reaches 4095 var[0] clears and the task ends. Established
+    /// from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.hop", 0xe1484fcc04c9165dul)]
+    internal bool Slot24Hop(FieldWorld world, int record)
+    {
+        var actor = world.Actor(Slot24HopActor);
+        int t = Slot24HopProgress, keep = 4096 - t;
+        int Mix(int from, int to) => (from * keep + to * t) / 4096 << 8;
+        actor.Position.Set(Mix(Slot24HopFromX, Slot24HopToX), Mix(Slot24HopFromY, Slot24HopToY), Mix(Slot24HopFromZ, Slot24HopToZ));
+        actor.Position.Y -= Sine(t / 2) * Slot24HopHeight >> 4;
+        Slot24HopProgress += Cosine(Slot24HopProgress / 8) * Slot24HopSpeed >> 12;
+        if (Slot24HopProgress < 4095) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>Slot 24's second flight counter (0x801534D4, 0 in the slot), which only <see cref="Slot24Fling"/> uses.</summary>
+    public int Slot24FlingCount;
+
+    /// <summary>
+    /// Slot 24's task 23 (0x15a817407b02b14f): actors 73 and 74 lose their box sizes and are flung: for counts 0..5, 73 moves
+    /// 18 units and 74 14 along x and both tip by 170 about x; at count 6 both drop 4 units and take the rotations
+    /// (1024, 0, 256) and (1024, 0, 32); for counts 6..47, on frames whose <see cref="FieldWorld.HandlerPhase"/> is not
+    /// 0, both blink (<see cref="FieldActor.Word1E"/> toggles); from count 49 the task ends and both are gone. The
+    /// count grows each frame. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.fling", 0x15a817407b02b14ful)]
+    internal bool Slot24Fling(FieldWorld world, int record)
+    {
+        var first = world.Actor(73);
+        var second = world.Actor(74);
+        first.BoxSizeX = first.BoxSizeY = first.BoxSizeZ = 0;
+        second.BoxSizeX = second.BoxSizeY = second.BoxSizeZ = 0;
+        int count = Slot24FlingCount;
+        if (count < 6)
+        {
+            first.Position.X += 4608; second.Position.X += 3584;
+            first.RotationX += 170; second.RotationX += 170;
+        }
+        if (count == 6)
+        {
+            first.Position.Y -= 1024; second.Position.Y -= 1024;
+            first.RotationX = 1024; first.RotationY = 0; first.RotationZ = 256;
+            second.RotationX = 1024; second.RotationY = 0; second.RotationZ = 32;
+        }
+        if ((uint)(count - 6) < 42 && world.HandlerPhase != 0) { first.Word1E ^= 1; second.Word1E ^= 1; }
+        bool running = true;
+        if (count >= 49) { running = false; first.Word1E = 0; second.Word1E = 0; }
+        Slot24FlingCount = count + 1;
+        return running;
+    }
 }
