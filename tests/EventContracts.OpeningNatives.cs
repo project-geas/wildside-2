@@ -5,6 +5,7 @@ using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Installation;
 
 namespace Wol.Games.Wild2.Tests;
 
@@ -86,6 +87,30 @@ public partial class EventContracts
         // The behaviours are registered under their names.
         Expect(EventCompiler.NativeName(0x64371667591e67ca) == "party.rest" && EventCompiler.NativeName(0xca32e7023c7efac1) == "actor.place_at"
             && EventCompiler.NativeName(0xf677fdba99af527a) == "actor.place_at", "the opening natives are bound by fingerprint");
+    }
+
+    /// <summary>The slots of the three prologues' first areas: Ashley 70 and 23, Brad 24, Lilka 1 and 25.</summary>
+    private static readonly int[] FirstAreaSlots = [70, 23, 24, 1, 25];
+
+    /// <summary>
+    /// The first-area gate: in <see cref="FirstAreaSlots"/> every native call site is bound and every entry of the task
+    /// handler table has a behaviour, so the prologues cannot reach an unbound routine.
+    /// </summary>
+    private static void FirstAreaGate(RetailInstallation installation, IReadOnlyCollection<EventNativeSite> unresolved)
+    {
+        var missing = new List<string>();
+        foreach (int index in FirstAreaSlots)
+        {
+            foreach (var site in unresolved.Where(site => site.Slot == index).DistinctBy(site => site.Address))
+                missing.Add($"slot {index} native at 0x{site.Address:X8}");
+            var slot = EventSlot.Read(installation, index);
+            var handlers = slot.TaskHandlers;
+            for (int i = 0; i < handlers.Length; i++)
+                if (handlers[i] != 0 && (slot.NativeFingerprint(handlers[i]) is not { } fingerprint || FieldOverlay.TaskHandlerName(fingerprint) == null))
+                    missing.Add($"slot {index} task {i + 1} handler at 0x{handlers[i]:X8}");
+        }
+        if (missing.Count != 0) throw new InvalidOperationException("first-area routines without a behaviour: " + string.Join(", ", missing));
+        GD.Print($"FIRST_AREA_GATE_OK: slots {string.Join(" ", FirstAreaSlots)} have every native and task handler bound");
     }
 
     /// <summary>Prints, per opening slot, the native call sites resolved and the routines still unresolved.</summary>

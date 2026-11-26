@@ -1214,20 +1214,21 @@ public sealed partial class FieldOverlay
 
     // ---- sparkle effect (0xd095bd6e8ff01af3) ------------------------------------------------------------------------
 
-    /// <summary>One of the sixteen 8-byte sparkle entries (+0x0C): a halfword cleared on start, an angle 0..4095, a bit and a size 32..35.</summary>
+    /// <summary>One of the sixteen 8-byte rays (+0x0C): its progress (0..4096), its angle 0..4095, whether it turns
+    /// up the angle (else down) and its turn per frame (32..35).</summary>
     public sealed class Sparkle
     {
-        public short Word0, Angle, Bit, Size;
+        public short Progress, Angle, TurnsUp, Turn;
     }
 
     /// <summary>
-    /// The sparkle effect's block (overlay globals): the mode the script passes (+0x00), two halfwords cleared on start
-    /// (+0x02, +0x04), the colour (+0x08..+0x0A, one byte each), the sixteen <see cref="Sparkle"/>s and 32 angles
-    /// (words +0x90.., 0..4095).
+    /// The sparkle effect's block (overlay globals): the actor the script names (+0x00), the ring's level (+0x02,
+    /// 0..4096), a clock (+0x04, which grows by 192 and is not read), the colour (+0x08..+0x0A, one byte each), the
+    /// sixteen <see cref="Sparkle"/> rays and the ring's 32 wobble angles (words +0x90.., 0..4095 on start).
     /// </summary>
     public sealed class SparkleEffect
     {
-        public short Mode, Word2, Word4;
+        public short Actor, RingLevel, Clock;
         public byte Red, Green, Blue;
         public readonly Sparkle[] Sparkles = new Sparkle[16];
         public readonly int[] Angles = new int[32];
@@ -1238,27 +1239,77 @@ public sealed partial class FieldOverlay
     public readonly SparkleEffect Sparkles = new();
 
     /// <summary>
-    /// sparkle_effect(task, mode, r, g, b) (slots 7, 55 and 70, 10 sites; for example (3, 9, 255, 0, 0) and (16, 1, 128,
-    /// 128, 128)): stops the task when it runs. Otherwise, when a record is free, starts it, stores the mode and colour,
-    /// clears +0x02 and +0x04, and draws each sparkle's angle (r mod 4096), bit (r mod 2) and size (32 + r mod 4) in that
-    /// order, then the 32 angles (r mod 4096), from <see cref="FieldWorld.NextRandom"/> (the retail generator's sequence is
+    /// sparkle_effect(task, actor, r, g, b) (slots 7, 55 and 70, 10 sites; for example (3, 9, 255, 0, 0) and (16, 1, 128,
+    /// 128, 128)): stops the task when it runs. Otherwise, when a record is free, starts it, stores the actor and colour,
+    /// clears the ring's level and the clock, and gives each ray progress 0, an angle (r mod 4096), a direction (r mod 2)
+    /// and a turn (32 + r mod 4) in that order, then the 32 angles (r mod 4096), from <see cref="FieldWorld.NextRandom"/> (the retail generator's sequence is
     /// not reproduced).
     /// </summary>
-    public void StartSparkles(FieldWorld world, int task, int mode, int red, int green, int blue)
+    public void StartSparkles(FieldWorld world, int task, int actor, int red, int green, int blue)
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
         var effect = Sparkles;
-        effect.Mode = (short)mode; effect.Word2 = 0; effect.Word4 = 0;
+        effect.Actor = (short)actor; effect.RingLevel = 0; effect.Clock = 0;
         effect.Red = (byte)red; effect.Green = (byte)green; effect.Blue = (byte)blue;
         foreach (var sparkle in effect.Sparkles)
         {
-            sparkle.Word0 = 0;
+            sparkle.Progress = 0;
             sparkle.Angle = (short)world.NextRandom(4096);
-            sparkle.Bit = (short)world.NextRandom(2);
-            sparkle.Size = (short)(world.NextRandom(4) + 32);
+            sparkle.TurnsUp = (short)world.NextRandom(2);
+            sparkle.Turn = (short)(world.NextRandom(4) + 32);
         }
         for (int i = 0; i < effect.Angles.Length; i++) effect.Angles[i] = world.NextRandom(4096);
+    }
+
+    /// <summary>
+    /// Slot 70's task 16 (0x506e8f381a564851), the sparkle effect's starburst round its actor's projected point, in screen
+    /// pixels and blended by addition (<see cref="TaskAnchoredQuads"/>). Each ray's progress grows by 128 (kept to
+    /// 0..4096), with length L = progress / 16 and l = 3L / 4; it turns by its turn; it is a triangle from the centre
+    /// (white) to the points at l and angles ±32 (the colour), and a quad from those to the points at L (black). Then the
+    /// ring's level grows by 64 (kept to 0..4096), the clock by 192 and each wobble angle by 256; segment s of the ring
+    /// joins angles 128 s and 128 (s + 1), its outer radius R = (level × 3 / 128 × 4096 + 8 sin(wobble)) / 4096 and inner
+    /// R / 2 at each end: a quad from the centre (white) to the inner points (the colour), and one from the inner points
+    /// to the outer (black). The task runs on. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("effect.sparkles", 0x506e8f381a564851ul)]
+    internal bool SparklesHandler(FieldWorld world, int record)
+    {
+        var effect = Sparkles;
+        var at = world.Actor(EventActor.WithId(effect.Actor)).Position;
+        var white = new ScreenColor(255, 255, 255);
+        var colour = new ScreenColor(effect.Red, effect.Green, effect.Blue);
+        var black = new ScreenColor(0, 0, 0);
+        static ScreenVertex Point(int angle, int radius, ScreenColor colour) =>
+            new((short)(Cosine(angle) * radius >> 12), (short)(-(Sine(angle) * radius) >> 12), colour);
+        var quads = new List<ScreenColourQuad>(64);
+        var centre = new ScreenVertex(0, 0, white);
+        foreach (var ray in effect.Sparkles)
+        {
+            ray.Progress = (short)Math.Clamp(ray.Progress + 128, 0, 4096);
+            int length = ray.Progress >> 4, inner = length * 192 / 256;
+            ray.Angle = (short)(ray.TurnsUp != 0 ? ray.Angle + ray.Turn : ray.Angle - ray.Turn);
+            var a = Point(ray.Angle - 32, inner, colour);
+            var b = Point(ray.Angle + 32, inner, colour);
+            quads.Add(new ScreenColourQuad(centre, a, b, b, ScreenBlend.Add));
+            quads.Add(new ScreenColourQuad(a, b, Point(ray.Angle - 32, length, black), Point(ray.Angle + 32, length, black), ScreenBlend.Add));
+        }
+        effect.RingLevel = (short)Math.Clamp(effect.RingLevel + 64, 0, 4096);
+        effect.Clock += 192;
+        for (int i = 0; i < effect.Angles.Length; i++) effect.Angles[i] += 256;
+        int level = effect.RingLevel * 3 >> 7 << 12;
+        for (int segment = 0; segment < 32; segment++)
+        {
+            int outer = level + Sine(effect.Angles[segment]) * 8 >> 12;
+            int nextOuter = level + Sine(effect.Angles[(segment + 1) % 32]) * 8 >> 12;
+            int from = segment * 128, to = (segment + 1) * 128;
+            var a = Point(from, outer / 2, colour);
+            var b = Point(to, nextOuter / 2, colour);
+            quads.Add(new ScreenColourQuad(centre, a, centre, b, ScreenBlend.Add));
+            quads.Add(new ScreenColourQuad(a, Point(from, outer, black), b, Point(to, nextOuter, black), ScreenBlend.Add));
+        }
+        Draws.Add(new TaskAnchoredQuads(at.X / 256, at.Y / 256, at.Z / 256, [.. quads]));
+        return true;
     }
 
     // ---- slots 10 and 14: a random colour grid (C 0xf73f1413d176b797) ------------------------------------------------

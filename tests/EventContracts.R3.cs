@@ -77,7 +77,7 @@ public partial class EventContracts
         Expect(overlay.Tasks[1] == 13, "it starts again in the next record without a running test");
         world = R3World(); overlay = world.Overlay;
         overlay.StartSparkles(world, 3, 9, 255, 0, 0);
-        Expect(overlay.Tasks[0] == 3 && overlay.Sparkles is { Mode: 9, Red: 255, Green: 0 } && overlay.Sparkles.Sparkles.All(s => s.Size is >= 32 and < 36),
+        Expect(overlay.Tasks[0] == 3 && overlay.Sparkles is { Actor: 9, Red: 255, Green: 0 } && overlay.Sparkles.Sparkles.All(s => s.Turn is >= 32 and < 36),
             "the sparkle effect stores its colour and sizes 32..35");
         overlay.StartSparkles(world, 3, 9, 255, 0, 0);
         Expect(overlay.Tasks[0] == 0, "and toggles");

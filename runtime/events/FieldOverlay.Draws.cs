@@ -235,6 +235,13 @@ public readonly record struct ScreenVertex(short X, short Y, ScreenColor Colour)
 public sealed record ScreenColourQuad(ScreenVertex A, ScreenVertex B, ScreenVertex C, ScreenVertex D, ScreenBlend? Blend) : TaskDraw;
 
 /// <summary>
+/// Screen quads a task handler draws round a point of the field this frame: the point in script units, which the field
+/// scene projects with its camera, and the quads' corners in screen pixels relative to the projected point (they do not
+/// scale with depth). Slot 70's sparkle starburst draws its rays and ring this way.
+/// </summary>
+public sealed record TaskAnchoredQuads(int X, int Y, int Z, ScreenColourQuad[] Quads) : TaskDraw;
+
+/// <summary>
 /// An opaque gouraud quad (GP0 0x38) a handler links at the back of the ordering table (entry 1792), so the field is
 /// drawn over it: the picture's backdrop, corners in the GPU's order over the 320 × 224 picture. Slot 25's sky draws
 /// one.

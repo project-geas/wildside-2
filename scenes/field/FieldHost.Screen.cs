@@ -130,9 +130,9 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -233,6 +233,18 @@ public partial class FieldHost
                     var colour = Colour(dot.Colour.Red, dot.Colour.Green, dot.Colour.Blue);
                     Quad([a, a + new Vector2(1, 0), a + new Vector2(0, 1), a + new Vector2(1, 1)], [colour, colour, colour, colour], null,
                         (ushort)((int)dot.Blend << 5), 0, false, true);
+                    break;
+                }
+                case TaskAnchoredQuads anchored:
+                {
+                    if (host._camera.Project(anchored.X << 8, anchored.Y << 8, anchored.Z << 8) is not { } origin) return;
+                    foreach (var quad in anchored.Quads)
+                    {
+                        Vector2 At(ScreenVertex v) => origin + new Vector2(v.X, v.Y);
+                        Color Lit(ScreenVertex v) => Colour(v.Colour.Red, v.Colour.Green, v.Colour.Blue);
+                        Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)], null,
+                            (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null);
+                    }
                     break;
                 }
                 case TaskScreenDisc disc:
