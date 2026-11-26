@@ -365,30 +365,31 @@ public sealed partial class FieldOverlay
         return true;
     }
 
-    /// <summary>Slot 23's two counters of its ring object (0x80151134 and 0x80151138), which only <see cref="Slot23RingObject"/> uses.</summary>
-    public int Slot23RingWord, Slot23RingRadius;
+    /// <summary>The ring object's two counters (slot 23: 0x80151134 and 0x80151138; slot 25: 0x80151128 and 0x8015112C), which
+    /// only <see cref="RingObject"/> uses.</summary>
+    public int RingObjectWord, RingObjectRadius;
 
     /// <summary>
-    /// Slot 23's object handler 15 (0x3f94ad7fe8aca74a), run for an object of the actor table (<paramref name="record"/> is its
+    /// The ring object, an object handler (slot 23's handler 15; slot 25's handler 26, the same code over its own globals; 0x3f94ad7fe8aca74a) run for an object of the actor table (<paramref name="record"/> is its
     /// index): while the leader stands in contact with an actor of the object's id (<see cref="FieldWorld.LeaderWord20"/>,
     /// 1-based), its two counters rise by 2 and 3; every frame both fall by 1, then are kept to 20..40 and 0..16. They
     /// become the ring's <see cref="ActorRing.Word2E"/> and <see cref="ActorRing.Radius"/>. The object's model x and z
     /// scale take the low half of <see cref="RingCurtainGrowth"/> and its y scale 4096 more than the high half.
     /// Established from the handler's code (the user's allowed last resort).
     /// </summary>
-    [FieldTaskHandler("slot23.ring_object", 0x3f94ad7fe8aca74aul)]
-    internal bool Slot23RingObject(FieldWorld world, int record)
+    [FieldTaskHandler("ring_object", 0x3f94ad7fe8aca74aul)]
+    internal bool RingObject(FieldWorld world, int record)
     {
         var self = world.Actors[record];
         int touched = world.LeaderWord20;
         if (touched > 0 && touched <= world.Actors.Count && world.Actors[touched - 1].Id == self.Id)
         {
-            Slot23RingWord += 2; Slot23RingRadius += 3;
+            RingObjectWord += 2; RingObjectRadius += 3;
         }
-        Slot23RingWord = Math.Clamp(Slot23RingWord - 1, 20, 40);
-        Slot23RingRadius = Math.Clamp(Slot23RingRadius - 1, 0, 16);
-        Ring.Radius = Slot23RingRadius;
-        Ring.Word2E = (short)Slot23RingWord;
+        RingObjectWord = Math.Clamp(RingObjectWord - 1, 20, 40);
+        RingObjectRadius = Math.Clamp(RingObjectRadius - 1, 0, 16);
+        Ring.Radius = RingObjectRadius;
+        Ring.Word2E = (short)RingObjectWord;
         self.ScaleX = self.ScaleZ = (short)RingCurtainGrowth;
         self.ScaleY = (short)((RingCurtainGrowth >> 16) + 4096);
         return true;

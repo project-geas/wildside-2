@@ -28,17 +28,11 @@ public sealed partial class EventCompiler
     private void CameraYawSixteenth(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Camera.YawTarget / 256);
 
     /// <summary>
-    /// <c>cam_set_auxiliary(x, y, z, flags)</c>: the camera's second target vector (<see cref="FieldCamera.AuxiliaryTarget"/>)
-    /// becomes (x, y, z) as given, not shifted, and its applied copy too unless <c>flags</c> has
-    /// <see cref="FieldCamera.TargetOnly"/>. Script context: slot 25 +0x4B31 restores it from var[1..3], which
+    /// <c>cam_set_auxiliary(x, y, z, flags)</c>: see <see cref="FieldCamera.SetAuxiliary"/>. Script context: slot 25 +0x4B31 restores it from var[1..3], which
     /// <see cref="CameraToVariables"/> saved at +0x4A95; slot 24 +0x5B65 sets (256, -32, 256).
     /// </summary>
     [EventNative("camera.set_auxiliary", 0x2f8638a18a3d206e)]
-    private void CameraSetAuxiliary(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
-    {
-        world.Camera.AuxiliaryTarget.Set(a[0], a[1], a[2]);
-        if ((a[3] & FieldCamera.TargetOnly) == 0) world.Camera.AuxiliaryApplied.Set(a[0], a[1], a[2]);
-    });
+    private void CameraSetAuxiliary(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Camera.SetAuxiliary(a[0], a[1], a[2], a[3]));
 
     /// <summary>
     /// <c>cam_to_vars(base)</c>: var[base..base + 2] = the auxiliary target as stored, var[base + 3..base + 5] = the
