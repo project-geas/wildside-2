@@ -185,6 +185,14 @@ public partial class FieldActors : Node2D, IFieldActors
 
     public void ToggleMotionPause(FieldActor actor) => View(actor).Paused ^= true;
 
+    /// <summary>An actor without a running motion shows its last frame of one: its animation has ended (as
+    /// <see cref="MotionEnded"/> holds for it).</summary>
+    private static void Ended(FieldActor actor)
+    {
+        actor.AnimationByte22 = 1;
+        actor.AnimationByte21 = 0;
+    }
+
     /// <summary>True once the motion has reached its holding key or wrapped; a motion not resolved yet has not ended.</summary>
     public bool MotionEnded(FieldActor actor) =>
         !_views.TryGetValue(actor, out var view) || view.Motion == null || view.Clock is { } clock && (clock.Ended || clock.Loops > 0);
@@ -233,11 +241,22 @@ public partial class FieldActors : Node2D, IFieldActors
             : state.AirCounter < LeaderMovement.WindUpFrames ? LeaderCrouch
             : state.FallOut != 0 || state.AirHold || state.AirVelocity >= LeaderMovement.StraightFall ? LeaderFlail
             : LeaderLeap;
+        foreach (var actor in world.Actors)
+            if (!_views.ContainsKey(actor)) Ended(actor);
         foreach (var (actor, view) in _views)
         {
             if (view.Clock is { } running && !view.Paused) for (int step = 0; step < view.Steps; step++) running.Advance();
             Choose(actor, view, yaw);
             if (actor.MotionOffset is { } offset && view.Clock is { } offsetClock) { offsetClock.Offset(offset); actor.MotionOffset = null; }
+            // The actor's frame bytes follow the motion as the executable's actor update keeps them: +0x21 the key within
+            // the sequence, +0x22 the sequence's key count (the animation-end task waits for the last key).
+            if (view.Clock is { } shown)
+            {
+                var sequence = shown.Set.Sequences[shown.Sequence];
+                actor.AnimationByte22 = (byte)sequence.KeyCount;
+                actor.AnimationByte21 = (byte)(shown.Key - sequence.FirstKey);
+            }
+            else Ended(actor);
             var point = view.Clock != null && view.Shown ? camera.Project(actor.Position.X, actor.Position.Y, actor.Position.Z) : null;
             view.Sprite.Visible = point != null;
             if (point is not { } at || view.Clock is not { } clock) continue;
