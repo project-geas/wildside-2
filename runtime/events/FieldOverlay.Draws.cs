@@ -233,6 +233,14 @@ public sealed record ScreenColourQuad(ScreenVertex A, ScreenVertex B, ScreenVert
 public sealed record ScreenBackdrop(ScreenVertex A, ScreenVertex B, ScreenVertex C, ScreenVertex D) : TaskDraw;
 
 /// <summary>
+/// An opaque textured quad (GP0 0x2C) a handler links at the back of the ordering table, so the field is drawn over it:
+/// part of the picture's backdrop, corners in the GPU's order over the 320 × 224 picture with their texture
+/// coordinates, the texture page and colour table as the GPU's raw attributes, and the colour that modulates the texels
+/// (A's; 128 neutral). Slot 24's night sky draws four.
+/// </summary>
+public sealed record ScreenTexturedBackdrop(OverlayVertex A, OverlayVertex B, OverlayVertex C, OverlayVertex D, ushort TexturePage, ushort Clut) : TaskDraw;
+
+/// <summary>
 /// A colour-table edit a handler makes in video memory (it stores the rectangle, changes it and loads it back), applied
 /// by the field scene after the frame's tasks, before the frame is drawn. Slot 25's dissolve clears random colours so.
 /// </summary>
