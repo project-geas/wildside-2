@@ -7,7 +7,7 @@ namespace Wol.Games.Wild2.Field;
 /// The pad as the field reads it each game frame: <see cref="Direction"/> in sixteenths of a turn on the screen (0 up, 4
 /// right, 8 down, 12 left; −1 none), the dash button held, and Cross newly pressed.
 /// </summary>
-public readonly record struct FieldPad(int Direction, bool Dash, bool Confirm)
+public readonly record struct FieldPad(int Direction, bool Dash, bool Confirm, bool Tool = false)
 {
     public static readonly FieldPad None = new(-1, false, false);
 

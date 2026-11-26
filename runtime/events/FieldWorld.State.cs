@@ -57,9 +57,24 @@ public sealed partial class FieldWorld
 
     /// <summary>
     /// Halfwords +0x00 and +0x02 of the block the field state (G+0x818) points to at +0x78 (the block that holds
-    /// <see cref="FieldPending"/>). Slot 59's routine 0x01dc055435226586 tests them; who writes them is not established.
+    /// <see cref="FieldPending"/>): the leader's tool in use, +0x00 non-zero while it is used and +0x02 which tool
+    /// (the field code sets both when the tool button is pressed, 0x8004D564; the tool routines clear them). Slot 59's
+    /// routine 0x01dc055435226586 tests them.
     /// </summary>
     public short FieldBlock78Word00, FieldBlock78Word02;
+
+    /// <summary>
+    /// The wand family's shot (tools 6–8; the tool block's +0x22EC): its state (3 while it flies), the facing it was
+    /// fired in (16 directions), the frames since it was fired and its point (24.8 fixed point). Established from the
+    /// tool routines 0x80071DF4 (the launch) and 0x8006BFCC (the flight).
+    /// </summary>
+    public sealed class ToolShot
+    {
+        public int State, Facing, Frames;
+        public readonly FieldPoint Position = new();
+    }
+
+    public readonly ToolShot Shot = new();
 
     /// <summary>Slot 59's test (0x01dc055435226586, 16 sites): 1 when <see cref="FieldBlock78Word02"/> is 14 and <see cref="FieldBlock78Word00"/> is not 0, otherwise 0.</summary>
     public int FieldBlock78Is14() => FieldBlock78Word02 == 14 && FieldBlock78Word00 != 0 ? 1 : 0;
@@ -140,7 +155,9 @@ public sealed partial class FieldWorld
         Actor(actor).Word1E = 0;
     }
 
-    /// <summary>Halfwords +0x04, +0x06 and +0x0C of the field state's +0x78 block, which slot 24's routine clears with <see cref="FieldBlock78Word00"/> and +0x02.</summary>
+    /// <summary>Halfwords +0x04, +0x06 and +0x0C of the field state's +0x78 block, which slot 24's routine clears with
+    /// <see cref="FieldBlock78Word00"/> and +0x02. A tool's launch sets +0x04 and +0x06 to 1 (a tool is out); the tool
+    /// button does nothing while +0x04 is set.</summary>
     public short FieldBlock78Word04, FieldBlock78Word06, FieldBlock78Word0C;
 
     /// <summary>Slot 24's clear (0x89eaa117f95d502d; 1 site): halfwords +0x0C, +0x04, +0x06, +0x02 and +0x00 of the field state's +0x78 block become 0.</summary>

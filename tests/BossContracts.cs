@@ -20,7 +20,7 @@ namespace Wol.Games.Wild2.Tests;
 /// must be won, and the scripts must go on after it, until the player has control or the slot hands over. A fault, a
 /// lost battle or no battle at all fails the check. Arguments: <c>--install-root=</c>, <c>--start=</c>; <c>--walk=x:z</c>
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
-/// <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z</c> moves the leader to that field and place once the player first has control;
+/// <c>--shoot</c> fires the leader's tool toward the walk's point once within reach (every second); <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z</c> moves the leader to that field and place once the player first has control;
 /// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record.
 /// </summary>
 public partial class BossContracts : Node
@@ -64,6 +64,23 @@ public partial class BossContracts : Node
                 GetTree().Quit(0);
                 return;
             }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--records=", StringComparison.Ordinal)) is { } listing)
+            {
+                // --records=slot:field: the field's markers with their slot records (kind, model, flags, entry, area).
+                var parts2 = listing["--records=".Length..].Split(':').Select(int.Parse).ToArray();
+                var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), parts2[0]);
+                var room = content.StageMap.Room(parts2[1]);
+                foreach (var m in room.Markers.Where(m => m.Record >= 0 && m.Record < slot.Records.Length))
+                {
+                    var r = slot.Records[m.Record];
+                    string bounds = "";
+                    if (room.Models is { } models && r.Model >= 0 && r.Model < models.Count && models.Vertices(r.Model) is { Length: > 0 } vs)
+                        bounds = $" model bounds x {vs.Min(v => v.X)}..{vs.Max(v => v.X)} y {vs.Min(v => v.Y)}..{vs.Max(v => v.Y)} z {vs.Min(v => v.Z)}..{vs.Max(v => v.Z)}";
+                    GD.Print($"RECORD:{bounds} {m.Record} at ({m.X},{m.Y},{m.Z}) kind 0x{r.Kind:X2} model {r.Model} flags 0x{r.Flags:X4} entry {r.Entry} area 0x{r.Area:X4} state {r.StateFlag} hide {r.HideFlag} alt {r.AltModel} value {r.Value} trigger {r.Trigger}");
+                }
+                GetTree().Quit(0);
+                return;
+            }
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--banks=", StringComparison.Ordinal)) is { } banks)
             {
                 // --banks=f,f,...: each field's motion banks and their sequence counts.
@@ -97,7 +114,10 @@ public partial class BossContracts : Node
             var warp = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--warp=", StringComparison.Ordinal))?["--warp=".Length..].Split(':').Select(int.Parse).ToArray();
             (int X, int Z)? walk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } w
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
-            bool talk = OS.GetCmdlineUserArgs().Contains("--talk");
+            string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
+            bool captured = false;
+            bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot");
+            int? lastHit = null;
             int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
             List<(int X, int Z)>? path = null;
             int pathAt = 0;
@@ -143,6 +163,14 @@ public partial class BossContracts : Node
                     GetTree().Quit(0);
                     return;
                 }
+                if (host.HasControl && capture != null && !captured)
+                {
+                    captured = true;
+                    for (int settle = 0; settle < 4; settle++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    System.IO.Directory.CreateDirectory(capture);
+                    host.Picture().SavePng(System.IO.Path.Combine(capture, $"boss_control_field{scene.Room.Room?.Index}.png"));
+                    GD.Print($"BOSS_CAPTURE: field {scene.Room.Room?.Index} at frame {host.Frames}");
+                }
                 if (host.HasControl && warp != null && battles == 0)
                 {
                     GD.Print($"BOSS_WARP: control at frame {host.Frames} in field {scene.Room.Room?.Index}; to field {warp[0]} at ({warp[1]}, {warp[2]}, {warp[3]})");
@@ -168,7 +196,10 @@ public partial class BossContracts : Node
                     int direction = ((int)Math.Round(angle / 2) * 2 + 16) & 15;
                     bool near = Math.Abs(to.X - (at.X >> 8)) <= 40 && Math.Abs(to.Z - (at.Z >> 8)) <= 40 && (walkHeight is not int level || Math.Abs((at.Y >> 8) - level) <= 32);
                     // --talk: within reach, face the point and press Cross every other frame (a press, not a hold).
-                    host.PadOverride = talk && near ? new FieldPad(host.Frames % 4 < 2 ? direction : -1, false, host.Frames % 4 == 2) : new FieldPad(direction, false, false);
+                    host.PadOverride = shoot && near ? new FieldPad(host.Frames % 60 < 2 ? direction : -1, false, false, host.Frames % 60 is >= 30 and < 34)
+                        : talk && near ? new FieldPad(host.Frames % 4 < 2 ? direction : -1, false, host.Frames % 4 == 2) : new FieldPad(direction, false, false);
+                    if (shoot && near && host.Frames % 60 == 40) GD.Print($"BOSS_SHOT: frame {host.Frames} tool {host.World.FieldBlock78Word02} in use {host.World.FieldBlock78Word00} shot state {host.World.Shot.State} frames {host.World.Shot.Frames} facing {host.Movement.Facing}; tool {host.World.Characters[host.World.PartyLeaders[host.World.Scenario]].CurrentTool} leader {host.World.PartyLeaders[host.World.Scenario]} flag971 {host.World.Flags[971]} mode 0x{host.World.FieldMode:X} busy {host.World.FieldBlock78Word04}; last end {host.LastShotEnd}");
+                    if (host.LastToolHit is int struck && struck != lastHit) { lastHit = struck; GD.Print($"BOSS_TOOL_HIT: record {struck} at frame {host.Frames}"); }
                     continue;
                 }
                 host.PadOverride = FieldPad.None;

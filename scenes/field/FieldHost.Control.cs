@@ -63,9 +63,10 @@ public partial class FieldHost
     public int? LastTouch { get; private set; }
 
     private readonly HashSet<int> _inside = new();
-    private bool _confirmHeld, _hadControl;
+    private bool _confirmHeld, _toolHeld, _hadControl;
 
-    /// <summary>The pad now: <see cref="PadOverride"/>, else the d-pad, Circle (dash) and Cross.</summary>
+    /// <summary>The pad now: <see cref="PadOverride"/>, else the d-pad, Circle (dash), Cross and Square (the tool; the
+    /// executable tests bit 0x40 of its pad word, whose button is not established).</summary>
     private FieldPad ReadPad()
     {
         if (PadOverride is { } pad) return pad;
@@ -74,7 +75,10 @@ public partial class FieldHost
         bool cross = Input.IsActionPressed("ps_cross");
         bool pressed = cross && !_confirmHeld;
         _confirmHeld = cross;
-        return new FieldPad(direction, Input.IsActionPressed("ps_circle"), pressed);
+        bool square = Input.IsActionPressed("ps_square");
+        bool tool = square && !_toolHeld;
+        _toolHeld = square;
+        return new FieldPad(direction, Input.IsActionPressed("ps_circle"), pressed, tool);
     }
 
     private bool ControlAllowed() =>
@@ -181,6 +185,7 @@ public partial class FieldHost
         if ((World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
         FallOutFrame();
         if (!HasControl || wasOops || Movement.Oops || Movement.InAir) return;
+        if (pad.Tool) UseTool();
         if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, FieldWorld.TalkFlag, actor, Slot.Records[talked]); return; }
         foreach (var (record, x, y, z) in Areas(EventTrigger.Touch))
         {

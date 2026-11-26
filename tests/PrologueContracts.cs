@@ -72,7 +72,7 @@ public partial class PrologueContracts : Node
                     return $"{character} (slot {start.Slot}): fault at frame {host.Frames} in slot {host.Slot?.Index} after slots {string.Join(" ", slots)}: {host.Fault.Message}";
                 if (host.HasControl)
                 {
-                    GD.Print($"PROLOGUE_{character.ToString().ToUpperInvariant()}: control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, after slots {string.Join(" ", slots)}");
+                    GD.Print($"PROLOGUE_{character.ToString().ToUpperInvariant()}: control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, after slots {string.Join(" ", slots)}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing}");
                     return null;
                 }
                 if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { host.Messages.Press(Cross); awaiting = -1; } }

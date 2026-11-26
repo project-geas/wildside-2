@@ -218,7 +218,7 @@ public sealed partial class FieldWorld
     public void BeginNewGame(NewGameData data, CharacterGrowth growth, ItemStats items)
     {
         for (int c = 0; c < Characters.Length; c++)
-            Characters[c] = FieldCharacter.Begin(c, data.Levels[c], data.EquipmentOf(c), growth, items, () => NextRandom(0x8000));
+            Characters[c] = FieldCharacter.Begin(c, data.Levels[c], data.EquipmentOf(c), data.ToolsOf(c), growth, items, () => NextRandom(0x8000));
         data.PartyMembers.CopyTo(PartyMembers, 0);
         for (int i = 0; i < ItemCounts.Length && i < data.ItemCounts.Length; i++) ItemCounts[i] = data.ItemCounts[i];
         Gella = Math.Min(data.Gella, MaximumGella);
