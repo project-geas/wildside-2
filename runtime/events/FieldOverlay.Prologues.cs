@@ -1071,4 +1071,41 @@ public sealed partial class FieldOverlay
         Slot24FlingCount = count + 1;
         return running;
     }
+
+    /// <summary>
+    /// Slot 24's task 8 (0xbcd561a022f19663): actors 50 and 51 ride on actor 77: the vector (0, 64, 0) is turned by the rotation of
+    /// (sway X's rotation, 0, sway Z's rotation) (<see cref="Rotation"/>; the two sways' rotations lie either side of the
+    /// halfword the handler clears) with the GTE's MVMVA (products shifted right by 12), 4 is added to its x, and both
+    /// actors stand at actor 77's position plus that, in map units. The task runs on. Established from the handler's
+    /// code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.riders", 0xbcd561a022f19663ul)]
+    internal bool Slot24Riders(FieldWorld world, int record)
+    {
+        var mount = world.Actor(77).Position;
+        var m = Rotation(Slot24SwayX.Rotation, 0, Slot24SwayZ.Rotation);
+        int dx = (m[1] * 64 >> 12) + 4, dy = m[4] * 64 >> 12, dz = m[7] * 64 >> 12;
+        foreach (int id in (ReadOnlySpan<int>)[50, 51])
+            world.Actor(id).Position.Set(mount.X + (dx << 8), mount.Y + (dy << 8), mount.Z + (dz << 8));
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 24's task 25 (0xdd9397aa35cbc66c): the night sky behind the room: four <see cref="ScreenTexturedBackdrop"/>s, each the
+    /// whole 256 × 256 texture of page x 512 (8-bit, attribute 0xA8) with the colour table at (0, 483) (0x78C0) stretched
+    /// over 161 × 113 picture pixels at (0, 0), (160, 0), (0, 112) and (160, 112), in grey 192, linked at the back of
+    /// the ordering table (entry 2033). The task runs on. Established from the handler's code (the user's allowed last
+    /// resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.sky", 0xdd9397aa35cbc66cul)]
+    internal bool Slot24Sky(FieldWorld world, int record)
+    {
+        foreach (var (x, y) in (ReadOnlySpan<(short, short)>)[(0, 0), (160, 0), (0, 112), (160, 112)])
+        {
+            short right = (short)(x + 161), bottom = (short)(y + 113);
+            Draws.Add(new ScreenTexturedBackdrop(new(x, y, 0, 0, 192, 192, 192), new(right, y, 255, 0, 192, 192, 192),
+                new(x, bottom, 0, 255, 192, 192, 192), new(right, bottom, 255, 255, 192, 192, 192), 0xA8, 0x78C0));
+        }
+        return true;
+    }
 }
