@@ -58,6 +58,18 @@ public partial class FieldHost
     public event System.Action<int>? FieldLoaded;
 
     /// <summary>
+    /// Loads field <paramref name="field"/> of the running slot with the leader at (<paramref name="x"/>,
+    /// <paramref name="y"/>, <paramref name="z"/>) map units, as a 0x0D entry does but at once and without a script
+    /// waiting on it: for checks that start play in a room the story reaches later.
+    /// </summary>
+    public void Warp(int field, int x, int y, int z)
+    {
+        LoadField(new FieldEntry(null, field, new ActorCoordinate(ActorCoordinateKind.Value, x), new ActorCoordinate(ActorCoordinateKind.Value, y),
+            new ActorCoordinate(ActorCoordinateKind.Value, z), ActorFacing.Keep));
+        FieldLoaded?.Invoke(field);
+    }
+
+    /// <summary>
     /// 0x0D (see the remarks): a field on a shown screen darkens it first; otherwise the entry applies at once. The
     /// receipt completes once the field has loaded.
     /// </summary>
