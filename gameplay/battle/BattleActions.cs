@@ -4,8 +4,9 @@ using Wol.Games.Wild2.Installation;
 
 namespace Wol.Games.Wild2.Battle;
 
-/// <summary>One battle action's record: the formula that resolves it and its power (<see cref="BattleActions"/>).</summary>
-public readonly record struct BattleAction(int Id, int Formula, int Power);
+/// <summary>One battle action's record: the formula that resolves it, its power and its elements (+0x0D, a bit set: Flame 4,
+/// Freeze 0x20, the plain Attack none; <see cref="BattleElements"/>).</summary>
+public readonly record struct BattleAction(int Id, int Formula, int Power, int Elements = 0);
 
 /// <summary>
 /// The battle actions in the installed WILDARM2.EXE: records of <see cref="RecordSize"/> bytes at
@@ -42,7 +43,7 @@ public sealed class BattleActions
         {
             if (id < 0) throw new ArgumentOutOfRangeException(nameof(id), $"There is no battle action {id}.");
             var record = GameExecutable.At(_executable, TableAddress + (uint)(id * RecordSize), RecordSize);
-            return new BattleAction(id, record[0x0B], record[0x0C]);
+            return new BattleAction(id, record[0x0B], record[0x0C], record[0x0D]);
         }
     }
 }

@@ -72,6 +72,17 @@ public partial class BattleContracts : Node
             Expect(kobold.Pieces.Count == 15 && pose.Nodes.Count(n => n.Piece >= 0) == 15 && pose.Nodes.Select(n => n.Piece).Where(p => p >= 0).Distinct().Count() == 15,
                 "the Kobold (unit 18) has 15 pieces, and its first motion shows each once");
             Expect(unparsed == 0, $"every motion decodes with its keys ({motions}, {unparsed} do not)");
+            // --dump-units=Name,Name: each unit of those names with its record's bytes (a reading aid; nothing is kept).
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--dump-units=", StringComparison.Ordinal)) is { } dump)
+            {
+                var names = dump["--dump-units=".Length..].Split(',');
+                var ids = new System.Collections.Generic.List<int>();
+                for (int id = 0; id < 400; id++)
+                {
+                    try { if (names.Contains(BattleUnit.Decode(content.Battle, id).Name)) ids.Add(id); } catch (Exception) { }
+                }
+                DumpUnits(content, string.Join(",", ids));
+            }
             Rules(content);
             GD.Print($"BATTLE_CONTRACTS_OK: {_checks} checks; {BattleStage.Count} stages, {primitives} primitives, {vertices} vertices, {uploads} uploads, every page and colour table uploaded; {units} units decode, {motions} motions decode with their keys; {clock.ElapsedMilliseconds} ms");
             GetTree().Quit(0);
@@ -148,6 +159,47 @@ public partial class BattleContracts : Node
         Expect(used.Any(e => e.Kind == BattleEventKind.Item && e.Damage == 70) && counts[0] == 9 && healer.Record.Hp <= 80 && healer.Record.Hp >= 73,
             $"using it restores Ashley to her 80 HP and spends one ({string.Join(", ", used.Select(e => $"{e.Kind} {e.Damage}"))}; {counts[0]} left)");
         Expect(won.EscapePercent() == 70, $"escape odds against an equal level: 70 % ({won.EscapePercent()})");
+
+        // Lilka's sorcery: a new game's spell list holds Flame, Freeze and Heal at 12, 12 and 5 FP (the footage's spell
+        // window); Flame is formula 36 (MGR less SOR × 3), Heal formula 39 (SOR × 5).
+        var spells = content.Spells;
+        var known = data.Spells.Where(n => n != 0xFF).Select(n => spells[n]).ToList();
+        Expect(string.Join(" ", known.Select(spell => $"{spell.Name}:{spell.FpCost / 10}")) == "Flame:12 Freeze:12 Heal:5" && known[0].OnEnemy && !known[2].OnEnemy,
+            $"a new game's spells are Flame, Freeze and Heal at 12, 12 and 5 FP ({string.Join(", ", known)})");
+        var gohmUnit = BattleUnit.Decode(content.Battle, 220);
+        int flameLow = int.MaxValue, flameHigh = 0, healLow = int.MaxValue, healHigh = 0;
+        for (int round = 0; round < 200; round++)
+        {
+            var caster = new Combatant { Side = BattleSide.Party, Record = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random),
+                Name = "Lilka", Unit = 2, Character = 2, Spells = known };
+            caster.Record.Fp = FieldCharacter.MaxFp;
+            var magic = new BattleState([caster], [gohmUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+            var events = new System.Collections.Generic.List<BattleEvent>();
+            magic.Cast(caster, known[0], magic.Enemies[0], Random, events);
+            int flame = events[0].Damage;
+            flameLow = Math.Min(flameLow, flame); flameHigh = Math.Max(flameHigh, flame);
+            caster.Record.Hp = 1;
+            events.Clear();
+            magic.Cast(caster, known[2], caster, Random, events);
+            healLow = Math.Min(healLow, events[0].Damage); healHigh = Math.Max(healHigh, events[0].Damage);
+            Expect(caster.Record.Fp == FieldCharacter.MaxFp - 170, $"Flame and Heal spend 12 and 5 FP ({caster.Record.Fp})");
+        }
+        var lilkaSor = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random).Stats[FieldCharacter.Sor].Current;
+        GD.Print($"BATTLE_SPELLS: Lilka's SOR {lilkaSor}; Flame on a Gohm (MGR {FieldCharacter.FromUnit(gohmUnit).Stats[FieldCharacter.Mgr].Current}) {flameLow}–{flameHigh}; Heal {healLow}–{healHigh}");
+        Expect(flameLow <= 18 && flameHigh >= 18, $"Flame's damage on a Gohm, which halves fire, spans the footage's 18 ({flameLow}–{flameHigh})");
+        var olivier = BattleUnit.Decode(content.Battle, 336);
+        Expect(olivier.Name == "Olivier" && olivier.Elements == new BattleElements(0x20, 0, 0, 0x04) && gohmUnit.Elements == new BattleElements(0x04, 0, 0, 0x20)
+            && new BattleElements(0x20, 0, 0, 0x04).Apply(-42, 0x04) == -126 && new BattleElements(0x04, 0, 0, 0x20).Apply(-35, 0x04) == -17,
+            $"elements: Olivier is weak to fire (Flame 42 × 3 = the footage's 126) and the Gohm halves it ({olivier.Elements}, {gohmUnit.Elements})");
+    }
+
+    internal static void DumpUnits(RetailContent content, string spec)
+    {
+        foreach (var id in spec.Split(',').Select(int.Parse))
+        {
+            var u = BattleUnit.Decode(content.Battle, id);
+            GD.Print($"UNIT {id} {u.Name} stats {string.Join(",", u.Stats)} hp {u.MaxHp} elements {u.Elements}");
+        }
     }
 
     private void Expect(bool condition, string what)

@@ -148,6 +148,9 @@ public partial class RetailContent : Node
     public CharacterGrowth Growth => _growth ??= CharacterGrowth.Read(Executable);
     /// <summary>The battle actions, read from the installed WILDARM2.EXE on first use.</summary>
     public Wol.Games.Wild2.Battle.BattleActions BattleActions => _battleActions ??= Wol.Games.Wild2.Battle.BattleActions.Read(Executable);
+    private Wol.Games.Wild2.Battle.BattleSpells? _spells;
+    /// <summary>The spells' names and skills (<see cref="Wol.Games.Wild2.Battle.BattleSpells"/>).</summary>
+    public Wol.Games.Wild2.Battle.BattleSpells Spells => _spells ??= Wol.Games.Wild2.Battle.BattleSpells.Read(Executable);
     /// <summary>What a new game starts with, decoded from the installed PC0.BIN on first use.</summary>
     public NewGameData NewGame => _newGame ??= NewGameData.Decode(System.IO.File.ReadAllBytes(DiscFile(NewGameData.File)));
 
