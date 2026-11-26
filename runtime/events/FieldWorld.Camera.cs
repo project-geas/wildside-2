@@ -106,6 +106,16 @@ public sealed partial class FieldCamera
     /// </summary>
     public void SetFocus(int x, int y, int z, int flags) => Focus(x << 8, y << 8, z << 8, flags);
 
+    /// <summary>
+    /// cam_set_auxiliary(x, y, z, flags): the second target vector (<see cref="AuxiliaryTarget"/>) becomes (x, y, z) as
+    /// given, not shifted, and its applied copy too unless <paramref name="flags"/> has <see cref="TargetOnly"/>.
+    /// </summary>
+    public void SetAuxiliary(int x, int y, int z, int flags)
+    {
+        AuxiliaryTarget.Set(x, y, z);
+        if ((flags & TargetOnly) == 0) AuxiliaryApplied.Set(x, y, z);
+    }
+
     /// <summary>Sets the focus target, and the applied focus unless <paramref name="flags"/> has <see cref="TargetOnly"/>, to a point already in field units.</summary>
     public void Focus(int x, int y, int z, int flags)
     {
@@ -137,6 +147,11 @@ public sealed partial class FieldWorld
 
 public sealed partial class FieldCamera
 {
-    /// <summary>+0xB7 (byte): slot 86's toggle clears it when it stops its task. Its meaning is not established.</summary>
+    /// <summary>+0xB4..+0xB6: a colour in the layout of a GPU primitive's colour bytes, which slot 25's palette flash sets
+    /// to white (with +0xB7 = 33, as the actors' shade takes it). How the camera uses it is not established.</summary>
+    public byte ShadeRed, ShadeGreen, ShadeBlue;
+
+    /// <summary>+0xB7 (byte): slot 86's toggle clears it when it stops its task; slot 25's palette flash sets it to 33
+    /// with the colour before it. Its meaning is not established.</summary>
     public byte ByteB7;
 }

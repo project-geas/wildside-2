@@ -1201,4 +1201,148 @@ public sealed partial class FieldOverlay
         }
         return true;
     }
+
+    /// <summary>
+    /// Slot 25's palette pulse launcher (0x64658cbe538065bd; two copies at 0x8014B4D0 and 0x8014C1C8, the same code over
+    /// the same globals; task): starts the task in the first free record (no check that it runs) with its counter
+    /// (record +0x04) 0, and keeps a copy of colour row 480 in memory for the pulse. The pulse writes that copy back over
+    /// the same colours every frame, so here it edits video memory in place (equivalent while nothing else writes them).
+    /// Established from the routine's code (the user's allowed last resort).
+    /// </summary>
+    public void StartSlot25Pulse(int task)
+    {
+        int record = StartTask(task);
+        if (record >= 0) RecordWords[record, 2] = 0;
+    }
+
+    /// <summary>
+    /// Slot 25's palette pulse, task 11 (0x2453d8ac7dbdbf7f), over colours 48..63 of row 480 and its counter (record +0x04): for
+    /// counts 0..30 they brighten (<see cref="ClutOperation.StepUp"/>); at count 31 actors 57 and 58 take a white shade
+    /// (model +0x04..+0x07: 255, 255, 255, 33); from 31 on they darken (<see cref="ClutOperation.StepDown"/>). The
+    /// counter then grows; at 64 the task ends. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.pulse", 0x2453d8ac7dbdbf7ful)]
+    internal bool Slot25Pulse(FieldWorld world, int record)
+    {
+        int count = RecordWords[record, 2];
+        if (count >= 64) return false;
+        if (count == 31)
+            foreach (int id in (ReadOnlySpan<int>)[57, 58])
+            {
+                var actor = world.Actor(id);
+                actor.ShadeRed = actor.ShadeGreen = actor.ShadeBlue = 255; actor.ShadeCode = 33;
+            }
+        Draws.Add(new TaskClutEdit(new ClutEdit(48, ClutEdit.FirstRow, 16, 1, count < 31 ? ClutOperation.StepUp : ClutOperation.StepDown)));
+        RecordWords[record, 2] = (short)(count + 1);
+        return true;
+    }
+
+    /// <summary>Slot 25's leader mark (0x80151554..58, map units) and camera copy (0x8015155A..5E: the auxiliary vector's
+    /// low halfwords), which task 14's launcher records.</summary>
+    public short Slot25MarkX, Slot25MarkY, Slot25MarkZ, Slot25CameraA, Slot25CameraB, Slot25CameraC;
+
+    /// <summary>
+    /// Slot 25's launcher of task 14 (0x98a6caffcbf98b08; task): a running task stops. Otherwise, when a record is free,
+    /// it starts with record +0x04 = 60 and +0x06 = 120, and records the leader's position in map units (rounded toward
+    /// zero) and the low halfwords of the camera's applied auxiliary vector (+0x94, +0x98, +0x9C). Established from the
+    /// routine's code (the user's allowed last resort).
+    /// </summary>
+    public void StartSlot25Mark(FieldWorld world, int task)
+    {
+        if (FindTask((short)task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record < 0) return;
+        var leader = world.Leader.Position;
+        Slot25MarkX = (short)(leader.X / 256); Slot25MarkY = (short)(leader.Y / 256); Slot25MarkZ = (short)(leader.Z / 256);
+        RecordWords[record, 2] = 60; RecordWords[record, 3] = 120;
+        var aux = world.Camera.AuxiliaryApplied;
+        Slot25CameraA = (short)aux.X; Slot25CameraB = (short)aux.Y; Slot25CameraC = (short)aux.Z;
+    }
+
+    /// <summary>
+    /// Slot 25's palette flash, task 15 (0x1ba7013f54e4f271), over all of colour row 480 and its counter (record +0x04): below
+    /// 64, on even counts the row brightens (<see cref="ClutOperation.StepUp"/>); at 64 the camera's shade colour
+    /// (<see cref="FieldCamera.ShadeRed"/>…) and the six actors whose ids the slot keeps at 0x80151040 (read from the
+    /// installed slot) take white (255, 255, 255, 33); from 64 on, on odd counts it darkens
+    /// (<see cref="ClutOperation.StepDown"/>). The counter then grows; at 128 the task clears var[0] and ends.
+    /// Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.flash", 0x1ba7013f54e4f271ul)]
+    internal bool Slot25FlashHandler(FieldWorld world, int record)
+    {
+        int count = RecordWords[record, 2];
+        if (count >= 128) { world.Variables[0] = 0; return false; }
+        if (count == 64)
+        {
+            var camera = world.Camera;
+            camera.ShadeRed = camera.ShadeGreen = camera.ShadeBlue = 255; camera.ByteB7 = 33;
+            var slot = RunningSlot ?? throw new InvalidOperationException("the flash runs outside RunTasks");
+            for (int i = 0; i < 6; i++)
+            {
+                var actor = world.Actor(System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(slot.Image.Span[(0x0C040 + 2 * i)..]));
+                actor.ShadeRed = actor.ShadeGreen = actor.ShadeBlue = 255; actor.ShadeCode = 33;
+            }
+        }
+        if (count < 64 && count % 2 == 0) Draws.Add(new TaskClutEdit(ClutEdit.Row(0, ClutOperation.StepUp)));
+        if (count >= 64 && count % 2 == 1) Draws.Add(new TaskClutEdit(ClutEdit.Row(0, ClutOperation.StepDown)));
+        RecordWords[record, 2] = (short)(count + 1);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 25's task 14 (0x86f6b5feed5e71da), a camera move over the marks its launcher took (<see cref="StartSlot25Mark"/>) and
+    /// its two counters a (record +0x04, from 60) and b (+0x06, from 120). With b at 0 it ends. While a is 0 or more,
+    /// the focus target moves from (592, -176, 832) toward the leader's mark by a / 60 (each axis
+    /// 592 + (mark - 592) × a / 60, and so on), and the auxiliary target becomes the recorded camera words with the second
+    /// lowered by 2 (kept); both target only (<see cref="FieldCamera.TargetOnly"/>). Below -31, while b is 0 or more, the
+    /// auxiliary target moves from (592, -320, 656) toward the recorded words by b / 120 and b falls by 1. Each frame a
+    /// falls by 1. Divisions round toward zero; values are kept as 16 bits. Established from the handler's code (the
+    /// user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.camera_mark", 0x86f6b5feed5e71daul)]
+    internal bool Slot25CameraMark(FieldWorld world, int record)
+    {
+        short a = RecordWords[record, 2], b = RecordWords[record, 3];
+        if (b == 0) return false;
+        static short Toward(int from, int to, int part, int whole) => (short)(from + (to - from) * part / whole);
+        var camera = world.Camera;
+        if (a >= 0)
+        {
+            camera.SetFocus(Toward(592, Slot25MarkX, a, 60), Toward(-176, Slot25MarkY, a, 60), Toward(832, Slot25MarkZ, a, 60), FieldCamera.TargetOnly);
+            Slot25CameraB -= 2;
+            camera.SetAuxiliary(Slot25CameraA, Slot25CameraB, Slot25CameraC, FieldCamera.TargetOnly);
+        }
+        else if (a < -31 && b >= 0)
+        {
+            camera.SetAuxiliary(Toward(592, Slot25CameraA, b, 120), Toward(-320, Slot25CameraB, b, 120), Toward(656, Slot25CameraC, b, 120), FieldCamera.TargetOnly);
+            RecordWords[record, 3] = (short)(b - 1);
+        }
+        RecordWords[record, 2] = (short)(a - 1);
+        return true;
+    }
+
+    /// <summary>Slot 25's orbit globals: an angle (0x80151980), a turn (0x80151984) and a length (0x80151988), which its
+    /// launcher at 0x8014CFD8 (no reached script calls it) sets from render points A and B as slot 24's angle task does.</summary>
+    public int Slot25OrbitAngle, Slot25OrbitTurn, Slot25OrbitLength;
+
+    /// <summary>
+    /// Slot 25's task 17 (0x4e099a57a9a8b576): render point A circles point B. The render block's mode bytes become
+    /// <see cref="FieldWorld.Render15136"/> = 2, +0x17E = 1, +0x17D = 0; with h = cos(angle) × length / 4096, point A is
+    /// (B.x + sin(turn) × h / 4096, B.y - sin(record +0x04) × length / 4096, B.z - cos(turn) × h / 4096). Once the turn
+    /// is 2048 the task clears var[0] and ends; otherwise the turn grows by 128 and the length falls by 4. Established
+    /// from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.orbit", 0x4e099a57a9a8b576ul)]
+    internal bool Slot25Orbit(FieldWorld world, int record)
+    {
+        world.Render15136 = 2; world.Render17E = 1; world.Render17D = 0;
+        world.RenderPointAY = (short)(world.RenderPointBY - (Sine(RecordWords[record, 2]) * Slot25OrbitLength >> 12));
+        int across = Cosine(Slot25OrbitAngle) * Slot25OrbitLength >> 12;
+        world.RenderPointAX = (short)(world.RenderPointBX + (Sine(Slot25OrbitTurn) * across >> 12));
+        world.RenderPointAZ = (short)(world.RenderPointBZ - (Cosine(Slot25OrbitTurn) * across >> 12));
+        if (Slot25OrbitTurn == 2048) { world.Variables[0] = 0; return false; }
+        Slot25OrbitTurn += 128;
+        Slot25OrbitLength -= 4;
+        return true;
+    }
 }

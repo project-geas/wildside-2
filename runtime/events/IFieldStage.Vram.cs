@@ -50,6 +50,10 @@ public enum ClutOperation : byte
     /// (task 8) fades so.
     /// </summary>
     BlendToHue,
+    /// <summary>Each 5-bit channel grows by 1 (at most 31) and bit 15 is cleared: slot 25's palette pulse while it brightens.</summary>
+    StepUp,
+    /// <summary>Each 5-bit channel falls by 1 (at least 0) and bit 15 is set: slot 25's palette pulse while it darkens.</summary>
+    StepDown,
 }
 
 /// <summary>
@@ -76,6 +80,8 @@ public readonly record struct ClutEdit(int X, int Y, int Width, int Height, Clut
         ClutOperation.ClearSemiTransparent => (ushort)(colour & 0x7FFF),
         ClutOperation.KeepSemiTransparent => (colour & 0x8000) != 0 ? (ushort)(colour & 0x7FFF) : (ushort)0,
         ClutOperation.Monotone => MonotoneOf(colour),
+        ClutOperation.StepUp => Step(colour, 1, 0),
+        ClutOperation.StepDown => Step(colour, -1, 0x8000),
         _ => throw new System.InvalidOperationException($"{Operation} does not change a colour by itself."),
     };
 
@@ -115,6 +121,12 @@ public readonly record struct ClutEdit(int X, int Y, int Width, int Height, Clut
             _ => (value, low, falling),
         };
         return (ushort)(red & 0x1F | (green & 0x1F) << 5 | (blue & 0x1F) << 10);
+    }
+
+    private static ushort Step(ushort colour, int by, int bit15)
+    {
+        int Channel(int shift) => System.Math.Clamp((colour >> shift & 0x1F) + by, 0, 31) << shift;
+        return (ushort)(bit15 | Channel(0) | Channel(5) | Channel(10));
     }
 
     private static int Brightness(ushort colour) => (3 * (colour & 0x1F) + 6 * (colour >> 5 & 0x1F) + (colour >> 10 & 0x1F)) / 10;

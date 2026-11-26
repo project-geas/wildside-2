@@ -302,6 +302,16 @@ public sealed partial class EventCompiler
 
     private const int SepiaLine = 479, SepiaBackupLine = 448, SepiaLines = 17;
 
+    /// <summary>Slot 25's palette pulse launcher(task) (2 copies, tasks 11 and 15): see <see cref="FieldOverlay.StartSlot25Pulse"/>.
+    /// Code read as the user's allowed last resort.</summary>
+    [EventNative("slot25.pulse_start", 0x64658cbe538065bd)]
+    private void Slot25PulseStart(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot25Pulse(a[0]));
+
+    /// <summary>Slot 25's task 14 launcher(task) (1 site, task 14): see <see cref="FieldOverlay.StartSlot25Mark"/>. Code read
+    /// as the user's allowed last resort.</summary>
+    [EventNative("slot25.mark_start", 0x98a6caffcbf98b08)]
+    private void Slot25MarkStart(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot25Mark(world, a[0]));
+
     /// <summary>Slot 23's flash launcher(task, hue, saturation, speed, row, x, width) (1 site, (8, 30, 1000, 256, 2, 3, 1)):
     /// see <see cref="FieldOverlay.StartSlot23Flash"/>; the stage backs the run up. Code read as the user's allowed last
     /// resort.</summary>
