@@ -21,6 +21,34 @@ namespace Wol.Games.Wild2.Events;
 /// </remarks>
 public sealed partial class FieldWorld
 {
+    /// <summary>
+    /// Where each slot that calls the rest routine keeps the routine's rest table (100 bytes: five rows of twenty).
+    /// Every slot links its own copy of the table, at its own place; these offsets were read from each routine's
+    /// address constants (the user's allowed last resort) and each was checked to hold the same 100 bytes. The table
+    /// itself is read from the installed slot, never committed.
+    /// </summary>
+    public static int? RestTable(int slot) => slot switch
+    {
+        1 => 0xC978, 3 => 0x121FC, 4 => 0x14158, 6 => 0x150DC, 7 => 0x1450C, 8 => 0x13DA0, 9 => 0x14128,
+        10 => 0x148B4, 11 => 0x14788, 12 => 0x10218, 13 => 0xB898, 15 => 0xF0EC, 16 => 0x12710, 17 => 0x14A20,
+        18 => 0xB844, 20 => 0xC2D0, 23 => 0xC0C8, 25 => 0xC0BC, 27 => 0x116E4, 62 => 0xA528, 74 => 0xAB64,
+        113 => 0x95F4,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The rest routine (slot copies: the party_rest native and slot 23's heal flash): every one of the six character
+    /// records rests (<see cref="FieldCharacter.Rest"/>), in record order, one draw of the random generator each, over
+    /// the rest table <paramref name="slot"/> keeps (<see cref="RestTable"/>). Established from the routine's code (the
+    /// user's allowed last resort).
+    /// </summary>
+    public void RestParty(EventSlot slot)
+    {
+        if (RestTable(slot.Index) is not { } at) throw new InvalidOperationException($"slot {slot.Index} rests the party but its rest table is not known");
+        var table = slot.Image.Span.Slice(at, FieldCharacter.RestRows * FieldCharacter.RestColumns);
+        foreach (var character in Characters) character.Rest(table, NextRandom(0x8000));
+    }
+
     public const int Scenarios = 4;
     public const int PartySize = 6;
 
