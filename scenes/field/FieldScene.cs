@@ -3,6 +3,8 @@ using System;
 using System.Buffers.Binary;
 using System.Text;
 using System.Collections.Generic;
+using System.Linq;
+using Wol.Games.Wild2.Battle;
 using Godot;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
@@ -78,23 +80,52 @@ public partial class FieldScene : Control
     public Wol.Games.Wild2.Scenes.Battle.BattleScreen? Battle { get; private set; }
 
     /// <summary>
-    /// A battle stopped the field: the battle screen takes the screen with the current scenario's party (battle unit ids
-    /// 0–11 are the characters by number; the leader when the party is empty) against the formation's enemies, each
-    /// counted as often as the formation holds it. The field stays stopped behind it (battles go no further yet).
+    /// A battle stopped the field: the battle screen takes the screen with the current scenario's party (each member's
+    /// character record and name; battle unit ids 0–11 are the characters by number; the leader when the party is empty)
+    /// against the formation's enemies, each counted as often as the formation holds it. Only a random encounter can be
+    /// fled (whether a scripted battle's mode allows it is not established). When it is over (<see cref="EndBattle"/>)
+    /// the field goes on.
     /// </summary>
     private void OpenBattle(FieldBattle battle)
     {
         var world = Host.World;
-        var party = new List<int>();
+        var members = new List<int>();
         for (int i = 0; i < FieldWorld.PartySize; i++)
-            if (world.PartyMembers[world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) party.Add(member);
-        if (party.Count == 0) party.Add(world.PartyLeaders[world.Scenario]);
-        var enemies = new List<int>();
+            if (world.PartyMembers[world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) members.Add(member);
+        if (members.Count == 0) members.Add(world.PartyLeaders[world.Scenario]);
+        var party = members.Select(member => new Combatant
+        {
+            Side = BattleSide.Party, Record = world.Characters[member], Name = FieldWorld.NameText(world.CharacterNames[member]),
+            Unit = member, Character = member,
+        });
+        var enemies = new List<BattleUnit>();
         foreach (var (unit, count) in battle.Formation.Enemies)
-            for (int i = 0; i < count; i++) enemies.Add(unit);
+            for (int i = 0; i < count; i++) enemies.Add(BattleUnit.Decode(_content.Battle, unit));
+        var state = new BattleState(party, enemies, _content.BattleActions, _content.Executable, canFlee: battle.Random != null);
         Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle" };
         AddChild(Battle);
-        Battle.Begin(_content, battle.Stage, party, enemies);
+        Battle.Finished += EndBattle;
+        Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));
+    }
+
+    /// <summary>
+    /// The battle is over: a win adds its Gella (its EXP and levels are already in the records) and the field goes on
+    /// where it stopped, as it does after a flight; a defeat goes back to the title (the game-over screen is not built).
+    /// </summary>
+    private void EndBattle(BattleOutcome outcome)
+    {
+        if (Battle is null) return;
+        var world = Host.World;
+        if (outcome == BattleOutcome.Victory) world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);
+        GD.Print($"FIELD_BATTLE_OUTCOME: {outcome}; " + string.Join(", ", Battle.State.Party.Select(member => $"{member.Name} {member.Record.Hp}/{member.Record.MaxHp} HP, FP {member.Record.Fp / 10}, EXP {member.Record.Exp}, level {member.Record.Level + 1}")) + $"; {world.Gella} Gella");
+        Battle.QueueFree();
+        Battle = null;
+        if (outcome == BattleOutcome.Defeat)
+        {
+            _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene);
+            return;
+        }
+        Host.EndBattle();
     }
 
     public override void _UnhandledInput(InputEvent input)

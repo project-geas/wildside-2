@@ -17,9 +17,9 @@ namespace Wol.Games.Wild2.Scenes.Field;
 public sealed record FieldBattle(BattleRequest? Scripted, EncounterBattle? Random, int Field, int Stage, EnemyFormation Formation, string Description);
 
 /// <summary>
-/// Battles on the field: opcode 0x1E and the random encounters (<see cref="EncounterState"/>). There is no battle system
-/// yet, so a battle stops the field: <see cref="Battle"/> is set, the field no longer steps (as after a fault) and
-/// <c>FIELD_BATTLE</c> is printed with the slot, the offset, the field, the stage, the formation and its enemies.
+/// Battles on the field: opcode 0x1E and the random encounters (<see cref="EncounterState"/>). A battle stops the field
+/// while it is fought: <see cref="Battle"/> is set, the field no longer steps and <c>FIELD_BATTLE</c> is printed with the
+/// slot, the offset, the field, the stage, the formation and its enemies; <see cref="EndBattle"/> lets it go on.
 /// </summary>
 /// <remarks>
 /// <para><b>Random encounters.</b> Once a game frame, after the player's control: the leader's step under control (the
@@ -98,8 +98,21 @@ public partial class FieldHost
         Battle = battle;
         Movement.Stop();
         HasControl = false;
-        GD.Print($"FIELD_BATTLE: slot {Slot?.Index} frame {Frames}: {battle.Description}. No battle system yet: the field stops here.");
+        GD.Print($"FIELD_BATTLE: slot {Slot?.Index} frame {Frames}: {battle.Description}.");
         BattleStarted?.Invoke(battle);
+    }
+
+    /// <summary>
+    /// The battle is over and the field goes on where it stopped: a scripted battle's script carries on after its
+    /// opcode 0x1E, and after a random encounter the player has control again (the encounter state already counts
+    /// from the after-battle threshold).
+    /// </summary>
+    public void EndBattle()
+    {
+        if (Battle is null) return;
+        GD.Print($"FIELD_BATTLE_END: slot {Slot?.Index} frame {Frames}: {Battle.Description}.");
+        if (Battle.Random != null) World.Encounters.EndBattle();
+        Battle = null;
     }
 
     /// <summary>"formation n (level l): c × name (unit u), …".</summary>

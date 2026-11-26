@@ -154,7 +154,8 @@ public partial class FieldRouteContracts : Node
             }
             Expect(shown.Window.MemberName == "Ashley" && shown.Window.MaxHp > 0, $"the command window shows Ashley ({shown.Window.MemberName}, {shown.Window.MaxHp} HP)");
             GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}; the command window for {shown.Window.MemberName}");
-            GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13, its wake-up scene, the ledge, fields 14 and 13 again, and the first random battle (BATTLE_STOP)");
+            await Fight(scene, shown);
+            GD.Print($"ROUTE_CONTRACTS_OK: {_checks} checks; {Route.Length} room changes by the pad from field 7 along the footage's route (fields {string.Join(" ", Route.Select(step => step.Field))}), the fall into field 13, its wake-up scene, the ledge, fields 14 and 13 again, and the first random battle (BATTLE_STOP), fought to its end with the field going on");
             GetTree().Quit(0);
         }
         catch (Exception error)
@@ -675,6 +676,57 @@ public partial class FieldRouteContracts : Node
         Expect(Math.Abs(balloon.At.X - 148) <= 1 && Math.Abs(balloon.At.Y - 64) <= 1,
             $"the balloon covers the footage's place, columns 148..169 and lines 64..79 with the leader at the screen's centre ({balloon.At})");
         GD.Print($"BATTLE_STOP: {battle.Description} (field {room.Index}, after {walked / 2} game frames of walking and {encounters.Checks - checks} more checks; the \"!\" {shown} frames at 60 Hz; footage: field after field 13's upper way out, a red \"!\" at 528.9 s, one Kobold)");
+    }
+
+    /// <summary>
+    /// Fights the battle on <paramref name="shown"/> as a player would: Fight on the first enemy each turn, the cross
+    /// on each result line. The battle must be won; its lines are the executable's ("Got n EXP", "Acquired n Gella")
+    /// with the rewards' numbers; the Gella and EXP reach the world; and the field goes on with the player in control.
+    /// </summary>
+    private async System.Threading.Tasks.Task Fight(FieldScene scene, Wol.Games.Wild2.Scenes.Battle.BattleScreen shown)
+    {
+        var host = scene.Host;
+        var world = host.World;
+        int gella = world.Gella, exp = world.Characters[0].Exp, rounds = 0;
+        var lines = new System.Collections.Generic.List<string>();
+        Wol.Games.Wild2.Battle.BattleOutcome? outcome = null;
+        shown.Finished += result => outcome = result;
+        var state = shown.State;
+        bool targetSaved = false, hitSaved = false, resultSaved = false;
+        async System.Threading.Tasks.Task Capture(string name)
+        {
+            if (_capture.Length == 0) return;
+            for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var picture = shown.GetViewport().GetTexture().GetImage();
+            picture.Convert(Image.Format.Rgba8);
+            picture.SavePng(System.IO.Path.Combine(_capture, $"route_battle_{name}.png"));
+        }
+        for (int frame = 0; frame < 60 * 300 && outcome == null; frame++)
+        {
+            if (shown.AwaitingCommand)
+            {
+                if (shown.Overlay.TargetName == null) rounds++;
+                else if (!targetSaved) { targetSaved = true; await Capture("target"); }
+                shown.Confirm();
+            }
+            else if (shown.AwaitingResult)
+            {
+                if (!resultSaved) { resultSaved = true; await Capture("result"); }
+                lines.Add(shown.Overlay.MessageText ?? ""); shown.Confirm();
+            }
+            else if (shown.Overlay.Numbers > 0 && !hitSaved) { hitSaved = true; await Capture("hit"); }
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        Expect(outcome == Wol.Games.Wild2.Battle.BattleOutcome.Victory, $"the first battle is won ({outcome?.ToString() ?? "not over"} after {rounds} commands)");
+        var rewards = state.Rewards;
+        Expect(lines.Count >= 2 && lines[0] == $"Got {rewards.Exp} EXP" && lines[1] == $"Acquired {rewards.Gella} Gella",
+            $"the result lines are the executable's with the rewards ({string.Join(" | ", lines)})");
+        Expect(world.Gella == gella + rewards.Gella && world.Characters[0].Exp == exp + rewards.Exp,
+            $"the Gella and EXP reach the world ({world.Gella}, {world.Characters[0].Exp})");
+        Expect(scene.Battle == null && host.Battle == null, "the battle screen closes and the field is no longer stopped");
+        for (int frame = 0; frame < 240 && !host.HasControl; frame++) { host.Frame(); scene.Driver.Advance(); }
+        Expect(host.HasControl && host.Fault == null, "the field goes on with the player in control");
+        GD.Print($"ROUTE_FIGHT: won in {rounds} rounds; {string.Join(" | ", lines)}; Ashley {world.Characters[0].Hp}/{world.Characters[0].MaxHp} HP, FP {world.Characters[0].Fp / 10}, EXP {world.Characters[0].Exp}; {world.Gella} Gella");
     }
 
     /// <summary>What one room change took, in game frames, and the facing the leader walked out with.</summary>

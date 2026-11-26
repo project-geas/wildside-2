@@ -20,8 +20,8 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// runner, horn, vest, arrows), icon k in colour table 82 + k: of SY0's 208 tables those five, in that order, match the
 /// footage's icons best. The labels are the battle's number page (<see cref="BattleSystemArt"/>).</para>
 /// <para><b>Not established.</b> The icon boxes' colours, the text colours (yellow digits, green labels and slash) and
-/// the bar are measured on the footage; where the game takes them from is not established. The party's HP comes from the
-/// unit record until the characters' own stats are set (Ashley's record says 75; the footage 80).</para>
+/// the bar are measured on the footage; where the game takes them from is not established. The bar's fill (FP / 100) is
+/// drawn in the label green; the footage's blue bar and its four red Force segments are not drawn yet.</para>
 /// </remarks>
 public partial class BattleWindow : Node2D
 {
@@ -45,11 +45,16 @@ public partial class BattleWindow : Node2D
     private ImageTexture? _hpLabel, _fpLabel;
     private string _name = "";
     private int _hp, _maxHp, _fp;
+    private int _selected = -1;
 
     /// <summary>The member shown and the values drawn.</summary>
     public string MemberName => _name;
     public int Hp => _hp;
     public int MaxHp => _maxHp;
+    /// <summary>The icon the cursor is on (an index into <see cref="IconCells"/>), -1 for none.</summary>
+    public int Selected { get => _selected; set { _selected = value; QueueRedraw(); } }
+    /// <summary>The icons the cursor can take: Fight and Flee (Auto, Equip and Form are not built).</summary>
+    public const int FightIcon = 0, FleeIcon = 1;
 
     /// <summary>Shows the window for <paramref name="name"/> with its HP and FP.</summary>
     public void Setup(RetailContent content, string name, int hp, int maxHp, int fp)
@@ -62,8 +67,14 @@ public partial class BattleWindow : Node2D
         var art = BattleSystemArt.Decode(content.Battle);
         _hpLabel = Label(art, BattleSystemArt.HpLabel);
         _fpLabel = Label(art, BattleSystemArt.FpLabel);
-        _name = name; _hp = hp; _maxHp = maxHp; _fp = fp;
         TextureFilter = TextureFilterEnum.Nearest;
+        Show(name, hp, maxHp, fp);
+    }
+
+    /// <summary>Shows <paramref name="name"/>'s HP and FP (<paramref name="fp"/> whole FP, 0..100).</summary>
+    public void Show(string name, int hp, int maxHp, int fp)
+    {
+        _name = name; _hp = hp; _maxHp = maxHp; _fp = fp;
         QueueRedraw();
     }
 
@@ -86,7 +97,7 @@ public partial class BattleWindow : Node2D
             DrawPolygon([cell.Position, cell.Position + new Vector2(IconSize, 0), cell.End, cell.Position + new Vector2(0, IconSize)],
                 [BoxTop, BoxTop, BoxBottom, BoxBottom]);
             DrawTexture(_icons[k], IconCells[k]);
-            DrawRect(cell, BoxEdge, filled: false, width: 1);
+            DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
         }
         _art.Write(this, _name, NameX, TextTop, Colors.White);
         DrawLabel(_hpLabel, HpLabelAt);
@@ -101,6 +112,7 @@ public partial class BattleWindow : Node2D
         _art.Write(this, hp, x, TextTop, Yellow);
         _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Colors.White);
         DrawRect(FpBar, BarFill);
+        DrawRect(new Rect2(FpBar.Position, new Vector2(FpBar.Size.X * Mathf.Clamp(_fp, 0, 100) / 100f, FpBar.Size.Y)), Green);
         DrawRect(FpBar, BoxEdge, filled: false, width: 1);
     }
 
