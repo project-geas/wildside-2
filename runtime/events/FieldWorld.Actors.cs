@@ -26,6 +26,8 @@ public sealed partial class FieldActor
     /// executable's collision does with them is not established.
     /// </summary>
     public byte BoxSizeX, BoxSizeY, BoxSizeZ;
+    /// <summary>Whether the box is still the one the room's record shape gave the actor (no script has set it since).</summary>
+    public bool BoxFromShape;
     /// <summary>Model +0x00 (s16): what actor_set_motion writes.</summary>
     public short Motion;
     /// <summary>Model +0x02 (s16): what actor_set_anim writes.</summary>

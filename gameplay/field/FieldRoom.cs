@@ -51,6 +51,10 @@ public sealed class FieldRoom
     public RoomModels Models { get; }
     /// <summary>Section 3, the room's marker table (resource 203): where the slot's records stand in this room.</summary>
     public IReadOnlyList<RoomMarker> Markers { get; }
+    /// <summary>Section 2, the room's record shapes (resource 202): each record's actor offsets and box.</summary>
+    public IReadOnlyList<RecordShape> Shapes { get; }
+    /// <summary>Record <paramref name="record"/>'s shape, or an empty one when the room holds none for it.</summary>
+    public RecordShape Shape(int record) => record >= 0 && record < Shapes.Count ? Shapes[record] : default;
     /// <summary>Section 16, the room's random encounters (resource 216); see <see cref="EncounterTable"/>.</summary>
     public EncounterTable Encounters { get; }
     /// <summary>The room's collision, from its mesh (<see cref="RoomCollision"/>); null when the room has no mesh.</summary>
@@ -93,6 +97,7 @@ public sealed class FieldRoom
         if (sections[ColourSection].Length % 512 != 0) throw new InvalidDataException($"Field room {index}'s colour rows are not whole rows.");
         Models = new RoomModels(sections[RoomModels.Section]);
         Markers = RoomMarker.Read(sections[RoomMarker.Section]);
+        Shapes = RecordShape.Read(sections[RecordShape.Section]);
         Encounters = EncounterTable.Read(sections[EncounterTable.Section]);
         Mesh = sections[MeshSection].Length > 4 ? RoomMesh.Decode(Lzss.Decode(sections[MeshSection], 0)) : null;
     }

@@ -36,6 +36,9 @@ public partial class FieldHost
 {
     /// <summary>How far ahead the leader talks to an actor or object (whole field units).</summary>
     public const int TalkReach = 32;
+    /// <summary>How far ahead the leader's point that meets an actor's box lies (whole field units; not established,
+    /// the movement's own probes reach 16 ahead).</summary>
+    public const int ProbeReach = 16;
     /// <summary>The half side of a touch area's square around its marker (whole field units).</summary>
     public const int TouchReach = 32;
 
@@ -307,6 +310,21 @@ public partial class FieldHost
                 yield return (marker.Record, marker.X, marker.Y, marker.Z);
     }
 
+    /// <summary>
+    /// Gives a record's actor its box from the room's record shapes (<see cref="RecordShape"/>), as the executable's actor
+    /// builder does. The shape's position offset is not applied: the room's markers already place the slots' actors and
+    /// objects where the footage shows them.
+    /// </summary>
+    private void TakeShape(FieldActor actor)
+    {
+        if (_room.Room is not { } room) return;
+        var shape = room.Shape(actor.Id);
+        if (shape.SizeX == 0 && shape.SizeZ == 0) return;
+        actor.BoxOffsetX = shape.BoxOffsetX; actor.BoxOffsetY = shape.BoxOffsetY; actor.BoxOffsetZ = shape.BoxOffsetZ;
+        actor.BoxSizeX = shape.SizeX; actor.BoxSizeY = shape.SizeY; actor.BoxSizeZ = shape.SizeZ;
+        actor.BoxFromShape = true;
+    }
+
     /// <summary>Whether a whole-unit point lies in another shown actor's box (<see cref="FieldActor.BoxSizeX"/>, <see cref="FieldActor.BoxSizeZ"/>).
     /// Objects are left out: they are the collision's solids (<see cref="UpdateSolids"/>), walls or ground by height.</summary>
     private bool Obstacle(int x, int z)
@@ -314,8 +332,13 @@ public partial class FieldHost
         foreach (var actor in World.Actors)
         {
             if (ReferenceEquals(actor, World.Leader) || actor.BoxSizeX == 0 || actor.BoxSizeZ == 0 || !_actors.Shown(actor)) continue;
+            // A box from the room's record shapes is the one talks and strikes meet; how the executable's movement
+            // meets actors is not established, and slot 23's actor 68 has one on Ashley's ledge path in field 13.
+            if (actor.BoxFromShape) continue;
             if (Slot != null && actor.Id < Slot.Records.Length && (Slot.Records[actor.Id].Kind & 0x80) != 0) continue;
-            if (Math.Abs(x - (actor.Position.X >> 8)) * 2 < actor.BoxSizeX && Math.Abs(z - (actor.Position.Z >> 8)) * 2 < actor.BoxSizeZ) return true;
+            // The leader's own level must be within the box's height of the actor's: an actor on a ledge below does not stop it.
+            if (Math.Abs((World.Leader.Position.Y >> 8) - (actor.Position.Y >> 8) - actor.BoxOffsetY) >= Math.Max(8, (int)actor.BoxSizeY)) continue;
+            if (Math.Abs(x - (actor.Position.X >> 8) - actor.BoxOffsetX) * 2 < actor.BoxSizeX && Math.Abs(z - (actor.Position.Z >> 8) - actor.BoxOffsetZ) * 2 < actor.BoxSizeZ) return true;
         }
         return false;
     }
@@ -336,10 +359,17 @@ public partial class FieldHost
             if (distance > 0 && off > Math.PI / 4) return;
             best = (record, actor); bestDistance = distance;
         }
+        // The executable talks to the actor the leader's movement is in contact with (its record +0x20, 0x80078F74),
+        // the one whose box it runs into; here, an actor whose box holds the point ProbeReach ahead comes first: slot 1's
+        // villager behind field 40's counter has his box on the counter (RecordShape).
+        int px = lx + (int)Math.Round(ProbeReach * Math.Sin(facing)), pz = lz + (int)Math.Round(ProbeReach * Math.Cos(facing));
         for (int i = 0; i < World.Actors.Count; i++)
         {
             var actor = World.Actors[i];
             if (ReferenceEquals(actor, World.Leader) || actor.Id >= Slot.Records.Length || Slot.Records[actor.Id].Trigger != EventTrigger.Talk || !_actors.Shown(actor)) continue;
+            if (actor.BoxSizeX != 0 && actor.BoxSizeZ != 0
+                && Math.Abs(px - (actor.Position.X >> 8) - actor.BoxOffsetX) * 2 <= actor.BoxSizeX && Math.Abs(pz - (actor.Position.Z >> 8) - actor.BoxOffsetZ) * 2 <= actor.BoxSizeZ)
+                return (actor.Id, i);
             Consider(actor.Id, i, actor.Position.X >> 8, actor.Position.Z >> 8);
         }
         foreach (var (record, x, _, z) in Areas(EventTrigger.Talk))
@@ -376,6 +406,7 @@ public partial class FieldHost
             // ticks from field 89's first column into the gap of its second, 96 units east).
             if ((record.Kind & 0x80) != 0) added.Speed = 1 << 8;
             added.Position.Set(marker.X << 8, y << 8, marker.Z << 8);
+            TakeShape(added);
             World.Actors.Add(added);
             _actors.Add(added, record);
             _actors.Show(added, true);
