@@ -274,6 +274,9 @@ public partial class FieldHost
     /// Ashley looking round in the truck) fits the same reading. The directions are the field's, not the camera's: the
     /// lesson pushes towards the edge with the camera turned by its own yaw.
     /// </remarks>
+    /// <summary>The step of a list the leader is running now (code and heading), for the checks.</summary>
+    public string? LeaderStep => _stepRuns.TryGetValue(World.Leader, out var run) && run.Ran is { } step ? $"code 0x{step.Code:X2} heading 0x{step.Heading:X2}" : null;
+
     private (int Direction, bool TurnOnly)? ListedInput()
     {
         if (!_stepRuns.TryGetValue(World.Leader, out var run) || run.Ran is not { } step) return null;
@@ -354,7 +357,9 @@ public partial class FieldHost
             if (marker.Record >= Slot.Records.Length) continue;
             var record = Slot.Records[marker.Record];
             if ((record.Kind & 0xC0) == 0 || record.Model < 0 || World.Actors.Exists(actor => actor.Id == marker.Record && !ReferenceEquals(actor, World.Leader))) continue;
-            int y = room.Collision?.Ground(marker.X, marker.Y, marker.Z, RoomCollision.MoveReach) ?? marker.Y;
+            // An actor stands on the ground at its marker; an object stays at its marker's height (its base): slot 25's
+            // blocks stand on each other and on the pillars (block 55 at -272, 32 high, carries Lilka at -304).
+            int y = (record.Kind & 0x80) != 0 ? marker.Y : room.Collision?.Ground(marker.X, marker.Y, marker.Z, RoomCollision.MoveReach) ?? marker.Y;
             var added = new FieldActor { Id = (byte)marker.Record, ObjectFlag = (record.Kind & 0x80) != 0 ? record.HideFlag : (short)-1 };
             // An object is active (+0x1E) unless its +0x02 flag is already set as it joins: an opened gate stays away.
             if ((record.Kind & 0x80) != 0) added.Word1E = (short)(record.HideFlag >= 0 && World.Flags[record.HideFlag] != 0 ? 0 : 1);

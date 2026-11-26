@@ -115,7 +115,8 @@ public partial class BossContracts : Node
             (int X, int Z)? walk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } w
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
-            bool captured = false;
+            bool captured = false, capturedFrame = false;
+            long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot");
             int? lastHit = null;
             int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
@@ -162,6 +163,14 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CONTRACTS_OK: {character} from slot {start.Slot} field {start.Field}: {battles} battle(s) won, then {(host.HasControl ? "control" : "a hand-over")} at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
                     GetTree().Quit(0);
                     return;
+                }
+                if (capture != null && captureFrame is long when && host.Frames >= when && !capturedFrame)
+                {
+                    capturedFrame = true;
+                    for (int settle = 0; settle < 4; settle++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    System.IO.Directory.CreateDirectory(capture);
+                    host.Picture().SavePng(System.IO.Path.Combine(capture, $"boss_frame{when}.png"));
+                    GD.Print($"BOSS_CAPTURE: frame {host.Frames}, leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})");
                 }
                 if (host.HasControl && capture != null && !captured)
                 {
