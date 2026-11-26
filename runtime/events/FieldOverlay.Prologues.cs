@@ -878,4 +878,78 @@ public sealed partial class FieldOverlay
         world.Actor(first + 1).Word1E = 0;
         return true;
     }
+
+    /// <summary>
+    /// Slot 24's object handler 29 (0xd93141717601a18e): when the leader stands at x 424..448 and z 272..304 map units (rounded
+    /// toward zero), <see cref="FieldWorld.FieldBlock78Word00"/> is not 0, <see cref="FieldWorld.FieldBlock78Word02"/> is 3
+    /// and <see cref="FieldWorld.FieldState02"/> is 2..6, it sets flag 882, requests entry 73 run as this object, and
+    /// clears the object's <see cref="FieldActor.Byte48"/>. Established from the handler's code (the user's allowed last
+    /// resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.leader_at_door", 0xd93141717601a18eul)]
+    internal bool Slot24LeaderAtDoor(FieldWorld world, int record)
+    {
+        var leader = world.Leader.Position;
+        if ((uint)(leader.X / 256 - 424) >= 25 || (uint)(leader.Z / 256 - 272) >= 33) return true;
+        if (world.FieldBlock78Word00 == 0 || world.FieldBlock78Word02 != 3 || (uint)((ushort)world.FieldState02 - 2) >= 5) return true;
+        world.Flags[882] = 1;
+        world.RequestEvent(73, -1, record);
+        world.Actors[record].Byte48 = 0;
+        return true;
+    }
+
+    /// <summary>Slot 24's view globals: a distance (0x80153B0C) and two angles (0x80153D36, 0x80153D3A) that its launcher at
+    /// 0x8014C0xx (task, distance, pitch, yaw; -1 keeps, -2 takes the camera's distance, pitch or yaw target) sets; no
+    /// reached script calls it.</summary>
+    public short Slot24ViewDistance, Slot24ViewPitch, Slot24ViewYaw;
+
+    /// <summary>
+    /// Slot 24's task 6 (0x978f0c74f0573047): the camera's auxiliary target becomes its focus target plus the vector (0, 0,
+    /// -distance × 4096) turned by the rotation of (pitch, yaw, 0) (<see cref="Rotation"/>), shifted right by 12. The
+    /// task runs on. Not reproduced: the routine computes the turn with the GTE's MVMVA but then stores the GTE's
+    /// screen point and depth registers (SXY2, SZ3), which MVMVA does not write, so in retail the offset is whatever
+    /// the last perspective projection left there; the turned vector, which the routine evidently means, is used.
+    /// Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.view_offset", 0x978f0c74f0573047ul)]
+    internal bool Slot24ViewOffset(FieldWorld world, int record)
+    {
+        var m = Rotation(Slot24ViewPitch, Slot24ViewYaw, 0);
+        long z = -(long)Slot24ViewDistance << 12;
+        var camera = world.Camera;
+        camera.AuxiliaryTarget.Set(camera.FocusTarget.X + (short)(m[2] * z >> 12), camera.FocusTarget.Y + (short)(m[5] * z >> 12),
+            camera.FocusTarget.Z + (short)(m[8] * z >> 12));
+        return true;
+    }
+
+    /// <summary>Slot 24's door swing (0x801534C4, 0 in the slot), which only <see cref="Slot24Doors"/> uses.</summary>
+    public int Slot24DoorSwing;
+
+    /// <summary>
+    /// Slot 24's object handler 7 (0xda6dbf0ee5003c11): while flag 208 is set the object's box sizes are 0 and the doors open:
+    /// while the swing is 1024 or less, actor 80's model y rotation is 1024 - swing and actor 81's 1024 + swing, and the
+    /// swing grows by 64; past 1024 var[0] and flag 208 clear, the object goes (<see cref="FieldActor.Word1E"/> 0) and
+    /// the swing is 0. With flag 208 clear the swing is 0. Established from the handler's code (the user's allowed last
+    /// resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.doors", 0xda6dbf0ee5003c11ul)]
+    internal bool Slot24Doors(FieldWorld world, int record)
+    {
+        var self = world.Actors[record];
+        if (world.Flags[208] == 0) { Slot24DoorSwing = 0; return true; }
+        self.BoxSizeX = self.BoxSizeY = self.BoxSizeZ = 0;
+        if (Slot24DoorSwing <= 1024)
+        {
+            int swing = (ushort)Slot24DoorSwing;
+            world.Actor(80).RotationY = (short)(1024 - swing);
+            Slot24DoorSwing += 64;
+            world.Actor(81).RotationY = (short)(swing + 1024);
+            return true;
+        }
+        world.Variables[0] = 0;
+        world.Flags[208] = 0;
+        self.Word1E = 0;
+        Slot24DoorSwing = 0;
+        return true;
+    }
 }
