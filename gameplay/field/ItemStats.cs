@@ -26,6 +26,17 @@ public sealed class ItemStats
     public static ItemStats Read(ReadOnlySpan<byte> executable) =>
         new(GameExecutable.At(executable, TableAddress, ItemNames.Count * RecordSize).ToArray());
 
+    /// <summary>Item <paramref name="item"/>'s HP effect (+0x12, s16): that much HP, or for -1..-100 that percent of the
+    /// maximum; 0 none.</summary>
+    public int HpEffect(int item) => BitConverter.ToInt16(Record(item)[0x12..]);
+    /// <summary>Item <paramref name="item"/>'s FP effect (+0x14, s16): that many tenths, or for -1..-100 that many whole FP.</summary>
+    public int FpEffect(int item) => BitConverter.ToInt16(Record(item)[0x14..]);
+    /// <summary>Item <paramref name="item"/>'s price in Gella (+0x10, u16; the Heal Berry's 20).</summary>
+    public int Price(int item) => BitConverter.ToUInt16(Record(item)[0x10..]);
+
+    private ReadOnlySpan<byte> Record(int item) => (uint)item < ItemNames.Count
+        ? _records.AsSpan(item * RecordSize, RecordSize) : throw new ArgumentOutOfRangeException(nameof(item), $"There is no item {item}.");
+
     /// <summary>Item <paramref name="item"/>'s raw effect on stat <paramref name="stat"/> (0 for no item, -1).</summary>
     public int Effect(int item, int stat)
     {

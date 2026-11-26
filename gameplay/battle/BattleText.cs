@@ -20,7 +20,7 @@ public readonly record struct BattleTextRun(string Text, int Colour);
 public sealed class BattleText
 {
     public const uint GotExp = 0x8001DCD6, AcquiredGella = 0x8001DCE4, AchievedLevel = 0x8001DC0E, RanAway = 0x8001DBF0,
-        PartyRanAway = 0x8001DBFC, FailedToEscape = 0x8001DC91, CannotEscape = 0x8001E3A3, Attack = 0x8001E2D5, Defend = 0x8001E301;
+        PartyRanAway = 0x8001DBFC, FailedToEscape = 0x8001DC91, CannotEscape = 0x8001E3A3, Attack = 0x8001E2D5, Items = 0x8001E2DC, Defend = 0x8001E301;
 
     private readonly byte[] _executable;
 

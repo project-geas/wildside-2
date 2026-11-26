@@ -9,10 +9,11 @@ namespace Wol.Games.Wild2.Battle;
 
 public enum BattleSide { Party, Enemies }
 
-public enum BattleCommandKind { Attack, Defend, Flee }
+public enum BattleCommandKind { Attack, Defend, Flee, Item }
 
-/// <summary>A party member's command for a round: attack a target, defend, or flee (the whole party).</summary>
-public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null);
+/// <summary>A party member's command for a round: attack a target, defend, flee (the whole party), or use
+/// <paramref name="Item"/> on a party member.</summary>
+public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1);
 
 /// <summary>One fighter: a party member over its character record, or an enemy over a record of its own.</summary>
 public sealed class Combatant
@@ -38,11 +39,11 @@ public sealed class Combatant
     public bool Alive => Record.Hp > 0;
 }
 
-public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated }
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item }
 
-/// <summary>What happened, in order, for the screen to play: an attack with its damage and the FP both sides have
-/// after it, a defence, a flee, or a fighter falling.</summary>
-public readonly record struct BattleEvent(BattleEventKind Kind, Combatant Actor, Combatant? Target = null, int Damage = 0);
+/// <summary>What happened, in order, for the screen to play: an attack with its damage, an item with the HP it restored
+/// (<paramref name="Damage"/>) and its number (<paramref name="Item"/>), a defence, a flee, or a fighter falling.</summary>
+public readonly record struct BattleEvent(BattleEventKind Kind, Combatant Actor, Combatant? Target = null, int Damage = 0, int Item = -1);
 
 public enum BattleOutcome { None, Victory, Defeat, Escaped }
 
@@ -74,6 +75,10 @@ public readonly record struct LevelGain(Combatant Member, int Level);
 /// when more than 4 below, 70 % otherwise, times the luck table (<see cref="EscapeLuck"/>) at the party's best luck.
 /// When in the round it is tried, and that a failure costs the party its turn, are not established; here it is tried
 /// first.</para>
+/// <para><b>Items</b> (the item command, 0x800B8A24, and the item effect 0x80037470 it shares with the field): one of the
+/// party's stock is spent and its HP, FP and stat effects apply to the chosen member (<see cref="FieldCharacter.UseItem"/>)
+/// when the user's turn comes; a fallen target takes it on the user instead (not established). Items whose effect is
+/// only a status cure, and the user's FP for the action, are not modelled.</para>
 /// <para><b>Enemies</b> attack a random living party member: their own choices (the footage's Kobold also flees, and
 /// later enemies use skills) are not established.</para>
 /// <para><b>Victory</b> (0x800A8E0C): the beaten enemies' EXP and Gella; every living member gains the EXP and the
@@ -89,6 +94,8 @@ public sealed class BattleState
     private readonly List<Combatant> _enemies = new();
     private readonly BattleAction _attack;
     private readonly byte[] _escapeLuck;
+    private readonly int[] _itemCounts;
+    private readonly ItemStats _items;
 
     public IReadOnlyList<Combatant> Party => _party;
     public IReadOnlyList<Combatant> Enemies => _enemies;
@@ -100,8 +107,10 @@ public sealed class BattleState
 
     /// <summary>A battle between <paramref name="party"/> and <paramref name="enemies"/> (battle unit records), with the
     /// installed executable's actions and escape table.</summary>
-    public BattleState(IEnumerable<Combatant> party, IEnumerable<BattleUnit> enemies, BattleActions actions, ReadOnlySpan<byte> executable, bool canFlee)
+    public BattleState(IEnumerable<Combatant> party, IEnumerable<BattleUnit> enemies, BattleActions actions, ReadOnlySpan<byte> executable, bool canFlee,
+        int[] itemCounts, ItemStats items)
     {
+        _itemCounts = itemCounts; _items = items;
         _party.AddRange(party);
         char letter = 'A';
         foreach (var unit in enemies)
@@ -125,6 +134,8 @@ public sealed class BattleState
         if (member.Side != BattleSide.Party || !member.Alive) throw new InvalidOperationException($"{member.Name} cannot take a command.");
         if (command.Kind == BattleCommandKind.Flee && !CanFlee) throw new InvalidOperationException("This battle cannot be fled.");
         if (command.Kind == BattleCommandKind.Attack && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
+        if (command.Kind == BattleCommandKind.Item && (command.Target is not { Side: BattleSide.Party } || !Usable(command.Item)))
+            throw new ArgumentException("An item needs one the party carries that heals, and a party member.");
         if (command.Kind == BattleCommandKind.Flee)
             foreach (var other in _party.Where(other => other.Alive)) other.Command = command;
         else member.Command = command;
@@ -179,6 +190,14 @@ public sealed class BattleState
             {
                 if (fighter.Command is not { } command || command.Kind == BattleCommandKind.Flee) continue;
                 if (command.Kind == BattleCommandKind.Defend) { events.Add(new BattleEvent(BattleEventKind.Defend, fighter)); continue; }
+                if (command.Kind == BattleCommandKind.Item)
+                {
+                    if (_itemCounts[command.Item] <= 0) continue;
+                    _itemCounts[command.Item]--;
+                    var ally = command.Target!.Alive ? command.Target : fighter;
+                    events.Add(new BattleEvent(BattleEventKind.Item, fighter, ally, ally.Record.UseItem(_items, command.Item), command.Item));
+                    continue;
+                }
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
                 if (target != null) Attack(fighter, target, random, events);
             }
@@ -199,6 +218,15 @@ public sealed class BattleState
         var living = side.Where(fighter => fighter.Alive).ToList();
         return living.Count == 0 ? null : living[random() % living.Count];
     }
+
+    /// <summary>Whether <paramref name="item"/> can be chosen in battle: the party carries it and it restores HP or FP.</summary>
+    public bool Usable(int item) => item >= 0 && item < _itemCounts.Length && _itemCounts[item] > 0 && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0);
+
+    /// <summary>The items <see cref="Usable"/> in battle, by number.</summary>
+    public IEnumerable<int> UsableItems => Enumerable.Range(0, _itemCounts.Length).Where(Usable);
+
+    /// <summary>How many of <paramref name="item"/> the party carries.</summary>
+    public int Carried(int item) => _itemCounts[item];
 
     /// <summary>One physical attack (see the remarks).</summary>
     public void Attack(Combatant attacker, Combatant target, Func<int> random, List<BattleEvent> events)

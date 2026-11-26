@@ -801,7 +801,10 @@ public partial class FieldRouteContracts : Node
     }
 
     /// <summary>The way to <paramref name="exit"/> over the room's ground on a 16-unit grid, from the leader.</summary>
-    private static List<(int X, int Z)> Path(FieldScene scene, RoomMarker exit, int record)
+    /// <summary>A way over the room's ground from the leader to <paramref name="exit"/> in 16-unit steps the movement
+    /// can make, away from walls and the other touch areas; with <paramref name="height"/> the goal must also lie within
+    /// 24 units of that height (a platform over the floor). Shared by the boss check.</summary>
+    internal static List<(int X, int Z)> Path(FieldScene scene, RoomMarker exit, int record, int? height = null)
     {
         var host = scene.Host;
         var room = scene.Room.Room!;
@@ -817,7 +820,7 @@ public partial class FieldRouteContracts : Node
         while (queue.TryDequeue(out var cell, out int spent))
         {
             if (spent > cost[(cell.X, cell.Z)]) continue;
-            if (Math.Abs(cell.X - exit.X) < 16 && Math.Abs(cell.Z - exit.Z) < 16) { goal = (cell.X, cell.Z); break; }
+            if (Math.Abs(cell.X - exit.X) < 16 && Math.Abs(cell.Z - exit.Z) < 16 && (height is not int h || Math.Abs(cell.Y - h) <= 24)) { goal = (cell.X, cell.Z); break; }
             foreach (var (dx, dz, direction) in new[] { (16, 0, 4), (-16, 0, 12), (0, 16, 0), (0, -16, 8), (16, 16, 2), (16, -16, 6), (-16, 16, 14), (-16, -16, 10) })
             {
                 int nx = cell.X + dx, nz = cell.Z + dz;

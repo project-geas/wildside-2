@@ -13,13 +13,14 @@ namespace Wol.Games.Wild2.Tests;
 
 /// <summary>
 /// The first areas' scripted battles, played: a new game's world for a prologue's character starts at a slot and field
-/// (<c>--start=character:slot:field</c>, for example <c>ashley:72:254</c>, Kalivos's hall) and its scripts run as the
+/// (<c>--start=character:slot:field</c>, for example <c>ashley:23:28</c>; <c>-</c> keeps the prologue's own slot or field) and its scripts run as the
 /// game runs them, a second's wait then Cross on every message window, the default names confirmed. Every scripted
-/// battle is fought through the battle screen's own controls (Fight on the first enemy, Cross on each result line); it
+/// battle is fought through the battle screen's own controls (Fight; a Heal Berry under 40 % HP, otherwise Attack on the
+/// first enemy; Cross on each result line); it
 /// must be won, and the scripts must go on after it, until the player has control or the slot hands over. A fault, a
 /// lost battle or no battle at all fails the check. Arguments: <c>--install-root=</c>, <c>--start=</c>; <c>--walk=x:z</c>
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
-/// <c>--warp=field:x:y:z</c> moves the leader to that field and place once the player first has control;
+/// <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z</c> moves the leader to that field and place once the player first has control;
 /// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record.
 /// </summary>
 public partial class BossContracts : Node
@@ -63,10 +64,22 @@ public partial class BossContracts : Node
                 GetTree().Quit(0);
                 return;
             }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--banks=", StringComparison.Ordinal)) is { } banks)
+            {
+                // --banks=f,f,...: each field's motion banks and their sequence counts.
+                foreach (int field in banks["--banks=".Length..].Split(',').Select(int.Parse))
+                {
+                    var room = content.StageMap.Room(field);
+                    GD.Print($"BANKS: field {field}: " + string.Join(", ", Enumerable.Range(0, FieldRoom.Banks).Select(b => $"{b}: {room.MotionBanks[b]?.Sequences.Count.ToString() ?? "-"}")));
+                }
+                GetTree().Quit(0);
+                return;
+            }
             string spec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--start=", StringComparison.Ordinal))?["--start=".Length..] ?? "ashley:72:254";
             var parts = spec.Split(':');
             var character = Enum.Parse<Protagonist>(parts[0], ignoreCase: true);
-            var start = content.Prologues[(int)character] with { Slot = int.Parse(parts[1]), Field = int.Parse(parts[2]) };
+            var prologue = content.Prologues[(int)character];
+            var start = prologue with { Slot = parts[1] == "-" ? prologue.Slot : int.Parse(parts[1]), Field = parts[2] == "-" ? prologue.Field : int.Parse(parts[2]) };
             var scene = new FieldScene();
             AddChild(scene);
             var host = scene.Host;
@@ -84,6 +97,10 @@ public partial class BossContracts : Node
             var warp = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--warp=", StringComparison.Ordinal))?["--warp=".Length..].Split(':').Select(int.Parse).ToArray();
             (int X, int Z)? walk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } w
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
+            bool talk = OS.GetCmdlineUserArgs().Contains("--talk");
+            int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
+            List<(int X, int Z)>? path = null;
+            int pathAt = 0;
             long awaiting = -1, naming = -1;
             int battles = 0, slotsAtBattle = 0;
             var slots = new List<int> { start.Slot };
@@ -94,15 +111,23 @@ public partial class BossContracts : Node
                     BattleOutcome? outcome = null;
                     shown.Finished += result => outcome = result;
                     var state = shown.State;
-                    int rounds = 0;
+                    int rounds = 0, heals = 0;
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
-                        if (shown.AwaitingCommand) { if (shown.Overlay.TargetName == null) rounds++; shown.Confirm(); }
+                        if (shown.AwaitingCommand)
+                        {
+                            // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
+                            // member's HP is under 40 %, otherwise attack the first enemy.
+                            var member = shown.Commander;
+                            bool low = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 4 && shown.State.UsableItems.Any();
+                            if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && low) { shown.Move(-1); heals++; }
+                            else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
+                        }
                         else if (shown.AwaitingResult) shown.Confirm();
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
                     battles++;
-                    GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} ({e.Record.MaxHp} HP)"))}: {outcome?.ToString() ?? "not over"} after {rounds} rounds; "
+                    GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} ({e.Record.MaxHp} HP)"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks and {heals} heals; "
                         + string.Join(", ", state.Party.Select(m => $"{m.Name} {m.Record.Hp}/{m.Record.MaxHp} HP, level {m.Record.Level + 1}")));
                     if (outcome != BattleOutcome.Victory) throw new InvalidOperationException($"the battle was not won ({outcome})");
                     slotsAtBattle = slots.Count;
@@ -125,12 +150,25 @@ public partial class BossContracts : Node
                     warp = null;
                     continue;
                 }
-                if (host.HasControl && walk is { } to && slots[^1] == start.Slot)
+                if (host.HasControl && walk is { } to && battles == 0)
                 {
                     // Walk straight toward the given point (map units), the pad's sixteen directions.
                     var at = host.World.Leader.Position;
-                    double angle = Math.Atan2(to.X - (at.X >> 8), to.Z - (at.Z >> 8)) * 16 / Math.Tau;
-                    host.PadOverride = new FieldPad(((int)Math.Round(angle / 2) * 2 + 16) & 15, false, false);
+                    // --walk=x:z:y plans a way over the ground to a point at that height (the route check's planner) and
+                    // follows it; x:z alone walks straight.
+                    if (walkHeight is int wanted && path == null)
+                        path = FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)to.X, (short)wanted, (short)to.Z, -1), -1, wanted);
+                    var aim = to;
+                    if (path != null)
+                    {
+                        while (pathAt < path.Count - 1 && Math.Abs(path[pathAt].X - (at.X >> 8)) <= 4 && Math.Abs(path[pathAt].Z - (at.Z >> 8)) <= 4) pathAt++;
+                        aim = path[pathAt];
+                    }
+                    double angle = Math.Atan2(aim.X - (at.X >> 8), aim.Z - (at.Z >> 8)) * 16 / Math.Tau;
+                    int direction = ((int)Math.Round(angle / 2) * 2 + 16) & 15;
+                    bool near = Math.Abs(to.X - (at.X >> 8)) <= 40 && Math.Abs(to.Z - (at.Z >> 8)) <= 40 && (walkHeight is not int level || Math.Abs((at.Y >> 8) - level) <= 32);
+                    // --talk: within reach, face the point and press Cross every other frame (a press, not a hold).
+                    host.PadOverride = talk && near ? new FieldPad(host.Frames % 4 < 2 ? direction : -1, false, host.Frames % 4 == 2) : new FieldPad(direction, false, false);
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
@@ -144,7 +182,7 @@ public partial class BossContracts : Node
                     else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
                 }
             }
-            throw new InvalidOperationException($"nothing happened in {FrameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}))");
+            throw new InvalidOperationException($"nothing happened in {FrameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}))");
         }
         catch (Exception error)
         {

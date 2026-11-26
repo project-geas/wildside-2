@@ -219,6 +219,42 @@ public sealed class FieldCharacter
         Refresh();
     }
 
+    /// <summary>
+    /// Uses item <paramref name="item"/> on this record (0x80037470, without its status cures and item 4's special
+    /// heal): unless status bits 0x809 are set, HP rises by the item's HP effect (or that percent of the maximum for
+    /// -1..-100), kept to the maximum; unless bits 0x801 are set, FP rises by its FP effect (whole FP for -1..-100; 10
+    /// tenths instead under status bit 0x40), kept to 100 FP; the bases of stats 0..7 change by the item's stat effects
+    /// (≥ 0 adds, -1..-200 takes that percent, below adds value + 400) and the luck by stat 8's, kept to 0..4; then the
+    /// equipment is put on again (<see cref="Derive"/>). Returns the HP restored.
+    /// </summary>
+    public int UseItem(ItemStats items, int item)
+    {
+        int before = Hp;
+        int heal = items.HpEffect(item);
+        if (heal != 0 && (Status & 0x809) == 0)
+        {
+            if (heal > 0) Hp += heal;
+            else if (heal >= -100) Hp += MaxHp * -heal / 100;
+            Hp = Math.Min(Hp, MaxHp);
+        }
+        int fp = items.FpEffect(item);
+        if (fp != 0 && (Status & 0x801) == 0)
+        {
+            if ((Status & 0x40) != 0) Fp += 10;
+            else if (fp > 0) Fp += fp;
+            else if (fp >= -100) Fp += -fp * 10;
+            Fp = Math.Min(Fp, MaxFp);
+        }
+        for (int k = 0; k < Luck; k++)
+        {
+            int effect = items.Effect(item, k);
+            Stats[k].Base = effect >= 0 ? Stats[k].Base + effect : effect >= -200 ? Stats[k].Base * -effect / 100 : Stats[k].Base + effect + 400;
+        }
+        RestLevel = Math.Clamp(RestLevel + items.Effect(item, Luck), 0, 4);
+        Derive(items);
+        return Hp - before;
+    }
+
     /// <summary>Every stat's current value from its middle and bonus, kept to 0..999 (0x800364F0).</summary>
     public void Refresh()
     {
