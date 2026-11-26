@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Installation;
+
+namespace Wol.Games.Wild2.Battle;
+
+public enum BattleSide { Party, Enemies }
+
+public enum BattleCommandKind { Attack, Defend, Flee }
+
+/// <summary>A party member's command for a round: attack a target, defend, or flee (the whole party).</summary>
+public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null);
+
+/// <summary>One fighter: a party member over its character record, or an enemy over a record of its own.</summary>
+public sealed class Combatant
+{
+    public required BattleSide Side { get; init; }
+    /// <summary>The record the rules read and write: the character's own (its HP and FP stay after the battle), or the
+    /// enemy's (<see cref="FieldCharacter.FromUnit"/>).</summary>
+    public required FieldCharacter Record { get; init; }
+    public required string Name { get; init; }
+    /// <summary>The battle unit drawn for it.</summary>
+    public required int Unit { get; init; }
+    /// <summary>The character number of a party member, -1 for an enemy.</summary>
+    public int Character { get; init; } = -1;
+    /// <summary>An enemy's rewards (its unit record's EXP and Gella).</summary>
+    public int Exp { get; init; }
+    public int Gella { get; init; }
+    /// <summary>An enemy's letter among the enemies (A, B, …), as the target window shows it.</summary>
+    public char Letter { get; init; }
+    /// <summary>Defending this round: the incoming physical power is halved and FP gains doubled.</summary>
+    public bool Defending { get; internal set; }
+    /// <summary>A party member's command for this round, null until it is given.</summary>
+    public BattleCommand? Command { get; internal set; }
+    public bool Alive => Record.Hp > 0;
+}
+
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated }
+
+/// <summary>What happened, in order, for the screen to play: an attack with its damage and the FP both sides have
+/// after it, a defence, a flee, or a fighter falling.</summary>
+public readonly record struct BattleEvent(BattleEventKind Kind, Combatant Actor, Combatant? Target = null, int Damage = 0);
+
+public enum BattleOutcome { None, Victory, Defeat, Escaped }
+
+/// <summary>The party's reward for a won battle: the beaten enemies' EXP and Gella.</summary>
+public readonly record struct BattleRewards(int Exp, int Gella);
+
+/// <summary>A level a party member gained after a battle (its new level counted from 1).</summary>
+public readonly record struct LevelGain(Combatant Member, int Level);
+
+/// <summary>
+/// A battle's rules: rounds in which each living party member takes a command, then every living fighter acts in
+/// initiative order, until one side has fallen or the party has fled.
+/// </summary>
+/// <remarks>
+/// <para>Established from the executable's code (the user's allowed last resort) and checked against the footage's first
+/// battle (Ashley 29 ATP / 16 DFP against a Kobold's 11 / 20: hits of 39, 38 and 40 one way and 7 and 6 the other;
+/// FP 1 → 17 for a hit dealt and +7 for 7 taken; "Got 4 EXP", "Acquired 16 Gella"):</para>
+/// <para><b>Order</b> (0x800A1754): the living fighters, shuffled by sixteen swaps of the first with a random one, then
+/// sorted by initiative, highest first (ties keep the shuffle). Initiative (0x800A162C) is the current RES; the
+/// command and ability terms it can add are not modelled.</para>
+/// <para><b>Attack</b> (action 0: formula 30, power 2 × 10, 0x800AAA28 and 0x800A482C, applied by 0x800A9AE4): the
+/// attacker gains 16 FP; the power is halved against a defending target; the value is the target's DFP − the
+/// attacker's ATP × power / 10; it is scaled by (100 + (r >> 4) mod 11) / 100, then (r >> 4) mod 2 more is taken
+/// (r: two draws of the game's generator), and a positive value is 0. The target loses −value HP (kept to 0) and gains
+/// −value × 40 / its maximum HP + 4 FP, doubled while defending. FP counts tenths and is kept to 100. The battle's
+/// global damage scale (a percentage at 0x801104F0) is taken as 100, which the footage's numbers fit; where it is
+/// set is not established. Misses, elements and the abilities' terms are not modelled.</para>
+/// <para><b>Flee</b> (the odds 0x800ABE28): 100 % when the party's mean level is at least 6 above the enemies', 40 %
+/// when more than 4 below, 70 % otherwise, times the luck table (<see cref="EscapeLuck"/>) at the party's best luck.
+/// When in the round it is tried, and that a failure costs the party its turn, are not established; here it is tried
+/// first.</para>
+/// <para><b>Enemies</b> attack a random living party member: their own choices (the footage's Kobold also flees, and
+/// later enemies use skills) are not established.</para>
+/// <para><b>Victory</b> (0x800A8E0C): the beaten enemies' EXP and Gella; every living member gains the EXP and the
+/// levels it reaches (<see cref="CharacterGrowth"/>).</para>
+/// </remarks>
+public sealed class BattleState
+{
+    /// <summary>The escape odds' luck table at <see cref="EscapeLuckAddress"/>: percentages for the luck 0..4.</summary>
+    public const uint EscapeLuckAddress = 0x800EC7FC;
+    public const int AttackFp = 160;
+
+    private readonly List<Combatant> _party = new();
+    private readonly List<Combatant> _enemies = new();
+    private readonly BattleAction _attack;
+    private readonly byte[] _escapeLuck;
+
+    public IReadOnlyList<Combatant> Party => _party;
+    public IReadOnlyList<Combatant> Enemies => _enemies;
+    public BattleOutcome Outcome { get; private set; }
+    /// <summary>Whether the party may flee (random encounters).</summary>
+    public bool CanFlee { get; }
+    /// <summary>The escape odds' luck percentages, read from the installed WILDARM2.EXE.</summary>
+    public IReadOnlyList<byte> EscapeLuck => _escapeLuck;
+
+    /// <summary>A battle between <paramref name="party"/> and <paramref name="enemies"/> (battle unit records), with the
+    /// installed executable's actions and escape table.</summary>
+    public BattleState(IEnumerable<Combatant> party, IEnumerable<BattleUnit> enemies, BattleActions actions, ReadOnlySpan<byte> executable, bool canFlee)
+    {
+        _party.AddRange(party);
+        char letter = 'A';
+        foreach (var unit in enemies)
+            _enemies.Add(new Combatant
+            {
+                Side = BattleSide.Enemies, Record = FieldCharacter.FromUnit(unit), Name = unit.Name, Unit = unit.Index,
+                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++,
+            });
+        _attack = actions[BattleActions.Attack];
+        _escapeLuck = GameExecutable.At(executable, EscapeLuckAddress, 5).ToArray();
+        CanFlee = canFlee;
+        if (_party.Count == 0 || _enemies.Count == 0) throw new ArgumentException("A battle needs a party and enemies.");
+    }
+
+    /// <summary>The next living party member without a command this round, or null when all have one.</summary>
+    public Combatant? NextCommander => _party.FirstOrDefault(member => member.Alive && member.Command == null);
+
+    /// <summary>Gives <paramref name="member"/> its command for this round. A flee is the whole party's.</summary>
+    public void Command(Combatant member, BattleCommand command)
+    {
+        if (member.Side != BattleSide.Party || !member.Alive) throw new InvalidOperationException($"{member.Name} cannot take a command.");
+        if (command.Kind == BattleCommandKind.Flee && !CanFlee) throw new InvalidOperationException("This battle cannot be fled.");
+        if (command.Kind == BattleCommandKind.Attack && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
+        if (command.Kind == BattleCommandKind.Flee)
+            foreach (var other in _party.Where(other => other.Alive)) other.Command = command;
+        else member.Command = command;
+    }
+
+    /// <summary>The living fighters in the order a round plays them (see the remarks).</summary>
+    public List<Combatant> Order(Func<int> random)
+    {
+        var fighters = _party.Concat(_enemies).Where(fighter => fighter.Alive).ToList();
+        int n = fighters.Count;
+        for (int i = 0; i < 16 && n > 0; i++)
+        {
+            int j = random() % n;
+            (fighters[0], fighters[j]) = (fighters[j], fighters[0]);
+        }
+        for (int i = 0; i < n; i++)
+            for (int j = i; j < n; j++)
+                if (Initiative(fighters[j]) > Initiative(fighters[i])) (fighters[i], fighters[j]) = (fighters[j], fighters[i]);
+        return fighters;
+    }
+
+    private static int Initiative(Combatant fighter) => fighter.Record.Stats[FieldCharacter.Res].Current;
+
+    /// <summary>
+    /// Plays a round once every living member has its command: a flee first when chosen, then each fighter in
+    /// <see cref="Order"/>. <paramref name="random"/> draws the game's generator (0..32767).
+    /// </summary>
+    public IReadOnlyList<BattleEvent> PlayRound(Func<int> random)
+    {
+        if (Outcome != BattleOutcome.None) throw new InvalidOperationException("The battle is over.");
+        if (NextCommander is { } waiting) throw new InvalidOperationException($"{waiting.Name} has no command yet.");
+        var events = new List<BattleEvent>();
+        foreach (var fighter in _party.Concat(_enemies)) fighter.Defending = fighter.Command?.Kind == BattleCommandKind.Defend;
+        var fleeing = _party.Any(member => member.Command?.Kind == BattleCommandKind.Flee);
+        var leader = _party.First(member => member.Alive);
+        if (fleeing)
+        {
+            if (random() % 100 < EscapePercent())
+            {
+                events.Add(new BattleEvent(BattleEventKind.Escaped, leader));
+                Outcome = BattleOutcome.Escaped;
+                ClearCommands();
+                return events;
+            }
+            events.Add(new BattleEvent(BattleEventKind.FleeFailed, leader));
+        }
+        foreach (var fighter in Order(random))
+        {
+            if (Outcome != BattleOutcome.None) break;
+            if (!fighter.Alive) continue;
+            if (fighter.Side == BattleSide.Party)
+            {
+                if (fighter.Command is not { } command || command.Kind == BattleCommandKind.Flee) continue;
+                if (command.Kind == BattleCommandKind.Defend) { events.Add(new BattleEvent(BattleEventKind.Defend, fighter)); continue; }
+                var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
+                if (target != null) Attack(fighter, target, random, events);
+            }
+            else if (RandomLiving(_party, random) is { } target) Attack(fighter, target, random, events);
+            Settle();
+        }
+        ClearCommands();
+        return events;
+    }
+
+    private void ClearCommands()
+    {
+        foreach (var member in _party) member.Command = null;
+    }
+
+    private static Combatant? RandomLiving(List<Combatant> side, Func<int> random)
+    {
+        var living = side.Where(fighter => fighter.Alive).ToList();
+        return living.Count == 0 ? null : living[random() % living.Count];
+    }
+
+    /// <summary>One physical attack (see the remarks).</summary>
+    public void Attack(Combatant attacker, Combatant target, Func<int> random, List<BattleEvent> events)
+    {
+        GainFp(attacker, AttackFp);
+        int power = _attack.Power * 10;
+        if (target.Defending) power /= 2;
+        var a = attacker.Record; var t = target.Record;
+        int value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Atp].Current * power / 10;
+        value = value * (100 + (random() >> 4) % 11) / 100;
+        value -= (random() >> 4) % 2;
+        if (value > 0) value = 0;
+        int damage = -value;
+        t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
+        int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
+        GainFp(target, (target.Defending ? gain * 2 : gain) * 10);
+        events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage));
+        if (!target.Alive)
+        {
+            if (target.Side == BattleSide.Party) t.Status = 0;
+            events.Add(new BattleEvent(BattleEventKind.Defeated, target));
+        }
+    }
+
+    private static void GainFp(Combatant fighter, int tenths) =>
+        fighter.Record.Fp = Math.Clamp(fighter.Record.Fp + tenths, 0, FieldCharacter.MaxFp);
+
+    private void Settle()
+    {
+        if (_enemies.All(enemy => !enemy.Alive)) Outcome = BattleOutcome.Victory;
+        else if (_party.All(member => !member.Alive)) Outcome = BattleOutcome.Defeat;
+    }
+
+    /// <summary>The flee odds in percent (see the remarks).</summary>
+    public int EscapePercent()
+    {
+        int party = (int)_party.Average(member => member.Record.Level);
+        int enemies = (int)_enemies.Average(enemy => enemy.Record.Level);
+        int difference = party - enemies;
+        int odds = difference >= 6 ? 100 : difference < -4 ? 40 : 70;
+        int luck = Math.Clamp(_party.Max(member => member.Record.Stats[FieldCharacter.Luck].Current), 0, _escapeLuck.Length - 1);
+        return odds * _escapeLuck[luck] / 100;
+    }
+
+    /// <summary>The beaten enemies' EXP and Gella.</summary>
+    public BattleRewards Rewards => new(_enemies.Where(enemy => !enemy.Alive).Sum(enemy => enemy.Exp), _enemies.Where(enemy => !enemy.Alive).Sum(enemy => enemy.Gella));
+
+    /// <summary>
+    /// Gives the living members the <see cref="Rewards"/>' EXP and the levels it reaches: each level's entry
+    /// (<see cref="CharacterGrowth.Step"/>) is gained in turn (<see cref="FieldCharacter.LevelUp"/>) and the equipment put
+    /// on again. Returns the levels gained.
+    /// </summary>
+    public IReadOnlyList<LevelGain> Win(CharacterGrowth growth, ItemStats items, Func<int> random)
+    {
+        if (Outcome != BattleOutcome.Victory) throw new InvalidOperationException("The battle is not won.");
+        var gains = new List<LevelGain>();
+        int exp = Rewards.Exp;
+        foreach (var member in _party.Where(member => member.Alive))
+        {
+            var record = member.Record;
+            record.Exp += exp;
+            bool levelled = false;
+            while (record.Level + 1 < CharacterGrowth.Levels && record.Exp >= growth.Step(member.Character, record.Level + 1).Exp)
+            {
+                record.Level++;
+                record.LevelUp(growth, member.Character, record.Level, random);
+                gains.Add(new LevelGain(member, record.Level + 1));
+                levelled = true;
+            }
+            if (levelled) record.Derive(items);
+        }
+        return gains;
+    }
+}

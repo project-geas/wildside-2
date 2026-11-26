@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Events;
 
@@ -46,7 +47,7 @@ public sealed partial class FieldWorld
     {
         if (RestTable(slot.Index) is not { } at) throw new InvalidOperationException($"slot {slot.Index} rests the party but its rest table is not known");
         var table = slot.Image.Span.Slice(at, FieldCharacter.RestRows * FieldCharacter.RestColumns);
-        foreach (var character in Characters) character.Rest(table, NextRandom(0x8000));
+        for (int c = 0; c < RestingCharacters; c++) Characters[c].Rest(table, NextRandom(0x8000));
     }
 
     public const int Scenarios = 4;
@@ -202,8 +203,27 @@ public sealed partial class FieldWorld
         PartyLeaders[Scenario] = character;
     }
 
-    /// <summary>The six character records, indexed by character (the rest routine walks exactly six).</summary>
-    public readonly FieldCharacter[] Characters = [new(), new(), new(), new(), new(), new()];
+    /// <summary>The eight character records at G+0x38, indexed by character (<see cref="FieldCharacter"/>); a new game
+    /// fills them (<see cref="BeginNewGame"/>).</summary>
+    public readonly FieldCharacter[] Characters = [new(), new(), new(), new(), new(), new(), new(), new()];
+
+    /// <summary>The records the rest routine walks: the first six.</summary>
+    public const int RestingCharacters = 6;
+
+    /// <summary>
+    /// A new game (the executable's 0x80055418, as far as the world models it): each character's record from the
+    /// new-game data, the growth tables and the items (<see cref="FieldCharacter.Begin"/>), the party lists, the Gella
+    /// and the items carried.
+    /// </summary>
+    public void BeginNewGame(NewGameData data, CharacterGrowth growth, ItemStats items)
+    {
+        for (int c = 0; c < Characters.Length; c++)
+            Characters[c] = FieldCharacter.Begin(c, data.Levels[c], data.EquipmentOf(c), growth, items, () => NextRandom(0x8000));
+        data.PartyMembers.CopyTo(PartyMembers, 0);
+        for (int i = 0; i < ItemCounts.Length && i < data.ItemCounts.Length; i++) ItemCounts[i] = data.ItemCounts[i];
+        Gella = Math.Min(data.Gella, MaximumGella);
+        PartyRevision++;
+    }
 
     /// <summary>
     /// The names of the people met in the story (text code <c>0A n</c>, name entry bank 4), <see cref="NameLength"/>
@@ -293,80 +313,6 @@ public sealed class ScenarioMark
 {
     public ushort First;
     public ushort Second;
-}
-
-/// <summary>
-/// One character record, as far as the field scripts touch it: the 124-byte record of character n in the game-state
-/// block, the one owner of every byte of it the routines name. Offsets below are G + 124·n + offset.
-/// </summary>
-/// <remarks>Established from the routines' code (read as the user's allowed last resort): the rest routine copies
-/// <see cref="MaxHp"/> (+0x40) into <see cref="Hp"/> (+0x3C), clears <see cref="Status"/> (+0x38) and rolls
-/// <see cref="RestLevel"/> (+0x8E) again unless <see cref="Keeper"/> (+0x98) holds; character_word reads
-/// <see cref="Words"/>, C0341 swaps <see cref="ByteA1"/> and character_mark sets bits of <see cref="Mark"/>. Those three
-/// routines were separate tables of the same records; their stride and base place them in these records.</remarks>
-public sealed class FieldCharacter
-{
-    /// <summary>+0x38: status word; a rest clears it.</summary>
-    public int Status;
-    /// <summary>+0x3C and +0x40.</summary>
-    public int Hp;
-    public int MaxHp;
-
-    /// <summary>
-    /// +0x48 (byte): the level the encounter rules read (the party's mean of (level + 1) × 10, the executable's formation
-    /// loader 0x800747B0; see <see cref="Field.EncounterState"/>). Nothing sets it yet: the prologue's character stats
-    /// are not established (the footage's first battle shows Ashley with 80 HP, 534 s).
-    /// </summary>
-    public int Level;
-
-    /// <summary>
-    /// +0x8E: a level 0..4 that a rest rolls again from <see cref="RestTable"/>. What it means in play is not established.
-    /// </summary>
-    public int RestLevel;
-
-    /// <summary>
-    /// The eleven half-words at +0x96 + 2·k (k 0..10) that character_word (C0162) reads. Word 1 is <see cref="Keeper"/>
-    /// and the high byte of word 5 is <see cref="ByteA1"/>; the others' meanings are not established.
-    /// </summary>
-    public readonly short[] Words = new short[11];
-
-    /// <summary>
-    /// +0x98 (<see cref="Words"/>[1]): when it is <see cref="RestKeeper"/>, a rest does not lower <see cref="RestLevel"/>.
-    /// What it is (an equipped item is likely) is not established.
-    /// </summary>
-    public int Keeper { get => Words[1]; set => Words[1] = (short)value; }
-
-    /// <summary>+0xA1 (the high byte of <see cref="Words"/>[5]): the byte C0341 swaps. Its meaning is not established.</summary>
-    public byte ByteA1
-    {
-        get => (byte)(Words[5] >> 8);
-        set => Words[5] = (short)((Words[5] & 0xFF) | value << 8);
-    }
-
-    /// <summary>+0xAC (32 bits): character_mark (C0116) sets bit 28 + b of it. Its meaning is not established.</summary>
-    public uint Mark;
-
-    /// <summary>The <see cref="Keeper"/> value that keeps <see cref="RestLevel"/> from falling.</summary>
-    public const int RestKeeper = 98;
-
-    /// <summary>The rest table has a row of <see cref="RestColumns"/> outcomes for each <see cref="RestLevel"/> 0..4.</summary>
-    public const int RestRows = 5, RestColumns = 20;
-
-    /// <summary>
-    /// A rest (an inn, or the Health Official in the Withered Ruins, slot 23 +0x2AD9 and +0x390F, who heals the party
-    /// with a screen flash): HP back to the maximum, status cleared, and the new rest level is
-    /// <c>table[level * 20 + (random >> 4) % 20]</c>, kept at the old level when it would fall and
-    /// <see cref="Keeper"/> is <see cref="RestKeeper"/>. <paramref name="random"/> is a draw of the game's generator.
-    /// </summary>
-    public void Rest(ReadOnlySpan<byte> table, int random)
-    {
-        if (table.Length < RestRows * RestColumns) throw new ArgumentException($"the rest table has {table.Length} bytes, not {RestRows * RestColumns}.", nameof(table));
-        if (RestLevel < 0 || RestLevel >= RestRows) throw new InvalidOperationException($"rest level {RestLevel} is outside 0..{RestRows - 1}.");
-        Hp = MaxHp;
-        Status = 0;
-        int rolled = table[RestLevel * RestColumns + (random >> 4) % RestColumns];
-        if (!(Keeper == RestKeeper && rolled < RestLevel)) RestLevel = rolled;
-    }
 }
 
 /// <summary>One entry of a <see cref="PartyGroup"/>: four bytes in the game-state block.</summary>

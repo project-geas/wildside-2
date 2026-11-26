@@ -47,6 +47,11 @@ public sealed class BattleUnit
     /// the footage's "Got 4 EXP" and "Acquired 16 Gella", longplay 558 s; the party's are 0).</summary>
     public int Exp { get; private init; }
     public int Gella { get; private init; }
+    /// <summary>The record's status word (+0x04), level (+0x2F, a byte) and nine stats (+0x16 + 2k, s16): what an enemy
+    /// fights with (<see cref="Field.FieldCharacter.FromUnit"/>). The Kobold's are 0, 0, 1, 8, 11, 20, 1, 0, 2.</summary>
+    public int Status { get; private init; }
+    public int Level { get; private init; }
+    public IReadOnlyList<int> Stats { get; private init; } = [];
     public IReadOnlyList<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads { get; }
     public IReadOnlyList<BattleUnitPiece> Pieces { get; }
 
@@ -70,7 +75,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats };
     }
 
     /// <summary>
@@ -86,7 +91,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -115,12 +120,16 @@ public sealed class BattleUnit
         foreach (var u in cluts) uploads.Add((u.X, u.Y, u.W * u.H, 1, u.P));
         var record = archive.Part(body, RecordPart);
         if (record.Length < 0x110 + 24) throw new InvalidDataException($"Battle unit {unit}'s record is short.");
+        var stats = new int[Field.FieldCharacter.StatCount];
+        for (int k = 0; k < stats.Length; k++) stats[k] = BitConverter.ToInt16(record[(0x16 + 2 * k)..]);
         var name = record.Slice(0x110, 24);
         int end = name.IndexOf((byte)0);
         return new BattleUnit(unit, uploads, pieces)
         {
             Hp = BitConverter.ToInt32(record[0x0C..]), MaxHp = BitConverter.ToInt32(record[0x10..]),
             Exp = BitConverter.ToInt32(record[0x30..]), Gella = BitConverter.ToInt32(record[0x34..]),
+            Status = BitConverter.ToInt32(record[0x04..]), Level = record[0x2F],
+            Stats = stats,
             Name = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]).TrimEnd(),
         };
     }
