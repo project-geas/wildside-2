@@ -651,16 +651,20 @@ public sealed partial class FieldOverlay
 
     // ---- slot 24's task 22: 32 actors set adrift -------------------------------------------------------------------------
 
-    /// <summary>One of slot 24's 32 entries (24 bytes at 0x801535D8): the actor (+0, a pointer to its table entry, here its id), words +4 and +8, and halfwords +0x10, +0x12 and +0x14.</summary>
+    /// <summary>One of slot 24's 32 entries (24 bytes at 0x801535D8): the actor (+0, a pointer to its table entry, here its
+    /// id), its progress (+4), its phase (+8: 0 gathering, 1 hovering, 2 leaving), a height kept for hovering (+0x0C) and
+    /// the point its move starts from (+0x10..+0x14, map units).</summary>
     public sealed class DriftingActor
     {
-        public int Actor, Word4, Word8;
-        public short Word10, Word12, Word14;
+        public int Actor, Progress, Phase, SavedY;
+        public short FromX, FromY, FromZ;
     }
 
     public readonly DriftingActor[] DriftingActors = CreateDriftingActors();
-    /// <summary>The word after the entries (0x801538D8), which the launcher clears.</summary>
-    public int DriftingWord;
+    /// <summary>The picture's level after the entries (0x801538D8), which the launcher clears and the handler raises.</summary>
+    public int DriftingPictureLevel;
+    /// <summary>The scene's camera progress (0x801534C8) and the frames since it passed 3072 (0x801534CC); both start 0.</summary>
+    public int DriftingCamera, DriftingFrames;
 
     private static DriftingActor[] CreateDriftingActors()
     {
@@ -672,9 +676,9 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// Slot 24's launcher 0x4c4136b03c694046 (4 sites, task 22): stops the task if it runs; otherwise, when a record is
     /// free, starts it and sets actor 85's scale to 2200 on every axis; entry i takes actor 86 + i (each scaled to 1024,
-    /// rotation (0, 2048, 0), model offset 0) with +0x10 = r % 384 + 64, +0x12 = 16 - r % 128, +0x14 = 0, +4 = r % 128 and
-    /// +8 = 0 (r fresh draws of the game's random generator in that order, not reproduced:
-    /// <see cref="FieldWorld.NextRandom"/>); the word after the entries becomes 0. Returns whether it started the task: then it also makes colour-table row 4
+    /// rotation (0, 2048, 0), model offset 0) starting from (r % 384 + 64, 16 - r % 128, 0) with progress r % 128 and
+    /// phase 0 (r fresh draws of the game's random generator in that order, not reproduced:
+    /// <see cref="FieldWorld.NextRandom"/>); the picture's level becomes 0. Returns whether it started the task: then it also makes colour-table row 4
     /// semi-transparent (every colour but 0; the caller presents the edit).
     /// </summary>
     public bool ToggleDriftingActors(FieldWorld world, int task)
@@ -689,16 +693,79 @@ public sealed partial class FieldOverlay
             var entry = DriftingActors[i];
             var actor = world.Actor(86 + i);
             entry.Actor = 86 + i;
-            entry.Word10 = (short)(world.NextRandom(32768) % 384 + 64);
-            entry.Word12 = (short)(16 - world.NextRandom(32768) % 128);
-            entry.Word14 = 0;
+            entry.FromX = (short)(world.NextRandom(32768) % 384 + 64);
+            entry.FromY = (short)(16 - world.NextRandom(32768) % 128);
+            entry.FromZ = 0;
             actor.ScaleX = actor.ScaleY = actor.ScaleZ = 1024;
             actor.RotationX = 0; actor.RotationY = 2048; actor.RotationZ = 0;
             actor.ModelOffsetX = 0; actor.ModelOffsetY = 0; actor.ModelOffsetZ = 0;
-            entry.Word4 = world.NextRandom(32768) % 128;
-            entry.Word8 = 0;
+            entry.Progress = world.NextRandom(32768) % 128;
+            entry.Phase = 0;
         }
-        DriftingWord = 0;
+        DriftingPictureLevel = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 24's task 22 (0x031e74b062e56da6), over <see cref="DriftingActors"/>: each entry's actor, by phase, (0) moves from its
+    /// start point toward (256, -32, 576) as its progress t grows by 32 (each axis (from × (4096 - t) + to × t) / 4096 map
+    /// units); past 3200 its progress is 0, its phase 1 and its height kept; (1) hovers at the kept height plus
+    /// sin(t) / 16 (24.8), t moving on by 1024 + r % 32, until the camera's progress reaches 4096: then its progress is 0,
+    /// its phase 2 and its start point where it stands; (2) moves from there toward (256, -32, 512) as t grows by 128,
+    /// past 4096 clearing var[0] each frame. Then the camera's focus target follows the camera's progress p (y from -128
+    /// to -32, z from 272 to 512: (-(32 p + 128 (4096 - p)) / 4096, (272 (4096 - p) + 512 p) / 4096), map units) and
+    /// p grows by 33 while below 4096; past 3072 the frames count, and from 191 on the picture (the 255 × 96 block at texel
+    /// (0, 0) of page x 576, colour table (0, 484), semi-transparent: <see cref="OverlayQuad"/> at (32, 64)) shows in
+    /// grey level / 32, its level growing by 128 (kept to 0..4096). Last, the same red gradient backdrop as the picture
+    /// handler (<see cref="ScreenBackdrop"/>). The task runs on. The game's random generator is not reproduced
+    /// (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.drifting_actors", 0x031e74b062e56da6ul)]
+    internal bool DriftingActorsHandler(FieldWorld world, int record)
+    {
+        static int Mix(int from, int to, int t) => (from * (4096 - t) + to * t) / 4096 << 8;
+        foreach (var entry in DriftingActors)
+        {
+            var at = world.Actor(entry.Actor).Position;
+            switch (entry.Phase)
+            {
+                case 0:
+                    at.Set(Mix(entry.FromX, 256, entry.Progress), Mix(entry.FromY, -32, entry.Progress), Mix(entry.FromZ, 576, entry.Progress));
+                    entry.Progress += 32;
+                    if (entry.Progress >= 3201) { entry.Progress = 0; entry.Phase = 1; entry.SavedY = at.Y; }
+                    break;
+                case 1:
+                    at.Y = entry.SavedY + (Sine(entry.Progress) >> 4);
+                    entry.Progress = entry.Progress + 1024 + world.NextRandom(32768) % 32;
+                    if (DriftingCamera >= 4096)
+                    {
+                        entry.Progress = 0; entry.Phase = 2;
+                        entry.FromX = (short)(at.X / 256); entry.FromY = (short)(at.Y / 256); entry.FromZ = (short)(at.Z / 256);
+                    }
+                    break;
+                case 2:
+                    at.Set(Mix(entry.FromX, 256, entry.Progress), Mix(entry.FromY, -32, entry.Progress), Mix(entry.FromZ, 512, entry.Progress));
+                    entry.Progress += 128;
+                    if (entry.Progress >= 4097) world.Variables[0] = 0;
+                    break;
+            }
+        }
+        int p = DriftingCamera;
+        var focus = world.Camera.FocusTarget;
+        focus.Y = (-(32 * p) - 128 * (4096 - p)) / 4096 << 8;
+        focus.Z = (272 * (4096 - p) + 512 * p) / 4096 << 8;
+        if (DriftingCamera < 4096) DriftingCamera += 33;
+        if (DriftingCamera >= 3073) DriftingFrames++;
+        if (DriftingFrames >= 191)
+        {
+            byte grey = (byte)(DriftingPictureLevel * 128 >> 12);
+            DriftingPictureLevel = Math.Clamp(DriftingPictureLevel + 128, 0, 4096);
+            Draws.Add(new OverlayQuad(new(32, 64, 0, 0, grey, grey, grey), new(287, 64, 255, 0, grey, grey, grey),
+                new(32, 160, 0, 96, grey, grey, grey), new(287, 160, 255, 96, grey, grey, grey), 0x29, 0x7900, false));
+        }
+        var top = new ScreenColor(96, 0, 0);
+        var bottom = new ScreenColor(64, 0, 0);
+        Draws.Add(new ScreenBackdrop(new(0, 0, top), new(320, 0, top), new(0, 224, bottom), new(320, 224, bottom)));
         return true;
     }
 
