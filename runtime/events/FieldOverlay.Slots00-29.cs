@@ -1336,31 +1336,21 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("slot25.orbit", 0x4e099a57a9a8b576ul)]
     internal bool Slot25Orbit(FieldWorld world, int record)
     {
-        PlaceOrbitPoint(world, record);
+        world.PlaceRenderPointOrbit(RecordWords[record, 2], Slot25OrbitAngle, Slot25OrbitTurn, Slot25OrbitLength, 1);
         if (Slot25OrbitTurn == 2048) { world.Variables[0] = 0; return false; }
         Slot25OrbitTurn += 128;
         Slot25OrbitLength -= 4;
         return true;
     }
 
-    /// <summary>Slot 25's orbit placement, shared by tasks 17 and 18 (see <see cref="Slot25Orbit"/>).</summary>
-    private void PlaceOrbitPoint(FieldWorld world, int record)
-    {
-        world.Render15136 = 2; world.Render17E = 1; world.Render17D = 0;
-        world.RenderPointAY = (short)(world.RenderPointBY - (Sine(RecordWords[record, 2]) * Slot25OrbitLength >> 12));
-        int across = Cosine(Slot25OrbitAngle) * Slot25OrbitLength >> 12;
-        world.RenderPointAX = (short)(world.RenderPointBX + (Sine(Slot25OrbitTurn) * across >> 12));
-        world.RenderPointAZ = (short)(world.RenderPointBZ - (Cosine(Slot25OrbitTurn) * across >> 12));
-    }
-
-    /// <summary>Slot 25's task 18 (0x73c3b0af43bbf31b): render point A placed as task 17 places it (<see cref="PlaceOrbitPoint"/>)
+    /// <summary>Slot 25's task 18 (0x73c3b0af43bbf31b): render point A placed as task 17 places it (<see cref="FieldWorld.PlaceRenderPointOrbit"/>)
     /// without turning, while the length grows by 4 and the record's counter (+0x0A) by 2; at a counter of 64 the task
     /// clears var[0] and ends. Established from the handler's code (the user's allowed last resort).</summary>
     [FieldTaskHandler("slot25.orbit_out", 0x73c3b0af43bbf31bul)]
     internal bool Slot25OrbitOut(FieldWorld world, int record)
     {
         if (RecordWords[record, 5] == 64) { world.Variables[0] = 0; return false; }
-        PlaceOrbitPoint(world, record);
+        world.PlaceRenderPointOrbit(RecordWords[record, 2], Slot25OrbitAngle, Slot25OrbitTurn, Slot25OrbitLength, 1);
         Slot25OrbitLength += 4;
         RecordWords[record, 5] += 2;
         return true;
