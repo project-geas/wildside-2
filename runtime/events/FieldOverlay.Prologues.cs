@@ -952,4 +952,61 @@ public sealed partial class FieldOverlay
         Slot24DoorSwing = 0;
         return true;
     }
+
+    /// <summary>
+    /// Slot 24's task 17 (0x587d1b5e1ff2a852): render point A circles point B over the angle task's globals
+    /// (<see cref="FieldWorld.PlaceRenderPointOrbit"/> with mode 3, elevation record +0x04, angle <see cref="Slot24Angle"/>,
+    /// turn <see cref="Slot24WordF168"/>, length <see cref="Slot24Distance"/>), with <see cref="FieldWorld.Render190"/> and
+    /// <see cref="FieldWorld.Render192"/> at 20. Once its count (<see cref="Slot24WordF16C"/>) is 2048 it clears var[0]
+    /// and record +0x02 and ends; otherwise the turn grows by 128 up to 2048, the count by 128 and the length falls by 2.
+    /// Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.orbit", 0x587d1b5e1ff2a852ul)]
+    internal bool Slot24Orbit(FieldWorld world, int record)
+    {
+        world.Render190 = 20; world.Render192 = 20;
+        world.PlaceRenderPointOrbit(RecordWords[record, 2], Slot24Angle, Slot24WordF168, Slot24Distance, 3);
+        if (Slot24WordF16C == 2048) { world.Variables[0] = 0; RecordWords[record, 1] = 0; return false; }
+        if (Slot24WordF168 < 2048) Slot24WordF168 += 128;
+        Slot24WordF16C += 128;
+        Slot24Distance -= 2;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 24's task 18 (0x8a9d6dc293fa386b): render point A placed as task 17 places it but with mode 1 and without turning,
+    /// while the length grows by 4 and the record's counter (+0x0A) by 2; at a counter of 64 the task clears var[0] and
+    /// record +0x02 and ends. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.orbit_out", 0x8a9d6dc293fa386bul)]
+    internal bool Slot24OrbitOut(FieldWorld world, int record)
+    {
+        if (RecordWords[record, 5] == 64) { world.Variables[0] = 0; RecordWords[record, 1] = 0; return false; }
+        world.PlaceRenderPointOrbit(RecordWords[record, 2], Slot24Angle, Slot24WordF168, Slot24Distance, 1);
+        Slot24Distance += 4;
+        RecordWords[record, 5] += 2;
+        return true;
+    }
+
+    /// <summary>Slot 24's flight counter (0x801534D8, 0 in the slot), which only <see cref="Slot24Flight"/> uses.</summary>
+    public int Slot24FlightCount;
+
+    /// <summary>
+    /// Slot 24's task 28 (0xcec4674ede4e3133): actors 73 and 74 fly apart: 73 moves 24 up and 24 along z (24.8 units), 74 32 up
+    /// and 32 back along z, and while 73's model x rotation is below 512 both tip by 70. From the counter's 7th frame
+    /// on, on frames whose <see cref="FieldWorld.HandlerPhase"/> is not 0, both blink (<see cref="FieldActor.Word1E"/>
+    /// toggles). The counter grows; the task runs on. Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot24.flight", 0xcec4674ede4e3133ul)]
+    internal bool Slot24Flight(FieldWorld world, int record)
+    {
+        var first = world.Actor(73);
+        var second = world.Actor(74);
+        first.Position.Z += 24; second.Position.Z -= 32;
+        first.Position.Y -= 24; second.Position.Y -= 32;
+        if (first.RotationX < 512) { first.RotationX += 70; second.RotationX += 70; }
+        if (Slot24FlightCount >= 7 && world.HandlerPhase != 0) { first.Word1E ^= 1; second.Word1E ^= 1; }
+        Slot24FlightCount++;
+        return true;
+    }
 }

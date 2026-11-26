@@ -98,4 +98,22 @@ public sealed partial class FieldWorld
         RenderPointAZ = (short)az;
         return az;
     }
+
+    /// <summary>Render block +0x190 and +0x192 (s16), which slot 24's turning orbit sets to 20. Meaning not established.</summary>
+    public short Render190, Render192;
+
+    /// <summary>
+    /// Render point A on an orbit round point B (slot 24's and slot 25's orbit handlers): the mode bytes become
+    /// <see cref="Render15136"/> = 2, <see cref="Render17E"/> = <paramref name="mode"/>, <see cref="Render17D"/> = 0; with
+    /// h = cos(angle) × length / 4096, point A is (B.x + sin(turn) × h / 4096, B.y - sin(elevation) × length / 4096,
+    /// B.z - cos(turn) × h / 4096) (products shifted right by 12, as the routines do).
+    /// </summary>
+    public void PlaceRenderPointOrbit(int elevation, int angle, int turn, int length, byte mode)
+    {
+        Render15136 = 2; Render17E = mode; Render17D = 0;
+        RenderPointAY = (short)(RenderPointBY - (FieldOverlay.Sine(elevation) * length >> 12));
+        int across = FieldOverlay.Cosine(angle) * length >> 12;
+        RenderPointAX = (short)(RenderPointBX + (FieldOverlay.Sine(turn) * across >> 12));
+        RenderPointAZ = (short)(RenderPointBZ - (FieldOverlay.Cosine(turn) * across >> 12));
+    }
 }
