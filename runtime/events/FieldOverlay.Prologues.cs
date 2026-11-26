@@ -760,4 +760,122 @@ public sealed partial class FieldOverlay
         world.RestParty(RunningSlot ?? throw new InvalidOperationException("the heal flash runs outside RunTasks"));
         return false;
     }
+
+    /// <summary>Slot 1's task 2 (0x772113961b4090fe): the camera's focus target sinks by 2 field units (512 in 24.8) a
+    /// frame; the task runs on. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot1.focus_sink", 0x772113961b4090feul)]
+    internal bool Slot1FocusSink(FieldWorld world, int record)
+    {
+        world.Camera.FocusTarget.Y -= 512;
+        return true;
+    }
+
+    /// <summary>Slot 1's task 4 (0xe6f54d8ff529a760): the camera's distance target comes in by 2 a frame; below 384 the
+    /// task ends. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot1.distance_in", 0xe6f54d8ff529a760ul)]
+    internal bool Slot1DistanceIn(FieldWorld world, int record)
+    {
+        world.Camera.DistanceTarget -= 2;
+        return world.Camera.DistanceTarget >= 384;
+    }
+
+    /// <summary>Slot 1's countdown (0x80151920, 0 in the slot), which only <see cref="Slot1Countdown"/> uses.</summary>
+    public short Slot1CountdownValue;
+
+    /// <summary>Slot 1's task 15 (0xcafef1da421b9879): its countdown falls by 3 a frame; once below 0 it is 0 and the task
+    /// ends. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot1.countdown", 0xcafef1da421b9879ul)]
+    internal bool Slot1Countdown(FieldWorld world, int record)
+    {
+        Slot1CountdownValue -= 3;
+        if (Slot1CountdownValue >= 0) return true;
+        Slot1CountdownValue = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Slot 1's task 7 (0xc67864210036b46d): while var[0] is 1, actor 85's model turns by -64 about y each frame, its
+    /// record counter (+0x04) counting; at 16 the counter and var[0] are cleared. The task runs on. Established from the
+    /// handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot1.turn_85", 0xc67864210036b46dul)]
+    internal bool Slot1Turn85(FieldWorld world, int record)
+    {
+        var actor = world.Actor(85);
+        if (world.Variables[0] != 1) return true;
+        if (RecordWords[record, 2] >= 16) { world.Variables[0] = 0; RecordWords[record, 2] = 0; return true; }
+        actor.RotationY -= 64;
+        RecordWords[record, 2]++;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 1's object handler 8 (0x1490fab8053d6083): when the leader is in contact with an actor of the object's id
+    /// (<see cref="FieldWorld.LeaderWord20"/>), the object goes (<see cref="FieldActor.Word1E"/> 0); object 48 then also
+    /// requests entry 83 and takes actors 76 and 77 away the same way. Established from the handler's code (the user's
+    /// allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot1.pick_up", 0x1490fab8053d6083ul)]
+    internal bool Slot1PickUp(FieldWorld world, int record)
+    {
+        var self = world.Actors[record];
+        int touched = world.LeaderWord20;
+        if (touched <= 0 || touched > world.Actors.Count || world.Actors[touched - 1].Id != self.Id) return true;
+        self.Word1E = 0;
+        if (self.Id != 48) return true;
+        world.RequestEvent(83, -1, -1);
+        world.Actor(76).Word1E = 0;
+        world.Actor(77).Word1E = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 1's object handler 10 (0x7d1be2598d2c31c0): when the leader is within 31 map units of the object in x and z
+    /// (whole units, rounded toward zero, compared as 16 bits) and flag 122 is set, the object goes
+    /// (<see cref="FieldActor.Word1E"/> 0) and entry 83 is requested. Established from the handler's code (the user's
+    /// allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot1.reach", 0x7d1be2598d2c31c0ul)]
+    internal bool Slot1Reach(FieldWorld world, int record)
+    {
+        var self = world.Actors[record];
+        var leader = world.Leader.Position;
+        short dx = (short)Math.Abs(self.Position.X / 256 - leader.X / 256), dz = (short)Math.Abs(self.Position.Z / 256 - leader.Z / 256);
+        if (dx >= 32 || dz >= 32 || world.Flags[122] == 0) return true;
+        self.Word1E = 0;
+        world.RequestEvent(83, -1, -1);
+        return true;
+    }
+
+    /// <summary>Slot 1's task 1 (0x3c828dabc16f3a1b): every frame a flat quad over the whole picture in blue at the
+    /// countdown's level (<see cref="Slot1CountdownValue"/>'s low byte), blended by averaging (draw mode 0xE1000200);
+    /// the task runs on. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot1.blue_wash", 0x3c828dabc16f3a1bul)]
+    internal bool Slot1BlueWash(FieldWorld world, int record)
+    {
+        var blue = new ScreenColor(0, 0, (byte)Slot1CountdownValue);
+        Draws.Add(new ScreenColourQuad(new(0, 0, blue), new(320, 0, blue), new(0, 224, blue), new(320, 224, blue), ScreenBlend.Average));
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 1's object handler 9 (0x2ee1f41c8c636f0d): when the leader is in contact with an actor of the object's id
+    /// (<see cref="FieldWorld.LeaderWord20"/>) and flag 122 is set, the object goes (<see cref="FieldActor.Word1E"/> 0);
+    /// objects 45, 46 and 47 then request entry 83 and take actors 70 and 71, 72 and 73, or 74 and 75 away the same way.
+    /// Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot1.pick_up_pair", 0x2ee1f41c8c636f0dul)]
+    internal bool Slot1PickUpPair(FieldWorld world, int record)
+    {
+        var self = world.Actors[record];
+        int touched = world.LeaderWord20;
+        if (touched <= 0 || touched > world.Actors.Count || world.Actors[touched - 1].Id != self.Id || world.Flags[122] == 0) return true;
+        self.Word1E = 0;
+        int first = self.Id switch { 45 => 70, 46 => 72, 47 => 74, _ => -1 };
+        if (first < 0) return true;
+        world.RequestEvent(83, -1, -1);
+        world.Actor(first).Word1E = 0;
+        world.Actor(first + 1).Word1E = 0;
+        return true;
+    }
 }

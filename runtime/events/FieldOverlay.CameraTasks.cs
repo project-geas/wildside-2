@@ -831,10 +831,10 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The cam_shift handler (two codings): while frames done are below the frames, the step is added to the focus
+    /// The cam_shift handler (three codings; slot 1's task 12 is the third): while frames done are below the frames, the step is added to the focus
     /// target and the count grows; on the frame after, the task ends with var[1] = 0.
     /// </summary>
-    [FieldTaskHandler("camera.shift", 0x38fa61ad40bb2568ul, 0xb5e6ee0f369bb630ul)]
+    [FieldTaskHandler("camera.shift", 0x38fa61ad40bb2568ul, 0xb5e6ee0f369bb630ul, 0xa2eee17edbbfcc38ul)]
     internal bool CameraShiftHandler(FieldWorld world, int record)
     {
         if (RecordWords[record, 6] < RecordWords[record, 5])

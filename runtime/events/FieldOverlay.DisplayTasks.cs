@@ -410,6 +410,70 @@ public sealed partial class FieldOverlay
         return record;
     }
 
+    /// <summary>
+    /// The picture handler of vram_copy_task (slot 1's task 17, 0xf9e8053f13bdf922) over the task's record (+0x04 the
+    /// mode, +0x06 the row, +0x08 a frame counter) and <see cref="ClutTaskWord"/> (a level). Each frame: an opaque gouraud
+    /// backdrop over the picture (<see cref="ScreenBackdrop"/>), red 96 at the top to red 64 at the bottom; the counter
+    /// grows. The picture is the 255 × 96 block at texels (0, 0) of texture page x 320 + 64 × row (4-bit, blend rule 1)
+    /// with the colour table at line 480 + row, drawn semi-transparent (<see cref="OverlayQuad"/>) at (32, 64):
+    /// <list type="bullet">
+    /// <item>Mode 0, from counter 301: whole, in grey level / 32 (level kept to 0..4096, then +128 a frame).</item>
+    /// <item>Mode 1, from counter 281: revealed from the left, level columns wide (level kept to 0..255, then +6 a frame),
+    /// in neutral grey 128; while not all shown, texel column level is stretched over the rest of the picture to x 320.</item>
+    /// <item>Mode 2, from counter 261: line by line, each line moved sideways by r % s - s / 2 for a fresh random draw r
+    /// and s = (4096 - level) × 96 / 4096 (none at level 4096), in grey level / 32 (level kept to 0..4096, then +96).</item>
+    /// </list>
+    /// From counter 396 on, var[0] is cleared each frame. The task runs on. The game's random generator is not
+    /// reproduced (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("display.picture", 0xf9e8053f13bdf922ul)]
+    internal bool PictureHandler(FieldWorld world, int record)
+    {
+        var top = new ScreenColor(96, 0, 0);
+        var bottom = new ScreenColor(64, 0, 0);
+        Draws.Add(new ScreenBackdrop(new(0, 0, top), new(320, 0, top), new(0, 224, bottom), new(320, 224, bottom)));
+        int mode = RecordWords[record, 2], row = RecordWords[record, 3];
+        int counter = ++RecordWords[record, 4];
+        ushort page = (ushort)((row * 64 + 320) >> 6 & 15 | 0x20), clut = (ushort)((480 + row) << 6);
+        void Picture(int x0, int x1, int y0, int y1, int u0, int u1, int v0, int v1, byte grey) =>
+            Draws.Add(new OverlayQuad(new((short)x0, (short)y0, (byte)u0, (byte)v0, grey, grey, grey), new((short)x1, (short)y0, (byte)u1, (byte)v0, grey, grey, grey),
+                new((short)x0, (short)y1, (byte)u0, (byte)v1, grey, grey, grey), new((short)x1, (short)y1, (byte)u1, (byte)v1, grey, grey, grey), page, clut, false));
+        switch (mode)
+        {
+            case 0 when counter >= 301:
+            {
+                ClutTaskWord = Math.Clamp(ClutTaskWord, 0, 4096);
+                Picture(32, 287, 64, 160, 0, 255, 0, 96, (byte)(ClutTaskWord * 128 >> 12));
+                if (ClutTaskWord != 4096) ClutTaskWord += 128;
+                break;
+            }
+            case 1 when counter >= 281:
+            {
+                ClutTaskWord = Math.Clamp(ClutTaskWord, 0, 255);
+                int shown = ClutTaskWord;
+                Picture(32, 32 + shown, 64, 160, 0, shown, 0, 96, 128);
+                if (shown != 255) Picture(32 + shown, 320, 64, 160, shown, shown + 1, 0, 96, 128);
+                ClutTaskWord += 6;
+                break;
+            }
+            case 2 when counter >= 261:
+            {
+                ClutTaskWord = Math.Clamp(ClutTaskWord, 0, 4096);
+                int spread = (4096 - ClutTaskWord) * 96 >> 12;
+                byte grey = (byte)(ClutTaskWord * 128 >> 12);
+                for (int line = 0; line < 96; line++)
+                {
+                    int shift = ClutTaskWord != 4096 ? world.NextRandom(32768) % spread - spread / 2 : 0;
+                    Picture(32 + shift, 32 + shift + 255, 64 + line, 65 + line, 0, 255, line, line + 1, grey);
+                }
+                if (ClutTaskWord != 4096) ClutTaskWord += 96;
+                break;
+            }
+        }
+        if (counter >= 396) world.Variables[0] = 0;
+        return true;
+    }
+
     // ---- slot 38: horizontal shake (C0101) -----------------------------------------------------------------------------
 
 

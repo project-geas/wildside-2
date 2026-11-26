@@ -38,6 +38,8 @@ public sealed partial class FieldActor
     public uint Flags;
     /// <summary>+0x50: the 16-bit flag word actor_change_flags edits.</summary>
     public ushort Flags50;
+    /// <summary>+0x54 (s16): slot 25's floor switches hold it at -256 while pressed. Its meaning is not established.</summary>
+    public short Word54;
 
     /// <summary>The facing opcode 0x19 last set; <see cref="ActorFacingKind.Clear"/> holds no direction.</summary>
     public ActorFacing Facing = ActorFacing.Clear;

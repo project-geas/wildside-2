@@ -742,7 +742,8 @@ public sealed partial class FieldOverlay
         if (StartTask(task) >= 0) Slot24Word = value;
     }
 
-    /// <summary>Slot 25's four global bytes, which its routine clears.</summary>
+    /// <summary>Slot 25's four global bytes (0x8015103C): how often each of the floor switches 112..115 was pressed
+    /// (<see cref="Slot25Switch"/>); its routine clears them.</summary>
     public readonly byte[] Slot25Bytes = new byte[4];
 
     // ---- slot 26's groups ------------------------------------------------------------------------------------------------
@@ -1335,14 +1336,67 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("slot25.orbit", 0x4e099a57a9a8b576ul)]
     internal bool Slot25Orbit(FieldWorld world, int record)
     {
+        PlaceOrbitPoint(world, record);
+        if (Slot25OrbitTurn == 2048) { world.Variables[0] = 0; return false; }
+        Slot25OrbitTurn += 128;
+        Slot25OrbitLength -= 4;
+        return true;
+    }
+
+    /// <summary>Slot 25's orbit placement, shared by tasks 17 and 18 (see <see cref="Slot25Orbit"/>).</summary>
+    private void PlaceOrbitPoint(FieldWorld world, int record)
+    {
         world.Render15136 = 2; world.Render17E = 1; world.Render17D = 0;
         world.RenderPointAY = (short)(world.RenderPointBY - (Sine(RecordWords[record, 2]) * Slot25OrbitLength >> 12));
         int across = Cosine(Slot25OrbitAngle) * Slot25OrbitLength >> 12;
         world.RenderPointAX = (short)(world.RenderPointBX + (Sine(Slot25OrbitTurn) * across >> 12));
         world.RenderPointAZ = (short)(world.RenderPointBZ - (Cosine(Slot25OrbitTurn) * across >> 12));
-        if (Slot25OrbitTurn == 2048) { world.Variables[0] = 0; return false; }
-        Slot25OrbitTurn += 128;
-        Slot25OrbitLength -= 4;
+    }
+
+    /// <summary>Slot 25's task 18 (0x73c3b0af43bbf31b): render point A placed as task 17 places it (<see cref="PlaceOrbitPoint"/>)
+    /// without turning, while the length grows by 4 and the record's counter (+0x0A) by 2; at a counter of 64 the task
+    /// clears var[0] and ends. Established from the handler's code (the user's allowed last resort).</summary>
+    [FieldTaskHandler("slot25.orbit_out", 0x73c3b0af43bbf31bul)]
+    internal bool Slot25OrbitOut(FieldWorld world, int record)
+    {
+        if (RecordWords[record, 5] == 64) { world.Variables[0] = 0; return false; }
+        PlaceOrbitPoint(world, record);
+        Slot25OrbitLength += 4;
+        RecordWords[record, 5] += 2;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 25's floor switch, object handler 13 (0xab6bc24a7dab0103), over the switch's state (<see cref="FieldActor.Byte49"/>)
+    /// and timer (<see cref="FieldActor.Word4A"/>). In state 0, while flag 69 is clear, the leader stepping on it (within
+    /// 16 map units in x and z, standing 96 above it, the switch not above y -95) presses it: state 1, timer 32 and
+    /// <see cref="FieldWorld.ServiceByte7C"/> 38. In state 1 its +0x54 holds -256 and the timer runs down; at 0 the
+    /// byte becomes 0xFE, the switch is up again and its press count (<see cref="Slot25Bytes"/>, by id 112..115) grows,
+    /// and once the counts are 3, 2, 1, 3 it requests entry 111 (<see cref="FieldWorld.RequestEvent"/>). Established from
+    /// the handler's code (the user's allowed last resort).
+    /// </summary>
+    [FieldTaskHandler("slot25.switch", 0xab6bc24a7dab0103ul)]
+    internal bool Slot25Switch(FieldWorld world, int record)
+    {
+        var floor = world.Actors[record];
+        if (floor.Byte49 == 0)
+        {
+            if (world.Flags[69] != 0) return true;
+            var leader = world.Leader.Position;
+            var at = floor.Position;
+            if (Math.Abs(leader.X / 256 - at.X / 256) > 16 || leader.Y / 256 != at.Y / 256 - 96 || Math.Abs(leader.Z / 256 - at.Z / 256) > 16
+                || at.Y / 256 < -95) return true;
+            floor.Byte49 = 1; floor.Word4A = 32;
+            world.ServiceByte7C = 38;
+            return true;
+        }
+        if (floor.Byte49 != 1) return true;
+        floor.Word54 = -256;
+        if (--floor.Word4A != 0) return true;
+        world.ServiceByte7C = 0xFE;
+        floor.Byte49 = 0;
+        Slot25Bytes[floor.Id - 112]++;
+        if (Slot25Bytes[0] == 3 && Slot25Bytes[1] == 2 && Slot25Bytes[2] == 1 && Slot25Bytes[3] == 3) world.RequestEvent(111, -1, -1);
         return true;
     }
 }
