@@ -108,7 +108,7 @@ public partial class BattleContracts : Node
         for (int round = 0; round < 400; round++)
         {
             var party = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
-            var battle = new BattleState([party], [koboldUnit], content.BattleActions, content.Executable, canFlee: true);
+            var battle = new BattleState([party], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
             var order = battle.Order(Random);
             Expect(order[0] == party, "Ashley (RES 10) acts before the Kobold (RES 8)");
             var events = new System.Collections.Generic.List<BattleEvent>();
@@ -125,7 +125,7 @@ public partial class BattleContracts : Node
         Expect(lowest == 38 && highest == 42, $"Ashley's hits on the Kobold are 38–42 ({lowest}–{highest})");
         Expect(lowestTaken == 6 && highestTaken == 7, $"the Kobold's hits on Ashley are 6–7 ({lowestTaken}–{highestTaken})");
         var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
-        var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true);
+        var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
         for (int round = 0; round < 2 && won.Outcome == BattleOutcome.None; round++)
         {
             won.Command(winner, new BattleCommand(BattleCommandKind.Attack, won.Enemies[0]));
@@ -137,6 +137,16 @@ public partial class BattleContracts : Node
         var gains = won.Win(growth, items, Random);
         Expect(gains.Count == 1 && gains[0].Level == 2 && winner.Record.MaxHp == 100 && winner.Record.Fp == 20,
             $"15 EXP gives level 2 with 100 HP and FP 2 ({gains.Count}, {winner.Record.MaxHp}, {winner.Record.Fp})");
+        // A Heal Berry (item 0, ten in a new game): 500 HP, kept to the maximum, one fewer carried.
+        var counts = (int[])data.ItemCounts.Clone();
+        var healer = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
+        healer.Record.Hp = 10;
+        var healing = new BattleState([healer], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, counts, items);
+        Expect(items.HpEffect(0) == 500 && items.Price(0) == 20 && healing.Usable(0) && counts[0] == 10, $"the Heal Berry heals 500 and costs 20; a new game carries ten ({items.HpEffect(0)}, {items.Price(0)}, {counts[0]})");
+        healing.Command(healer, new BattleCommand(BattleCommandKind.Item, healer, 0));
+        var used = healing.PlayRound(Random);
+        Expect(used.Any(e => e.Kind == BattleEventKind.Item && e.Damage == 70) && counts[0] == 9 && healer.Record.Hp <= 80 && healer.Record.Hp >= 73,
+            $"using it restores Ashley to her 80 HP and spends one ({string.Join(", ", used.Select(e => $"{e.Kind} {e.Damage}"))}; {counts[0]} left)");
         Expect(won.EscapePercent() == 70, $"escape odds against an equal level: 70 % ({won.EscapePercent()})");
     }
 

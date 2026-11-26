@@ -101,7 +101,7 @@ public partial class FieldScene : Control
         var enemies = new List<BattleUnit>();
         foreach (var (unit, count) in battle.Formation.Enemies)
             for (int i = 0; i < count; i++) enemies.Add(BattleUnit.Decode(_content.Battle, unit));
-        var state = new BattleState(party, enemies, _content.BattleActions, _content.Executable, canFlee: battle.Random != null);
+        var state = new BattleState(party, enemies, _content.BattleActions, _content.Executable, canFlee: battle.Random != null, world.ItemCounts, _content.ItemStats);
         Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle" };
         AddChild(Battle);
         Battle.Finished += EndBattle;

@@ -33,12 +33,27 @@ public sealed class ActorMotionBanks
     /// <summary>The character record loaded for the leader.</summary>
     public CharacterRecord Leader { get; }
 
-    public ActorMotionBanks(FieldRoom room, CharacterRecord leader) { Room = room; Leader = leader; }
+    /// <summary>The room banks 0..4 as loaded: the room's own, or where the room has none, the one the previous room had
+    /// loaded (with that room's pixels).</summary>
+    private readonly (SpriteSet Set, ISpritePictures Pictures)?[] _loaded = new (SpriteSet, ISpritePictures)?[FieldRoom.Banks];
+
+    /// <summary>
+    /// The banks of <paramref name="room"/> for <paramref name="leader"/>. A room bank the room's sections leave empty
+    /// keeps what <paramref name="previous"/> had loaded there: the room load fills only the banks the room has, so
+    /// field 71 (Brad's Gremalkin hall, which has none) shows the actors of field 70's bank 4 that its scripts name
+    /// (motion 4046 after the battle).
+    /// </summary>
+    public ActorMotionBanks(FieldRoom room, CharacterRecord leader, ActorMotionBanks? previous = null)
+    {
+        Room = room; Leader = leader;
+        for (int bank = 0; bank < FieldRoom.Banks; bank++)
+            _loaded[bank] = room.MotionBanks[bank] is { } set ? (set, room.Vram) : previous?._loaded[bank];
+    }
 
     /// <summary>The bank's set and where its pixels are, or null when the bank is empty or names no set.</summary>
     public (SpriteSet Set, ISpritePictures Pictures)? Bank(int bank) => bank switch
     {
-        >= 0 and < FieldRoom.Banks => Room.MotionBanks[bank] is { } set ? (set, Room.Vram) : null,
+        >= 0 and < FieldRoom.Banks => _loaded[bank],
         >= SharedFirstBank and < SharedFirstBank + CharacterRecord.SharedSets => (Leader.Shared[bank - SharedFirstBank], Room.Vram),
         CharacterBank => (Leader.Character, Leader),
         _ => null,

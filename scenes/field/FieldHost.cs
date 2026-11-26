@@ -279,6 +279,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// </summary>
     private int _event = -1;
 
+    /// <summary>The motion banks the last room entry loaded (a room without a bank keeps the previous room's).</summary>
+    private ActorMotionBanks? _banks;
+
     /// <summary>
     /// Starts the first of <see cref="FieldWorld.EventRequests"/> once no event runs (the field's event is complete or
     /// cancelled), as the executable's event service does (<see cref="FieldWorld.RequestEvent"/>).
@@ -445,7 +448,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             World.RoomModels = room.Models;
             int character = World.PartyLeaders[World.Scenario];
             var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
-            _actors.EnterRoom(new ActorMotionBanks(room, record), World.Leader);
+            _banks = new ActorMotionBanks(room, record, _banks);
+            _actors.EnterRoom(_banks, World.Leader);
             _sound?.EnterRoom(new SoundSets(World.MusicBank, World.EffectBank, MusicKept: false, EffectsKept: false));
             // A new room is seen from the field's default angles, the cam_set_angles default (pitch 512, yaw 0, the
             // default distance 512): the camp's angles stay in force into the Withered Ruins otherwise, whose footage

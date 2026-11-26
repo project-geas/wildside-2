@@ -23,8 +23,10 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// 2000 about (0, 0, 0) (<see cref="BattleStage"/>); its Kobold stands on the floor at (−30, 0, −290) and Ashley at
 /// (80, 0, 500), facing each other (enemies yaw 0, the party yaw 2048, chosen against the footage). Further enemies stand
 /// <see cref="EnemySpacing"/> apart along x: the formations' arrangement byte is not established.</para>
-/// <para><b>Input.</b> Left and right move the cursor between Fight and Flee (Auto, Equip and Form are not built) and
-/// between the living enemies; the cross confirms and the circle goes back. Each result line waits for the cross. The
+/// <para><b>Input.</b> Left and right move the cursor between Fight and Flee (Auto, Equip and Form are not built), along
+/// the Fight cross (Items, Attack, Defend, named by the executable's command words), through the usable items, the
+/// allies and the living enemies; the cross confirms and the circle goes back. The Fight cross and the item list are
+/// shown in the target window (their own windows and icons are not built). Each result line waits for the cross. The
 /// action phase plays an attack in <see cref="EventSeconds"/>; the footage's camera moves, motions and named-skill
 /// windows are not built, and a fallen enemy is simply no longer drawn.</para>
 /// <para><b>Motion.</b> Each unit loops its first motion (part 1) one key a 30 Hz game frame: Ashley's 31 keys then loop
@@ -40,7 +42,11 @@ public partial class BattleScreen : Control
     /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
     public const int MarkHeight = 170;
 
-    private enum Phase { Command, Target, Playing, Result, Done }
+    private enum Phase { Command, Fight, Target, Items, Ally, Playing, Result, Done }
+
+    /// <summary>The second cross under Fight, as the footage shows it: Items left, Attack in the middle, Defend right
+    /// (Force above and the star below are not built).</summary>
+    public enum FightChoice { Items, Attack, Defend }
 
     private SubViewport _screen = null!;
     private Control _hud = null!;
@@ -56,6 +62,9 @@ public partial class BattleScreen : Control
     private Phase _phase;
     private Combatant? _member;
     private int _target;
+    private FightChoice _fight = FightChoice.Attack;
+    private List<int> _usable = new();
+    private int _itemAt, _ally;
     private readonly Queue<BattleEvent> _events = new();
     private readonly Queue<IReadOnlyList<BattleTextRun>> _results = new();
     private double _eventTime;
@@ -74,8 +83,15 @@ public partial class BattleScreen : Control
     public int Key => _key;
     /// <summary>The rules this screen plays.</summary>
     public BattleState State { get; private set; } = null!;
-    /// <summary>Whether the screen waits for a command (<see cref="Command"/>) or a target.</summary>
-    public bool AwaitingCommand => _phase is Phase.Command or Phase.Target;
+    /// <summary>Whether the screen waits for the player's choice (a command, a target, an item or an ally).</summary>
+    public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally;
+    /// <summary>The choice the cursor is on in the Fight cross (while it is open).</summary>
+    public FightChoice? FightCursor => _phase == Phase.Fight ? _fight : null;
+    /// <summary>Whether the item list or the ally choice is open.</summary>
+    public bool ChoosingItem => _phase == Phase.Items;
+    public bool ChoosingAlly => _phase == Phase.Ally;
+    /// <summary>The member choosing now (null while the round plays).</summary>
+    public Combatant? Commander => _member;
     /// <summary>Whether a result line waits for the cross.</summary>
     public bool AwaitingResult => _phase == Phase.Result;
     /// <summary>The levels the win gave.</summary>
@@ -163,11 +179,20 @@ public partial class BattleScreen : Control
         if (handled) GetViewport().SetInputAsHandled();
     }
 
-    /// <summary>Moves the cursor: between Fight and Flee, or between the living enemies.</summary>
+    /// <summary>Moves the cursor: between Fight and Flee, along the Fight cross, the items, the allies, or the living
+    /// enemies.</summary>
     public void Move(int step)
     {
         if (_phase == Phase.Command)
             Window.Selected = Window.Selected == BattleWindow.FightIcon ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
+        else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, 2); ShowFight(); }
+        else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
+        else if (_phase == Phase.Ally)
+        {
+            var living = State.Party.Where(member => member.Alive).ToList();
+            _ally = (_ally + step + living.Count) % living.Count;
+            ShowAlly();
+        }
         else if (_phase == Phase.Target)
         {
             var living = LivingEnemies();
@@ -189,9 +214,36 @@ public partial class BattleScreen : Control
                 NextCommand();
                 break;
             case Phase.Command:
+                _phase = Phase.Fight;
+                _fight = FightChoice.Attack;
+                ShowFight();
+                break;
+            case Phase.Fight when _fight == FightChoice.Attack:
                 _phase = Phase.Target;
                 _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
                 ShowTarget();
+                break;
+            case Phase.Fight when _fight == FightChoice.Defend:
+                Overlay.ShowTarget(null, null);
+                State.Command(_member!, new BattleCommand(BattleCommandKind.Defend));
+                NextCommand();
+                break;
+            case Phase.Fight:
+                _usable = State.UsableItems.ToList();
+                if (_usable.Count == 0) return;
+                _phase = Phase.Items;
+                _itemAt = 0;
+                ShowItem();
+                break;
+            case Phase.Items:
+                _phase = Phase.Ally;
+                _ally = Math.Max(0, State.Party.Where(member => member.Alive).ToList().IndexOf(_member!));
+                ShowAlly();
+                break;
+            case Phase.Ally:
+                Overlay.ShowTarget(null, null);
+                State.Command(_member!, new BattleCommand(BattleCommandKind.Item, State.Party.Where(member => member.Alive).ToList()[_ally], _usable[_itemAt]));
+                NextCommand();
                 break;
             case Phase.Target:
                 Overlay.ShowTarget(null, null);
@@ -204,12 +256,35 @@ public partial class BattleScreen : Control
         }
     }
 
-    /// <summary>The circle: back from the target choice to the commands.</summary>
+    /// <summary>The circle: one step back (the target, the items to the Fight cross; the ally to the items; the Fight
+    /// cross to the commands).</summary>
     public void Back()
     {
-        if (_phase != Phase.Target) return;
-        Overlay.ShowTarget(null, null);
-        _phase = Phase.Command;
+        switch (_phase)
+        {
+            case Phase.Target or Phase.Items: _phase = Phase.Fight; ShowFight(); break;
+            case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
+            case Phase.Fight: Overlay.ShowTarget(null, null); _phase = Phase.Command; break;
+        }
+    }
+
+    private void ShowFight()
+    {
+        uint line = _fight switch { FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, _ => BattleText.Attack };
+        Overlay.ShowTarget(_text.Raw(line), null);
+    }
+
+    private void ShowItem()
+    {
+        int item = _usable[_itemAt];
+        string name = new((_content.ItemNames[item] ?? $"Item {item}").Where(c => c >= ' ').ToArray());
+        Overlay.ShowTarget($"{name} x{State.Carried(item)}", null);
+    }
+
+    private void ShowAlly()
+    {
+        var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
+        Overlay.ShowTarget(ally.Name, Mark(ally));
     }
 
     private List<Combatant> LivingEnemies() => State.Enemies.Where(enemy => enemy.Alive).ToList();
@@ -253,6 +328,10 @@ public partial class BattleScreen : Control
                     break;
                 case BattleEventKind.Defend:
                     Overlay.ShowMessage(_text.Format(BattleText.Defend));
+                    break;
+                case BattleEventKind.Item:
+                    Overlay.ShowMessage([new BattleTextRun(new string((_content.ItemNames[happened.Item] ?? "").Where(c => c >= ' ').ToArray()), 0)]);
+                    if (happened.Damage > 0 && Mark(happened.Target!) is { } healed) Overlay.AddNumber(happened.Damage, healed);
                     break;
                 case BattleEventKind.FleeFailed:
                     Overlay.ShowMessage(_text.Format(BattleText.FailedToEscape));
