@@ -270,8 +270,9 @@ public sealed record ScreenBackdrop(ScreenVertex A, ScreenVertex B, ScreenVertex
 /// <summary>
 /// An opaque textured quad (GP0 0x2C) a handler links at the back of the ordering table, so the field is drawn over it:
 /// part of the picture's backdrop, corners in the GPU's order over the 320 × 224 picture with their texture
-/// coordinates, the texture page and colour table as the GPU's raw attributes, and the colour that modulates the texels
-/// (A's; 128 neutral). Slot 24's night sky draws four.
+/// coordinates, the texture page and colour table as the GPU's raw attributes, and the corners' colours that modulate
+/// the texels (128 neutral; a flat quad gives all four A's). Slot 24's night sky draws four; the world map's sky draws
+/// its cells so (FieldHost.WorldMap.cs).
 /// </summary>
 public sealed record ScreenTexturedBackdrop(OverlayVertex A, OverlayVertex B, OverlayVertex C, OverlayVertex D, ushort TexturePage, ushort Clut) : TaskDraw;
 
