@@ -298,15 +298,16 @@ public partial class BattleScreen : Control
 
     private void ShowFight()
     {
+        Overlay.ShowSpells(null);
         uint line = _fight switch { FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, FightChoice.Powers => BattleText.OriginalPowers, _ => BattleText.Attack };
         Overlay.ShowTarget(_text.Raw(line), null);
     }
 
-    /// <summary>The spell under the cursor with its cost, as the footage's spell window lists them ("Flame FP 12").</summary>
+    /// <summary>Opens the spell window with the cursor on the chosen spell (<see cref="BattleOverlay.ShowSpells"/>).</summary>
     private void ShowSpell()
     {
-        var spell = _member!.Spells[_spellAt];
-        Overlay.ShowTarget($"{spell.Name} FP{spell.FpCost / 10}", null);
+        Overlay.ShowTarget(null, null);
+        Overlay.ShowSpells(_member!.Spells.Select(spell => (spell.Name, spell.FpCost / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
     }
 
     private void ShowItem()
@@ -318,6 +319,7 @@ public partial class BattleScreen : Control
 
     private void ShowAlly()
     {
+        Overlay.ShowSpells(null);
         var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
         Overlay.ShowTarget(ally.Name, Mark(ally));
     }
@@ -326,6 +328,7 @@ public partial class BattleScreen : Control
 
     private void ShowTarget()
     {
+        Overlay.ShowSpells(null);
         var enemy = State.Enemies[_target];
         Overlay.ShowTarget($"{enemy.Name} {enemy.Letter}", Mark(enemy));
     }

@@ -16,14 +16,20 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// one line of white text with yellow numbers; the target window spans columns 131–297 and names the enemy with its
 /// letter; a green arrow bobs over the target; a damage number is white outlined digits that bounce over the struck
 /// fighter and go after about a second.</para>
+/// <para>The spell window's gems and the cursor's row are drawn with plain shapes; their art is not decoded.</para>
 /// <para><b>Not established.</b> The target window's lines (here 140–166, above the command window), the arrow's and the
 /// numbers' exact art and motion: drawn here with the window font and plain shapes.</para>
 /// </remarks>
 public partial class BattleOverlay : Node2D
 {
     public static readonly Rect2I MessageArea = new(8, 13, 304, 30), TargetArea = new(131, 140, 167, 27);
+    /// <summary>The spell window over the command window's left part (footage, Lilka's prologue, longplay 4620 s: the
+    /// spells one to a line, 12 lines apart from line 178, the cost right-aligned at column 150).</summary>
+    public static readonly Rect2I SpellArea = new(0, 171, 154, 68);
+    public const int SpellLineTop = 177, SpellLineStep = 12, SpellCostRight = 148;
     public const double NumberSeconds = 1.0;
-    private static readonly Color Yellow = new(248 / 255f, 186 / 255f, 0), ArrowGreen = new(114 / 255f, 209 / 255f, 119 / 255f);
+    private static readonly Color Yellow = new(248 / 255f, 186 / 255f, 0), ArrowGreen = new(114 / 255f, 209 / 255f, 119 / 255f),
+        Green = new(92 / 255f, 167 / 255f, 96 / 255f), Purple = new(160 / 255f, 90 / 255f, 200 / 255f);
 
     private WindowArt? _art;
     private IReadOnlyList<BattleTextRun>? _message;
@@ -46,6 +52,17 @@ public partial class BattleOverlay : Node2D
     }
 
     public void ShowMessage(IReadOnlyList<BattleTextRun>? message) { _message = message; QueueRedraw(); }
+
+    private IReadOnlyList<(string Name, int Cost, bool Castable)>? _spells;
+    private int _spellCursor;
+
+    /// <summary>Opens the spell window on <paramref name="spells"/> (name, whole FP cost, whether the FP suffices) with
+    /// the cursor on <paramref name="cursor"/>, or closes it.</summary>
+    public void ShowSpells(IReadOnlyList<(string Name, int Cost, bool Castable)>? spells, int cursor = 0) { _spells = spells; _spellCursor = cursor; QueueRedraw(); }
+
+    /// <summary>The spells the window lists (null when it is closed) and the line under the cursor.</summary>
+    public IReadOnlyList<(string Name, int Cost, bool Castable)>? SpellLines => _spells;
+    public int SpellCursor => _spellCursor;
 
     /// <summary>Opens the target window on <paramref name="name"/> with the arrow at <paramref name="arrow"/>, or closes it.</summary>
     public void ShowTarget(string? name, Vector2? arrow) { _target = name; _arrow = arrow; QueueRedraw(); }
@@ -75,6 +92,22 @@ public partial class BattleOverlay : Node2D
             foreach (var run in _message) width += _art.Measure(run.Text);
             int x = MessageArea.Position.X + (MessageArea.Size.X - width) / 2;
             foreach (var run in _message) x = _art.Write(this, run.Text, x, MessageArea.Position.Y + 8, run.Colour == 1 ? Yellow : Colors.White);
+        }
+        if (_spells is { } spells)
+        {
+            _art.DrawWindow(this, SpellArea);
+            for (int i = 0; i < spells.Count; i++)
+            {
+                int y = SpellLineTop + SpellLineStep * i;
+                if (i == _spellCursor) DrawRect(new Rect2(SpellArea.Position.X + 6, y - 1, SpellArea.Size.X - 12, SpellLineStep), new Color(1, 1, 1, 0.18f));
+                var colour = spells[i].Castable ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
+                DrawCircle(new Vector2(SpellArea.Position.X + 12, y + 5), 3, Purple);
+                _art.Write(this, spells[i].Name, SpellArea.Position.X + 18, y, colour);
+                string cost = spells[i].Cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                int costX = SpellCostRight - _art.Measure(cost);
+                _art.Write(this, cost, costX, y, colour);
+                _art.Write(this, "FP", costX - _art.Measure("FP") - 1, y, Green);
+            }
         }
         if (_target != null)
         {
