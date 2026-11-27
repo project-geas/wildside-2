@@ -279,6 +279,12 @@ public sealed partial class FieldWorld
     public short FieldStateCC, FieldStateCE;
 
     /// <summary>
+    /// G+0x818 block +0xD2 (s16), which slot 93's task 4 waits to fall below 5. The executable's room setup stores it
+    /// (0x8002E5A8, 0x8002E7E4) and no halfword read of it was found; what raises it is not established, so it stays 0.
+    /// </summary>
+    public short FieldStateD2;
+
+    /// <summary>
     /// Halfwords +0x0A and +0x0E of the engine block reached through service-table entry 0x9C (+0x06 is Level9C). The slot 51
     /// toggle puts all three back to 128 when it stops its task, which suggests three channels; not established.
     /// </summary>

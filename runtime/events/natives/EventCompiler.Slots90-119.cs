@@ -41,6 +41,39 @@ public sealed partial class EventCompiler
     [EventNative("slot93.toggle", 0xbfc9567f53a254f6)]
     private void Slot93Toggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSlot93Task(world, a[0], a[1]));
 
+    /// <summary>Slot 93's picture toggle(task), 1 site: see <see cref="FieldOverlay.ToggleSlot93Picture"/>.</summary>
+    [EventNative("slot93.picture_toggle", 0x1442041584ab759d)]
+    private void Slot93PictureToggle(EventNativeCall call)
+    {
+        // The plane's data in the slot image: nine vertices (four halfwords each) at 0x80149674, the four quads' corner
+        // indices (four halfwords each) at 0x801496BC and their 7-byte records at 0x80149658 (page x nibble, -, CLUT row
+        // - 400, u0, v0, u1, v1; corners (u0, v0), (u1, v0), (u0, v1), (u1, v1)).
+        const uint vertices = 0x80149674, indices = 0x801496BC, records = 0x80149658;
+        if (Slot.Index != 93 || !Slot.Contains(vertices + 72) || !Slot.Contains(indices + 32) || !Slot.Contains(records + 28))
+            throw Fail(EventFault.BadOperand, $"slot 93's picture routine is linked in slot {Slot.Index}, whose plane is not established");
+        var image = Slot.Image;
+        short Half(uint address) => BinaryPrimitives.ReadInt16LittleEndian(image.Span[(int)(address - EventSlot.Base)..]);
+        byte Byte(uint address) => image.Span[(int)(address - EventSlot.Base)];
+        var quads = new FieldOverlay.Slot93PictureQuad[4];
+        for (uint q = 0; q < 4; q++)
+        {
+            uint record = records + 7 * q;
+            byte u0 = Byte(record + 3), v0 = Byte(record + 4), u1 = Byte(record + 5), v1 = Byte(record + 6);
+            EffectMeshCorner Corner(int k, byte u, byte v)
+            {
+                uint vertex = vertices + 8u * (uint)Half(indices + 8 * q + 2 * (uint)k);
+                return new EffectMeshCorner(Half(vertex), Half(vertex + 2), Half(vertex + 4), u, v);
+            }
+            quads[q] = new FieldOverlay.Slot93PictureQuad(Corner(0, u0, v0), Corner(1, u1, v0), Corner(2, u0, v1), Corner(3, u1, v1),
+                (ushort)((Byte(record) & 0xF) | 0xA0), (ushort)((Byte(record + 2) + 400) << 6));
+        }
+        NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot93Picture(a[0], quads));
+    }
+
+    /// <summary>Slot 93's fade(task, target, frames), 1 site: see <see cref="FieldOverlay.FadeSlot93Picture"/>.</summary>
+    [EventNative("slot93.picture_fade", 0x3eb25224a9980caa)]
+    private void Slot93PictureFade(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.FadeSlot93Picture(a[0], a[1], a[2]));
+
     /// <summary>slot93.field_cc_1() (1 site): <see cref="FieldWorld.FieldStateCC"/> = 1.</summary>
     [EventNative("slot93.field_cc_1", 0x3b9c16750416ad45)]
     private void Slot93FieldCC(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.FieldStateCC = 1);

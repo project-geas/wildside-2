@@ -130,9 +130,9 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
+        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -246,6 +246,27 @@ public partial class FieldHost
                             [new(quad.A.U, quad.A.V), new(quad.B.U, quad.B.V), new(quad.C.U, quad.C.V), new(quad.D.U, quad.D.V)],
                             quad.TexturePage, quad.Clut, textured: true, semi: true);
                     }
+                    break;
+                }
+                case EffectMeshQuad mesh:
+                {
+                    // The quad's own rotation (4096ths, row by row) and translation, then the field's perspective
+                    // (H · X / Z + 160, H · Y / Z + 120), plus the quad's screen offset; corners behind the plane skip it.
+                    var corners = new[] { mesh.A, mesh.B, mesh.C, mesh.D };
+                    var points = new Vector2[4];
+                    var r = mesh.Rotation; var t = mesh.Translation;
+                    float h = host._camera.ProjectionDistance;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var c = corners[k];
+                        float x = (r[0] * c.X + r[1] * c.Y + r[2] * c.Z) / 4096f + t[0];
+                        float y = (r[3] * c.X + r[4] * c.Y + r[5] * c.Z) / 4096f + t[1];
+                        float z = (r[6] * c.X + r[7] * c.Y + r[8] * c.Z) / 4096f + t[2];
+                        if (z < 1) return;
+                        points[k] = new Vector2(h * x / z + 160 + mesh.OffsetX, h * y / z + 120 + mesh.OffsetY);
+                    }
+                    var lit = mesh.RawTexture ? Colour(128, 128, 128) : Colour(mesh.Colour.Red, mesh.Colour.Green, mesh.Colour.Blue);
+                    Quad(points, [lit, lit, lit, lit], Array.ConvertAll(corners, c => new Vector2(c.U, c.V)), mesh.TexturePage, mesh.Clut, textured: true, semi: mesh.SemiTransparent);
                     break;
                 }
                 case TaskTexturedFieldQuad textured:
