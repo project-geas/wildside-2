@@ -364,6 +364,9 @@ public partial class BattleScreen : Control
                     Overlay.ShowMessage(null);
                     if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
                     break;
+                case BattleEventKind.Missed:
+                    Overlay.ShowMessage(null);
+                    break;
                 case BattleEventKind.Defend:
                     Overlay.ShowMessage(_text.Format(BattleText.Defend));
                     break;

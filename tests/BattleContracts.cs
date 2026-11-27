@@ -178,7 +178,7 @@ public partial class BattleContracts : Node
         var kobold = FieldCharacter.FromUnit(koboldUnit);
         Expect(kobold.Stats[FieldCharacter.Atp].Current == 11 && kobold.Stats[FieldCharacter.Dfp].Current == 20 && kobold.Stats[FieldCharacter.Res].Current == 8,
             "the Kobold fights with ATP 11, DFP 20, RES 8");
-        int lowest = int.MaxValue, highest = 0, lowestTaken = int.MaxValue, highestTaken = 0;
+        int lowest = int.MaxValue, highest = 0, lowestTaken = int.MaxValue, highestTaken = 0, misses = 0;
         for (int round = 0; round < 400; round++)
         {
             var party = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
@@ -192,12 +192,16 @@ public partial class BattleContracts : Node
             Expect(party.Record.Fp == 170, $"a hit dealt gives 16 FP (FP {party.Record.Fp / 10})");
             events.Clear();
             battle.Attack(battle.Enemies[0], party, Random, events);
+            // Ashley evades 1 % of hits (her stat 7, RES / 10).
+            if (events[0].Kind == BattleEventKind.Missed) { misses++; Expect(party.Record.Fp == 170, "a miss gives no FP"); continue; }
             int taken = events[0].Damage;
             lowestTaken = Math.Min(lowestTaken, taken); highestTaken = Math.Max(highestTaken, taken);
             Expect(party.Record.Fp == 170 + (taken * 40 / 80 + 4) * 10, "a hit taken gives damage × 40 / max HP + 4 FP");
         }
         Expect(lowest == 38 && highest == 42, $"Ashley's hits on the Kobold are 38–42 ({lowest}–{highest})");
         Expect(lowestTaken == 6 && highestTaken == 7, $"the Kobold's hits on Ashley are 6–7 ({lowestTaken}–{highestTaken})");
+        Expect(ashley.Stats[FieldCharacter.Stat7].Current == 1 && kobold.Stats[FieldCharacter.Stat7].Current == 0 && misses <= 16,
+            $"hits: Ashley evades 1 % (stat 7 = 1), the Kobold none; the Kobold missed {misses} of 400");
         var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
         var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
         for (int round = 0; round < 2 && won.Outcome == BattleOutcome.None; round++)
@@ -221,7 +225,9 @@ public partial class BattleContracts : Node
         var used = healing.PlayRound(Random);
         Expect(used.Any(e => e.Kind == BattleEventKind.Item && e.Damage == 70) && counts[0] == 9 && healer.Record.Hp <= 80 && healer.Record.Hp >= 73,
             $"using it restores Ashley to her 80 HP and spends one ({string.Join(", ", used.Select(e => $"{e.Kind} {e.Damage}"))}; {counts[0]} left)");
-        Expect(won.EscapePercent() == 70, $"escape odds against an equal level: 70 % ({won.EscapePercent()})");
+        var fleeing = new BattleState([new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 }], [koboldUnit],
+            content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+        Expect(fleeing.EscapePercent() == 70, $"escape odds against an equal level with a new game's luck: 70 % ({fleeing.EscapePercent()})");
 
         // Lilka's sorcery: a new game's spell list holds Flame, Freeze and Heal at 12, 12 and 5 FP (the footage's spell
         // window); Flame is formula 36 (MGR less SOR × 3), Heal formula 39 (SOR × 5).

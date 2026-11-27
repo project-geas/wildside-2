@@ -44,7 +44,7 @@ public sealed class Combatant
     public bool Alive => Record.Hp > 0;
 }
 
-public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell }
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed }
 
 /// <summary>What happened, in order, for the screen to play: an attack with its damage, an item with the HP it restored
 /// (<paramref name="Damage"/>) and its number (<paramref name="Item"/>), a defence, a flee, or a fighter falling.</summary>
@@ -250,6 +250,15 @@ public sealed class BattleState
     /// <summary>One physical attack (see the remarks).</summary>
     public void Attack(Combatant attacker, Combatant target, Func<int> random, List<BattleEvent> events)
     {
+        // The hit check (0x800AA4F0 with the Attack's accuracy routine 0x800A3858): a hit when the draw's
+        // (r >> 4) % 100 is under 100 less the target's stat 7, its evasion (RES / 10 for the party, 0 for the enemies
+        // met so far). Statuses that force a hit or a miss are not modelled; a miss shows no number (how the game shows
+        // one is not established) and gives no FP (inferred).
+        if ((random() >> 4) % 100 >= 100 - target.Record.Stats[FieldCharacter.Stat7].Current)
+        {
+            events.Add(new BattleEvent(BattleEventKind.Missed, attacker, target));
+            return;
+        }
         GainFp(attacker, AttackFp);
         int power = _attack.Power * 10;
         if (target.Defending) power /= 2;
