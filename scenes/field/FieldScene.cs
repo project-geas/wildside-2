@@ -64,6 +64,11 @@ public partial class FieldScene : Control
         SaveScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
         Host.Windows.AddChild(SaveScreen);
         SaveScreen.Closed += Host.CloseSystemScreen;
+        SaveScreen.Card = _card;
+        SaveScreen.GameToSave = () => SavedGame.Of(Host.World, Host.Slot.Index, Room.Room?.Index ?? 0);
+        SaveScreen.Pictures = _content.SystemPictures;
+        SaveScreen.Saved += block => _savedBlock = block;
+        Host.Framed += () => { SaveScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
         Host.Windows.AddChild(Select);
@@ -88,6 +93,37 @@ public partial class FieldScene : Control
         world.ItemNames = _content.ItemNames;
         Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), world, _art, start.Field);
     }
+
+    private readonly MemoryCard _card = MemoryCard.InSlot1();
+
+    /// <summary>The block the Save screen last wrote, until the player has control again (see <see cref="EndChapter"/>).</summary>
+    private int? _savedBlock;
+
+    /// <summary>
+    /// Goes on with a saved game (the start menu's Load): a new game's world takes the saved state
+    /// (<see cref="SavedGame.Restore"/>) and the host loads the saved slot and field with the leader where it stood, the
+    /// slot's init running as on any start. A game saved just before a prologue's chapter end goes on at CHARACTER
+    /// SELECT on the prologues left (see <see cref="EndChapter"/>).
+    /// </summary>
+    public void Resume(SavedGame game)
+    {
+        var world = new FieldWorld();
+        world.BeginNewGame(_content.NewGame, _content.Growth, _content.ItemStats);
+        world.ResetNames(_content.DefaultNames);
+        game.Restore(world);
+        world.ItemNames = _content.ItemNames;
+        GD.Print($"FIELD_RESUME: slot {game.Slot} field {game.Field} at ({game.X >> 8}, {game.Y >> 8}, {game.Z >> 8}){(game.ResumeAtSelect ? ", at CHARACTER SELECT" : "")}");
+        if (game.ResumeAtSelect)
+        {
+            _resumed = world;
+            Select.Open(PrologueStart.Remaining(_content.Prologues, flag => world.Flags[flag] != 0));
+            return;
+        }
+        Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), game.Slot), world, _art, game.Field);
+    }
+
+    /// <summary>A resumed world waiting at CHARACTER SELECT for its next prologue (the host has loaded nothing yet).</summary>
+    private FieldWorld? _resumed;
 
     /// <summary>The battle screen while a battle shows, null otherwise.</summary>
     public Wol.Games.Wild2.Scenes.Battle.BattleScreen? Battle { get; private set; }
@@ -161,6 +197,10 @@ public partial class FieldScene : Control
         var world = Host.World;
         var remaining = PrologueStart.Remaining(_content.Prologues, flag => world.Flags[flag] != 0);
         if (remaining.Count == 0) { GD.PrintErr("FIELD_SCREEN: the chapter-end request after the prologues is not built yet; the field waits."); return; }
+        // A game saved on this ending's Save screen goes on at CHARACTER SELECT when loaded (inferred: the ending's
+        // script makes this request right after its Save screen, and nothing of the ending is left to play).
+        if (_savedBlock is int block && _card.Read(block) is { } saved) _card.Write(block, saved with { ResumeAtSelect = true });
+        _savedBlock = null;
         GD.Print($"FIELD_CHAPTER_END: CHARACTER SELECT offers {string.Join(", ", remaining.Select(start => start.Character))}");
         Select.Open(remaining);
     }
@@ -169,6 +209,13 @@ public partial class FieldScene : Control
     private void BeginNextPrologue(PrologueStart start)
     {
         Select.Visible = false;
+        if (_resumed is { } world)
+        {
+            _resumed = null;
+            world.BeginPrologue(start);
+            Host.Load(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), world, _art, start.Field);
+            return;
+        }
         Host.World.BeginPrologue(start);
         Host.Enter(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), start.Field);
     }

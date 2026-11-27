@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Linq;
+using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Events;
 
-/// <summary>The items the party carries and the characters' tools.</summary>
+/// <summary>The items the party carries and the characters' tools (kept in the character records,
+/// <see cref="FieldCharacter.Tool"/>).</summary>
 /// <remarks>
 /// Established from the retail cell handlers (the user's allowed last resort) and the text the scripts show next to
 /// the writes. Expression bank 0x26 is the scripts' view of the items: <c>cell26[n]</c> reads <see cref="Carries"/>.
@@ -66,18 +68,18 @@ public sealed partial class FieldWorld
     }
 
     public const int ToolCharacters = 8;
-    public const int ToolsPerCharacter = 3;
+    public const int ToolsPerCharacter = FieldCharacter.ToolPlaces;
+    /// <summary>An empty tool place.</summary>
+    public const int NoTool = 0xFF;
 
-    /// <summary>The tools each character has, three places per character (tool n belongs to character n / 3); -1 is empty.</summary>
-    public readonly int[] ToolSlots = Enumerable.Repeat(-1, ToolCharacters * ToolsPerCharacter).ToArray();
-
-    /// <summary><c>cell2A[n]</c>: 1 when one of character n / 3's three places holds tool n, else 0.</summary>
+    /// <summary><c>cell2A[n]</c>: 1 when one of character n / 3's three tool places (its record's, <see cref="FieldCharacter.Tool"/>)
+    /// holds tool n, else 0.</summary>
     public int HasTool(int tool)
     {
         if (tool < 0 || tool >= ToolCharacters * ToolsPerCharacter) throw new IndexOutOfRangeException($"tool {tool} is outside 0..{ToolCharacters * ToolsPerCharacter - 1}");
-        int first = tool / ToolsPerCharacter * ToolsPerCharacter;
-        for (int i = first; i < first + ToolsPerCharacter; i++)
-            if (ToolSlots[i] == tool) return 1;
+        var character = Characters[tool / ToolsPerCharacter];
+        for (int place = 0; place < ToolsPerCharacter; place++)
+            if (character.Tool(place) == tool) return 1;
         return 0;
     }
 
@@ -89,9 +91,9 @@ public sealed partial class FieldWorld
     public int AddTool(int tool)
     {
         if (tool < 0 || tool >= ToolCharacters * ToolsPerCharacter) throw new IndexOutOfRangeException($"tool {tool} is outside 0..{ToolCharacters * ToolsPerCharacter - 1}");
-        int first = tool / ToolsPerCharacter * ToolsPerCharacter;
-        for (int i = first; i < first + ToolsPerCharacter; i++)
-            if (ToolSlots[i] == -1) { ToolSlots[i] = tool; return 0; }
+        var character = Characters[tool / ToolsPerCharacter];
+        for (int place = 0; place < ToolsPerCharacter; place++)
+            if (character.Tool(place) == NoTool) { character.SetTool(place, tool); return 0; }
         return -1;
     }
 }

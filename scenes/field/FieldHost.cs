@@ -340,7 +340,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// <summary>One 60 Hz frame of the field (see the remarks).</summary>
     public void Frame()
     {
-        if (Fault != null || Battle != null) return;
+        if (Fault != null || Battle != null || Runtime == null) return;
+        // The Save screen's play time counts the field's frames (whether retail counts battle time is not established).
+        World.PlayFrames++;
         if (Left) { Frames++; return; }
         Guard(() =>
         {
@@ -455,7 +457,12 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// runs the slot's init script again (see <see cref="FieldWorld.FieldVariable"/>). When and how the screen changes
     /// around it is the field transition's (FieldHost.Transition.cs).
     /// </summary>
-    private void LoadField(in FieldEntry entry, bool fresh = false)
+    /// <param name="fellOut">The room restarts after a fall (<see cref="FallOutFrame"/>): it starts with flag 966
+    /// (<see cref="FieldWorld.StartWithFlag"/>). Any other room entered clears 966: slot 23's init drops Ashley into
+    /// field 13 whenever field 12 is entered with 966 set, and the footage has her back in field 12 after the knife
+    /// without a second drop. Inferred: what clears 966 in the executable was not found (0x80078C54's callers are listed
+    /// there).</param>
+    private void LoadField(in FieldEntry entry, bool fresh = false, bool fellOut = false)
     {
         _room.Enter(entry);
         if (entry.Field is int field && _room.Room is { } room)
@@ -511,7 +518,12 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
         FollowLeader();
         if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
-        else if (entry.Field != null) { PlaceRecordActors(); PlaceMarkerSprites(); _roomInit = true; }
+        else if (entry.Field != null)
+        {
+            if (fellOut) World.StartWithFlag(FieldWorld.FellOutFlag);
+            else World.Flags[FieldWorld.FellOutFlag] = 0;
+            PlaceRecordActors(); PlaceMarkerSprites(); _roomInit = true;
+        }
     }
 
     /// <summary>The world map's field, and the pitch and distance its camera starts from.</summary>

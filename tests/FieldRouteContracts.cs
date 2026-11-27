@@ -249,7 +249,7 @@ public partial class FieldRouteContracts : Node
         Expect(field13At >= restartAt && scene.Room.Room!.Index == 13 && host.Slot.Index == 23, "entry 8 enters field 13");
         Expect(brightAt > field13At && brightStep == 16, $"field 13 brightens by 16 a frame (footage 439.77–440.27 s; step {brightStep})");
         Expect(landedAt > brightAt && landedY == -32, $"Ashley drops onto the floor at -32 as the screen brightens ({landedY})");
-        Expect(controlAt > landedAt && host.World.Flags[982] == 0 && host.World.Flags[966] != 0, "the player has control in field 13 once she has landed");
+        Expect(controlAt > landedAt && host.World.Flags[982] == 0 && host.World.Flags[966] == 0, "the player has control in field 13 once she has landed (flag 966 cleared by the entry into field 13)");
         await Save(host, "route_fall_field13");
     }
 

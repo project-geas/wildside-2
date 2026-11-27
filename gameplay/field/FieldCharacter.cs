@@ -76,6 +76,32 @@ public sealed class FieldCharacter
     /// </summary>
     public readonly short[] Words = new short[11];
 
+    /// <summary>Writes every field of the record (a saved game, <c>FieldWorld.WriteSaved</c>).</summary>
+    public void Write(System.IO.BinaryWriter writer)
+    {
+        foreach (int value in (ReadOnlySpan<int>)[Status, Hp, MaxHp, GrownMaxHp, Level, Kind, Fp, FpFloor, LevelsGained, StatScale, Exp]) writer.Write(value);
+        writer.Write(Mark);
+        foreach (var stat in Stats) { writer.Write(stat.Base); writer.Write(stat.Middle); writer.Write(stat.Bonus); writer.Write(stat.Current); }
+        foreach (short word in Words) writer.Write(word);
+    }
+
+    /// <summary>Reads what <see cref="Write"/> wrote.</summary>
+    public void Read(System.IO.BinaryReader reader)
+    {
+        Status = reader.ReadInt32(); Hp = reader.ReadInt32(); MaxHp = reader.ReadInt32(); GrownMaxHp = reader.ReadInt32();
+        Level = reader.ReadInt32(); Kind = reader.ReadInt32(); Fp = reader.ReadInt32(); FpFloor = reader.ReadInt32();
+        LevelsGained = reader.ReadInt32(); StatScale = reader.ReadInt32(); Exp = reader.ReadInt32();
+        Mark = reader.ReadUInt32();
+        for (int i = 0; i < Stats.Length; i++) Stats[i] = new CharacterStat { Base = reader.ReadInt32(), Middle = reader.ReadInt32(), Bonus = reader.ReadInt32(), Current = reader.ReadInt32() };
+        for (int i = 0; i < Words.Length; i++) Words[i] = reader.ReadInt16();
+    }
+
+    /// <summary>A blank record holds no tools (its three places 0xFF, as a new game leaves a character without any).</summary>
+    public FieldCharacter()
+    {
+        for (int place = 0; place < ToolPlaces; place++) SetTool(place, 0xFF);
+    }
+
     /// <summary>Equipment slot <paramref name="slot"/> (0..4): an item number, -1 for none.</summary>
     public int Equipment(int slot) => (uint)slot < EquipmentSlots ? Words[slot] : throw new ArgumentOutOfRangeException(nameof(slot));
 

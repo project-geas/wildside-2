@@ -166,7 +166,7 @@ public partial class EventContracts
         world = Run(Main()
             .Set(c => c.Imm(4), c => Cell(c, 0x2A, -1)).Set(c => c.Imm(3), c => Cell(c, 0x2A, -1)).Set(c => c.Imm(5), c => Cell(c, 0x2A, -1))
             .Set(c => c.Imm(4), c => Cell(c, 0x2A, -1)).Set(c => c.B(0x11), c => c.Var(0)).B(0x00));
-        Expect(world.ToolSlots[3] == 4 && world.ToolSlots[4] == 3 && world.ToolSlots[5] == 5 && world.Variables[0] == -1, "cell2A[-1] fills character n / 3's three places, then answers -1");
+        Expect(world.Characters[1].Tool(0) == 4 && world.Characters[1].Tool(1) == 3 && world.Characters[1].Tool(2) == 5 && world.Variables[0] == -1, "cell2A[-1] fills character n / 3's three places, then answers -1");
 
         Rejects(Main().Set(c => c.Imm(1), c => Cell(c, 0x26, -3)), EventFault.BadOperand, Code.Start, 0x08, "a command cell the scripts do not use");
     }

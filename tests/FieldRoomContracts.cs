@@ -37,6 +37,17 @@ public partial class FieldRoomContracts : Node
         string disc = new RetailInstallation(content.GlobalRoot).DiscPath(RetailDiscs.First);
         try
         {
+            if (_arguments.TryGetValue("vertices", out var area))
+            {
+                // --vertices=field:x0:z0:x1:z1: the room mesh's vertices in that area (a reading aid for heights).
+                var bounds = area.Split(':').Select(int.Parse).ToArray();
+                using var map = StageMap.Open(disc);
+                var room = map.Room(bounds[0]);
+                foreach (var v in room.Mesh?.Vertices ?? [])
+                    if (v.X >= bounds[1] && v.X <= bounds[3] && v.Z >= bounds[2] && v.Z <= bounds[4]) GD.Print($"VERTEX ({v.X},{v.Y},{v.Z})");
+                GetTree().Quit(0);
+                return;
+            }
             if (_arguments.ContainsKey("world-room"))
             {
                 // --world-room=1: field 0's room contents (a reading aid for the world map).
