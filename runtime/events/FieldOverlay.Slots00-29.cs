@@ -37,12 +37,251 @@ public sealed partial class FieldOverlay
         Slot2Word4164 = 0; Slot2Word41C4 = 0; Slot2Word3540 = 0;
     }
 
+    /// <summary>
+    /// Slot 2's task 8 (0x6ebbca84fa30a610), read from its code (the user's allowed last resort): the actor
+    /// <see cref="Slot2Value"/> names jumps from the point at script address <see cref="Slot2Address353C"/> to the one at
+    /// <see cref="Slot2Address3538"/> (three s16 each, whole units). With t = <see cref="Slot2Word4164"/> (0..4096) its
+    /// position becomes ((4096 − t) · from + t · to) / 4096 (toward zero) in each axis; then the rise
+    /// <see cref="Slot2Word41C4"/> moves by the scale <see cref="Slot2Scale"/> (down before the top, up after it: word
+    /// <see cref="Slot2Word3540"/>), the scale by <see cref="Slot2Step"/> the same way, and the actor's y by the rise;
+    /// t grows by the period and the actor's flags +0x50 take bit 0x200. When t first reaches 2048 it stays there, the
+    /// scale clears and the top is passed. Past 4096 var[0] = 0, the task ends, the bit clears and actor 32 is made
+    /// inactive (its +0x1E = 0, routine 0x8014F44C).
+    /// </summary>
+    [FieldTaskHandler("slot2.jump", 0x6ebbca84fa30a610ul)]
+    internal bool Slot2Jump(FieldWorld world, int record)
+    {
+        var actor = world.Actor(Slot2Value);
+        short Point(int address, int axis) => (short)(SlotByte(address + 2 * axis) | SlotByte(address + 2 * axis + 1) << 8);
+        int t = Slot2Word4164;
+        int Mix(int axis) => ((4096 - t) * Point(Slot2Address353C, axis) + t * Point(Slot2Address3538, axis)) / 4096 << 8;
+        actor.Position.Set(Mix(0), Mix(1), Mix(2));
+        Slot2Word41C4 = Slot2Word3540 == 0 ? Slot2Word41C4 - Slot2Scale : Slot2Word41C4 + Slot2Scale;
+        Slot2Scale = Slot2Word3540 == 0 ? Slot2Scale - Slot2Step : Slot2Scale + Slot2Step;
+        actor.Position.Y += Slot2Word41C4;
+        Slot2Word4164 += Slot2Period;
+        actor.Flags50 |= 0x200;
+        if (Slot2Word4164 >= 0x800 && Slot2Word3540 == 0) { Slot2Word4164 = 0x800; Slot2Scale = 0; Slot2Word3540 = 1; }
+        if (Slot2Word4164 <= 0x1000) return true;
+        world.Variables[0] = 0;
+        Tasks[record] = 0;
+        actor.Flags50 &= unchecked((ushort)~0x200);
+        world.Actor(32).Word1E = 0;
+        return false;
+    }
+
+    // ---- slot 2's task 3 ----------------------------------------------------------------------------------------------
+
+    /// <summary>Slot 2's frame count for task 3 (its global 0x80153478).</summary>
+    public int Slot2DriftCount;
+
+    /// <summary>
+    /// Slot 2's task 3 (0xe7e8780db2eec4b9), read from its code (the user's allowed last resort): while the count is
+    /// below 28, actor 23 moves by (count · 160) / 14 (24.8 units, truncated) along x and along z; the count goes back to
+    /// 0 at 35 and then counts up, every frame. The task never ends itself.
+    /// </summary>
+    [FieldTaskHandler("slot2.actor23_drift", 0xe7e8780db2eec4b9ul)]
+    internal bool Slot2Actor23Drift(FieldWorld world, int record)
+    {
+        if (Slot2DriftCount < 28)
+        {
+            int step = Slot2DriftCount * 160 / 14;
+            var actor = world.Actor(23);
+            actor.Position.X += step; actor.Position.Z += step;
+        }
+        if (Slot2DriftCount == 35) Slot2DriftCount = 0;
+        Slot2DriftCount++;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 2's task 4 (0xf6d1eacf1199aa34), read from its code: the camera's distance target (+0x04) comes one closer
+    /// each frame, and once it is below 448 the task ends.
+    /// </summary>
+    [FieldTaskHandler("slot2.camera_closer", 0xf6d1eacf1199aa34ul)]
+    internal bool Slot2CameraCloser(FieldWorld world, int record)
+    {
+        world.Camera.DistanceTarget--;
+        if (world.Camera.DistanceTarget >= 448) return true;
+        Tasks[record] = 0;
+        return false;
+    }
+
+    /// <summary>Slot 2's bytes 0x80154158..0x80154161 that its glow start sets (0x158, 0x159, 0x160 cleared; 0x161 its argument).</summary>
+    public byte Slot2Glow158, Slot2Glow159, Slot2Glow160, Slot2Glow161;
+
+    /// <summary>
+    /// Slot 2's glow start(task, b), 1 site (+0x0273B), read from its routine (0x8014E678, the user's allowed last
+    /// resort): the first free record starts the task (none free: nothing), byte 0x80154161 = b, bytes 0x158, 0x159 and
+    /// 0x160 clear, and the field colour (<see cref="FieldWorld.FieldRed"/>…, field state +0x29..+0x2B) becomes black.
+    /// </summary>
+    public void StartSlot2Glow(FieldWorld world, int task, int b)
+    {
+        if (StartTask(task) < 0) return;
+        Slot2Glow161 = (byte)b; Slot2Glow158 = 0; Slot2Glow160 = 0; Slot2Glow159 = 0;
+        world.FieldRed = 0; world.FieldGreen = Slot2Glow160; world.FieldBlue = Slot2Glow159;
+    }
+
+    /// <summary>
+    /// Slot 2's task 9 (0x3ee974d314e8fa47), read from its code: the field colour takes bytes 0x158, 0x160 and 0x159
+    /// (red, green, blue), then each grows by byte 0x161 and is held within 1..128 (0 becomes 1); once red reaches 128
+    /// the task ends. The field brightens from black to neutral.
+    /// </summary>
+    [FieldTaskHandler("slot2.glow", 0x3ee974d314e8fa47ul)]
+    internal bool Slot2GlowHandler(FieldWorld world, int record)
+    {
+        world.FieldRed = Slot2Glow158; world.FieldGreen = Slot2Glow160; world.FieldBlue = Slot2Glow159;
+        static byte Held(int v) => (byte)(((byte)v) == 0 ? 1 : (byte)v > 128 ? 128 : (byte)v);
+        Slot2Glow158 = Held(Slot2Glow158 + Slot2Glow161);
+        Slot2Glow160 = Held(Slot2Glow160 + Slot2Glow161);
+        Slot2Glow159 = Held(Slot2Glow159 + Slot2Glow161);
+        if (Slot2Glow158 != 128) return true;
+        Tasks[record] = 0;
+        return false;
+    }
+
+    /// <summary>Slot 2's palette words that its palette start sets: 0x801541C0, 0x801541C8, 0x80153950 and 0x80153954.</summary>
+    public int Slot2Palette1C0, Slot2Palette1C8, Slot2Palette950, Slot2Palette954;
+
+    /// <summary>The colour rows slot 2's palette start backs up (479..495, x 0..255) and where to (448 on).</summary>
+    public const int Slot2PaletteLine = 479, Slot2PaletteBackup = 448, Slot2PaletteLines = 17;
+
+    /// <summary>
+    /// Slot 2's palette start(task, a, b, c), 1 site (+0x030EF), read from its routine (0x8014EA00, the user's allowed
+    /// last resort): the first free record starts the task, the words take a, b and c and 0x80153954 clears, and colour
+    /// rows 479..495 (x 0..255) are copied one row at a time, through a buffer, to rows 448..464; the caller applies that
+    /// copy (the returned edit). No free record: nothing (null).
+    /// </summary>
+    public ClutEdit? StartSlot2Palette(int task, int a, int b, int c)
+    {
+        if (StartTask(task) < 0) return null;
+        Slot2Palette1C0 = a; Slot2Palette1C8 = b; Slot2Palette950 = c; Slot2Palette954 = 0;
+        return new ClutEdit(0, Slot2PaletteBackup, 256, Slot2PaletteLines, ClutOperation.CopyRows, SourceY: Slot2PaletteLine);
+    }
+
+    /// <summary>
+    /// Slot 2's task 10 (0x007b1bc2dad34aa9), read from its code: the level (0x80153954) grows by the step (c, 0x80153950);
+    /// at 4096 or more it stays 4096, var[0] = 0 and the task ends after this frame. Colour rows 479..495 then become the
+    /// backed-up rows (448 on) blended toward hue a and saturation b by the level (<see cref="ClutOperation.BlendToHue"/>;
+    /// the routine's colour conversion is the slot's own copy of the one slot 23's flash uses).
+    /// </summary>
+    [FieldTaskHandler("slot2.palette_blend", 0x007b1bc2dad34aa9ul)]
+    internal bool Slot2PaletteBlend(FieldWorld world, int record)
+    {
+        Slot2Palette954 += Slot2Palette950;
+        bool done = Slot2Palette954 >= 0x1000;
+        if (done) { Slot2Palette954 = 0x1000; world.Variables[0] = 0; Tasks[record] = 0; }
+        Draws.Add(new TaskClutEdit(new ClutEdit(0, Slot2PaletteLine, 256, Slot2PaletteLines, ClutOperation.BlendToHue, SourceY: Slot2PaletteBackup,
+            Hue: Slot2Palette1C0, Saturation: Slot2Palette1C8, Level: Slot2Palette954)));
+        return !done;
+    }
+
+    /// <summary>Slot 2's curtain count (its global 0x8015347C).</summary>
+    public int Slot2CurtainCount;
+
+    /// <summary>
+    /// Slot 2's task 12 (0xafaf17c3803bbc87), read from its code (the user's allowed last resort): a curtain closes from
+    /// both sides of the 320 × 224 picture. With w = count · 160 / 4096 (toward zero), each side is an opaque flat quad
+    /// in (1, 1, 1) (GP0 0x29: x −16 to w − 16 on the left, 336 − w to 336 on the right) and a 16-pixel gouraud edge
+    /// beside it (GP0 0x3A) from white at the panel to black inward, subtracted (draw mode 0xE1000240, blend rule 2), so
+    /// the edge darkens softly. The count grows by 32 a frame; past 4096 var[0] = 0, past 4128 the task ends.
+    /// </summary>
+    [FieldTaskHandler("slot2.curtain", 0xafaf17c3803bbc87ul)]
+    internal bool Slot2Curtain(FieldWorld world, int record)
+    {
+        int w = Slot2CurtainCount * 160 / 4096;
+        var dark = new ScreenColor(1, 1, 1);
+        var white = new ScreenColor(255, 255, 255);
+        var black = new ScreenColor(0, 0, 0);
+        ScreenVertex V(int x, int y, ScreenColor c) => new((short)x, (short)y, c);
+        Draws.Add(new ScreenColourQuad(V(-16, 0, dark), V(w - 16, 0, dark), V(-16, 224, dark), V(w - 16, 224, dark), null));
+        Draws.Add(new ScreenColourQuad(V(w - 16, 0, white), V(w, 0, black), V(w - 16, 224, white), V(w, 224, black), ScreenBlend.Subtract));
+        Draws.Add(new ScreenColourQuad(V(336, 0, dark), V(336 - w, 0, dark), V(336, 224, dark), V(336 - w, 224, dark), null));
+        Draws.Add(new ScreenColourQuad(V(336 - w, 0, white), V(320 - w, 0, black), V(336 - w, 224, white), V(320 - w, 224, black), ScreenBlend.Subtract));
+        Slot2CurtainCount += 32;
+        if (Slot2CurtainCount > 4096) world.Variables[0] = 0;
+        if (Slot2CurtainCount <= 4128) return true;
+        Tasks[record] = 0;
+        return false;
+    }
+
+    // ---- slot 2's particles round actor 23 ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 2's 128 particles round actor 23 (16 bytes each at 0x80153958): x, y, z (whole units), a state (+6), a
+    /// random 1 or 2 (+8), 4 (+0x0A), 0 (+0x0C) and 1 (+0x0E).
+    /// </summary>
+    public readonly short[,] Slot2Particles = new short[128, 8];
+
+    /// <summary>
+    /// Slot 2's particle start(task), 1 site (+0x01C30, as Brad wakes at T'Bok), read from its routine (0x8014D46C, the
+    /// user's allowed last resort): the first free record starts the task, then each of the 128 particles takes actor
+    /// 23's height and, with k = r % 24 of a draw, x = x23 + k + (r % 8 − 16) and z = z23 + k + (r % 8 + 12) for odd
+    /// ones, x = x23 + k − 4 + r % 8 and z = z23 + k + r % 8 for even ones (fresh draws each; whole units, rounded
+    /// toward zero), state 1, 1 + r % 2, 4, 0 and 1. The game's random sequence is not reproduced
+    /// (<see cref="FieldWorld.NextRandom"/>). With no free record it does nothing.
+    /// </summary>
+    public void StartSlot2Particles(FieldWorld world, int task)
+    {
+        if (StartTask(task) < 0) return;
+        var actor = world.Actor(23).Position;
+        int ax = actor.X / 256, ay = actor.Y / 256, az = actor.Z / 256;
+        int Draw() => world.NextRandom(32768);
+        for (int i = 0; i < 128; i++)
+        {
+            Slot2Particles[i, 1] = (short)ay;
+            int k = Draw() % 24;
+            if ((i & 1) != 0)
+            {
+                Slot2Particles[i, 0] = (short)(ax + k + Draw() % 8 - 16);
+                Slot2Particles[i, 2] = (short)(az + k + Draw() % 8 + 12);
+            }
+            else
+            {
+                Slot2Particles[i, 0] = (short)(ax + k - 4 + Draw() % 8);
+                Slot2Particles[i, 2] = (short)(az + k + Draw() % 8);
+            }
+            Slot2Particles[i, 3] = 1;
+            Slot2Particles[i, 4] = (short)(Draw() % 2 + 1);
+            Slot2Particles[i, 5] = 4; Slot2Particles[i, 6] = 0; Slot2Particles[i, 7] = 1;
+        }
+    }
+
+    /// <summary>
+    /// Slot 2's task 2 (0xaf8b47d6807af768), read from its code: each live particle (state not 0) is a gouraud
+    /// semi-transparent line (GP0 0x52, under draw mode 0xE1000200: <see cref="ScreenBlend.Average"/>) from its point in
+    /// (0x7F, 0xC8, 0xFF) to its length (+0x0C) above it in (0x3F, 0x64, 0x7F); then the length grows by the particle's
+    /// speed (+8) while +0x0E is set, else shrinks by it; at 0 the particle goes out, and past its peak (+0x0A) +0x0E
+    /// clears. With no particle left the task ends.
+    /// </summary>
+    [FieldTaskHandler("slot2.particle_lines", 0xaf8b47d6807af768ul)]
+    internal bool Slot2ParticleLines(FieldWorld world, int record)
+    {
+        int live = 0;
+        var bright = new ScreenColor(0x7F, 0xC8, 0xFF);
+        var dim = new ScreenColor(0x3F, 0x64, 0x7F);
+        for (int i = 0; i < 128; i++)
+        {
+            if (Slot2Particles[i, 3] == 0) continue;
+            var at = new TaskPoint(Slot2Particles[i, 0], Slot2Particles[i, 1], Slot2Particles[i, 2]);
+            Draws.Add(new TaskWorldLine(new(at, bright), new(at with { Y = (short)(at.Y - Slot2Particles[i, 6]) }, dim), ScreenBlend.Average));
+            Slot2Particles[i, 6] = (short)(Slot2Particles[i, 7] != 0 ? Slot2Particles[i, 6] + Slot2Particles[i, 4] : Slot2Particles[i, 6] - Slot2Particles[i, 4]);
+            if (Slot2Particles[i, 6] == 0) Slot2Particles[i, 3] = 0;
+            if (Slot2Particles[i, 5] < Slot2Particles[i, 6]) Slot2Particles[i, 7] = 0;
+            live++;
+        }
+        if (live > 0) return true;
+        Tasks[record] = 0;
+        return false;
+    }
+
     // ---- slot 2 and 27 data channels -------------------------------------------------------------------------------------
 
     /// <summary>
-    /// One of the four channels (16 bytes each; slot 2: 0x80154818) the channel launcher fills for the task 13 handler
-    /// of slot 2 and task 22 of slot 27 (bound elsewhere): three words (+0x00, +0x04, +0x08) that all take a script
-    /// data address, bytes +0x0C and +0x0D, and +0x0E, 1 while the channel is in use.
+    /// One of the four channels (16 bytes each; slot 2: 0x80154818) the channel launcher fills for slot 2's task 13
+    /// (<see cref="Slot2Channels"/>) and slot 27's task 22: three words that all take a script data address (+0x00 the
+    /// start, +0x04 the read position, +0x08 a mark), byte +0x0C a repeat count, byte +0x0D a wait count, and +0x0E, 1
+    /// while the channel is in use.
     /// </summary>
     public sealed class DataChannel
     {
@@ -70,6 +309,66 @@ public sealed partial class FieldOverlay
         if (address == 0) { target.Live = 0; return; }
         target.Live = 1; target.Word8 = target.Word4 = target.Word0 = address; target.Byte13 = 0; target.Byte12 = 0;
     }
+
+    /// <summary>
+    /// Slot 2's task 13 (0x07ccfb0eeb8eca73), read from its code (the user's allowed last resort): each frame, for each
+    /// channel in turn while it is in use, the byte at its read position (a script data address, read from the slot
+    /// image) is acted on:
+    /// <list type="bullet">
+    /// <item>0x7B n: waits: once the wait count equals n it clears and the position moves 2 on (that frame ends there);
+    /// otherwise the count goes up.</item>
+    /// <item>0x7C: the position and the mark go back to the start, and reading goes on.</item>
+    /// <item>0x7D n: repeats: once the repeat count equals n it clears, the position moves 2 on and the mark follows it;
+    /// otherwise the count goes up and the position goes back to the mark; reading goes on.</item>
+    /// <item>0x7E: the channel's start becomes 0 and var[0] = 0.</item>
+    /// <item>0x7F: the position goes back to the start, the repeat count goes up, and reading goes on.</item>
+    /// <item>Any other byte goes to byte n of the service block (<see cref="FieldWorld.ServiceBytes7C"/>) and the
+    /// position moves 1 on.</item>
+    /// </list>
+    /// A channel whose start is 0 goes out. After each channel, while none so far is in use, the task's record clears and
+    /// var[0] = 0 (so a free first channel ends the task, as the code does).
+    /// </summary>
+    [FieldTaskHandler("slot2.channels", 0x07ccfb0eeb8eca73ul)]
+    internal bool Slot2Channels(FieldWorld world, int record)
+    {
+        int live = 0;
+        for (int n = 0; n < DataChannels.Length; n++)
+        {
+            var channel = DataChannels[n];
+            if (channel.Live != 0)
+            {
+                live++;
+                for (int guard = 0; guard < 4096 && channel.Word0 != 0; guard++)
+                {
+                    byte b = SlotByte(channel.Word4);
+                    if (b == 0x7B)
+                    {
+                        if ((sbyte)SlotByte(channel.Word4 + 1) == (sbyte)channel.Byte13) { channel.Byte13 = 0; channel.Word4 += 2; }
+                        else channel.Byte13++;
+                        break;
+                    }
+                    if (b == 0x7C) { channel.Word8 = channel.Word4 = channel.Word0; continue; }
+                    if (b == 0x7D)
+                    {
+                        if ((sbyte)SlotByte(channel.Word4 + 1) == (sbyte)channel.Byte12) { channel.Byte12 = 0; channel.Word4 += 2; channel.Word8 = channel.Word4; }
+                        else { channel.Byte12++; channel.Word4 = channel.Word8; }
+                        continue;
+                    }
+                    if (b == 0x7E) { channel.Word0 = 0; world.Variables[0] = 0; break; }
+                    if (b == 0x7F) { channel.Word4 = channel.Word0; channel.Byte12++; continue; }
+                    world.ServiceBytes7C[n] = b;
+                    channel.Word4++;
+                    break;
+                }
+                if (channel.Word0 == 0) channel.Live = 0;
+            }
+            if (live == 0) { Tasks[record] = 0; world.Variables[0] = 0; }
+        }
+        return Tasks[record] != 0;
+    }
+
+    /// <summary>The slot image's byte at a script data address (u16 as the scripts give it, an offset in the slot), set by the field scene with the slot.</summary>
+    internal Func<int, byte> SlotByte = _ => throw new InvalidOperationException("the slot image is not attached to the overlay");
 
     // ---- slot 3's task 18 -----------------------------------------------------------------------------------------------
 

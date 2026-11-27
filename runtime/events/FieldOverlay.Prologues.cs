@@ -78,7 +78,9 @@ public sealed partial class FieldOverlay
     /// The draw-mode word the handler links last, so the GPU meets it first, is 0xE1000200: its lines and dots blend by
     /// rule 0 (<see cref="ScreenBlend.Average"/>). Established from the handler's code (the user's allowed last resort).
     /// </summary>
-    [FieldTaskHandler("slot24.rain", 0x0ce00e6c8449f88aul)]
+    /// <remarks>Slot 2's task 1 (0xdb03d239f6b1262e, T'Bok's rain on Brad's arrival) is the same routine over its own
+    /// table (0x801548A0): the same counts, colours, fall, splash and draw mode (read from its code).</remarks>
+    [FieldTaskHandler("slot24.rain", 0x0ce00e6c8449f88aul, 0xdb03d239f6b1262eul)]
     internal bool RainHandler(FieldWorld world, int record)
     {
         var camera = world.Camera;

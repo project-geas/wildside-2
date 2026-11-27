@@ -267,6 +267,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         Slot = slot;
         Script = EventCompiler.Compile(slot);
         World.Overlay = new FieldOverlay();
+        var image = slot.Image;
+        World.Overlay.SlotByte = address => image.Span[EventSlot.OffsetOf((ushort)address)];
         Runtime = new FlowRuntime<FieldWorld, EventCommand>(World, Script.Programs, this);
         Messages.Setup(_art, World, Runtime, AnchorPoint);
         _fieldStarted = false;

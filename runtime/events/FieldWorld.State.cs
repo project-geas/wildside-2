@@ -429,7 +429,13 @@ public sealed partial class FieldWorld
     /// values in the range of the sound numbers opcode 0x1C uses (0..62), which suggests a sound request; what reads the
     /// byte is in the executable and is not established.
     /// </summary>
-    public byte ServiceByte7C;
+    public byte ServiceByte7C { get => ServiceBytes7C[0]; set => ServiceBytes7C[0] = value; }
+
+    /// <summary>
+    /// The first four bytes of that block: slot 2's data channels (its task 13) write one each, channel n byte n, from
+    /// their scripts (<see cref="FieldOverlay.DataChannel"/>).
+    /// </summary>
+    public readonly byte[] ServiceBytes7C = new byte[4];
 
     /// <summary>
     /// The word service-table entry 0xB4 points to: slot 23's rising-block handler (object handler 2) does not trigger
