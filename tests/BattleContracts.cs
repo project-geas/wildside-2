@@ -164,7 +164,7 @@ public partial class BattleContracts : Node
                 {
                     try { if (names.Contains(BattleUnit.Decode(content.Battle, id).Name)) ids.Add(id); } catch (Exception) { }
                 }
-                DumpUnits(content, string.Join(",", ids));
+                DumpUnits(content, string.Join(",", ids.Count > 0 ? ids : names.Select(int.Parse)));
             }
             Rules(content);
             GD.Print($"BATTLE_CONTRACTS_OK: {_checks} checks; {BattleStage.Count} stages, {primitives} primitives, {vertices} vertices, {uploads} uploads, every page and colour table uploaded; {units} units decode, {motions} motions decode with their keys; {clock.ElapsedMilliseconds} ms");
@@ -288,7 +288,7 @@ public partial class BattleContracts : Node
         foreach (var id in spec.Split(',').Select(int.Parse))
         {
             var u = BattleUnit.Decode(content.Battle, id);
-            GD.Print($"UNIT {id} {u.Name} +0x88 {Convert.ToHexString(archive.Part(BattleUnit.Entry(id), BattleUnit.RecordPart).Slice(0x88, 16))} stats {string.Join(",", u.Stats)} hp {u.MaxHp} elements {u.Elements}");
+            GD.Print($"UNIT {id} {u.Name} +0x88 {Convert.ToHexString(archive.Part(BattleUnit.Entry(id), BattleUnit.RecordPart).Slice(0x88, 16))} stats {string.Join(",", u.Stats)} hp {u.MaxHp} elements {u.Elements} record {Convert.ToHexString(archive.Part(BattleUnit.Entry(id), BattleUnit.RecordPart)[..0x88])}");
         }
     }
 
