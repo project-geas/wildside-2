@@ -13,8 +13,9 @@ namespace Wol.Games.Wild2.Battle;
 /// +0x0D), each element bit of the action that the target is weak to contributes value / n × 3, one it absorbs −value /
 /// n, one it nullifies nothing, one it halves value / n / 2, and the rest value / n; a mask higher in that order takes
 /// the bit from the lower ones. An action with no element, or none the target has, keeps its value.</para>
-/// <para>Data and footage: the Gohm (unit 220) halves fire (4) and is weak to 0x20; Olivier (unit 336) halves 0x20 and is
-/// weak to fire, and the footage's Flame takes a red 126 from him (Lilka's prologue, longplay 5181 s). The footage's
+/// <para>Data and footage: the Gohm (unit 220) halves fire (4) and is weak to 0x20: the footage's Flame takes a white 18
+/// from one and Freeze a red 108 (longplay 4064 s and 4089 s; a weakness's number is red). Olivier (unit 336, formation
+/// 3) halves 0x20 and is weak to fire, and the footage's Flame takes a red 126 from him (longplay 5181 s). The footage's
 /// Freeze (action 23, element 0x20) also takes a red 138 (longplay 5092 s), which this rule does not give: the halving
 /// mask is as read, and what makes that hit large is not established.</para>
 /// </remarks>
