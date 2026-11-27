@@ -208,11 +208,14 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         return arrays;
     }
 
-    private readonly Dictionary<RoomObject, MeshInstance3D> _objects = new();
+    /// <summary>The objects' instances, by record, model and the object's place among that record's markers: a moving
+    /// object (slot 25's blocks) keeps its instance and only moves it.</summary>
+    private readonly Dictionary<(int Record, int Model, int Ordinal), MeshInstance3D> _objects = new();
+    private readonly List<RoomObject> _shown = new();
     private readonly Dictionary<int, ArrayMesh> _models = new(), _depthModels = new();
 
     /// <summary>The objects drawn now (<see cref="ShowObjects"/>).</summary>
-    public IReadOnlyCollection<RoomObject> Objects => _objects.Keys;
+    public IReadOnlyCollection<RoomObject> Objects => _shown;
 
     /// <summary>Whether the objects' models are drawn (true); checks hide them to find their pixels.</summary>
     public bool ObjectsVisible
@@ -232,22 +235,33 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     public void ShowObjects(IReadOnlyList<RoomObject> objects)
     {
         if (Room is not { } room) return;
-        var wanted = new HashSet<RoomObject>(objects);
-        foreach (var gone in new List<RoomObject>(_objects.Keys))
-            if (!wanted.Contains(gone)) { _objects[gone].QueueFree(); _objects.Remove(gone); }
-        foreach (var shown in wanted)
+        var wanted = new Dictionary<(int, int, int), RoomObject>();
+        var counts = new Dictionary<(int, int), int>();
+        _shown.Clear();
+        foreach (var shown in objects)
         {
-            if (_objects.ContainsKey(shown) || shown.Model < 0 || shown.Model >= room.Models.Count) continue;
+            if (shown.Model < 0 || shown.Model >= room.Models.Count) continue;
+            int ordinal = counts.GetValueOrDefault((shown.Record, shown.Model));
+            counts[(shown.Record, shown.Model)] = ordinal + 1;
+            wanted[(shown.Record, shown.Model, ordinal)] = shown;
+            _shown.Add(shown);
+        }
+        foreach (var gone in new List<(int, int, int)>(_objects.Keys))
+            if (!wanted.ContainsKey(gone)) { _objects[gone].QueueFree(); _objects.Remove(gone); }
+        foreach (var (key, shown) in wanted)
+        {
+            var at = Place(shown.X, shown.Y, shown.Z);
+            if (_objects.TryGetValue(key, out var existing)) { existing.Position = at; continue; }
             if (!_models.TryGetValue(shown.Model, out var model))
             {
                 var vertices = System.Array.ConvertAll(room.Models.Vertices(shown.Model), v => new RoomVertex(v.X, v.Y, v.Z, v.W));
                 _models[shown.Model] = model = Build(vertices, room.Models.Primitives(shown.Model));
                 _depthModels[shown.Model] = Build(vertices, room.Models.Primitives(shown.Model), depth: true);
             }
-            var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = Place(shown.X, shown.Y, shown.Z), Visible = _objectsVisible };
+            var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = at, Visible = _objectsVisible };
             instance.AddChild(DepthTwin(_depthModels[shown.Model]));
             AddChild(instance);
-            _objects[shown] = instance;
+            _objects[key] = instance;
         }
     }
 
