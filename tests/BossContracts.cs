@@ -186,6 +186,7 @@ public partial class BossContracts : Node
             int mapWalkAt = 0, mapPressed = 0;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
+            int[]? cameraSweep = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camera-sweep=", StringComparison.Ordinal)) is { } sw ? sw["--camera-sweep=".Length..].Split(':').Select(int.Parse).ToArray() : null;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
             int? lastHit = null;
@@ -353,6 +354,29 @@ public partial class BossContracts : Node
                     }
                     if (trace && host.Frames - throughFrom < 900 && ((host.Frames - throughFrom) % 20 == 0 || host.Frames is > 12870 and < 12910)) GD.Print($"BOSS_THROUGH_LEADER: frame {host.Frames} ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) control {host.HasControl} air {host.World.LeaderState.Air} speed {host.Movement.Speed} facing {host.Movement.Facing} ground {scene.Room.Room?.Collision?.Ground(host.World.Leader.Position.X >> 8, host.World.Leader.Position.Y >> 8, host.World.Leader.Position.Z >> 8, 64)?.ToString() ?? "none"} mesh {scene.Room.Room?.Mesh?.Vertices.Count}");
                     if (trace && (host.Frames - throughFrom) % 600 == 300) GD.Print($"BOSS_THROUGH_CAMERA: pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied} focus ({host.World.Camera.FocusApplied.X >> 8}, {host.World.Camera.FocusApplied.Y >> 8}, {host.World.Camera.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})"); GD.Print($"BOSS_THROUGH_TASKS: frame {host.Frames}: tasks {string.Join(" ", host.World.Overlay.Tasks)}; var[0] {host.World.Variables[0]}; control blockers {host.ControlBlockers}");
+                    // --camera-sweep=frame:p0:p1:pstep:d0:d1:dstep: at that frame, the picture under each pitch and
+                    // distance of the grid (a reading aid for fitting the world map's camera to the footage).
+                    if (capture != null && cameraSweep != null && host.Frames >= cameraSweep[0])
+                    {
+                        var cam = host.World.Camera;
+                        for (int pitch = cameraSweep[1]; pitch <= cameraSweep[2]; pitch += cameraSweep[3])
+                            for (int distance = cameraSweep[4]; distance <= cameraSweep[5]; distance += cameraSweep[6])
+                            {
+                                cam.PitchTarget = cam.PitchApplied = (short)pitch;
+                                cam.DistanceTarget = cam.DistanceApplied = (short)distance;
+                                host.Frame();
+                                cam.PitchTarget = cam.PitchApplied = (short)pitch;
+                                cam.DistanceTarget = cam.DistanceApplied = (short)distance;
+                                scene.Camera.Apply(cam);
+                                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                System.IO.Directory.CreateDirectory(capture);
+                                host.Picture().SavePng(System.IO.Path.Combine(capture, $"sweep_p{pitch}_d{distance}.png"));
+                            }
+                        GD.Print("BOSS_SWEEP_DONE");
+                        GetTree().Quit(0);
+                        return;
+                    }
                     if (capture != null && (host.Frames - throughFrom) % 600 == 300)
                     {
                         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -374,10 +398,16 @@ public partial class BossContracts : Node
                     {
                         string step = mapWalk[mapWalkAt];
                         var at = host.World.Leader.Position;
-                        if (step == "S")
+                        if (step == "T")
+                        {
+                            // Talk: Cross held a few frames, then the event's time.
+                            host.PadOverride = new FieldPad(-1, false, mapPressed++ < 4, false);
+                            if (mapPressed > 60) { mapWalkAt++; mapPressed = 0; GD.Print($"BOSS_MAP: talked at ({at.X >> 8}, {at.Z >> 8}), last talk {host.LastTalk}; flags 124 {host.World.Flags[124]} 525 {host.World.Flags[525]} 1025 {host.World.Flags[1025]}"); }
+                        }
+                        else if (step == "S")
                         {
                             host.PadOverride = new FieldPad(-1, false, false, Tool: mapPressed++ < 4);
-                            if (mapPressed > 60) { mapWalkAt++; mapPressed = 0; GD.Print($"BOSS_MAP: searched at ({at.X >> 8}, {at.Z >> 8}), found {host.LastSearch?.ToString() ?? "-"}"); }
+                            if (mapPressed > 60) { mapWalkAt++; mapPressed = 0; GD.Print($"BOSS_MAP: searched at ({at.X >> 8}, {at.Z >> 8}), found {host.LastSearch?.ToString() ?? "-"}; flags 124 {host.World.Flags[124]} 525 {host.World.Flags[525]} 1023 {host.World.Flags[1023]} 1025 {host.World.Flags[1025]} 965 {host.World.Flags[965]}"); }
                         }
                         else
                         {

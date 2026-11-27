@@ -57,14 +57,16 @@ public enum LeaderSound : byte
 /// so the "oops" state lets go, and a scripted walk into an edge stops there without the state (see the remarks).
 /// </param>
 /// <param name="Terrain">
-/// The world map's walking (inferred; the map module's movement was not read): the leader follows the terrain's ground
-/// wherever the probe ahead finds it within <see cref="TerrainReach"/> and stops where it does not; it never leaps,
-/// falls or teeters. The field's edge rules mistake the terrain's slopes for drops (Brad, walking off the forest's
-/// exit, fell through the ground).
+/// The world map's walking. Established from the executable's field control (0x8004D770, read as the user's allowed
+/// last resort): on the map the leader's height is the terrain's under it (0x80059558, probed from 32 units above) and
+/// the leaps a room's ground faces start (attribute bits 0x4200) are skipped, so the leader never jumps or falls.
+/// Not established: what stops the leader on the map. The room's thirteen-probe rule, run on the map's terrain faces
+/// (the executable's map collision is the loaded OUTMAP units, the faces drawn), stops Brad on ground the footage's Brad
+/// walks over; here the probe ahead must find ground within <see cref="TerrainReach"/> of the leader's height.
 /// </param>
 public readonly record struct LeaderRules(bool DashJumps, bool EdgesHold, bool Quiet, bool Scripted = false, bool Terrain = false)
 {
-    /// <summary>How far up or down the next step's ground may lie on the world map (inferred).</summary>
+    /// <summary>How far up or down the next step's ground may lie on the world map (not established).</summary>
     public const int TerrainReach = 32;
 }
 
@@ -422,7 +424,8 @@ public sealed class LeaderMovement
     }
 
     /// <summary>One frame in the air (see the remarks).</summary>
-    /// <summary>One step on the world map's terrain (<see cref="LeaderRules.Terrain"/>).</summary>
+    /// <summary>One step on the world map's terrain (<see cref="LeaderRules.Terrain"/>): onto the ground the probe ahead
+    /// finds within <see cref="LeaderRules.TerrainReach"/>, the leader standing on it; never a leap or a fall.</summary>
     private bool TerrainStep(ref int x, ref int y, ref int z, int padDirection, int yaw, RoomCollision? room, Func<int, int, bool>? obstacle)
     {
         if (padDirection == -1) { Speed = 0; Dashing = false; return false; }

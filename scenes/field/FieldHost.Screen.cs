@@ -91,7 +91,9 @@ public partial class FieldHost
             _tintGreen = Toward(_tintGreen, _tintCommand.Target.Green, _tintCommand.Step);
             _tintBlue = Toward(_tintBlue, _tintCommand.Target.Blue, _tintCommand.Step);
         }
-        _field.Modulate = new Color(_tintRed / 128f, _tintGreen / 128f, _tintBlue / 128f);
+        // The scripts' tint and, on the world map, the tint of the zone the leader is in (FieldHost.WorldMap.cs).
+        var (mapRed, mapGreen, mapBlue) = MapTint();
+        _field.Modulate = new Color(_tintRed * mapRed / 16384f, _tintGreen * mapGreen / 16384f, _tintBlue * mapBlue / 16384f);
         var offset = new Vector2(World.DisplayX * 2, World.DisplayY * 2);
         _field.Position = offset * LayoutScale;  // the room's picture and the actor sprites, in output pixels
         _draws.Position = offset;              // in the original layout
@@ -132,10 +134,10 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad or ScreenBackdrop or ScreenTexturedBackdrop;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskScreenRing or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad or ScreenBackdrop or ScreenTexturedBackdrop;
 
         private bool Placed(TaskDraw draw) => backdrop ? draw is ScreenBackdrop or ScreenTexturedBackdrop
-            : projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad
+            : projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskScreenRing or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad
             : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
@@ -326,6 +328,17 @@ public partial class FieldHost
                         var b = Rim((k + 1) * 512);
                         Quad([centre, a, b, b], [middle, rim, rim, rim], null, (ushort)((int)ScreenBlend.Add << 5), 0, false, true);
                     }
+                    break;
+                }
+                case TaskScreenRing ring:
+                {
+                    if (host._camera.Project(ring.X << 8, ring.Y << 8, ring.Z << 8) is not { } centre) return;
+                    var inside = Colour(ring.Inner.Red, ring.Inner.Green, ring.Inner.Blue);
+                    var outside = Colour(ring.Outer.Red, ring.Outer.Green, ring.Outer.Blue);
+                    Vector2 At(int angle, int radius) => centre + new Vector2(FieldOverlay.Cosine(angle) * radius >> 12, FieldOverlay.Sine(angle) * radius >> 12);
+                    for (int k = 0; k < 16; k++)
+                        Quad([At(k * 256, ring.InnerRadius), At((k + 1) * 256, ring.InnerRadius), At(k * 256, ring.OuterRadius), At((k + 1) * 256, ring.OuterRadius)],
+                            [inside, inside, outside, outside], null, (ushort)((int)ScreenBlend.Add << 5), 0, false, true);
                     break;
                 }
                 case TaskWorldLine line:

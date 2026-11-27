@@ -56,11 +56,18 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
     public float ProjectionCentreY { get; private set; } = CentreY;
 
     /// <summary>See <see cref="IFieldCamera.UseProjection"/>.</summary>
-    public void UseProjection(float distance, float centreY)
+    public void UseProjection(float distance, float centreY, float distanceScale = 1f, float? reach = null)
     {
         ProjectionDistance = distance;
         ProjectionCentreY = centreY;
+        DistanceScale = distanceScale;
+        Far = reach is float depth ? depth * FieldRoomView.UnitScale : DefaultFar;
     }
+
+    private const float DefaultFar = 500f;
+
+    /// <summary>What the camera's distance counts for (see <see cref="IFieldCamera.UseProjection"/>).</summary>
+    public float DistanceScale { get; private set; } = 1f;
 
     private Vector3 _focus, _right = Vector3.Right, _down = Vector3.Up, _forward = Vector3.Back;
     private float _distance = FieldCamera.DefaultDistance;
@@ -70,7 +77,7 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         KeepAspect = KeepAspectEnum.Height;
         CullMask &= ~FieldRoomView.DepthLayer;
         Near = 0.05f;
-        Far = 500f;
+        Far = DefaultFar;
     }
 
     /// <summary>
@@ -130,12 +137,13 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         var forward0 = new Vector3(-(float)Math.Sin(w), 0, (float)Math.Cos(w));
         var down = new Vector3(0, (float)Math.Cos(p), 0) + forward0 * (float)Math.Sin(p) * -1f;
         var forward = new Vector3(0, (float)Math.Sin(p), 0) + forward0 * (float)Math.Cos(p);
-        _focus = new Vector3(x, y, z); _right = right; _down = down; _forward = forward; _distance = distance;
+        float away = distance * DistanceScale;
+        _focus = new Vector3(x, y, z); _right = right; _down = down; _forward = forward; _distance = away;
         // Field directions become Godot directions as points do (y and z negated), without the scale.
         static Vector3 Turn(Vector3 v) => new(v.X, -v.Y, -v.Z);
         var basis = new Basis(Turn(right), -Turn(down), -Turn(forward));
         var focus = FieldRoomView.Place(x, y, z);
-        Transform = new Transform3D(basis, focus - Turn(forward) * distance * FieldRoomView.UnitScale);
+        Transform = new Transform3D(basis, focus - Turn(forward) * away * FieldRoomView.UnitScale);
         if (ProjectionCentreY == CentreY)
         {
             Projection = ProjectionType.Perspective;

@@ -115,9 +115,6 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// <summary>Opcode 0x21. The room's tile animations are not decoded yet: the request is not shown.</summary>
     public void SetTileAnimation(in TileAnimation animation) { }
 
-    /// <summary>Opcode 0x20. The room's marker table (resource 203) is not decoded yet: the request does nothing.</summary>
-    public void UseMarker(in FieldMarker marker) { }
-
     /// <summary>A colour-table edit, applied to the room's video memory and its texture before the next frame is drawn.</summary>
     public void EditClut(in ClutEdit edit)
     {
