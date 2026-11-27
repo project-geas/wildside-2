@@ -354,6 +354,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 World.Overlay.RunTasks(World, Slot);
                 foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) _room.EditClut(clut.Edit);
                 StartRequestedEvent();
+                FollowLeader();
                 TransitionFrame();
                 UpdateSolids();
                 ControlFrame();
@@ -471,7 +472,11 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             // default distance 512): the camp's angles stay in force into the Withered Ruins otherwise, whose footage
             // looks straight up the entrance at exactly these (FieldCameraRig's fit). Scripts set their own after. The ruins'
             // other rooms on the footage's route (fields 10, 11, 12, 16, 30, 31) match the footage from these angles too.
-            World.Camera.SetAngles(512, 0, FieldCamera.DefaultDistanceRequest, 0);
+            // The world map (field 0) is seen from pitch 384 and distance 384: the executable's camera set-up
+            // (0x80039B5C and 0x80039D3C, read as the user's allowed last resort) stores 0x180 for both when the world
+            // map runs, where a room takes the pitch from its header.
+            if (field == WorldField) { World.Camera.SetAngles(WorldCameraAngle, 0, WorldCameraAngle, 0); _camera.UseProjection(256, 168); }
+            else { World.Camera.SetAngles(512, 0, FieldCamera.DefaultDistanceRequest, 0); _camera.UseProjection(512, 120); }
             Movement.Stop();
             EnterEncounterRoom();
         }
@@ -502,9 +507,16 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         // exactly at the point slot 1's 0x0D enters field 51 at, and slot 70's truck interior (field 249) only sets the
         // angles after its entry.
         if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
+        FollowLeader();
         if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
         else if (entry.Field != null) { PlaceRecordActors(); PlaceMarkerSprites(); _roomInit = true; }
     }
+
+    /// <summary>The world map's field, and the pitch and distance its camera starts from.</summary>
+    public const int WorldField = 0, WorldCameraAngle = 384;
+
+    /// <summary>The room follows the leader (the world map's terrain, <see cref="IFieldRoom.Follow"/>).</summary>
+    private void FollowLeader() => _room.Follow(World.Leader.Position.X >> 8, World.Leader.Position.Z >> 8, flag => World.Flags[flag] != 0);
 
     public void SetTileAnimation(in TileAnimation animation) => _room.SetTileAnimation(animation);
     public void UseMarker(in FieldMarker marker) => _room.UseMarker(marker);

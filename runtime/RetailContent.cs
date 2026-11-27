@@ -46,6 +46,8 @@ public partial class RetailContent : Node
         _characters = null;
         _stageMap?.Dispose();
         _stageMap = null;
+        _worldMap?.Dispose();
+        _worldMap = null;
         _rooms.Clear();
         _characterSelect = null;
         _prologues = null;
@@ -74,6 +76,7 @@ public partial class RetailContent : Node
 
     private CharacterRecord?[]? _characters;
     private StageMap? _stageMap;
+    private WorldMap? _worldMap;
     private readonly Dictionary<int, FieldRoom> _rooms = new();
 
     private SoundImage? _titleSound, _residentSound;
@@ -103,6 +106,9 @@ public partial class RetailContent : Node
     /// entries are the field rooms and the field's sound images.
     /// </summary>
     public StageMap StageMap => _stageMap ??= new StageMap(DiscFile(StageMap.File), Executable);
+
+    /// <summary>The installed OUTMAP.BIN, the world map's terrain (<see cref="WorldMap"/>), opened on first use.</summary>
+    public WorldMap WorldMap => _worldMap ??= new WorldMap(DiscFile(WorldMap.File));
 
     /// <summary>Field room <paramref name="field"/> (the field number event opcode 0x0D enters), decoded on first use.</summary>
     public FieldRoom Room(int field)

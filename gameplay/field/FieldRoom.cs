@@ -102,6 +102,16 @@ public sealed class FieldRoom
         Mesh = sections[MeshSection].Length > 4 ? RoomMesh.Decode(Lzss.Decode(sections[MeshSection], 0)) : null;
     }
 
+    /// <summary>This room with <paramref name="mesh"/> as its mesh (the world map's terrain around the leader, <see cref="WorldMap"/>), sharing everything else.</summary>
+    public FieldRoom WithMesh(RoomMesh mesh) => new(this, mesh);
+
+    private FieldRoom(FieldRoom room, RoomMesh mesh)
+    {
+        Index = room.Index; Sections = room.Sections; Header = room.Header; VramSlots = room.VramSlots; MotionBanks = room.MotionBanks;
+        Models = room.Models; Markers = room.Markers; Shapes = room.Shapes; Encounters = room.Encounters; Mesh = mesh;
+        _vram = room._vram; UnfilledSlots = room.UnfilledSlots;
+    }
+
     /// <summary>Whether <paramref name="head"/> (the first 8 bytes of a field) starts a room: section 0 at +0x100, section 1 at +0x120 or +0x124.</summary>
     public static bool HasMarker(ReadOnlySpan<byte> head) =>
         head.Length >= 8 && BitConverter.ToUInt32(head[..4]) == LoadAddress + 0x100

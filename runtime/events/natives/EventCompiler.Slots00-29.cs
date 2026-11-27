@@ -17,6 +17,29 @@ public sealed partial class EventCompiler
     [EventNative("slot0.field_mode", 0xe4baabeb656922dc)]
     private void Slot0FieldMode(EventNativeCall call) => NativeEffect(call, 1, (world, a) => { world.FieldStateCC = (short)a[0]; world.FieldStateCE = 0; });
 
+    /// <summary>
+    /// Slot 0's camera save(i), 1 site (+0x0240F, before Brad's first look round the world map): var[i..i+2] = the
+    /// camera's second target vector (<see cref="FieldCamera.AuxiliaryTarget"/>, +0x84..+0x8C, whole words), var[i+3..i+5]
+    /// = its focus target (+0x34..+0x3C) in whole field units, var[i+6], var[i+7] = its pitch and yaw targets (+0xA4,
+    /// +0xA6) and var[i+8] = halfword +0xA8, which is not modelled and reads 0.
+    /// </summary>
+    [EventNative("slot0.camera_to_vars", 0x3cddf1e0967250a9)]
+    private void Slot0CameraToVars(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var camera = world.Camera; int i = a[0];
+        world.Variables[i] = camera.AuxiliaryTarget.X; world.Variables[i + 1] = camera.AuxiliaryTarget.Y; world.Variables[i + 2] = camera.AuxiliaryTarget.Z;
+        world.Variables[i + 3] = camera.FocusTarget.X / 256; world.Variables[i + 4] = camera.FocusTarget.Y / 256; world.Variables[i + 5] = camera.FocusTarget.Z / 256;
+        world.Variables[i + 6] = camera.PitchTarget; world.Variables[i + 7] = camera.YawTarget; world.Variables[i + 8] = 0;
+    });
+
+    /// <summary>Slot 0 routine(), 1 site: var[0] = <see cref="FieldWorld.LeaderByte15"/> (as a byte) with bit 0 cleared.</summary>
+    [EventNative("slot0.leader_byte15_even", 0x36422a2faeb32f7f)]
+    private void Slot0LeaderByte15(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Variables[0] = (byte)world.LeaderByte15 & 0xFE);
+
+    /// <summary>Slot 0 routine(), 1 site: var[0] = 1 when the leader stands west of x = 8736 (its x / 256, rounded toward zero), otherwise 0.</summary>
+    [EventNative("slot0.leader_west", 0x168e33dea4066526)]
+    private void Slot0LeaderWest(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Variables[0] = world.Leader.Position.X / 256 < 0x2220 ? 1 : 0);
+
     /// <summary>Slot 1 routine(x, y, z), 2 sites: <see cref="FieldWorld.FieldStateCC"/> = 2 and the leader stands at (x, y, z) map units.</summary>
     [EventNative("slot1.place_leader", 0xe07a77a323f42420)]
     private void Slot1PlaceLeader(EventNativeCall call) =>

@@ -92,6 +92,26 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         SetRoom(Content.Room(field));
     }
 
+    /// <summary>The world map's field (<see cref="FieldRoom.Index"/> 0): its mesh is the terrain around the leader.</summary>
+    public const int WorldField = 0;
+    /// <summary>The tiles drawn round the leader's on the world map, in each direction.</summary>
+    public const int WorldRadius = 2;
+    /// <summary>The world map tile the terrain is centred on now (column, row), or null.</summary>
+    private (int Column, int Row)? _worldTile;
+
+    /// <summary>See <see cref="IFieldRoom.Follow"/>: the terrain is joined anew when the leader enters another tile.</summary>
+    public void Follow(int x, int z, System.Func<int, bool> flag)
+    {
+        if (Room is not { Index: WorldField } room || Content == null) return;
+        var tile = (x / WorldMap.TileSize, z / WorldMap.TileSize);
+        if (_worldTile == tile) return;
+        _worldTile = tile;
+        Room = room.WithMesh(Content.WorldMap.Around(x, z, WorldRadius, flag));
+        _instance?.QueueFree();
+        _instance = null;
+        ShowMesh(Room.Mesh!.Vertices, Room.Mesh.Primitives);
+    }
+
     /// <summary>Opcode 0x21. The room's tile animations are not decoded yet: the request is not shown.</summary>
     public void SetTileAnimation(in TileAnimation animation) { }
 
@@ -142,6 +162,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         _models.Clear();
         _depthModels.Clear();
         Room = room;
+        _worldTile = null;
         // A copy: the scripts' colour edits change the room shown, not the loaded room that a later entry starts from.
         _vram = new FieldVram();
         _vram.Upload(0, 0, FieldVram.Width, FieldVram.Height, room.Vram.ToBytes());

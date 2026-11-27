@@ -24,6 +24,14 @@ public interface IFieldCamera
     /// </summary>
     Vector2? Project(int x, int y, int z);
 
+    /// <summary>
+    /// The projection the GTE is set to: the distance H and the screen line the projection is centred on. A field uses
+    /// H 512 and line 120 (the 224-line picture's 112, 8 lines down the screen); the world map H 256 and line 168
+    /// (executable 0x8002E310: screen offset (160, 168 − field-state +0x84 · 56 / 128) and SetGeomScreen(256), read as the
+    /// user's allowed last resort; the term in +0x84 is not modelled).
+    /// </summary>
+    void UseProjection(float distance, float centreY);
+
     /// <summary>The projection distance H (screen y = H · Y / Z + 120, x = H · X / Z + 160): 512 unless a script sets it.</summary>
     float ProjectionDistance { get; }
 
