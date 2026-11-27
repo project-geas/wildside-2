@@ -16,8 +16,12 @@ namespace Wol.Games.Wild2.Battle;
 /// <para>Data and footage: the Gohm (unit 220) halves fire (4) and is weak to 0x20: the footage's Flame takes a white 18
 /// from one and Freeze a red 108 (longplay 4064 s and 4089 s; a weakness's number is red). Olivier (unit 336, formation
 /// 3) halves 0x20 and is weak to fire, and the footage's Flame takes a red 126 from him (longplay 5181 s). The footage's
-/// Freeze (action 23, element 0x20) also takes a red 138 (longplay 5092 s), which this rule does not give: the halving
-/// mask is as read, and what makes that hit large is not established.</para>
+/// Freeze (action 23, element 0x20) also takes a red 138 (longplay 5092 s, the same battle: Olivier's title card at
+/// 5050 s, Flame's red 126 at 5181 s), which this rule does not give. The routine reads only the target's +0x2B..+0x2E
+/// (and, for a target whose status word has bit 0x02000000, ORs its byte +0x7FF into the halved set; a party
+/// attacker's weapon element replaces the action's for some actions); the red number is the weak flag (+0x7D8 bit
+/// 0x20000) it sets for a weak bit hit. So retail's Olivier is weak to 0x20 in that battle; where that comes from
+/// (his record's unread +0x2F = 0x04 and +0x30 = 0x3C, or his own actions) is not established.</para>
 /// </remarks>
 public readonly record struct BattleElements(int Halved, int Nullified, int Absorbed, int Weak)
 {

@@ -114,7 +114,9 @@ public partial class FieldHost
     /// their rule. Draws are drawn in the order the handlers made them, not in ordering-table order. Kinds neither layer
     /// draws (<see cref="Renders"/>) are counted in <see cref="Undrawn"/> by the screen layer.
     /// </summary>
-    internal sealed partial class TaskDrawLayer(FieldHost host, bool projected) : Node2D
+    /// <param name="backdrop">The backdrop layer, behind the 3D picture: the screen-space quads a slot links at the
+    /// back of its ordering table (<see cref="ScreenBackdrop"/>, <see cref="ScreenTexturedBackdrop"/>).</param>
+    internal sealed partial class TaskDrawLayer(FieldHost host, bool projected, bool backdrop = false) : Node2D
     {
         /// <summary>
         /// The first line of the 320 by 224 field picture on the 240-line screen: it is centred, 8 lines down. The field
@@ -130,9 +132,11 @@ public partial class FieldHost
         public int Undrawn { get; private set; }
 
         /// <summary>Whether a draw of this kind is rendered by a task layer.</summary>
-        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad;
+        public static bool Renders(TaskDraw draw) => draw is OverlayQuad or TaskPrimitive or ScreenColourQuad or TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad or ScreenBackdrop or ScreenTexturedBackdrop;
 
-        private static bool Placed(TaskDraw draw, bool projected) => projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
+        private bool Placed(TaskDraw draw) => backdrop ? draw is ScreenBackdrop or ScreenTexturedBackdrop
+            : projected ? draw is TaskFieldQuad or TaskDustPuff or TaskPointDot or TaskWorldLine or TaskScreenDisc or TaskAnchoredQuads or TaskAnchoredSprites or TaskTexturedFieldQuad or EffectMeshQuad
+            : draw is OverlayQuad or TaskPrimitive or ScreenColourQuad;
 
         /// <summary>The shader of the opaque pass (index 0) and of each blend rule's pass (1 + rule).</summary>
         private static readonly Shader?[] Shaders = new Shader?[5];
@@ -163,11 +167,11 @@ public partial class FieldHost
                     _vram = host._room?.Vram;
                     foreach (var material in _materials.Values) material.SetShaderParameter("vram", _vram!);
                 }
-                if (!projected) Undrawn = 0;
+                if (!projected && !backdrop) Undrawn = 0;
                 foreach (var draw in host.World.Overlay.Draws)
                 {
-                    if (!projected && !Renders(draw)) Undrawn++;
-                    if (Placed(draw, projected)) DrawTask(draw);
+                    if (!projected && !backdrop && !Renders(draw)) Undrawn++;
+                    if (Placed(draw)) DrawTask(draw);
                 }
             }
             for (int i = _used; i < _items.Count; i++) RenderingServer.CanvasItemClear(_items[i]);
@@ -184,6 +188,22 @@ public partial class FieldHost
                     Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)],
                         [new(quad.A.U, quad.A.V), new(quad.B.U, quad.B.V), new(quad.C.U, quad.C.V), new(quad.D.U, quad.D.V)],
                         quad.TexturePage, quad.Clut, textured: true, semi: true);
+                    break;
+                }
+                case ScreenBackdrop back:
+                {
+                    Vector2 At(ScreenVertex v) => new(v.X, v.Y + PictureTop);
+                    Color Lit(ScreenVertex v) => Colour(v.Colour.Red, v.Colour.Green, v.Colour.Blue);
+                    Quad([At(back.A), At(back.B), At(back.C), At(back.D)], [Lit(back.A), Lit(back.B), Lit(back.C), Lit(back.D)], null, 0, 0, false, false);
+                    break;
+                }
+                case ScreenTexturedBackdrop back:
+                {
+                    Vector2 At(OverlayVertex v) => new(v.X, v.Y + PictureTop);
+                    Color Lit(OverlayVertex v) => Colour(v.Red, v.Green, v.Blue);
+                    Quad([At(back.A), At(back.B), At(back.C), At(back.D)], [Lit(back.A), Lit(back.B), Lit(back.C), Lit(back.D)],
+                        [new(back.A.U, back.A.V), new(back.B.U, back.B.V), new(back.C.U, back.C.V), new(back.D.U, back.D.V)],
+                        back.TexturePage, back.Clut, textured: true, semi: false);
                     break;
                 }
                 case ScreenColourQuad quad:

@@ -49,7 +49,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private Node2D _field = null!, _actorLayer = null!, _world = null!, _hud = null!, _windows = null!;
     private ColorRect _backdrop = null!;
     private TextureRect _viewRect = null!;
-    private TaskDrawLayer _fieldDraws = null!, _draws = null!;
+    private TaskDrawLayer _fieldDraws = null!, _draws = null!, _backdrops = null!;
     private ColorRect _fade = null!;
     private TextureRect _capture = null!;
     private IFieldRoom _room = null!;
@@ -125,12 +125,16 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         });
         _backdrop = new ColorRect { Color = Colors.Black };
         _screen.AddChild(_backdrop);
-        _view = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, OwnWorld3D = true };
+        // The 3D picture clears to transparent: the backdrops a slot links at the back of its ordering table (skies)
+        // show through where the room draws nothing, and black where none is drawn either.
+        _view = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always, OwnWorld3D = true, TransparentBg = true };
         _screen.AddChild(_view);
         // The field: the 3D picture over the whole output, and the 2D placed in it (task draws, sprites, the encounter
         // sign) in the original screen's layout (_world), all shifted by the display offset and tinted with the room.
         _field = new Node2D();
         _screen.AddChild(_field);
+        _backdrops = new TaskDrawLayer(this, projected: false, backdrop: true);
+        _field.AddChild(_backdrops);
         _viewRect = new TextureRect { Texture = _view.GetTexture() };
         _field.AddChild(_viewRect);
         _world = new Node2D();
@@ -356,6 +360,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 StartField();
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Overlay.RunTasks(World, Slot);
+                SkyFrame();
                 foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) _room.EditClut(clut.Edit);
                 StartRequestedEvent();
                 FollowLeader();
@@ -372,6 +377,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 _actors.Frame(World, _camera);
             }
             _camera.Frame(World.Camera);
+            _backdrops.QueueRedraw();
             _fieldDraws.QueueRedraw();
             _draws.QueueRedraw();
             Framed?.Invoke();
