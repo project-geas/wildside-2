@@ -18,6 +18,8 @@ public sealed record BattleNode(int Id, int Piece, int Parent, (short X, short Y
 /// transform is relative: rotations and translations are added to what the node holds and scales multiplied in (× value
 /// / 4096); without it they are set. Key blocks follow, one per key after the setup: a byte size, a command count and the
 /// key's number, then commands as in the setup; each key's commands apply in turn to the pose the earlier ones left.
+/// The player's step (0x800BB234) applies the setup, then one key a call (or one every other frame), and at the end
+/// counts a loop and starts again from the setup.
 /// </summary>
 /// <remarks>
 /// Established from the executable's code (the user's allowed last resort): the motion player's command loop 0x800BAD34 (its op table at
