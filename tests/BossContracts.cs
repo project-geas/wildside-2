@@ -181,6 +181,7 @@ public partial class BossContracts : Node
                     var state = shown.State;
                     int rounds = 0, heals = 0, casts = 0;
                     var member0Spells = state.Party.SelectMany(m => m.Spells).Select(spell => spell.Name).ToHashSet();
+                    bool openingCaptured = capture == null;
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
                         if (shown.AwaitingCommand)
@@ -206,6 +207,22 @@ public partial class BossContracts : Node
                             else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
                         }
                         else if (shown.AwaitingResult) shown.Confirm();
+                        // --capture: each battle's opening, at its first command.
+                        if (!openingCaptured && shown.AwaitingCommand)
+                        {
+                            openingCaptured = true;
+                            for (int settle = 0; settle < 20; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            var opening = shown.GetViewport().GetTexture().GetImage();
+                            if (shown.GetViewport().UseHdr2D)
+                            {
+                                opening.Convert(Image.Format.Rgbaf);
+                                for (int y = 0; y < opening.GetHeight(); y++)
+                                    for (int x = 0; x < opening.GetWidth(); x++) opening.SetPixel(x, y, opening.GetPixel(x, y).LinearToSrgb());
+                            }
+                            opening.Convert(Image.Format.Rgba8);
+                            System.IO.Directory.CreateDirectory(capture!);
+                            opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
+                        }
                         // --capture: the spell window as it opens, and a spell's line and number as they show.
                         if (capture != null && (shown.ChoosingSpell && !spellWindowCaptured || shown.Overlay.MessageText is { } line && member0Spells.Contains(line) && !spellCastCaptured))
                         {
