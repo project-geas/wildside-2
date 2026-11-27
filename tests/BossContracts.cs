@@ -173,6 +173,9 @@ public partial class BossContracts : Node
                 var p = placed["--at=".Length..].Split(':').Select(int.Parse).ToArray();
                 host.World.Leader.Position.Set(p[0] << 8, p[1] << 8, p[2] << 8);
             }
+            // --set-flags=a,b,...: those game flags are set as play starts (a reading aid: the world map's later skies).
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--set-flags=", StringComparison.Ordinal)) is { } setFlags)
+                foreach (var flag in setFlags["--set-flags=".Length..].Split(',')) host.World.Flags[int.Parse(flag)] = 1;
             host.PadOverride = FieldPad.None;
             // --warp=field:x:y:z: once the player first has control in the start slot, the leader is moved to that
             // field and place (the story's own way there is not walked).

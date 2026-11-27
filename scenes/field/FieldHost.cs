@@ -468,8 +468,10 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// <param name="fellOut">The room restarts after a fall (<see cref="FallOutFrame"/>): it starts with flag 966
     /// (<see cref="FieldWorld.StartWithFlag"/>). Any other room entered clears 966: slot 23's init drops Ashley into
     /// field 13 whenever field 12 is entered with 966 set, and the footage has her back in field 12 after the knife
-    /// without a second drop. Inferred: what clears 966 in the executable was not found (0x80078C54's callers are listed
-    /// there).</param>
+    /// without a second drop. In the executable only the restart start 0x80078C54 clears 966 (no script writes it); of
+    /// its callers, the one a prologue meets on that way is the field gem's pickup (0x80066054, which runs it with flag
+    /// 967 while flags 1002–1004 are not all set: the footage's "Pick up the Gems" lesson). Field gems are not built, so
+    /// a room entered clears 966 in its stead (not established).</param>
     private void LoadField(in FieldEntry entry, bool fresh = false, bool fellOut = false)
     {
         _room.Enter(entry);

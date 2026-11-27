@@ -20,8 +20,11 @@ namespace Wol.Games.Wild2.Battle;
 /// 5050 s, Flame's red 126 at 5181 s), which this rule does not give. The routine reads only the target's +0x2B..+0x2E
 /// (and, for a target whose status word has bit 0x02000000, ORs its byte +0x7FF into the halved set; a party
 /// attacker's weapon element replaces the action's for some actions); the red number is the weak flag (+0x7D8 bit
-/// 0x20000) it sets for a weak bit hit. So retail's Olivier is weak to 0x20 in that battle; where that comes from
-/// (his record's unread +0x2F = 0x04 and +0x30 = 0x3C, or his own actions) is not established.</para>
+/// 0x20000) it sets for a weak bit hit, and nothing else in the executable sets that bit. So retail's Olivier is weak to
+/// 0x20 in that battle. Not established where that comes from: no battle code writes a unit's weak byte (+0x2E); +0x2F
+/// is copied to the record's +0x10 and +0x30 is not an element set; Freeze (action 23) is element 0x20 and Flame
+/// (action 19) 0x04 with the same formula (36) and power; the only action seen before the Freeze in the footage is
+/// Olivier's Horse Field Kick (and later his "Olivier Juice").</para>
 /// </remarks>
 public readonly record struct BattleElements(int Halved, int Nullified, int Absorbed, int Weak)
 {
