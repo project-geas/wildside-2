@@ -55,11 +55,28 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
     /// </summary>
     public float ProjectionCentreY { get; private set; } = CentreY;
 
+    /// <summary>The column the projection is centred on: <see cref="CentreX"/> unless a room shifts it
+    /// (<see cref="IFieldCamera.ShiftProjection"/>).</summary>
+    public float ProjectionCentreX { get; private set; } = CentreX;
+
+    private float _baseCentreY = CentreY;
+
+    /// <summary>See <see cref="IFieldCamera.ProjectionCentre"/>.</summary>
+    public Vector2 ProjectionCentre => new(ProjectionCentreX, ProjectionCentreY);
+
+    /// <summary>See <see cref="IFieldCamera.ShiftProjection"/>.</summary>
+    public void ShiftProjection(float x, float y)
+    {
+        ProjectionCentreX = CentreX + x;
+        ProjectionCentreY = _baseCentreY + y;
+    }
+
     /// <summary>See <see cref="IFieldCamera.UseProjection"/>.</summary>
     public void UseProjection(float distance, float centreY, float distanceScale = 1f, float? reach = null)
     {
         ProjectionDistance = distance;
-        ProjectionCentreY = centreY;
+        ProjectionCentreY = _baseCentreY = centreY;
+        ProjectionCentreX = CentreX;
         DistanceScale = distanceScale;
         Far = reach is float depth ? depth * FieldRoomView.UnitScale : DefaultFar;
     }
@@ -144,18 +161,18 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         var basis = new Basis(Turn(right), -Turn(down), -Turn(forward));
         var focus = FieldRoomView.Place(x, y, z);
         Transform = new Transform3D(basis, focus - Turn(forward) * away * FieldRoomView.UnitScale);
-        if (ProjectionCentreY == CentreY)
+        if (ProjectionCentreY == CentreY && ProjectionCentreX == CentreX)
         {
             Projection = ProjectionType.Perspective;
             Fov = (float)(2 * Math.Atan(ScreenLines / 2 / ProjectionDistance) * 180 / Math.PI);
         }
         else
         {
-            // An off-centre projection: the screen spans 240 lines at H, its centre line ProjectionCentreY lines down,
-            // so the frustum is shifted up by (ProjectionCentreY - 120) lines.
+            // An off-centre projection: the screen spans 240 lines at H, its centre line ProjectionCentreY lines down
+            // and its centre column ProjectionCentreX across, so the frustum is shifted by the difference.
             Projection = ProjectionType.Frustum;
             Size = Near * ScreenLines / ProjectionDistance;
-            FrustumOffset = new Vector2(0, Near * (ProjectionCentreY - CentreY) / ProjectionDistance);
+            FrustumOffset = new Vector2(-Near * (ProjectionCentreX - CentreX) / ProjectionDistance, Near * (ProjectionCentreY - CentreY) / ProjectionDistance);
         }
     }
 
@@ -176,6 +193,6 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         var d = new Vector3(x / 256f, y / 256f, z / 256f) - _focus;
         float depth = _forward.Dot(d) + _distance;
         if (depth <= 1f) return null;
-        return new Vector2(ProjectionDistance * _right.Dot(d) / depth + CentreX, ProjectionDistance * _down.Dot(d) / depth + ProjectionCentreY);
+        return new Vector2(ProjectionDistance * _right.Dot(d) / depth + ProjectionCentreX, ProjectionDistance * _down.Dot(d) / depth + ProjectionCentreY);
     }
 }
