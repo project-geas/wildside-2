@@ -14,7 +14,7 @@ public sealed record BattleNode(int Id, int Piece, int Parent, (short X, short Y
 /// byte and its operands, padded to 4 bytes: op 0x48 shows model piece (operand − <see cref="PieceBase"/>) at the node,
 /// op 0x43 makes the operand node its parent, and an op whose low nibble is 1 sets the node's transform, a triple of
 /// signed 16-bit values for each of its flag bits 0x20 (rotation, 4096ths of a turn), 0x40 (scale, 4096 = 1) and 0x80
-/// (translation), in that order; low nibble 0xA refers back to such triples by their offsets. Only the setup is read
+/// (translation), in that order; low nibble 0xA refers to such triples by their 16-bit stream offsets, one per flag bit.
 /// Key blocks follow, one per key after the setup: a byte size, a command count and the key's number, then commands padded
 /// to 4 bytes: transforms as in the setup, references (low nibble 0xA) as one 16-bit stream offset per flag bit, each
 /// naming a triple elsewhere in the stream, and piece and parent changes. A part may end in 2 bytes of padding. Every one
@@ -182,6 +182,26 @@ public sealed class BattleMotion
                     if ((op & bit) == 0) continue;
                     pose[field] ??= (BitConverter.ToInt16(stream[at..]), BitConverter.ToInt16(stream[(at + 2)..]), BitConverter.ToInt16(stream[(at + 4)..]));
                     at += 6;
+                }
+                Name(node);
+            }
+            else if ((op & 0x0F) == 0x0A)
+            {
+                // References: one 16-bit stream offset per flag bit, each naming a triple elsewhere in the stream (Lilka's
+                // setup gives node 8 its scale and translation so, op 0xCA).
+                int fields = 0;
+                for (int bit = 0x20; bit <= 0x80; bit <<= 1) if ((op & bit) != 0) fields++;
+                size = (2 + 2 * fields + 3) & ~3;
+                if (p + size > setupEnd) throw new InvalidDataException($"A battle motion's reference at 0x{p:X} runs past its setup.");
+                if (!poses.TryGetValue(node, out var pose)) poses[node] = pose = new (short, short, short)?[3];
+                int at = p + 2;
+                for (int field = 0, bit = 0x20; bit <= 0x80; bit <<= 1, field++)
+                {
+                    if ((op & bit) == 0) continue;
+                    int to = BitConverter.ToUInt16(stream[at..]);
+                    if (to + 6 > stream.Length) throw new InvalidDataException($"A battle motion's setup refers to 0x{to:X}, outside it.");
+                    pose[field] ??= (BitConverter.ToInt16(stream[to..]), BitConverter.ToInt16(stream[(to + 2)..]), BitConverter.ToInt16(stream[(to + 4)..]));
+                    at += 2;
                 }
                 Name(node);
             }
