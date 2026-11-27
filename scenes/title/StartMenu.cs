@@ -13,10 +13,17 @@ namespace Wol.Games.Wild2.Scenes.Title;
 /// (<see cref="TitleArt"/>), the selected item white on a lighter box and the others grey. New Game asks the new game
 /// question in a window over the dimmed menu. The added Settings item, which retail lacks, sits at the right of the
 /// first window because the item row is full.
+/// <para>The same window is the Save screen a script opens (opcode 0x16, screen 7; footage after Ashley's prologue,
+/// longplay 29:10): named Save, with the items Save and MEMORY CARD Management (WILDARM2.EXE keeps "Save" beside
+/// "Load"). Writing a game to a MEMORY CARD is not built: the screen shows the card as the start menu does and is left
+/// with Circle.</para>
 /// </summary>
 public partial class StartMenu : Node2D
 {
     public enum Item { Load, NewGame, MemoryCard, Settings }
+
+    /// <summary>The start menu on the title, or the Save screen.</summary>
+    public enum Form { Start, Save }
 
     // Measured on retail footage, in screen pixels: windows (top, height), text tops and left edges, the item gap,
     // the question window, and the box behind a selected item reaching 5 pixels left and 7 right of its letters.
@@ -32,6 +39,7 @@ public partial class StartMenu : Node2D
     public event Action? SettingsChosen;
     public event Action? Closed;
 
+    public Form Shown { get; private set; }
     public Item Selected { get; private set; }
     public bool Confirming { get; private set; }
     /// <summary>0 for Yes, 1 for No, while <see cref="Confirming"/>.</summary>
@@ -58,9 +66,10 @@ public partial class StartMenu : Node2D
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
-    /// <summary>Shows the menu on its first item.</summary>
-    public void Open()
+    /// <summary>Shows the menu as <paramref name="form"/> on its first item (Load, or Save).</summary>
+    public void Open(Form form = Form.Start)
     {
+        Shown = form;
         Selected = Item.Load;
         Confirming = false;
         Visible = true;
@@ -83,6 +92,15 @@ public partial class StartMenu : Node2D
             QueueRedraw();
             return true;
         }
+        if (Shown == Form.Save)
+        {
+            // Save and MEMORY CARD Management (held as Load and MemoryCard).
+            if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right")) Selected = Selected == Item.Load ? Item.MemoryCard : Item.Load;
+            else if (input.IsActionPressed("ps_circle")) { Visible = false; Closed?.Invoke(); }
+            else return false;
+            QueueRedraw();
+            return true;
+        }
         if (input.IsActionPressed("ps_left")) Selected = (Item)(((int)Selected + 3) % 4);
         else if (input.IsActionPressed("ps_right")) Selected = (Item)(((int)Selected + 1) % 4);
         else if (input.IsActionPressed("ps_circle")) Closed?.Invoke();
@@ -99,16 +117,19 @@ public partial class StartMenu : Node2D
     public override void _Draw()
     {
         foreach (var (top, height) in Windows) _art.DrawWindow(this, new Rect2I(WindowLeft, top, WindowWidth, height));
-        _art.Write(this, _text.Load, TextLeft, NameTop, White);
+        bool save = Shown == Form.Save;
+        _art.Write(this, save ? _text.Save : _text.Load, TextLeft, NameTop, White);
 
-        string[] items = { _text.Load, _text.NewGame, _text.MemoryCardManagement };
+        (string Text, Item Item)[] items = save
+            ? [(_text.Save, Item.Load), (_text.MemoryCardManagement, Item.MemoryCard)]
+            : [(_text.Load, Item.Load), (_text.NewGame, Item.NewGame), (_text.MemoryCardManagement, Item.MemoryCard)];
         int x = TextLeft;
-        for (int i = 0; i < items.Length; i++)
+        foreach (var (text, item) in items)
         {
-            WriteItem(items[i], x, ItemTop, (int)Selected == i);
-            x += _art.Measure(items[i]) + ItemGap;
+            WriteItem(text, x, ItemTop, Selected == item);
+            x += _art.Measure(text) + ItemGap;
         }
-        WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
+        if (!save) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
 
         _art.Write(this, _text.Slot1, TextLeft, Slot1Top, White);
         _art.Write(this, _text.Slot2, TextLeft, Slot2Top, Grey);

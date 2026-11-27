@@ -7,7 +7,7 @@ namespace Wol.Games.Wild2.Title;
 
 /// <summary>
 /// The start menu's words, read from EXE/WILDARM2.EXE on disc 1, where they are stored as zero-terminated ASCII at
-/// fixed places in the verified file: the three menu items, the two slot names, the slot and status messages, the new
+/// fixed places in the verified file: the start menu's three items and the save screen's Save, the two slot names, the slot and status messages, the new
 /// game question and its two answers.
 /// </summary>
 public sealed class MenuText
@@ -15,6 +15,7 @@ public sealed class MenuText
     public const string File = "EXE/WILDARM2.EXE";
 
     public string Load { get; }
+    public string Save { get; }
     public string NewGame { get; }
     public string MemoryCardManagement { get; }
     public string Slot1 { get; }
@@ -28,6 +29,7 @@ public sealed class MenuText
     private MenuText(byte[] exe)
     {
         Load = Read(exe, 0xE0B8);
+        Save = Read(exe, 0xE0BD);
         NewGame = Read(exe, 0xE0C2);
         MemoryCardManagement = Read(exe, 0xE0CB);
         Slot1 = Read(exe, 0xE164);

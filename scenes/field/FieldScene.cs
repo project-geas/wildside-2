@@ -30,6 +30,10 @@ public partial class FieldScene : Control
     public FieldCameraRig Camera { get; private set; } = null!;
     public FieldActors Actors { get; private set; } = null!;
     public NameEntryScreen NameEntry { get; private set; } = null!;
+    /// <summary>The Save screen (opcode 0x16, screen 7): the start menu's window in its Save form.</summary>
+    public Wol.Games.Wild2.Scenes.Title.StartMenu SaveScreen { get; private set; } = null!;
+    /// <summary>CHARACTER SELECT after a prologue's chapter end, offering the prologues not played yet.</summary>
+    public Wol.Games.Wild2.Scenes.Title.CharacterSelect Select { get; private set; } = null!;
     /// <summary>WILDARM2.EXE's sound driver, started as the game starts it at boot; it streams its own output.</summary>
     public SoundDriver Driver { get; private set; } = null!;
     public FieldSound Sound { get; private set; } = null!;
@@ -56,6 +60,15 @@ public partial class FieldScene : Control
         Driver.Boot(_content.Executable);
         Sound = new FieldSound(Driver, _content.StageMap, _content.ResidentSound);
         Host.Attach(Room, Actors, Camera, Sound);
+        SaveScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false };
+        SaveScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
+        Host.Windows.AddChild(SaveScreen);
+        SaveScreen.Closed += Host.CloseSystemScreen;
+        Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
+        Select.Setup(_content.CharacterSelect);
+        Host.Windows.AddChild(Select);
+        Select.Chosen += BeginNextPrologue;
+        Host.ChapterSaveRequested += EndChapter;
         Host.SystemScreenOpened += OpenScreen;
         Host.BattleStarted += OpenBattle;
         NameEntry.Closed += CloseNameEntry;
@@ -131,7 +144,33 @@ public partial class FieldScene : Control
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (NameEntry.Press(input)) GetViewport().SetInputAsHandled();
+        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input))
+            GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>
+    /// The chapter-end request (opcode 0x16 screen 9, or 0x27 with 9999). After a prologue whose script makes it while
+    /// another prologue is still unplayed, the game shows CHARACTER SELECT on the characters whose started flag is clear
+    /// (<see cref="PrologueStart.Remaining"/>): the footage goes from Ashley's save to CHARACTER SELECT with Brad and
+    /// Lilka (longplay 29:25), and from Brad's prologue to it with Lilka. Every prologue's ending makes the request only
+    /// when a started flag is clear (slot 70 +0x1709, slot 93 +0x1D72 test flags 1002..1004 and enter slot 94
+    /// otherwise). What the request does past the prologues is not built.
+    /// </summary>
+    private void EndChapter()
+    {
+        var world = Host.World;
+        var remaining = PrologueStart.Remaining(_content.Prologues, flag => world.Flags[flag] != 0);
+        if (remaining.Count == 0) { GD.PrintErr("FIELD_SCREEN: the chapter-end request after the prologues is not built yet; the field waits."); return; }
+        GD.Print($"FIELD_CHAPTER_END: CHARACTER SELECT offers {string.Join(", ", remaining.Select(start => start.Character))}");
+        Select.Open(remaining);
+    }
+
+    /// <summary>A card was chosen after a chapter end: that prologue begins in the same game (<see cref="FieldWorld.BeginPrologue"/>).</summary>
+    private void BeginNextPrologue(PrologueStart start)
+    {
+        Select.Visible = false;
+        Host.World.BeginPrologue(start);
+        Host.Enter(EventSlot.Read(new RetailInstallation(_content.GlobalRoot), start.Slot), start.Field);
     }
 
     /// <summary>Opcode 0x16: screen 0 with a character or person request is the name entry; the others are not built yet and leave the field waiting.</summary>
@@ -146,6 +185,7 @@ public partial class FieldScene : Control
             NameEntry.Open(_art, new NameEntry(bank, index, current, fallback), Prompt(screen.First), _content.SystemPictures);
             return;
         }
+        if (screen.Kind == SystemScreen.MemoryService) { SaveScreen.Open(Wol.Games.Wild2.Scenes.Title.StartMenu.Form.Save); return; }
         GD.PrintErr($"FIELD_SCREEN: game screen {screen} is not built yet; the field waits for it.");
     }
 

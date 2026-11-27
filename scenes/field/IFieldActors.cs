@@ -18,8 +18,10 @@ public interface IFieldActors
     /// <summary>
     /// A field was entered (opcode 0x0D with a field): motions resolve in <paramref name="banks"/> (the room's banks and
     /// the leader's character record) from now on, and every actor but <paramref name="leader"/> has left the field.
+    /// On a <paramref name="fresh"/> start (a prologue begun, the game restarted from its progress words) the leader
+    /// starts afresh too, without a motion a script gave it.
     /// </summary>
-    void EnterRoom(ActorMotionBanks banks, FieldActor leader);
+    void EnterRoom(ActorMotionBanks banks, FieldActor leader, bool fresh = false);
 
     /// <summary>
     /// The room's marker sprites (<see cref="EventRecord.MarkerSprite"/>): a motion played at each point, whole field

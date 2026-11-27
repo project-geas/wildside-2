@@ -146,6 +146,9 @@ public partial class BossContracts : Node
             (int X, int Z)? walk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } w
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
+            bool through = OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--through", StringComparison.Ordinal));
+            long throughFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--through=", StringComparison.Ordinal)) is { } throughArg ? long.Parse(throughArg["--through=".Length..]) : 20000;
+            long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
@@ -279,7 +282,7 @@ public partial class BossContracts : Node
                 }
                 host.Frame();
                 scene.Driver.Advance();
-                if (host.Slot is { } slot && slots[^1] != slot.Index) slots.Add(slot.Index);
+                if (host.Slot is { } slot && slots[^1] != slot.Index) { slots.Add(slot.Index); GD.Print($"BOSS_SLOT: frame {host.Frames}: slot {slot.Index}, field {scene.Room.Room?.Index}"); if (trace) GD.Print($"BOSS_FLAGS: {string.Join(" ", Enumerable.Range(0, 2048).Where(f => host.World.Flags[f] != 0))}; actors {string.Join(" ", host.World.Actors.Select(a => a.Id))}"); }
                 if (host.Fault != null) throw new InvalidOperationException($"fault at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}: {host.Fault.Message}");
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
@@ -288,6 +291,51 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, then control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
+                }
+                if (through && battles > 0 && throughFrom < 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
+                {
+                    // --through: past the boss, keep playing and report each slot and each grant of control.
+                    throughFrom = host.Frames;
+                    GD.Print($"BOSS_THROUGH: boss done at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                }
+                if (through && throughFrom >= 0)
+                {
+                    if (host.HasControl != throughControl || (host.Slot?.Index ?? -1) != throughSlot || (scene.Room.Room?.Index ?? -1) != throughField)
+                    {
+                        throughControl = host.HasControl; throughSlot = host.Slot?.Index ?? -1; throughField = scene.Room.Room?.Index ?? -1;
+                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: slot {throughSlot}, field {throughField}, {(throughControl ? "control" : "scripted")}");
+                    }
+                    if (capture != null && (host.Frames - throughFrom) % 600 == 300)
+                    {
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        System.IO.Directory.CreateDirectory(capture);
+                        host.Picture().SavePng(System.IO.Path.Combine(capture, $"through_{host.Frames}.png"));
+                    }
+                    if (host.Frames - throughFrom > throughFrames) { GD.Print("BOSS_THROUGH: frame limit"); GetTree().Quit(0); return; }
+                    if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed"); host.Messages.Press(Cross); awaiting = -1; } }
+                    else awaiting = -1;
+                    if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
+                    {
+                        if (naming < 0) naming = host.Frames;
+                        else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
+                        else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: name entry accepted"); }
+                    }
+                    // CHARACTER SELECT runs on the engine's frames: while it shows, each step waits for one.
+                    if (scene.Select.Visible) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    // The Save screen is left with Circle; CHARACTER SELECT takes --next=name (else its front card).
+                    if (scene.SaveScreen.Visible && (host.Frames - throughFrom) % 60 == 59)
+                    {
+                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: Save screen ({scene.SaveScreen.Shown}) left");
+                        scene.SaveScreen.Press(new InputEventAction { Action = "ps_circle", Pressed = true });
+                    }
+                    if (scene.Select.Visible && scene.Select.Current == Wol.Games.Wild2.Scenes.Title.CharacterSelect.Phase.Choosing && (host.Frames - throughFrom) % 30 == 29)
+                    {
+                        string? next = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--next=", StringComparison.Ordinal))?["--next=".Length..];
+                        bool wanted = next == null || string.Equals(scene.Select.Front.Character.ToString(), next, StringComparison.OrdinalIgnoreCase);
+                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: CHARACTER SELECT offers {string.Join(", ", scene.Select.Choices.Select(c => c.Character))}, front {scene.Select.Front.Character}");
+                        scene.Select.Press(new InputEventAction { Action = wanted ? "ps_cross" : "ps_left", Pressed = true });
+                    }
+                    continue;
                 }
                 if (battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
                 {
