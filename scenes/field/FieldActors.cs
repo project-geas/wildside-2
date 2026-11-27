@@ -96,7 +96,7 @@ public partial class FieldActors : Node2D, IFieldActors
     public (int Sequence, bool Mirrored)? Showing(FieldActor actor) =>
         _views.TryGetValue(actor, out var view) && view.Clock != null ? (view.Sequence, view.Mirrored) : null;
 
-    public void EnterRoom(ActorMotionBanks banks, FieldActor leader)
+    public void EnterRoom(ActorMotionBanks banks, FieldActor leader, bool fresh = false)
     {
         _banks = banks;
         _leader = leader;
@@ -107,7 +107,7 @@ public partial class FieldActors : Node2D, IFieldActors
         _markerSprites.Clear();
         _guided = null;
         // A field entry shows the leader again (the camp hides Ashley; the ruins' footage shows her from the fade-in).
-        if (kept != null) { _views[leader] = kept; kept.Clock = null; kept.Sequence = -1; kept.Shown = true; }
+        if (kept != null) { _views[leader] = kept; kept.Clock = null; kept.Sequence = -1; kept.Shown = true; if (fresh) { kept.Motion = null; kept.Mode = 0; kept.Paused = false; } }
         else _views[leader] = AddView();
     }
 

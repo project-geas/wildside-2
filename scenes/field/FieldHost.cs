@@ -233,15 +233,28 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         if (world.Actors.Count == 0) world.Actors.Add(world.Leader);
         // A new game loads the prologue's field with its slot, before the slot's init script runs (slot 70 opens on the
         // truck's exterior, field 252, and never enters it itself). The leader stays where it is.
-        Guard(() =>
+        Guard(() => Start(slot, field));
+    }
+
+    /// <summary>The game goes on in <paramref name="slot"/> at <paramref name="field"/>, started afresh as a new game starts its prologue's (the frame count goes on).</summary>
+    public void Enter(EventSlot slot, int field) => Guard(() =>
+    {
+        Left = false;
+        try { Start(slot, field); }
+        finally { SlotEntered?.Invoke(slot.Index); }
+    });
+
+    /// <summary>Loads <paramref name="field"/>, when given, with the leader where it is, and starts <paramref name="slot"/> on it.</summary>
+    private void Start(EventSlot slot, int? field)
+    {
+        // The field's record actors are the new slot's: the slot that ran before has no say in this field.
+        Slot = slot;
+        if (field is int start)
         {
-            if (field is int start)
-            {
-                LoadField(new FieldEntry(null, start, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorFacing.Keep));
-                _roomInit = false;  // Begin runs the init script itself
-            }
-            Begin(slot);
-        });
+            LoadField(new FieldEntry(null, start, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorFacing.Keep), fresh: true);
+            _roomInit = false;  // Begin runs the init script itself
+        }
+        Begin(slot);
     }
 
     /// <summary>
@@ -326,6 +339,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public void Frame()
     {
         if (Fault != null || Battle != null) return;
+        if (Left) { Frames++; return; }
         Guard(() =>
         {
             Frames++;
@@ -438,7 +452,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// runs the slot's init script again (see <see cref="FieldWorld.FieldVariable"/>). When and how the screen changes
     /// around it is the field transition's (FieldHost.Transition.cs).
     /// </summary>
-    private void LoadField(in FieldEntry entry)
+    private void LoadField(in FieldEntry entry, bool fresh = false)
     {
         _room.Enter(entry);
         if (entry.Field is int field && _room.Room is { } room)
@@ -451,7 +465,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             int character = World.PartyLeaders[World.Scenario];
             var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
             _banks = new ActorMotionBanks(room, record, _banks);
-            _actors.EnterRoom(_banks, World.Leader);
+            _actors.EnterRoom(_banks, World.Leader, fresh);
             _sound?.EnterRoom(new SoundSets(World.MusicBank, World.EffectBank, MusicKept: false, EffectsKept: false));
             // A new room is seen from the field's default angles, the cam_set_angles default (pitch 512, yaw 0, the
             // default distance 512): the camp's angles stay in force into the Withered Ruins otherwise, whose footage
@@ -511,7 +525,19 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         Runtime.Complete(receipt);
     }
 
-    public void RequestChapterSave() => ChapterSaveRequested?.Invoke();
+    /// <summary>
+    /// The chapter-end request (opcode 0x16 screen 9, 0x27 with 9999). The handler continues next frame, but the game then
+    /// leaves the field for the request's screen, so nothing of the field runs after it (<see cref="Left"/>) until
+    /// <see cref="Enter"/>: slot 70 +0x173B would otherwise go on into the camp's scenes after Ashley's chapter end.
+    /// </summary>
+    public void RequestChapterSave()
+    {
+        Left = true;
+        ChapterSaveRequested?.Invoke();
+    }
+
+    /// <summary>The game has left the field (<see cref="RequestChapterSave"/>): its frames do nothing until <see cref="Enter"/>.</summary>
+    public bool Left { get; private set; }
     public void RequestGameMode(int mode) => GameModeRequested?.Invoke(mode);
     public void SwitchScenario(int scenario) => ScenarioSwitched?.Invoke(scenario);
 

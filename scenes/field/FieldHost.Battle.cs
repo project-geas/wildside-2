@@ -5,6 +5,7 @@ using Godot;
 using Wol.Games.Wild2.Battle;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Runtime;
 
 namespace Wol.Games.Wild2.Scenes.Field;
@@ -103,17 +104,39 @@ public partial class FieldHost
     }
 
     /// <summary>
-    /// The battle is over and the field goes on where it stopped: a scripted battle's script carries on after its
+    /// The battle is over. The executable's after-battle step (0x80055098, read as the user's allowed last resort)
+    /// clears the battle flags (<see cref="BattleFlags"/>) and the battle parameters (<see cref="FieldWorld.RoomChangeA"/>
+    /// = 0, <see cref="FieldWorld.RoomChangeB"/> = -1), and reads the current scenario's progress words
+    /// (<see cref="FieldWorld.ScenarioProgress"/>), clearing bit 15 of each: with bit 15 of the first word it chooses
+    /// the room load that starts afresh from them (its reload bits 0x0F, bit 2 of which the room load, 0x80075790, takes
+    /// as "from the progress words"), so the game goes on in slot <c>first</c>, field <c>second</c>, and the stopped
+    /// script is gone. Otherwise the field goes on where it stopped: a scripted battle's script carries on after its
     /// opcode 0x1E, and after a random encounter the player has control again (the encounter state already counts
     /// from the after-battle threshold).
     /// </summary>
+    /// <remarks>Data: slot 72 marks (0x8000 | 70, 253) before Kalivos, and the footage goes from the battle's result
+    /// straight to slot 70's explosion (longplay 26:56), which slot 70's field entry plays when flag 115 is set (slot 72
+    /// sets it before the battle); slot 24 marks (24, 0x8000 | 70) before Gremalkin, and its script goes on after the
+    /// battle with the posse leader's scene, as the footage does.</remarks>
     public void EndBattle()
     {
         if (Battle is null) return;
         GD.Print($"FIELD_BATTLE_END: slot {Slot?.Index} frame {Frames}: {Battle.Description}.");
         if (Battle.Random != null) World.Encounters.EndBattle();
         Battle = null;
+        foreach (int flag in BattleFlags) World.Flags[flag] = 0;
+        World.RoomChangeA = 0; World.RoomChangeB = -1;
+        var progress = World.ScenarioProgress[World.Scenario];
+        progress.Second &= 0x7FFF;
+        if ((progress.First & 0x8000) == 0) return;
+        progress.First &= 0x7FFF;
+        int slot = progress.First, field = progress.Second;
+        GD.Print($"FIELD_BATTLE_RESTART: slot {slot}, field {field}");
+        Enter(EventSlot.Read(new RetailInstallation(Content.GlobalRoot), slot), field);
     }
+
+    /// <summary>The flags the after-battle step clears (0x3F3, 0x3FB..0x3FE): scripts set them around their battles.</summary>
+    private static readonly int[] BattleFlags = [1011, 1019, 1020, 1021, 1022];
 
     /// <summary>"formation n (level l): c × name (unit u), …".</summary>
     private string Describe(EnemyFormation formation) =>
