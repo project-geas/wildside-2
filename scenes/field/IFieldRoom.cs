@@ -24,6 +24,13 @@ public interface IFieldRoom
     /// <summary>Opcode 0x0D: loads <see cref="FieldEntry.Field"/>'s room when it is set; otherwise the room stays.</summary>
     void Enter(in FieldEntry entry);
 
+    /// <summary>
+    /// The leader stands at (<paramref name="x"/>, <paramref name="z"/>) (whole field units) this frame: on the world map
+    /// (field 0), whose mesh is the terrain around the leader (<see cref="WorldMap"/>), the room takes the tiles around
+    /// it, by the story flags <paramref name="flag"/> reports. Other rooms ignore it.
+    /// </summary>
+    void Follow(int x, int z, System.Func<int, bool> flag);
+
     /// <summary>Opcode 0x21: a background tile animation runs or stands still.</summary>
     void SetTileAnimation(in TileAnimation animation);
 

@@ -44,6 +44,31 @@ public sealed class RoomMesh
         Vertices = vertices; Primitives = primitives;
     }
 
+    /// <summary>
+    /// Meshes put side by side: each part's vertices moved by its origin (whole field units), its primitives' cells
+    /// placed on a grid of <paramref name="columns"/> × <paramref name="rows"/> cells of <see cref="CellSize"/> from (0, 0)
+    /// (a part's cell c is its column c mod its columns, row c / its columns).
+    /// </summary>
+    public static RoomMesh Join(IReadOnlyList<(RoomMesh Mesh, int OriginX, int OriginZ)> parts, int columns, int rows)
+    {
+        var vertices = new List<RoomVertex>();
+        var primitives = new List<RoomPrimitive>();
+        int lowest = 0;
+        foreach (var (mesh, x, z) in parts)
+        {
+            int offset = vertices.Count;
+            foreach (var v in mesh.Vertices) vertices.Add(new RoomVertex(checked((short)(v.X + x)), v.Y, checked((short)(v.Z + z)), v.W));
+            int baseColumn = x / CellSize, baseRow = z / CellSize;
+            foreach (var primitive in mesh.Primitives)
+            {
+                int cell = (baseRow + primitive.Cell / mesh.Columns) * columns + baseColumn + primitive.Cell % mesh.Columns;
+                primitives.Add(primitive.Shifted(offset).InCell(cell));
+            }
+            lowest = Math.Min(lowest, mesh.LowestY);
+        }
+        return new RoomMesh(columns, rows, columns * CellSize, rows * CellSize, lowest, vertices.ToArray(), primitives);
+    }
+
     /// <summary>Decodes a decompressed mesh section. Throws <see cref="InvalidDataException"/> when it does not hold together.</summary>
     public static RoomMesh Decode(byte[] mesh)
     {
@@ -149,6 +174,9 @@ public sealed class RoomPrimitive
         for (int k = 0; k < Corners; k++) indices[k] = checked((ushort)(Indices[k] + offset));
         return new RoomPrimitive(Code, Cell, indices, Colours, TexCoords, Clut, TexturePage, Attribute);
     }
+
+    /// <summary>This primitive in mesh cell <paramref name="cell"/>, for meshes put together.</summary>
+    internal RoomPrimitive InCell(int cell) => new(Code, cell, Indices, Colours, TexCoords, Clut, TexturePage, Attribute);
 
     /// <summary>This primitive reading its texture page and colour table at other places: the page <paramref name="pages"/>
     /// pages (64 halfwords each) to the right, the colour table <paramref name="rows"/> rows down.</summary>

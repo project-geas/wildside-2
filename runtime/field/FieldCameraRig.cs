@@ -49,6 +49,18 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
     public const float ScreenLines = 240f;
     /// <summary>The screen centre on the 320 by 240 grid.</summary>
     public const float CentreX = 160f, CentreY = 120f;
+    /// <summary>
+    /// The line the projection is centred on (the GTE's screen offset): <see cref="CentreY"/> in the field, lower on the
+    /// world map (<see cref="IFieldCamera.UseProjection"/>).
+    /// </summary>
+    public float ProjectionCentreY { get; private set; } = CentreY;
+
+    /// <summary>See <see cref="IFieldCamera.UseProjection"/>.</summary>
+    public void UseProjection(float distance, float centreY)
+    {
+        ProjectionDistance = distance;
+        ProjectionCentreY = centreY;
+    }
 
     private Vector3 _focus, _right = Vector3.Right, _down = Vector3.Up, _forward = Vector3.Back;
     private float _distance = FieldCamera.DefaultDistance;
@@ -124,7 +136,19 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         var basis = new Basis(Turn(right), -Turn(down), -Turn(forward));
         var focus = FieldRoomView.Place(x, y, z);
         Transform = new Transform3D(basis, focus - Turn(forward) * distance * FieldRoomView.UnitScale);
-        Fov = (float)(2 * Math.Atan(ScreenLines / 2 / ProjectionDistance) * 180 / Math.PI);
+        if (ProjectionCentreY == CentreY)
+        {
+            Projection = ProjectionType.Perspective;
+            Fov = (float)(2 * Math.Atan(ScreenLines / 2 / ProjectionDistance) * 180 / Math.PI);
+        }
+        else
+        {
+            // An off-centre projection: the screen spans 240 lines at H, its centre line ProjectionCentreY lines down,
+            // so the frustum is shifted up by (ProjectionCentreY - 120) lines.
+            Projection = ProjectionType.Frustum;
+            Size = Near * ScreenLines / ProjectionDistance;
+            FrustumOffset = new Vector2(0, Near * (ProjectionCentreY - CentreY) / ProjectionDistance);
+        }
     }
 
     /// <summary>
@@ -144,6 +168,6 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         var d = new Vector3(x / 256f, y / 256f, z / 256f) - _focus;
         float depth = _forward.Dot(d) + _distance;
         if (depth <= 1f) return null;
-        return new Vector2(ProjectionDistance * _right.Dot(d) / depth + CentreX, ProjectionDistance * _down.Dot(d) / depth + CentreY);
+        return new Vector2(ProjectionDistance * _right.Dot(d) / depth + CentreX, ProjectionDistance * _down.Dot(d) / depth + ProjectionCentreY);
     }
 }

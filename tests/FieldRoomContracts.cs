@@ -37,7 +37,19 @@ public partial class FieldRoomContracts : Node
         string disc = new RetailInstallation(content.GlobalRoot).DiscPath(RetailDiscs.First);
         try
         {
-            if (_arguments.TryGetValue("stage", out string? stage)) ViewStage(content, int.Parse(stage, CultureInfo.InvariantCulture));
+            if (_arguments.ContainsKey("world-room"))
+            {
+                // --world-room=1: field 0's room contents (a reading aid for the world map).
+                using var map = StageMap.Open(disc);
+                var room = map.Room(0);
+                GD.Print($"WORLD_ROOM: header {room.Header}; mesh {(room.Mesh is { } m ? $"{m.Vertices.Count} vertices, {m.Primitives.Count} primitives" : "none")}; models {room.Models.Count}");
+                foreach (var slot in room.VramSlots) GD.Print($"WORLD_ROOM vram {slot}");
+                for (int b = 0; b < room.MotionBanks.Count; b++) GD.Print($"WORLD_ROOM bank {b}: {(room.MotionBanks[b] is { } set ? $"{set.Sequences.Count} sequences" : "-")}");
+                foreach (var marker in room.Markers) GD.Print($"WORLD_ROOM marker {marker}");
+                GD.Print($"WORLD_ROOM encounters {room.Encounters}");
+                GetTree().Quit(0);
+            }
+            else if (_arguments.TryGetValue("stage", out string? stage)) ViewStage(content, int.Parse(stage, CultureInfo.InvariantCulture));
             else if (_arguments.TryGetValue("view", out string? view)) View(disc, int.Parse(view, CultureInfo.InvariantCulture));
             else { DecodeAll(disc); GetTree().Quit(0); }
         }
