@@ -71,6 +71,10 @@ public sealed partial class FieldWorld
     public sealed class ToolShot
     {
         public int State, Facing, Frames;
+        /// <summary>The tool that threw it (a wand, 6–8, or Ashley's knife, 0).</summary>
+        public int Tool;
+        /// <summary>A bouncing knife's vertical speed (1/256 units a frame, negative up).</summary>
+        public int Rise;
         public readonly FieldPoint Position = new();
     }
 
@@ -497,6 +501,21 @@ public sealed partial class FieldWorld
     /// (<see cref="RunningActor"/>, -1 for none). The request's record becomes <see cref="RunningRecord"/> and, when it has
     /// one, its value (+0x0C) is var[10], where the chests' routine reads the item it gives (see <see cref="EventRecord"/>).
     /// </summary>
+    /// <summary>
+    /// The executable's restart start (0x80078C54, read as the user's allowed last resort): flags 962, 963, 966, 967, 970,
+    /// 975 and 979 are cleared and <paramref name="flag"/> is set. A room restarted after a fall starts with
+    /// <see cref="FellOutFlag"/> (0x800565F4); the other callers are the countdown running out (970, 0x8003E2F0), a gem
+    /// picked up (967), the end of some tools' use (963) and item use from the menu (962, 975).
+    /// </summary>
+    public void StartWithFlag(int flag)
+    {
+        foreach (int cleared in (ReadOnlySpan<int>)[962, 966, 967, 963, 970, 979, 975]) Flags[cleared] = 0;
+        Flags[flag] = 1;
+    }
+
+    /// <summary>The flag a room restarted after a fall starts with (<see cref="StartWithFlag"/>).</summary>
+    public const int FellOutFlag = 966;
+
     public void StartEvent(int flag, int actor, EventRecord? record = null)
     {
         foreach (int cleared in (ReadOnlySpan<int>)[960, 961, 962, 963, 964, 969, 972, 973]) Flags[cleared] = 0;

@@ -125,6 +125,9 @@ public partial class TitleSequence : Control
         _menu.Setup(art, _content.MenuSkin, _content.MenuText, SettingsItem);
         _screen.AddChild(_menu);
         _menu.NewGameConfirmed += PlayOpening;
+        _menu.Card = Wol.Games.Wild2.Runtime.MemoryCard.InSlot1();
+        _menu.Pictures = _content.SystemPictures;
+        _menu.LoadChosen += game => { _stage = Stage.Started; HandOff(field => field.Resume(game)); };
         _menu.SettingsChosen += () => _settings.PopupCentered();
         _menu.Closed += ShowPressStart;
         _select = new CharacterSelect { Visible = false };
@@ -135,7 +138,7 @@ public partial class TitleSequence : Control
             _stage = Stage.Started;
             Started = start;
             NewGameStarted?.Invoke(start);
-            HandOff(start);
+            HandOff(field => field.Begin(start));
         };
         _settings = new SettingsDialog { Name = "Settings", Visible = false };
         AddChild(_settings);
@@ -147,15 +150,16 @@ public partial class TitleSequence : Control
     }
 
     /// <summary>
-    /// The new game leaves the title: a <see cref="FieldScene"/> takes the title's place in the tree (and as the current
-    /// scene when the title is it) and begins the chosen prologue; the title is freed.
+    /// The game leaves the title: a <see cref="FieldScene"/> takes the title's place in the tree (and as the current
+    /// scene when the title is it) and <paramref name="start"/> starts it (a new game's prologue, or a loaded game); the
+    /// title is freed.
     /// </summary>
-    private void HandOff(PrologueStart start)
+    private void HandOff(Action<FieldScene> start)
     {
         var field = new FieldScene { Name = "Field" };
         GetParent().AddChild(field);
         if (GetTree().CurrentScene == this) GetTree().CurrentScene = field;
-        field.Begin(start);
+        start(field);
         FieldStarted?.Invoke(field);
         QueueFree();
     }
@@ -175,6 +179,7 @@ public partial class TitleSequence : Control
         FitScreen();
         _frame++;
         if (_stage == Stage.PressStart) _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
+        _menu.Tick();
     }
 
     public override void _UnhandledInput(InputEvent input)

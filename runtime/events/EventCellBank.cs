@@ -28,6 +28,20 @@ public sealed class EventCellBank
         set => _cells[Slot(index)] = Boolean ? (value != 0 ? 1 : 0) : value;
     }
 
+    /// <summary>Writes the cells (a saved game).</summary>
+    public void Write(System.IO.BinaryWriter writer)
+    {
+        writer.Write(_cells.Length);
+        foreach (int cell in _cells) writer.Write(cell);
+    }
+
+    /// <summary>Reads what <see cref="Write"/> wrote; a bank of another size is refused.</summary>
+    public void Read(System.IO.BinaryReader reader)
+    {
+        if (reader.ReadInt32() != _cells.Length) throw new System.IO.InvalidDataException($"The saved {Name} bank has another size.");
+        for (int i = 0; i < _cells.Length; i++) _cells[i] = reader.ReadInt32();
+    }
+
     private int Slot(int index) => index >= Lowest && index <= Highest ? index - Lowest
         : throw new IndexOutOfRangeException($"{Name}[{index}] is outside {Lowest}..{Highest}.");
 }

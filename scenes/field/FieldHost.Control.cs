@@ -214,9 +214,6 @@ public partial class FieldHost
     /// <summary>The fall's darkening level at which the room restarts (the fade routine's progress byte reaching 0x80).</summary>
     private const int FallOutRestartLevel = 128;
 
-    /// <summary>The flags the executable clears when it restarts a room after a fall (and then sets 966).</summary>
-    private static readonly int[] FallOutClears = [962, 966, 967, 963, 970, 979, 975];
-
     /// <summary>Raised when a fall out of the room restarts it, with the field number.</summary>
     public event Action<int>? FellOut;
 
@@ -227,9 +224,10 @@ public partial class FieldHost
     /// read as the user's allowed last resort): on the fall's 15th frame (its count reaching
     /// <see cref="LeaderMovement.FallOutFadeFrame"/>) the screen starts to darken, white subtracted 8 a frame; once the
     /// fade is half done (its level 128, 16 frames later: the executable waits on the fade routine's progress byte
-    /// reaching 0x80) the leader goes back where it entered the room, turned as it entered, flags 962, 963, 966, 967,
-    /// 970, 975 and 979 are cleared, flag 966 is set, and the room restarts on a black screen: it loads again and the
-    /// slot's init script runs (slot 23's init starts entry 8 when flag 966 is set in field 12: the fall into field 13).
+    /// reaching 0x80) the leader goes back where it entered the room, turned as it entered, flag 966 is raised
+    /// (<see cref="FieldWorld.StartWithFlag"/>: 962, 963, 966, 967, 970, 975 and 979 cleared, 966 set), and the room
+    /// restarts on a black screen: it loads again and the slot's init script runs (slot 23's init starts entry 8 when
+    /// flag 966 is set in field 12: the fall into field 13).
     /// Footage (longplay, field 12's pit): Ashley flails and drops out of sight from 436.77 s; the brightest pixel falls
     /// by 8 a frame from 437.23 s (14 frames later) and the screen is black at 437.77 s, 16 frames after that, with the
     /// brightest pixel still at 122. Not established: what brightens the screen after a restart no script handles; the
@@ -255,11 +253,10 @@ public partial class FieldHost
         Fade(FallOutFade with { Step = 255 });
         state.ClearAir(); state.ClearOops();
         Movement.Stop();
-        foreach (int flag in FallOutClears) World.Flags[flag] = 0;
-        World.Flags[966] = 1;
         var entered = _roomEntry;
         LoadField(new FieldEntry(null, room.Index, new ActorCoordinate(ActorCoordinateKind.Value, entered.X >> 8),
-            new ActorCoordinate(ActorCoordinateKind.Value, entered.Y >> 8), new ActorCoordinate(ActorCoordinateKind.Value, entered.Z >> 8), _roomFacing));
+            new ActorCoordinate(ActorCoordinateKind.Value, entered.Y >> 8), new ActorCoordinate(ActorCoordinateKind.Value, entered.Z >> 8), _roomFacing),
+            fellOut: true);
         FieldLoaded?.Invoke(room.Index);
         FellOut?.Invoke(room.Index);
         _fallRestart = true;
@@ -304,6 +301,31 @@ public partial class FieldHost
     {
         var at = World.Leader.Position;
         return Math.Abs((at.X >> 8) - x) < TouchReach && Math.Abs((at.Z >> 8) - z) < TouchReach && Math.Abs((at.Y >> 8) - y) <= RoomCollision.MoveReach;
+    }
+
+    /// <summary>
+    /// The examined spot whose box holds the point (whole units), or null. An area record (no actor or object bit, no
+    /// model) that is not a touch area, at a marker of the room, with a box in the room's record shapes
+    /// (<see cref="RecordShape"/>), is a spot the leader examines with Cross or strikes with a tool. Inferred from the
+    /// data: slot 24's record 76, an area with a 48 × 32 × 32 box beside field 69's log, holds the entry that says "This
+    /// is an old support column." and, struck with the Kick Boots (var[11] = 3), sends Brad across the gorge (the
+    /// footage shows him examine it, then ride across, longplay ~42:30). The executable's tests for these spots were not read.
+    /// </summary>
+    private int? ExaminedArea(int x, int y, int z)
+    {
+        if (_room.Room is not { } room || Slot == null) return null;
+        foreach (var marker in room.Markers)
+        {
+            if (marker.Record <= 0 || marker.Record >= Slot.Records.Length) continue;
+            var record = Slot.Records[marker.Record];
+            if (record.Trigger != EventTrigger.None || record.Model >= 0 || (record.Kind & 0xC0) != 0) continue;
+            var shape = room.Shape(marker.Record);
+            if (shape.SizeX == 0 || shape.SizeZ == 0) continue;
+            if (Math.Abs(x - marker.X - shape.BoxOffsetX) * 2 <= shape.SizeX && Math.Abs(z - marker.Z - shape.BoxOffsetZ) * 2 <= shape.SizeZ
+                && Math.Abs(y - marker.Y - shape.BoxOffsetY) <= Math.Max((int)shape.SizeY, 16))
+                return marker.Record;
+        }
+        return null;
     }
 
     /// <summary>The room's markers of the running slot's records with the given trigger.</summary>
@@ -379,7 +401,10 @@ public partial class FieldHost
         }
         foreach (var (record, x, _, z) in Areas(EventTrigger.Talk))
             if (!World.Actors.Exists(actor => actor.Id == record && !ReferenceEquals(actor, World.Leader))) Consider(record, -1, x, z);
-        return best;
+        if (best != null) return best;
+        // An examined spot: an area record that is no touch area, with a box in the room's record shapes, whose box holds
+        // the point ahead (see ExaminedArea).
+        return ExaminedArea(px, at.Y >> 8, pz) is int spot ? (spot, -1) : null;
     }
 
     /// <summary>

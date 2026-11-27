@@ -7,8 +7,9 @@ namespace Wol.Games.Wild2.Title;
 
 /// <summary>
 /// The start menu's words, read from EXE/WILDARM2.EXE on disc 1, where they are stored as zero-terminated ASCII at
-/// fixed places in the verified file: the start menu's three items and the save screen's Save, the two slot names, the slot and status messages, the new
-/// game question and its two answers.
+/// fixed places in the verified file: the start menu's three items and the save screen's Save, the two slot names, the
+/// slot and status messages, the new game, load and save questions and their two answers, the card's working and
+/// result messages, and the saved game summary's LV and Play time.
 /// </summary>
 public sealed class MenuText
 {
@@ -23,6 +24,17 @@ public sealed class MenuText
     public string NoGamesFound { get; }
     public string NotInserted { get; }
     public string ConfirmNewGame { get; }
+    public string Checking { get; }
+    public string Level { get; }
+    public string PlayTime { get; }
+    public string ConfirmLoad { get; }
+    public string ConfirmSave { get; }
+    public string Loading { get; }
+    public string LoadFailed { get; }
+    public string Saving { get; }
+    public string SaveCompleted { get; }
+    public string SaveFailed { get; }
+    public string DoNotRemove { get; }
     public string Yes { get; }
     public string No { get; }
 
@@ -37,6 +49,17 @@ public sealed class MenuText
         NoGamesFound = Read(exe, 0xE190);
         NotInserted = Read(exe, 0xE3B7);
         ConfirmNewGame = Read(exe, 0xE1ED);
+        Checking = Read(exe, 0xE172);
+        Level = Read(exe, 0xE19F);
+        PlayTime = Read(exe, 0xE1A2);
+        ConfirmLoad = Read(exe, 0xE1CB);
+        ConfirmSave = Read(exe, 0xE1DC);
+        Loading = Read(exe, 0xE283);
+        LoadFailed = Read(exe, 0xE29A);
+        Saving = Read(exe, 0xE2A6);
+        SaveCompleted = Read(exe, 0xE2AD);
+        SaveFailed = Read(exe, 0xE2BC);
+        DoNotRemove = Read(exe, 0xE401);
         Yes = Read(exe, 0x8541);
         No = Read(exe, 0x8545);
     }

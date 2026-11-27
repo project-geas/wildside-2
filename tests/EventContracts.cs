@@ -150,7 +150,7 @@ public partial class EventContracts : Node
 
         // Unary operators, leaves and stores.
         var start = new FieldWorld { Result = 11, Gella = 500 };
-        start.Variables[5] = 9; start.Flags[-3] = 1; start.PartyLeaders[0] = 4; start.ItemCounts[372] = 1; start.ToolSlots[6] = 6;
+        start.Variables[5] = 9; start.Flags[-3] = 1; start.PartyLeaders[0] = 4; start.ItemCounts[372] = 1; start.Characters[2].SetTool(0, 6);
         world = Run(Main()
             .Set(c => c.B(0x09).Imm(0), c => c.Var(0))
             .Set(c => c.B(0x09).Imm(5), c => c.Var(1))

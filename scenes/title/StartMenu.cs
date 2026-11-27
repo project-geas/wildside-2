@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Title;
 
@@ -15,8 +16,15 @@ namespace Wol.Games.Wild2.Scenes.Title;
 /// first window because the item row is full.
 /// <para>The same window is the Save screen a script opens (opcode 0x16, screen 7; footage after Ashley's prologue,
 /// longplay 29:10): named Save, with the items Save and MEMORY CARD Management (WILDARM2.EXE keeps "Save" beside
-/// "Load"). Writing a game to a MEMORY CARD is not built: the screen shows the card as the start menu does and is left
-/// with Circle.</para>
+/// "Load").</para>
+/// <para>Load (on the start menu) and Save (on the Save screen) go to the card in slot 1 (<see cref="Card"/>), as the
+/// footage's save point shows it (longplay 852–870 s): "Checking MEMORY CARD", then slot 1's fifteen blocks numbered
+/// 1 to 15 under it and slot 2's crossed out under "MEMORY CARD not inserted"; the message window names the chosen
+/// block's saved game (the leader's face and name, LV, the play time) or says "No games found"; Cross asks "OK to save
+/// here?" (or "OK to load game?") over it, and Yes shows "Saving" with "Please do not remove MEMORY CARD" before the
+/// block holds the game. Circle steps back. Not established: the block icons' pictures (drawn here as a red book for
+/// an empty block, a pale one for a saved game, and a cross for slot 2), the place name the footage's summary shows
+/// ("Withered Ruins", not drawn), and how long the checking and working messages stay up (here 30 and 60 frames).</para>
 /// </summary>
 public partial class StartMenu : Node2D
 {
@@ -35,7 +43,14 @@ public partial class StartMenu : Node2D
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f);
     private static readonly Color Box = new(1, 1, 1, 0.26f), Dim = new(0, 0, 0, 0.5f);
 
+    /// <summary>Where the menu stands: its items, the card being checked, a block being chosen, the card at work.</summary>
+    public enum Stage { Items, Checking, Blocks, Working }
+
     public event Action? NewGameConfirmed;
+    /// <summary>A saved game was chosen to load (start menu).</summary>
+    public event Action<Wol.Games.Wild2.Runtime.SavedGame>? LoadChosen;
+    /// <summary>A block was written with the game to save (Save screen), with the block.</summary>
+    public event Action<int>? Saved;
     public event Action? SettingsChosen;
     public event Action? Closed;
 
@@ -44,13 +59,39 @@ public partial class StartMenu : Node2D
     public bool Confirming { get; private set; }
     /// <summary>0 for Yes, 1 for No, while <see cref="Confirming"/>.</summary>
     public int ConfirmChoice { get; private set; }
-    /// <summary>What the message window says now.</summary>
-    public string Message => Selected switch
+    public Stage At { get; private set; }
+    /// <summary>The block the cursor is on while choosing one (0..14).</summary>
+    public int Block { get; private set; }
+    /// <summary>The card in slot 1 (none: the slot reads as empty).</summary>
+    public Wol.Games.Wild2.Runtime.MemoryCard? Card { get; set; }
+    /// <summary>The game the Save screen writes (taken when the block is written).</summary>
+    public Func<Wol.Games.Wild2.Runtime.SavedGame>? GameToSave { get; set; }
+    /// <summary>The system pictures the saved game summary takes the leader's face from.</summary>
+    public Wol.Games.Wild2.Field.SystemPictures? Pictures { get; set; }
+    private readonly Texture2D?[] _faces = new Texture2D?[Wol.Games.Wild2.Field.SystemPictures.Faces];
+
+    /// <summary>What the message window says now (lines).</summary>
+    public string[] Message => At switch
     {
-        Item.Load => _text.NoGamesFound,
-        Item.MemoryCard => _text.NotInserted,
-        _ => "",
+        Stage.Checking => [_text.Checking],
+        Stage.Working => [_saving ? _text.Saving : _text.Loading, _text.DoNotRemove],
+        Stage.Blocks when _status.Length > 0 => [_status],
+        Stage.Blocks when _blocks[Block] == null => [_text.NoGamesFound],
+        Stage.Blocks => [],
+        _ => Selected switch
+        {
+            Item.Load when Card != null && _blocks.Any(game => game != null) => [],
+            Item.Load => [_text.NoGamesFound],
+            Item.MemoryCard => [_text.NotInserted],
+            _ => [],
+        },
     };
+
+    private readonly Wol.Games.Wild2.Runtime.SavedGame?[] _blocks = new Wol.Games.Wild2.Runtime.SavedGame?[Wol.Games.Wild2.Runtime.MemoryCard.Blocks];
+    private string _status = "";
+    private bool _saving;
+    private int _waited;
+    private const int CheckingFrames = 30, WorkingFrames = 60;
 
     private WindowArt _art = null!;
     private MenuText _text = null!;
@@ -72,8 +113,61 @@ public partial class StartMenu : Node2D
         Shown = form;
         Selected = Item.Load;
         Confirming = false;
+        At = Stage.Items;
+        _status = "";
+        ReadCard();
         Visible = true;
         QueueRedraw();
+    }
+
+    private void ReadCard()
+    {
+        for (int block = 0; block < _blocks.Length; block++) _blocks[block] = Card?.Read(block);
+    }
+
+    /// <summary>One 60 Hz frame of whoever shows the menu (the title, or the field under the Save screen): the card's
+    /// checking and working messages stay up for their frames, then the menu goes on.</summary>
+    public void Tick()
+    {
+        if (!Visible || At is not (Stage.Checking or Stage.Working)) return;
+        _waited++;
+        if (At == Stage.Checking && _waited >= CheckingFrames)
+        {
+            ReadCard();
+            At = Stage.Blocks;
+            Block = 0;
+            if (Shown == Form.Start && _blocks.All(game => game == null)) At = Stage.Items;
+            else if (Shown == Form.Start) Block = Array.FindIndex(_blocks, game => game != null);
+            QueueRedraw();
+        }
+        else if (At == Stage.Working && _waited >= WorkingFrames) Finish();
+    }
+
+    /// <summary>The card's work is done: the block is written (Save) or the game is handed on (Load).</summary>
+    private void Finish()
+    {
+        At = Stage.Blocks;
+        if (_saving)
+        {
+            try
+            {
+                Card!.Write(Block, GameToSave!());
+                _status = "";
+                Saved?.Invoke(Block);
+            }
+            catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException) { _status = _text.SaveFailed; GD.PrintErr($"SAVE: {exception.Message}"); }
+            ReadCard();
+        }
+        else if (_blocks[Block] is { } game) LoadChosen?.Invoke(game);
+        else _status = _text.LoadFailed;
+        QueueRedraw();
+    }
+
+    private void Begin(Stage stage)
+    {
+        At = stage;
+        _waited = 0;
+        _status = "";
     }
 
     /// <summary>Acts on a pad press; returns whether the menu used it.</summary>
@@ -86,7 +180,23 @@ public partial class StartMenu : Node2D
             else if (input.IsActionPressed("ps_cross"))
             {
                 Confirming = false;
-                if (ConfirmChoice == 0) NewGameConfirmed?.Invoke();
+                if (ConfirmChoice == 0 && At == Stage.Blocks) { _saving = Shown == Form.Save; Begin(Stage.Working); }
+                else if (ConfirmChoice == 0) NewGameConfirmed?.Invoke();
+            }
+            else return false;
+            QueueRedraw();
+            return true;
+        }
+        if (At is Stage.Checking or Stage.Working) return true;
+        if (At == Stage.Blocks)
+        {
+            if (input.IsActionPressed("ps_left")) Block = (Block + _blocks.Length - 1) % _blocks.Length;
+            else if (input.IsActionPressed("ps_right")) Block = (Block + 1) % _blocks.Length;
+            else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _status = ""; }
+            else if (input.IsActionPressed("ps_cross"))
+            {
+                // Save asks over any block; Load only over a saved game.
+                if (Shown == Form.Save || _blocks[Block] != null) { Confirming = true; ConfirmChoice = 0; _status = ""; }
             }
             else return false;
             QueueRedraw();
@@ -96,6 +206,7 @@ public partial class StartMenu : Node2D
         {
             // Save and MEMORY CARD Management (held as Load and MemoryCard).
             if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right")) Selected = Selected == Item.Load ? Item.MemoryCard : Item.Load;
+            else if (input.IsActionPressed("ps_cross") && Selected == Item.Load && Card != null && GameToSave != null) Begin(Stage.Checking);
             else if (input.IsActionPressed("ps_circle")) { Visible = false; Closed?.Invoke(); }
             else return false;
             QueueRedraw();
@@ -107,6 +218,7 @@ public partial class StartMenu : Node2D
         else if (input.IsActionPressed("ps_cross") || input.IsActionPressed("ps_start"))
         {
             if (Selected == Item.NewGame) { Confirming = true; ConfirmChoice = 0; }
+            else if (Selected == Item.Load && Card != null) Begin(Stage.Checking);
             else if (Selected == Item.Settings) SettingsChosen?.Invoke();
         }
         else return false;
@@ -131,18 +243,61 @@ public partial class StartMenu : Node2D
         }
         if (!save) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
 
-        _art.Write(this, _text.Slot1, TextLeft, Slot1Top, White);
+        bool card = At is Stage.Blocks or Stage.Working;
+        _art.Write(this, _text.Slot1, TextLeft, Slot1Top, At == Stage.Checking ? Grey : White);
         _art.Write(this, _text.Slot2, TextLeft, Slot2Top, Grey);
+        if (card)
+            for (int block = 0; block < _blocks.Length; block++)
+            {
+                int left = BlockLeft + BlockStep * block;
+                if (block == Block) DrawRect(new Rect2(left - 3, BlockTop - 2, BlockSize + 6, BlockSize + 14), Box);
+                DrawBlock(block, left, _blocks[block] != null);
+                DrawCross(left, BlockTop + Slot2Top - Slot1Top);
+            }
         WriteCentred(_text.NotInserted, Slot2MessageTop, Grey);
-        WriteCentred(Message, MessageTop, White);
+        var message = Message;
+        if (At == Stage.Blocks && message.Length == 0 && _blocks[Block] is { } game) DrawSummary(game);
+        else for (int line = 0; line < message.Length; line++) WriteCentred(message[line], MessageTop + (message.Length == 1 ? 0 : line * 14 - 7), White);
 
         if (!Confirming) return;
-        DrawRect(new Rect2(0, 0, 320, 240), Dim);
+        if (At != Stage.Blocks) DrawRect(new Rect2(0, 0, 320, 240), Dim);
         _art.DrawWindow(this, Question);
-        WriteCentred(_text.ConfirmNewGame, QuestionTop, White);
+        WriteCentred(At == Stage.Blocks ? Shown == Form.Save ? _text.ConfirmSave : _text.ConfirmLoad : _text.ConfirmNewGame, QuestionTop, White);
         string[] answers = { _text.Yes, _text.No };
         int[] tops = { YesTop, NoTop };
         for (int i = 0; i < 2; i++) WriteItem(answers[i], 160 - (_art.Measure(answers[i]) - 1) / 2, tops[i], ConfirmChoice == i, White);
+    }
+
+    // Slot 1's blocks: 15 icons 20 pixels apart under the slot's name, numbered below (footage 852–870 s).
+    private const int BlockLeft = 12, BlockStep = 20, BlockTop = 74, BlockSize = 12;
+    private static readonly Color BlockRed = new(0.62f, 0.12f, 0.10f), BlockPale = new(0.92f, 0.88f, 0.74f), BlockEdge = new(0.18f, 0.06f, 0.05f);
+
+    private void DrawBlock(int block, int left, bool saved)
+    {
+        DrawRect(new Rect2(left, BlockTop, BlockSize, BlockSize), saved ? BlockPale : BlockRed);
+        DrawRect(new Rect2(left, BlockTop, BlockSize, BlockSize), BlockEdge, filled: false);
+        string number = (block + 1).ToString();
+        _art.Write(this, number, left + BlockSize / 2 - (_art.Measure(number) - 1) / 2, BlockTop + BlockSize + 1, White);
+    }
+
+    private void DrawCross(int x, int top)
+    {
+        DrawRect(new Rect2(x, top, BlockSize, BlockSize), BlockEdge);
+        DrawLine(new Vector2(x + 2, top + 2), new Vector2(x + BlockSize - 2, top + BlockSize - 2), Grey);
+        DrawLine(new Vector2(x + BlockSize - 2, top + 2), new Vector2(x + 2, top + BlockSize - 2), Grey);
+    }
+
+    /// <summary>The message window's summary of a saved game: the leader's face, name and LV, and the play time.</summary>
+    private void DrawSummary(Wol.Games.Wild2.Runtime.SavedGame game)
+    {
+        int top = Windows[3].Top;
+        if (Pictures != null && (uint)game.Leader < _faces.Length)
+            DrawTexture(_faces[game.Leader] ??= ImageTexture.CreateFromImage(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(Pictures.Face(game.Leader))), new Vector2(8, top + 6));
+        _art.Write(this, game.Name, 46, top + 7, White);
+        _art.Write(this, $"{_text.Level} {game.Level}", 46, top + 21, White);
+        long minutes = game.PlayFrames / 3600;
+        string time = $"{_text.PlayTime} {minutes / 60:D2}:{minutes % 60:D2}";
+        _art.Write(this, time, 320 - 8 - _art.Measure(time), top + 44, White);
     }
 
     private void WriteItem(string text, int x, int top, bool selected, Color? unselected = null)

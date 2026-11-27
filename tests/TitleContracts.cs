@@ -106,6 +106,10 @@ public partial class TitleContracts : Node
         }
         Expect(runs.Count >= 3 && runs.GetRange(1, runs.Count - 1).TrueForAll(length => length == 30),
             "PUSH START BUTTON blinks 30 frames on and 30 off: " + string.Join(",", runs));
+        // The checks use cards of their own, never the player's: an empty one here ("No games found").
+        var emptyCard = new Wol.Games.Wild2.Runtime.MemoryCard(ProjectSettings.GlobalizePath("user://checks/card-empty"));
+        if (System.IO.Directory.Exists(emptyCard.Directory)) System.IO.Directory.Delete(emptyCard.Directory, recursive: true);
+        _title.Menu.Card = emptyCard;
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
         var menu = _title.Menu;
         Expect(_title.Screen == "menu" && menu.Selected == StartMenu.Item.Load && menu.Message.Length > 0,
@@ -256,6 +260,41 @@ public partial class TitleContracts : Node
         yield return CharacterSelect.WaitFrames + CharacterSelect.FadeInFrames + 2;
         Expect(select.Front.Character == Protagonist.Brad, "the remaining characters' select opens on Brad");
         Capture("13_select_remaining");
+        _title.QueueFree();
+
+        // Load: a card holding one saved game (a new game's world in Brad's prologue, saved in slot 24's field 58)
+        // shows "Checking MEMORY CARD", then its blocks with block 1 chosen and summarised; Cross asks "OK to load
+        // game?", Yes shows "Loading", and the field takes the title's place with the saved slot loaded.
+        var card = new Wol.Games.Wild2.Runtime.MemoryCard(ProjectSettings.GlobalizePath("user://checks/card-one"));
+        if (System.IO.Directory.Exists(card.Directory)) System.IO.Directory.Delete(card.Directory, recursive: true);
+        var saved = new Wol.Games.Wild2.Events.FieldWorld();
+        saved.BeginNewGame(content.NewGame, content.Growth, content.ItemStats);
+        saved.ResetNames(content.DefaultNames);
+        saved.BeginPrologue(starts[1]);
+        saved.Gella = 1234;
+        saved.Leader.Position.Set(864 << 8, -128 << 8, 1000 << 8);
+        card.Write(0, Wol.Games.Wild2.Runtime.SavedGame.Of(saved, 24, 58));
+        var loading = NewTitle();
+        FieldScene? loaded = null;
+        loading.FieldStarted += scene => loaded = scene;
+        yield return 2;
+        loading.Menu.Card = card;
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.At == StartMenu.Stage.Checking && loading.Menu.Message[0] == content.MenuText.Checking, "Load checks the card first");
+        yield return 40;
+        Expect(loading.Menu.At == StartMenu.Stage.Blocks && loading.Menu.Block == 0 && loading.Menu.Message.Length == 0,
+            $"then shows its blocks on the saved game, summarised ({loading.Menu.At}, block {loading.Menu.Block + 1}, {string.Join(" / ", loading.Menu.Message)})");
+        Capture("17_load_blocks");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.Confirming, "Cross asks to load");
+        Capture("18_load_question");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.At == StartMenu.Stage.Working && loading.Menu.Message[0] == content.MenuText.Loading, "Yes loads");
+        yield return 70;
+        Expect(loaded != null && loaded.Host.Slot?.Index == 24 && loaded.Host.World.Gella == 1234 && loaded.Host.World.Flags[starts[1].Flag] == 1,
+            $"the saved game goes on in the field with slot 24 and its state ({loaded?.Host.Slot?.Index}, {loaded?.Host.World.Gella} Gella)");
+        loaded!.QueueFree();
     }
 
     public override void _Process(double delta)

@@ -31,6 +31,22 @@ public partial class BossContracts : Node
     /// and the east (101, 104 with its floor switches pressed 3, 2, 1 and 3 times, 106; switch 68). T: walk to a record
     /// and talk; P x:z: walk to a point; S: shoot a record; Z: stand for that many frames.
     /// </summary>
+    /// <summary>
+    /// Ashley's way through the Withered Ruins (slot 23) from her first control in field 7 to Kalivos, as the footage
+    /// goes: into field 12's pit (the fall that drops her beside the Musketeer in field 13, who gives her the knife), back
+    /// round through fields 15 and 16 to throw at switch 103 (door 104), fields 17, 18, 19 (its narrow east ledge), 17's
+    /// upper level, 21 (switch 107, door 108), 23, 24, 15's bridge, 25, 26 (switch 109, struck by a knife bounced off the
+    /// pillar behind it; door 110), 27 and 28. W x:z walks straight to a point.
+    /// </summary>
+    private const string AshleyRuinsRoute = "P288:432,P320:512,W320:640,T68,P480:432,P320:16,P32:32,P320:512,S103,P32:624,P320:752,P32:368,W64:584,W64:384,W224:384,W224:60,W144:30,P608:496,P128:560,S107,P448:560,P224:16,P64:16,W80:336,W300:336,P320:400,P688:624,P80:256,S109,P384:496,P336:128,P128:64";
+
+    /// <summary>
+    /// Brad's way through the forest (slot 24) from field 58 to Gremalkin: fields 56, 57, 55, 62, 63, a detour through
+    /// 64 and 65 to field 66's chest (record 30, the Kick Boots), back to 63, then 68 and 69, where a kick at the old
+    /// support column (record 76) brings Brad across, and 70.
+    /// </summary>
+    private const string BradForestRoute = "P864:1120,P640:1376,P752:1120,P544:2080,P672:1760,P960:736,P432:512,P208:160,T30,P16:32,P16:176,P160:512,P480:1376,P336:1568,P584:428,S76,Z60,P544:2096,P368:768";
+
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68";
 
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
@@ -133,7 +149,25 @@ public partial class BossContracts : Node
             var host = scene.Host;
             host.Manual = true;
             host.OutputSize = new Vector2I(640, 480);
-            scene.Begin(start);
+            // --resume=N: the game saved in block N of the card (--memory-card=DIR) goes on instead of a new game.
+            var card = Wol.Games.Wild2.Runtime.MemoryCard.InSlot1();
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--resume=", StringComparison.Ordinal)) is { } resume)
+                scene.Resume(card.Read(int.Parse(resume["--resume=".Length..]) - 1) ?? throw new InvalidOperationException($"no saved game in block {resume["--resume=".Length..]}"));
+            else scene.Begin(start);
+            // A game saved at a prologue's end goes on at CHARACTER SELECT: choose (--next=name, else the front card).
+            for (int wait = 0; scene.Select.Visible && wait < 3000; wait++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (scene.Select.Current != Wol.Games.Wild2.Scenes.Title.CharacterSelect.Phase.Choosing || wait % 30 != 29) continue;
+                string? wanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--next=", StringComparison.Ordinal))?["--next=".Length..];
+                bool front = wanted == null || string.Equals(scene.Select.Front.Character.ToString(), wanted, StringComparison.OrdinalIgnoreCase);
+                GD.Print($"BOSS_RESUME: CHARACTER SELECT offers {string.Join(", ", scene.Select.Choices.Select(c => c.Character))}, front {scene.Select.Front.Character}");
+                scene.Select.Press(new InputEventAction { Action = front ? "ps_cross" : "ps_left", Pressed = true });
+            }
+            // --save=N: the Save screen saves to block N (Save, block N, Yes), then is left with Circle.
+            int saveBlock = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--save=", StringComparison.Ordinal)) is { } saveSpec ? int.Parse(saveSpec["--save=".Length..]) - 1 : -1;
+            int? savedTo = null;
+            scene.SaveScreen.Saved += block => { savedTo = block; GD.Print($"BOSS_SAVED: block {block + 1}: {card.Read(block)}"); };
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--at=", StringComparison.Ordinal)) is { } placed)
             {
                 var p = placed["--at=".Length..].Split(':').Select(int.Parse).ToArray();
@@ -156,13 +190,16 @@ public partial class BossContracts : Node
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
             int? lastHit = null;
             int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
-            // --route=T2,T8,S66,...: in turn, walk to record n's actor and talk to it (T), or shoot it from where the
-            // leader stands (S); a step is done once its talk starts an event or its shot strikes.
+            // --route=T2,T8,S66,P1:2,W1:2...: in turn, walk to record n's actor and talk to it (T), or shoot it from where the
+            // leader stands (S); a step is done once its talk starts an event or its shot strikes. P x:z plans a way to a
+            // point, W x:z walks straight to it.
             string? routeSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--route=", StringComparison.Ordinal))?["--route=".Length..];
             if (routeSpec?.StartsWith("lilka-puzzle", StringComparison.Ordinal) == true) routeSpec = LilkaPuzzleRoute + routeSpec["lilka-puzzle".Length..];
+            if (routeSpec?.StartsWith("ashley-ruins", StringComparison.Ordinal) == true) routeSpec = AshleyRuinsRoute + routeSpec["ashley-ruins".Length..];
+            if (routeSpec?.StartsWith("brad-forest", StringComparison.Ordinal) == true) routeSpec = BradForestRoute + routeSpec["brad-forest".Length..];
             var route = routeSpec?
-                .Split(',').Select(step => step[0] == 'P'
-                    ? (Kind: 'P', Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
+                .Split(',').Select(step => step[0] is 'P' or 'W'
+                    ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
                     : (Kind: step[0], Record: int.Parse(step[1..]))).ToList();
             int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1;
             long struckAt = -1, waitFrom = -1;
@@ -359,16 +396,28 @@ public partial class BossContracts : Node
                     // CHARACTER SELECT runs on the engine's frames: while it shows, each step waits for one.
                     if (scene.Select.Visible) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     // The Save screen is left with Circle; CHARACTER SELECT takes --next=name (else its front card).
-                    if (scene.SaveScreen.Visible && (host.Frames - throughFrom) % 60 == 59)
+                    var saving = scene.SaveScreen;
+                    if (saving.Visible && saveBlock >= 0 && savedTo == null && (host.Frames - throughFrom) % 20 == 19)
                     {
-                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: Save screen ({scene.SaveScreen.Shown}) left");
-                        scene.SaveScreen.Press(new InputEventAction { Action = "ps_circle", Pressed = true });
+                        // Save, block N, Yes; the checking and working messages run on the screen's own clock.
+                        string press = saving.Confirming ? "ps_cross"
+                            : saving.At == Wol.Games.Wild2.Scenes.Title.StartMenu.Stage.Items ? "ps_cross"
+                            : saving.At == Wol.Games.Wild2.Scenes.Title.StartMenu.Stage.Blocks ? saving.Block == saveBlock ? "ps_cross" : "ps_right"
+                            : "";
+                        if (press.Length > 0) saving.Press(new InputEventAction { Action = press, Pressed = true });
+                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: Save screen at {saving.At}, block {saving.Block + 1}, asking {saving.Confirming}; pressed {press}; says {string.Join(" / ", saving.Message)}");
+                    }
+                    else if (saving.Visible && (host.Frames - throughFrom) % 60 == 59)
+                    {
+                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: Save screen ({saving.Shown}) left");
+                        saving.Press(new InputEventAction { Action = "ps_circle", Pressed = true });
                     }
                     if (scene.Select.Visible && scene.Select.Current == Wol.Games.Wild2.Scenes.Title.CharacterSelect.Phase.Choosing && (host.Frames - throughFrom) % 30 == 29)
                     {
                         string? next = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--next=", StringComparison.Ordinal))?["--next=".Length..];
                         bool wanted = next == null || string.Equals(scene.Select.Front.Character.ToString(), next, StringComparison.OrdinalIgnoreCase);
-                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: CHARACTER SELECT offers {string.Join(", ", scene.Select.Choices.Select(c => c.Character))}, front {scene.Select.Front.Character}");
+                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: CHARACTER SELECT offers {string.Join(", ", scene.Select.Choices.Select(c => c.Character))}, front {scene.Select.Front.Character}"
+                            + (savedTo is int block ? $"; block {block + 1} goes on at CHARACTER SELECT: {card.Read(block)?.ResumeAtSelect}" : ""));
                         scene.Select.Press(new InputEventAction { Action = wanted ? "ps_cross" : "ps_left", Pressed = true });
                     }
                     continue;
@@ -411,8 +460,8 @@ public partial class BossContracts : Node
                     {
                         'T' => !host.HasControl && host.LastTalk?.Record == record,
                         // A point in a touch area that changes the room is reached when the room changes.
-                        'P' when stepField >= 0 && scene.Room.Room?.Index != stepField => true,
-                        'P' => host.HasControl && !host.Movement.InAir && Math.Abs((here.X >> 8) - record / 65536) <= 6 && Math.Abs((here.Z >> 8) - record % 65536) <= 6,
+                        'P' or 'W' when stepField >= 0 && scene.Room.Room?.Index != stepField => true,
+                        'P' or 'W' => host.HasControl && !host.Movement.InAir && Math.Abs((here.X >> 8) - record / 65536) <= 6 && Math.Abs((here.Z >> 8) - record % 65536) <= 6,
                         // Z: stand still for that many frames (slot 25's floor switches count how long the leader stands).
                         'Z' => (waitFrom < 0 ? (waitFrom = host.Frames) < 0 : false) || host.Frames - waitFrom >= record,
                         // A strike is done once its event has run: control lost and back, or 60 frames without one.
@@ -432,14 +481,24 @@ public partial class BossContracts : Node
                     if (kind == 'Z') { host.PadOverride = FieldPad.None; continue; }
                     int tx, ty, tz;
                     bool boxed = false;
-                    if (kind == 'P') { tx = record / 65536; tz = record % 65536; ty = host.World.Leader.Position.Y >> 8; }
+                    if (kind is 'P' or 'W') { tx = record / 65536; tz = record % 65536; ty = host.World.Leader.Position.Y >> 8; }
                     else
                     {
-                        var target = host.World.Actors.FirstOrDefault(a => a.Id == record && !ReferenceEquals(a, host.World.Leader))
-                            ?? throw new InvalidOperationException($"route step {routeAt + 1}: no actor of record {record} in field {scene.Room.Room?.Index}");
-                        (tx, ty, tz) = (target.Position.X >> 8, target.Position.Y >> 8, target.Position.Z >> 8);
-                        // A talk reaches the actor's box (its record shape), which may stand off the actor: a counter's front.
-                        if (kind == 'T' && target.BoxSizeX != 0) { tx += target.BoxOffsetX; tz += target.BoxOffsetZ; boxed = true; }
+                        var target = host.World.Actors.FirstOrDefault(a => a.Id == record && !ReferenceEquals(a, host.World.Leader));
+                        if (target != null)
+                        {
+                            (tx, ty, tz) = (target.Position.X >> 8, target.Position.Y >> 8, target.Position.Z >> 8);
+                            // A talk reaches the actor's box (its record shape), which may stand off the actor: a counter's front.
+                            if (kind == 'T' && target.BoxSizeX != 0) { tx += target.BoxOffsetX; tz += target.BoxOffsetZ; boxed = true; }
+                        }
+                        else
+                        {
+                            // An examined spot (an area with a box) has no actor: its marker, plus its shape's offsets.
+                            var spot = scene.Room.Room!.Markers.FirstOrDefault(m => m.Record == record);
+                            if (spot.Record != record) throw new InvalidOperationException($"route step {routeAt + 1}: no actor or marker of record {record} in field {scene.Room.Room?.Index}");
+                            var shape = scene.Room.Room.Shape(record);
+                            (tx, ty, tz) = (spot.X + shape.BoxOffsetX, spot.Y, spot.Z + shape.BoxOffsetZ);
+                        }
                     }
                     var at = host.World.Leader.Position;
                     double angle = Math.Atan2(tx - (at.X >> 8), tz - (at.Z >> 8)) * 16 / Math.Tau;
@@ -452,12 +511,14 @@ public partial class BossContracts : Node
                         // Turn (a press, which also steps) only when not already facing the target, then fire.
                         bool turned = host.Movement.Facing == fieldFacing;
                         host.PadOverride = new FieldPad(!turned && host.Frames % 60 < 2 ? facing : -1, false, false, turned && host.Frames % 60 is >= 30 and < 34);
-                        if (host.Frames % 60 == 40) GD.Print($"BOSS_SHOT: frame {host.Frames} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) at record {record} ({tx},{ty},{tz}); last end {host.LastShotEnd}");
+                        if (host.Frames % 60 == 40) GD.Print($"BOSS_SHOT: frame {host.Frames} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) facing {host.Movement.Facing}/{fieldFacing} tool {host.World.Characters[host.World.PartyLeaders[host.World.Scenario]].CurrentTool} at record {record} ({tx},{ty},{tz}); last end {host.LastShotEnd}");
                         continue;
                     }
                     if (path == null)
                     {
-                        path = FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)tx, (short)ty, (short)tz, -1), kind == 'P' ? -1 : record, null, kind == 'P' ? 16 : 40, jumps: true);
+                        // W walks straight to the point (a way too narrow for the planner's margin: field 69's log).
+                        path = kind == 'W' ? [(at.X >> 8, at.Z >> 8), (tx, tz)]
+                            : FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)tx, (short)ty, (short)tz, -1), kind is 'P' ? -1 : record, null, kind is 'P' ? 16 : 40, jumps: true);
                         GD.Print($"BOSS_PATH: field {scene.Room.Room?.Index} to record {record}: {string.Join(" ", path.Select(p => $"({p.X},{p.Z})"))}");
                     }
                     // Follow the waypoints in turn: the nearest of the next few is where the leader is; aim at the one after
@@ -466,7 +527,7 @@ public partial class BossContracts : Node
                     int Distance((int X, int Z) p) => Math.Max(Math.Abs(p.X - lx), Math.Abs(p.Z - lz));
                     for (int k = pathAt + 1; k < Math.Min(path.Count, pathAt + 4); k++) if (Distance(path[k]) <= Distance(path[pathAt])) pathAt = k;
                     if (Distance(path[pathAt]) > 48) { path = null; pathAt = 0; reachedAt = -1; continue; }
-                    int last = kind == 'P' ? path.Count - 1 : Math.Max(0, path.Count - 2);
+                    int last = kind is 'P' or 'W' ? path.Count - 1 : Math.Max(0, path.Count - 2);
                     if (pathAt > last) pathAt = last;
                     // At a waypoint, steer along the segment to the next (the planner's exact eighth of a turn); else to it.
                     // No progress for 24 frames: move on to the next waypoint (an object's box can stand between the
@@ -548,7 +609,7 @@ public partial class BossContracts : Node
         }
         catch (Exception error)
         {
-            GD.PrintErr("BOSS_CONTRACTS_FAILED: " + error.Message);
+            GD.PrintErr("BOSS_CONTRACTS_FAILED: " + error.Message + (error is NullReferenceException ? "\n" + error.StackTrace : ""));
             GetTree().Quit(1);
         }
     }
