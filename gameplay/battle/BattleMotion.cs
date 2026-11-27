@@ -10,31 +10,27 @@ public sealed record BattleNode(int Id, int Piece, int Parent, (short X, short Y
 
 /// <summary>
 /// A battle unit's motion (parts 1 and 14–27 of its entry, <see cref="BattleUnit"/>): an 8-byte header (the key count,
-/// then the first key block's offset less 2), the setup (key 0), then key blocks. A setup command is a node number, an op
-/// byte and its operands, padded to 4 bytes: op 0x48 shows model piece (operand − <see cref="PieceBase"/>) at the node,
-/// op 0x43 makes the operand node its parent, and an op whose low nibble is 1 sets the node's transform, a triple of
-/// signed 16-bit values for each of its flag bits 0x20 (rotation, 4096ths of a turn), 0x40 (scale, 4096 = 1) and 0x80
-/// (translation), in that order; low nibble 0xA refers to such triples by their 16-bit stream offsets, one per flag bit.
-/// Key blocks follow, one per key after the setup: a byte size, a command count and the key's number, then commands padded
-/// to 4 bytes: transforms as in the setup, references (low nibble 0xA) as one 16-bit stream offset per flag bit, each
-/// naming a triple elsewhere in the stream, and piece and parent changes. A part may end in 2 bytes of padding. Every one
-/// of the 2,922 motions reads to its end so, with as many blocks as its header's key count less one. A key's rotations
-/// and translations are offsets from the setup's, its scales whole values: taken whole, every key of the Kobold's motions
-/// crouches it far below its setup pose (key 1 of motion 1 puts its body at y −8 where the setup has −33); added to the
-/// setup, its keys stay within a few degrees of the setup pose, as an idle loop does. When a key is shown and for how long
-/// is not established.
+/// then the first key block's offset less 2), the setup (key 0), then key blocks. A command is a node number, an op byte
+/// and its operands, padded to 4 bytes. By the op's low nibble: 8 (0x48) gives the node a model piece, the next one in
+/// command order; 3 (0x43) makes the operand node its parent; 1 sets the node's transform, a triple of signed 16-bit
+/// values for each of its flag bits 0x20 (rotation, 4096ths of a turn), 0x40 (scale, 4096 = 1) and 0x80 (translation), in
+/// that order; 0xA does the same with one 16-bit stream offset per flag bit, each naming a triple. With op bit 0x10 a
+/// transform is relative: rotations and translations are added to what the node holds and scales multiplied in (× value
+/// / 4096); without it they are set. Key blocks follow, one per key after the setup: a byte size, a command count and the
+/// key's number, then commands as in the setup; each key's commands apply in turn to the pose the earlier ones left.
 /// </summary>
 /// <remarks>
-/// Established by data inspection: every motion's setup ends exactly at its first key block; in the Kobold's (unit 18)
-/// the 0x48 operands 5..19 name each of its 15 model pieces once, and its pieces
-/// placed by the first transforms make one body. Its angles turn the other way from the right-handed rotations Pose
-/// builds: with them negated the Kobold stands upright with its ears up as the footage shows it (longplay 536.5 s), and
-/// leans on its face without. The order is not established (X·Y·Z and Z·Y·X look alike on the Kobold and Ashley); X·Y·Z
-/// is used. In battle units stand about twice their model's size against the stage (<see cref="BattleScale"/>).
+/// Established from the executable's code (the user's allowed last resort): the motion player's command loop 0x800BAD34 (its op table at
+/// 0x800293FC; transforms 0x800BA7A4, references 0x800BAA20, pieces 0x800BAE4C) and the bone matrices 0x800BB7FC: each
+/// node's matrix is RotMatrix (0x800DD290, Rx·Ry·Rz with the stream's angles), its translation, then ScaleMatrix on the
+/// columns, and 0x800BB5D8 joins it to its parent's (parent × child, the parent's matrix on the child's translation plus
+/// the parent's translation). Footage: so posed, Ashley stands holding her ARM and the Kobold upright with its ears up
+/// (longplay 536.5 s). Every one of the 2,922 motions reads to its end. In battle units stand about twice their model's
+/// size against the stage (<see cref="BattleScale"/>).
 /// </remarks>
 public sealed class BattleMotion
 {
-    public const int HeaderSize = 8, PieceBase = 5;
+    public const int HeaderSize = 8;
 
     /// <summary>
     /// How many times its model's size a unit stands on a battle stage, measured on the footage's first battle (longplay
@@ -46,36 +42,45 @@ public sealed class BattleMotion
     /// <summary>The nodes in the order the stream first names them.</summary>
     public IReadOnlyList<BattleNode> Nodes { get; }
 
-    /// <summary>The key blocks: for each key 1.. the nodes' components it sets (null: unchanged).</summary>
-    private readonly List<Dictionary<int, (short X, short Y, short Z)?[]>> _keys;
+    /// <summary>One transform a command applies: a node's rotation (field 0), scale (1) or translation (2), set or, when
+    /// <paramref name="Relative"/>, added to (a rotation or translation) or multiplied into (a scale, × value / 4096) what
+    /// the node holds.</summary>
+    private readonly record struct Change(int Node, int Field, (short X, short Y, short Z) Value, bool Relative);
 
-    private BattleMotion(List<BattleNode> nodes, List<Dictionary<int, (short X, short Y, short Z)?[]>> keys) { Nodes = nodes; _keys = keys; }
+    /// <summary>The key blocks: for each key 1.. the changes it applies, in order.</summary>
+    private readonly List<List<Change>> _keys;
+
+    private BattleMotion(List<BattleNode> nodes, List<List<Change>> keys) { Nodes = nodes; _keys = keys; }
 
     /// <summary>The keys, the setup (key 0) included.</summary>
     public int Keys => _keys.Count + 1;
 
     /// <summary>
-    /// The nodes at key <paramref name="key"/>: each node's rotation and translation are its setup's plus the offsets the
-    /// latest of keys 1 to <paramref name="key"/> that sets them gives, and its scale the latest key's scale (see the
-    /// remarks).
+    /// The nodes at key <paramref name="key"/>: the setup's nodes with the changes of keys 1 to <paramref name="key"/>
+    /// applied in turn (see <see cref="Change"/>), as the executable's motion player does each key.
     /// </summary>
     public IReadOnlyList<BattleNode> NodesAt(int key)
     {
         if (key < 0 || key >= Keys) throw new ArgumentOutOfRangeException(nameof(key), $"A motion of {Keys} keys has no key {key}.");
-        var nodes = new List<BattleNode>(Nodes.Count);
-        foreach (var setup in Nodes)
-        {
-            (short X, short Y, short Z)? rotation = null, scale = null, translation = null;
-            for (int k = 0; k < key; k++)
-                if (_keys[k].TryGetValue(setup.Id, out var set)) { rotation = set[0] ?? rotation; scale = set[1] ?? scale; translation = set[2] ?? translation; }
-            nodes.Add(setup with
-            {
-                Rotation = rotation is { } r ? Sum(setup.Rotation, r) : setup.Rotation,
-                Scale = scale ?? setup.Scale,
-                Translation = translation is { } t ? Sum(setup.Translation, t) : setup.Translation,
-            });
-        }
+        var byId = new Dictionary<int, int>();
+        var nodes = new List<BattleNode>(Nodes);
+        for (int i = 0; i < nodes.Count; i++) byId[nodes[i].Id] = i;
+        for (int k = 0; k < key; k++)
+            foreach (var change in _keys[k])
+                if (byId.TryGetValue(change.Node, out int at)) nodes[at] = Apply(nodes[at], change);
         return nodes;
+    }
+
+    /// <summary>A node after <paramref name="change"/>.</summary>
+    private static BattleNode Apply(BattleNode node, Change change)
+    {
+        var v = change.Value;
+        return change.Field switch
+        {
+            0 => node with { Rotation = change.Relative ? Sum(node.Rotation, v) : v },
+            1 => node with { Scale = change.Relative ? ((short)(node.Scale.X * v.X / 4096), (short)(node.Scale.Y * v.Y / 4096), (short)(node.Scale.Z * v.Z / 4096)) : v },
+            _ => node with { Translation = change.Relative ? Sum(node.Translation, v) : v },
+        };
 
         static (short, short, short) Sum((short X, short Y, short Z) a, (short X, short Y, short Z) b) =>
             ((short)(a.X + b.X), (short)(a.Y + b.Y), (short)(a.Z + b.Z));
@@ -96,8 +101,8 @@ public sealed class BattleMotion
         (double[] M, double[] T) Place(BattleNode node, int depth)
         {
             if (world.TryGetValue(node.Id, out var placed)) return placed;
-            // The stream's angles turn the other way from these matrices (see the remarks).
-            var m = Multiply(Multiply(Rotate(0, -node.Rotation.X), Rotate(1, -node.Rotation.Y)), Rotate(2, -node.Rotation.Z));
+            // RotMatrix (0x800DD290): Rx·Ry·Rz with the stream's angles; then the scale on the columns (ScaleMatrix).
+            var m = Multiply(Multiply(Rotate(0, node.Rotation.X), Rotate(1, node.Rotation.Y)), Rotate(2, node.Rotation.Z));
             m = Multiply(m, Scale(node.Scale.X / 4096.0, node.Scale.Y / 4096.0, node.Scale.Z / 4096.0));
             double[] t = [node.Translation.X, node.Translation.Y, node.Translation.Z];
             if (node.Parent != 0 && node.Parent != node.Id && depth < 64 && byId.TryGetValue(node.Parent, out var parent))
@@ -159,7 +164,7 @@ public sealed class BattleMotion
         var order = new List<int>();
         var pieces = new Dictionary<int, int>();
         var parents = new Dictionary<int, int>();
-        var poses = new Dictionary<int, (short, short, short)?[]>();
+        var setup = new List<Change>();
         // The setup (key 0) runs from the header to the first key block, whose offset less 2 is the header's second word.
         int setupEnd = BitConverter.ToUInt16(stream[2..]) + 2;
         if (setupEnd > stream.Length) throw new InvalidDataException("A battle motion's setup runs past its end.");
@@ -175,12 +180,11 @@ public sealed class BattleMotion
                 for (int bit = 0x20; bit <= 0x80; bit <<= 1) if ((op & bit) != 0) fields++;
                 size = (2 + 6 * fields + 3) & ~3;
                 if (p + size > setupEnd) throw new InvalidDataException($"A battle motion's transform at 0x{p:X} runs past its setup.");
-                if (!poses.TryGetValue(node, out var pose)) poses[node] = pose = new (short, short, short)?[3];
                 int at = p + 2;
                 for (int field = 0, bit = 0x20; bit <= 0x80; bit <<= 1, field++)
                 {
                     if ((op & bit) == 0) continue;
-                    pose[field] ??= (BitConverter.ToInt16(stream[at..]), BitConverter.ToInt16(stream[(at + 2)..]), BitConverter.ToInt16(stream[(at + 4)..]));
+                    setup.Add(new Change(node, field, (BitConverter.ToInt16(stream[at..]), BitConverter.ToInt16(stream[(at + 2)..]), BitConverter.ToInt16(stream[(at + 4)..])), (op & 0x10) != 0));
                     at += 6;
                 }
                 Name(node);
@@ -193,24 +197,25 @@ public sealed class BattleMotion
                 for (int bit = 0x20; bit <= 0x80; bit <<= 1) if ((op & bit) != 0) fields++;
                 size = (2 + 2 * fields + 3) & ~3;
                 if (p + size > setupEnd) throw new InvalidDataException($"A battle motion's reference at 0x{p:X} runs past its setup.");
-                if (!poses.TryGetValue(node, out var pose)) poses[node] = pose = new (short, short, short)?[3];
                 int at = p + 2;
                 for (int field = 0, bit = 0x20; bit <= 0x80; bit <<= 1, field++)
                 {
                     if ((op & bit) == 0) continue;
                     int to = BitConverter.ToUInt16(stream[at..]);
                     if (to + 6 > stream.Length) throw new InvalidDataException($"A battle motion's setup refers to 0x{to:X}, outside it.");
-                    pose[field] ??= (BitConverter.ToInt16(stream[to..]), BitConverter.ToInt16(stream[(to + 2)..]), BitConverter.ToInt16(stream[(to + 4)..]));
+                    setup.Add(new Change(node, field, (BitConverter.ToInt16(stream[to..]), BitConverter.ToInt16(stream[(to + 2)..]), BitConverter.ToInt16(stream[(to + 4)..])), (op & 0x10) != 0));
                     at += 2;
                 }
                 Name(node);
             }
-            else if (op == 0x48) { pieces.TryAdd(node, stream[p + 2] - PieceBase); Name(node); }
+            // The player gives a node the next model record as its 0x48 command comes (0x800BAE74); its operand byte is not
+            // read: the n-th 0x48 of the setup shows piece n.
+            else if (op == 0x48) { if (!pieces.ContainsKey(node)) pieces[node] = pieces.Count; Name(node); }
             else if (op == 0x43) { parents.TryAdd(node, stream[p + 2]); Name(node); }
             p += size;
         }
         if (p != setupEnd) throw new InvalidDataException("A battle motion's setup does not end where its first key block starts.");
-        var keys = new List<Dictionary<int, (short, short, short)?[]>>();
+        var keys = new List<List<Change>>();
         static (short, short, short) Triple(ReadOnlySpan<byte> data, int at)
         {
             if (at < 0 || at + 6 > data.Length) throw new InvalidDataException($"A battle motion refers to 0x{at:X}, outside it.");
@@ -221,7 +226,7 @@ public sealed class BattleMotion
             // A part may end in 2 bytes that pad it to a multiple of 4.
             if (p + 6 > stream.Length) { if (stream.Length - p == 2 && stream.Length % 4 == 0) break; throw new InvalidDataException($"A battle motion's key block at 0x{p:X} runs past its end."); }
             int size = BitConverter.ToUInt16(stream[p..]), count = BitConverter.ToUInt16(stream[(p + 2)..]);
-            var key = new Dictionary<int, (short, short, short)?[]>();
+            var key = new List<Change>();
             int q = p + 6;
             for (int i = 0; i < count; i++)
             {
@@ -233,12 +238,11 @@ public sealed class BattleMotion
                 if (q + length > stream.Length) throw new InvalidDataException($"A battle motion's key command at 0x{q:X} runs past its end.");
                 if (low is 1 or 0x0A)
                 {
-                    if (!key.TryGetValue(node, out var set)) key[node] = set = new (short, short, short)?[3];
                     int at = q + 2;
                     for (int field = 0, bit = 0x20; bit <= 0x80; bit <<= 1, field++)
                     {
                         if ((op & bit) == 0) continue;
-                        set[field] = low == 1 ? Triple(stream, at) : Triple(stream, BitConverter.ToUInt16(stream[at..]));
+                        key.Add(new Change(node, field, low == 1 ? Triple(stream, at) : Triple(stream, BitConverter.ToUInt16(stream[at..])), (op & 0x10) != 0));
                         at += low == 1 ? 6 : 2;
                     }
                 }
@@ -252,9 +256,9 @@ public sealed class BattleMotion
         var nodes = new List<BattleNode>();
         foreach (int id in order)
         {
-            var pose = poses.GetValueOrDefault(id) ?? new (short, short, short)?[3];
-            nodes.Add(new BattleNode(id, pieces.GetValueOrDefault(id, -1), parents.GetValueOrDefault(id),
-                pose[0] ?? (0, 0, 0), pose[1] ?? (4096, 4096, 4096), pose[2] ?? (0, 0, 0)));
+            var node = new BattleNode(id, pieces.GetValueOrDefault(id, -1), parents.GetValueOrDefault(id), (0, 0, 0), (4096, 4096, 4096), (0, 0, 0));
+            foreach (var change in setup) if (change.Node == id) node = Apply(node, change);
+            nodes.Add(node);
         }
         return new BattleMotion(nodes, keys);
 
