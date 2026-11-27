@@ -40,6 +40,30 @@ public sealed partial class EventCompiler
     [EventNative("slot0.leader_west", 0x168e33dea4066526)]
     private void Slot0LeaderWest(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Variables[0] = world.Leader.Position.X / 256 < 0x2220 ? 1 : 0);
 
+    /// <summary>Slot 2's particle start(task), 1 site: see <see cref="FieldOverlay.StartSlot2Particles"/>.</summary>
+    [EventNative("slot2.particles", 0xc4b994b7a519338e)]
+    private void Slot2Particles(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot2Particles(world, a[0]));
+
+    /// <summary>Slot 2's glow start(task, b), 1 site: see <see cref="FieldOverlay.StartSlot2Glow"/>.</summary>
+    [EventNative("slot2.glow", 0xbbf02405e63f95e2)]
+    private void Slot2Glow(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot2Glow(world, a[0], a[1]));
+
+    /// <summary>Slot 2's palette start(task, a, b, c), 1 site: see <see cref="FieldOverlay.StartSlot2Palette"/>; the stage backs the rows up.</summary>
+    [EventNative("slot2.palette", 0xad6413b67c15fcaf)]
+    private void Slot2Palette(EventNativeCall call)
+    {
+        NativeArguments(call, 4);
+        Emit(new Instruction(world =>
+        {
+            var a = call.Evaluate(world, 4);
+            var backup = world.Overlay.StartSlot2Palette(a[0], a[1], a[2], a[3]);
+            return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
+            {
+                if (backup is { } edit) stage.EditClut(edit);
+            });
+        }));
+    }
+
     /// <summary>Slot 1 routine(x, y, z), 2 sites: <see cref="FieldWorld.FieldStateCC"/> = 2 and the leader stands at (x, y, z) map units.</summary>
     [EventNative("slot1.place_leader", 0xe07a77a323f42420)]
     private void Slot1PlaceLeader(EventNativeCall call) =>
