@@ -35,6 +35,15 @@ public interface IFieldCamera
     /// </summary>
     void UseProjection(float distance, float centreY, float distanceScale = 1f, float? reach = null);
 
+    /// <summary>
+    /// Shifts the projection's centre by (<paramref name="x"/>, <paramref name="y"/>) pixels from where
+    /// <see cref="UseProjection"/> put it, until the next shift or projection.
+    /// </summary>
+    void ShiftProjection(float x, float y);
+
+    /// <summary>The screen point the projection is centred on now (the GTE's screen offset).</summary>
+    Vector2 ProjectionCentre { get; }
+
     /// <summary>The projection distance H (screen y = H · Y / Z + 120, x = H · X / Z + 160): 512 unless a script sets it.</summary>
     float ProjectionDistance { get; }
 

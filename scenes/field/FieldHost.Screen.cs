@@ -91,6 +91,11 @@ public partial class FieldHost
             _tintGreen = Toward(_tintGreen, _tintCommand.Target.Green, _tintCommand.Step);
             _tintBlue = Toward(_tintBlue, _tintCommand.Target.Blue, _tintCommand.Step);
         }
+        // A room of kind 15 (field 258, Lilka's ending) centres the projection var[17] and var[18] pixels off: the
+        // executable's screen offset (0x8002E0E4, read as the user's allowed last resort) is (160 + var[17], 112 + var[18])
+        // there, with the display shakes; its picture plane takes them off again, so a pan of var[18] moves the room
+        // and its people while the sky picture stays.
+        if (_room.Room?.Header.Kind == ScrollingRoomKind) _camera.ShiftProjection(World.Variables[17], World.Variables[18]);
         // The scripts' tint and, on the world map, the tint of the zone the leader is in (FieldHost.WorldMap.cs).
         var (mapRed, mapGreen, mapBlue) = MapTint();
         _field.Modulate = new Color(_tintRed * mapRed / 16384f, _tintGreen * mapGreen / 16384f, _tintBlue * mapBlue / 16384f);
@@ -98,6 +103,9 @@ public partial class FieldHost
         _field.Position = offset * LayoutScale;  // the room's picture and the actor sprites, in output pixels
         _draws.Position = offset;              // in the original layout
     }
+
+    /// <summary>The room kind (header +0x00) whose projection follows var[17] and var[18] (see ScreenFrame).</summary>
+    private const int ScrollingRoomKind = 15;
 
     private static int Toward(int value, int target, int step)
     {
@@ -273,7 +281,8 @@ public partial class FieldHost
                 case EffectMeshQuad mesh:
                 {
                     // The quad's own rotation (4096ths, row by row) and translation, then the field's perspective
-                    // (H · X / Z + 160, H · Y / Z + 120), plus the quad's screen offset; corners behind the plane skip it.
+                    // (H · X / Z, H · Y / Z from the projection's centre, which a kind-15 room shifts), plus the quad's screen
+                    // offset; corners behind the plane skip it.
                     var corners = new[] { mesh.A, mesh.B, mesh.C, mesh.D };
                     var points = new Vector2[4];
                     var r = mesh.Rotation; var t = mesh.Translation;
@@ -285,7 +294,7 @@ public partial class FieldHost
                         float y = (r[3] * c.X + r[4] * c.Y + r[5] * c.Z) / 4096f + t[1];
                         float z = (r[6] * c.X + r[7] * c.Y + r[8] * c.Z) / 4096f + t[2];
                         if (z < 1) return;
-                        points[k] = new Vector2(h * x / z + 160 + mesh.OffsetX, h * y / z + 120 + mesh.OffsetY);
+                        points[k] = host._camera.ProjectionCentre + new Vector2(h * x / z + mesh.OffsetX, h * y / z + mesh.OffsetY);
                     }
                     var lit = mesh.RawTexture ? Colour(128, 128, 128) : Colour(mesh.Colour.Red, mesh.Colour.Green, mesh.Colour.Blue);
                     Quad(points, [lit, lit, lit, lit], Array.ConvertAll(corners, c => new Vector2(c.U, c.V)), mesh.TexturePage, mesh.Clut, textured: true, semi: mesh.SemiTransparent);

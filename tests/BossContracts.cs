@@ -186,6 +186,8 @@ public partial class BossContracts : Node
             int mapWalkAt = 0, mapPressed = 0;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
+            // --capture-every=N: in --through, a capture every N frames (600 by default).
+            int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
             int[]? cameraSweep = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camera-sweep=", StringComparison.Ordinal)) is { } sw ? sw["--camera-sweep=".Length..].Split(':').Select(int.Parse).ToArray() : null;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
@@ -377,7 +379,7 @@ public partial class BossContracts : Node
                         GetTree().Quit(0);
                         return;
                     }
-                    if (capture != null && (host.Frames - throughFrom) % 600 == 300)
+                    if (capture != null && (host.Frames - throughFrom) % captureEvery == captureEvery / 2)
                     {
                         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                         System.IO.Directory.CreateDirectory(capture);
