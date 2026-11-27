@@ -28,9 +28,12 @@ public interface IFieldCamera
     /// The projection the GTE is set to: the distance H and the screen line the projection is centred on. A field uses
     /// H 512 and line 120 (the 224-line picture's 112, 8 lines down the screen); the world map H 256 and line 168
     /// (executable 0x8002E310: screen offset (160, 168 − field-state +0x84 · 56 / 128) and SetGeomScreen(256), read as the
-    /// user's allowed last resort; the term in +0x84 is not modelled).
+    /// user's allowed last resort; the term in +0x84 is not modelled). <paramref name="distanceScale"/> scales the
+    /// camera's distance from its focus: the world map's world is drawn at scale 4.0 where a room's is 3.0 (0x80039B14
+    /// with 0x4000 against 0x3000), so its distances count 3/4. <paramref name="reach"/>, when given, is how deep (field
+    /// units along the view) the camera sees: the world map's terrain ends where its sky begins.
     /// </summary>
-    void UseProjection(float distance, float centreY);
+    void UseProjection(float distance, float centreY, float distanceScale = 1f, float? reach = null);
 
     /// <summary>The projection distance H (screen y = H · Y / Z + 120, x = H · X / Z + 160): 512 unless a script sets it.</summary>
     float ProjectionDistance { get; }

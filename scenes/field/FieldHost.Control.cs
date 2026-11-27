@@ -152,8 +152,6 @@ public partial class FieldHost
             _inside.Clear();
             // Control starts in or beside a place (leaving one, or the forest Brad walks out of): it fires only once the
             // leader has walked out and in again.
-            _insidePlaces.Clear();
-            if (OnWorldMap) MarkPlacesInside();
             foreach (var (record, x, y, z) in Areas(EventTrigger.Touch)) if (InArea(x, y, z)) _inside.Add(record);
         }
         _hadControl = HasControl;
@@ -194,8 +192,10 @@ public partial class FieldHost
         if ((World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
         FallOutFrame();
         if (!HasControl || wasOops || Movement.Oops || Movement.InAir) return;
-        if (pad.Tool) { if (OnWorldMap) Search(); else UseTool(); }
-        if (OnWorldMap) PlaceFrame();
+        // On the world map the button searches once a press (the radar runs its course before the next).
+        if (pad.Tool && OnWorldMap) { if (!_searchHeld) Search(); }
+        else if (pad.Tool) UseTool();
+        _searchHeld = pad.Tool;
         if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, FieldWorld.TalkFlag, actor, Slot.Records[talked]); return; }
         foreach (var (record, x, y, z) in Areas(EventTrigger.Touch))
         {
@@ -217,7 +217,7 @@ public partial class FieldHost
     /// <summary>Raised when a fall out of the room restarts it, with the field number.</summary>
     public event Action<int>? FellOut;
 
-    private bool _fallFade, _dashInAir;
+    private bool _fallFade, _dashInAir, _searchHeld;
 
     /// <summary>
     /// A fall out of the room (<see cref="LeaderState.FallOut"/>), as the executable's field code runs it (0x800565F4,

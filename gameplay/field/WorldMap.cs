@@ -81,4 +81,45 @@ public sealed class WorldMap : IDisposable
                 if (c >= 0 && r >= 0 && c < Side && r < Side) parts.Add((Tile(TileAt(c, r, flag)), c * TileSize, r * TileSize));
         return RoomMesh.Join(parts, Side * TileSize / RoomMesh.CellSize, Side * TileSize / RoomMesh.CellSize);
     }
+    /// <summary>Where the map's tint zones lie in the running executable, and how many there are.</summary>
+    public const uint TintZoneAddress = 0x800EB4C8;
+    public const int TintZoneCount = 5;
+
+    /// <summary>
+    /// The map's tint zones, read from the installed executable (eight bytes each: the centre's x and z as half-words,
+    /// the colour's red, green and blue, and the radius in 1024s). The map's frame (0x8003B638, read as the user's
+    /// allowed last resort) takes the first zone whose centre lies nearer the leader than its radius and tints the
+    /// picture 128 + (colour − 128) · (radius − distance) / radius, a channel at a time; outside every zone, or once flag
+    /// 456 or 1101 is set, nothing is tinted.
+    /// </summary>
+    public static TintZone[] ReadTintZones(ReadOnlySpan<byte> executable)
+    {
+        var table = Installation.GameExecutable.From(executable, TintZoneAddress);
+        var zones = new TintZone[TintZoneCount];
+        for (int i = 0; i < zones.Length; i++)
+        {
+            var zone = table[(8 * i)..];
+            zones[i] = new TintZone(System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(zone), System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(zone[2..]),
+                zone[4], zone[5], zone[6], zone[7] << 10);
+        }
+        return zones;
+    }
+
+    /// <summary>The tint at map point (<paramref name="x"/>, <paramref name="z"/>) under <paramref name="zones"/>, or null outside them.</summary>
+    public static (int Red, int Green, int Blue)? TintAt(IReadOnlyList<TintZone> zones, int x, int z)
+    {
+        foreach (var zone in zones)
+        {
+            long dx = x - zone.X, dz = z - zone.Z;
+            int distance = (int)Math.Sqrt(dx * dx + dz * dz);
+            if (distance >= zone.Radius) continue;
+            int Blend(int colour) => 128 + (colour - 128) * (zone.Radius - distance) / zone.Radius;
+            return (Blend(zone.Red), Blend(zone.Green), Blend(zone.Blue));
+        }
+        return null;
+    }
 }
+
+/// <summary>A tint zone of the world map (see <see cref="WorldMap.ReadTintZones"/>).</summary>
+public readonly record struct TintZone(short X, short Z, byte Red, byte Green, byte Blue, int Radius);
+

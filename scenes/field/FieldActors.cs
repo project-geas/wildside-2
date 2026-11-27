@@ -262,8 +262,10 @@ public partial class FieldActors : Node2D, IFieldActors
             if (point is not { } at || view.Clock is not { } clock) continue;
             view.Sprite.Position = at;
             // A sprite pixel is a field unit at the actor's depth (the truck briefing's sprites match the footage's size
-            // only so), and nearer sprites cover farther ones.
-            float scale = camera.ScaleAt(actor.Position.X, actor.Position.Y, actor.Position.Z);
+            // only so), and nearer sprites cover farther ones. Sprites keep the field's projection distance 512 where the
+            // world map sets H 256: Brad by the map's two posts stands about 30 lines tall in the footage (longplay
+            // ~50:45), as 512 / depth gives and H / depth would halve (inferred from the footage).
+            float scale = camera.ScaleAt(actor.Position.X, actor.Position.Y, actor.Position.Z) * SpriteProjection / camera.ProjectionDistance;
             view.Sprite.Scale = new Vector2(scale, scale);
             // The room's picture starts at this layer's origin (the layer is the room picture's, scaled to its pixels).
             float distance = camera.DepthAt(actor.Position.X, actor.Position.Y, actor.Position.Z);
@@ -281,6 +283,9 @@ public partial class FieldActors : Node2D, IFieldActors
         order.Sort((a, b) => a.Scale.X.CompareTo(b.Scale.X));
         for (int i = 0; i < order.Count; i++) MoveChild(order[i], i);
     }
+
+    /// <summary>The projection distance field sprites are sized for (see <see cref="Frame"/>).</summary>
+    private const float SpriteProjection = 512f;
 
     private Wol.Games.Wild2.Field.ISpritePictures Pictures(SpriteSet set) =>
         ReferenceEquals(set, _banks!.Leader.Character) ? _banks.Leader : _banks.Room.Vram;

@@ -361,6 +361,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Overlay.RunTasks(World, Slot);
                 SkyFrame();
+                RainFrame();
+                PillarFrame();
                 foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) _room.EditClut(clut.Edit);
                 StartRequestedEvent();
                 FollowLeader();
@@ -487,10 +489,15 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             // default distance 512): the camp's angles stay in force into the Withered Ruins otherwise, whose footage
             // looks straight up the entrance at exactly these (FieldCameraRig's fit). Scripts set their own after. The ruins'
             // other rooms on the footage's route (fields 10, 11, 12, 16, 30, 31) match the footage from these angles too.
-            // The world map (field 0) is seen from pitch 384 and distance 384: the executable's camera set-up
-            // (0x80039B5C and 0x80039D3C, read as the user's allowed last resort) stores 0x180 for both when the world
-            // map runs, where a room takes the pitch from its header.
-            if (field == WorldField) { World.Camera.SetAngles(WorldCameraAngle, 0, WorldCameraAngle, 0); _camera.UseProjection(256, 168); }
+            // The world map (field 0) is seen from pitch 384: the executable's camera set-up (0x80039B5C and
+            // 0x80039D3C, read as the user's allowed last resort) stores 0x180 for the pitch and the distance when the
+            // world map runs, where a room takes the pitch from its header; the distance counts WorldDistanceScale.
+            if (field == WorldField)
+            {
+                World.Camera.SetAngles(WorldCameraAngle, 0, WorldCameraAngle, 0);
+                _camera.UseProjection(256, 168, WorldDistanceScale,
+                    WorldCameraAngle * WorldDistanceScale + SkyReach * (float)Math.Cos(WorldCameraAngle * Math.Tau / 4096));
+            }
             else { World.Camera.SetAngles(512, 0, FieldCamera.DefaultDistanceRequest, 0); _camera.UseProjection(512, 120); }
             Movement.Stop();
             EnterEncounterRoom();
@@ -535,11 +542,19 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// <summary>The world map's field, and the pitch and distance its camera starts from.</summary>
     public const int WorldField = 0, WorldCameraAngle = 384;
 
+    /// <summary>
+    /// What the world map camera's distances count for: the map's world scale 4.0 where a room's is 3.0 (0x80039B14 with
+    /// 0x4000 against 0x3000), 3/4. The rig's rooms were fitted to footage with their distances as is; rendering the
+    /// map's first frame under pitches 128–448 and distances 128–448 against the footage (longplay ~50:45, Brad by the
+    /// two posts) ranks distances 272–288 first, 384 · 3 / 4 = 288. The camera sees as deep as the point 768 units ahead
+    /// its sky is hung from (SkyFrame): the footage's terrain ends at the sky.
+    /// </summary>
+    public const float WorldDistanceScale = 0.75f;
+
     /// <summary>The room follows the leader (the world map's terrain, <see cref="IFieldRoom.Follow"/>).</summary>
     private void FollowLeader() => _room.Follow(World.Leader.Position.X >> 8, World.Leader.Position.Z >> 8, flag => World.Flags[flag] != 0);
 
     public void SetTileAnimation(in TileAnimation animation) => _room.SetTileAnimation(animation);
-    public void UseMarker(in FieldMarker marker) => _room.UseMarker(marker);
     public void EditClut(in ClutEdit edit) => _room.EditClut(edit);
     public int GroundHeight(int x, int y, int z, int mode) => _room.GroundHeight(x, y, z, mode);
 

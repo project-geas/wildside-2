@@ -51,13 +51,13 @@ public readonly record struct EventRecord(int Index, short Model, ushort Flags, 
 {
     /// <summary>
     /// For a world map place (slot 0), the event slot it leads to (the entry word's high byte), else -1. Its
-    /// <see cref="Value"/> is then the flag that marks the place found: T'Bok's 525, which its entry tests; places that
-    /// hold none (the forest Brad leaves) are always shown.
+    /// <see cref="Value"/> is the flag that lets a search reveal it (T'Bok's 525, which the signpost sets when read),
+    /// its <see cref="StateFlag"/> the flag that marks it found (T'Bok's 1025).
     /// </summary>
     public bool IsPlace => Place >= 0;
 
-    /// <summary>Whether this world map place is found: it holds no found flag, or that flag is set.</summary>
-    public bool Found(Func<int, bool> flag) => Value < 0 || flag(Value);
+    /// <summary>The kind bit of a world map place hidden until found (see <see cref="ModelShown"/>).</summary>
+    public const byte HiddenPlace = 0x10;
 
     /// <summary>
     /// The room model (STGMAP section 17, <c>RoomModels</c>) an object record shows at its markers, or -1 for none:
@@ -68,9 +68,10 @@ public readonly record struct EventRecord(int Index, short Model, ushort Flags, 
     public int ModelShown(Func<int, bool> flag)
     {
         if ((Kind & 0x80) == 0 || HideFlag >= 0 && flag(HideFlag)) return -1;
-        // A world map place not found yet shows nothing (inferred from the footage: T'Bok's houses appear only once
-        // Brad searches beside them, longplay ~52:55).
-        if (IsPlace && !Found(flag)) return -1;
+        // A world map place with kind bit 0x10 shows its model only once its +0x00 flag is set: T'Bok (1025) and the
+        // other hidden places (record 5: 1024) set it in their search branch, and the footage's houses appear only once
+        // Brad's search reveals them (longplay ~52:55). Inferred from the data and the footage.
+        if (IsPlace && (Kind & HiddenPlace) != 0) return StateFlag < 0 || flag(StateFlag) ? Model : -1;
         return StateFlag >= 0 && flag(StateFlag) ? AltModel : Model;
     }
 

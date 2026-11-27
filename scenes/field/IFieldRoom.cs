@@ -34,8 +34,6 @@ public interface IFieldRoom
     /// <summary>Opcode 0x21: a background tile animation runs or stands still.</summary>
     void SetTileAnimation(in TileAnimation animation);
 
-    /// <summary>Opcode 0x20: the room's marker table (resource 203) used as <paramref name="marker"/> says.</summary>
-    void UseMarker(in FieldMarker marker);
 
     /// <summary>A colour-table edit (<see cref="IFieldStage.EditClut"/>), applied before the next frame is drawn.</summary>
     void EditClut(in ClutEdit edit);
