@@ -56,7 +56,17 @@ public enum LeaderSound : byte
 /// The input is a script's (the leader's step list), not the player's: the executable clears the pad while an event runs,
 /// so the "oops" state lets go, and a scripted walk into an edge stops there without the state (see the remarks).
 /// </param>
-public readonly record struct LeaderRules(bool DashJumps, bool EdgesHold, bool Quiet, bool Scripted = false);
+/// <param name="Terrain">
+/// The world map's walking (inferred; the map module's movement was not read): the leader follows the terrain's ground
+/// wherever the probe ahead finds it within <see cref="TerrainReach"/> and stops where it does not; it never leaps,
+/// falls or teeters. The field's edge rules mistake the terrain's slopes for drops (Brad, walking off the forest's
+/// exit, fell through the ground).
+/// </param>
+public readonly record struct LeaderRules(bool DashJumps, bool EdgesHold, bool Quiet, bool Scripted = false, bool Terrain = false)
+{
+    /// <summary>How far up or down the next step's ground may lie on the world map (inferred).</summary>
+    public const int TerrainReach = 32;
+}
 
 /// <summary>
 /// The leader's words of the field-state block (G+0x818) that the movement owns and the event code reads or sets: the
@@ -309,6 +319,7 @@ public sealed class LeaderMovement
             if (Dashing && padDirection < 0) padDirection = -2;
         }
         int wx = x >> 8, wy = y >> 8, wz = z >> 8;
+        if (rules.Terrain) return TerrainStep(ref x, ref y, ref z, padDirection, yaw, room, obstacle);
         // A leader with nothing under it within the level drops straight down (see the remarks).
         if (room?.Ground(wx, wy, wz, RoomCollision.MoveReach, out ushort under) is int floor && floor > wy + Level)
         {
@@ -411,6 +422,24 @@ public sealed class LeaderMovement
     }
 
     /// <summary>One frame in the air (see the remarks).</summary>
+    /// <summary>One step on the world map's terrain (<see cref="LeaderRules.Terrain"/>).</summary>
+    private bool TerrainStep(ref int x, ref int y, ref int z, int padDirection, int yaw, RoomCollision? room, Func<int, int, bool>? obstacle)
+    {
+        if (padDirection == -1) { Speed = 0; Dashing = false; return false; }
+        int target = padDirection == -2 ? Facing : FieldDirection(padDirection, yaw);
+        Speed = Dashing ? Math.Min(DashSpeed, Math.Max(Speed, DashStart) + DashAcceleration) : WalkSpeed;
+        int turn = ((target - Facing + 8) & 15) - 8;
+        int travel = (Facing + turn / 2) & 15;
+        Facing = target;
+        if (room == null) return false;
+        int wx = x >> 8, wy = y >> 8, wz = z >> 8;
+        var (px, pz) = Probe(wx, wz, travel << 8, Math.Max(1, Speed >> 8), 1);
+        if (obstacle?.Invoke(px, pz) == true || room.Ground(px, wy, pz, LeaderRules.TerrainReach) is not int ground) { Blocked = LeaderBlock.Wall; return false; }
+        x = px << 8; z = pz << 8; y = ground << 8;
+        Blocked = LeaderBlock.None;
+        return true;
+    }
+
     private bool Leap(ref int x, ref int y, ref int z, RoomCollision? room, LeaderRules rules)
     {
         var state = State;

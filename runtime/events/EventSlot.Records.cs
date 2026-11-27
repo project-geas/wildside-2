@@ -47,8 +47,18 @@ public enum EventTrigger : byte
 /// (<see cref="FieldWorld.FlagIndex"/>).</para>
 /// </remarks>
 public readonly record struct EventRecord(int Index, short Model, ushort Flags, int Entry, ushort Area, byte Kind,
-    short StateFlag = -1, short HideFlag = -1, short AltModel = -1, short Value = -1)
+    short StateFlag = -1, short HideFlag = -1, short AltModel = -1, short Value = -1, int Place = -1)
 {
+    /// <summary>
+    /// For a world map place (slot 0), the event slot it leads to (the entry word's high byte), else -1. Its
+    /// <see cref="Value"/> is then the flag that marks the place found: T'Bok's 525, which its entry tests; places that
+    /// hold none (the forest Brad leaves) are always shown.
+    /// </summary>
+    public bool IsPlace => Place >= 0;
+
+    /// <summary>Whether this world map place is found: it holds no found flag, or that flag is set.</summary>
+    public bool Found(Func<int, bool> flag) => Value < 0 || flag(Value);
+
     /// <summary>
     /// The room model (STGMAP section 17, <c>RoomModels</c>) an object record shows at its markers, or -1 for none:
     /// <see cref="AltModel"/> once <see cref="StateFlag"/> is set, otherwise <see cref="Model"/>; nothing while
@@ -58,6 +68,9 @@ public readonly record struct EventRecord(int Index, short Model, ushort Flags, 
     public int ModelShown(Func<int, bool> flag)
     {
         if ((Kind & 0x80) == 0 || HideFlag >= 0 && flag(HideFlag)) return -1;
+        // A world map place not found yet shows nothing (inferred from the footage: T'Bok's houses appear only once
+        // Brad searches beside them, longplay ~52:55).
+        if (IsPlace && !Found(flag)) return -1;
         return StateFlag >= 0 && flag(StateFlag) ? AltModel : Model;
     }
 
@@ -116,12 +129,17 @@ public sealed partial class EventSlot
         {
             var record = bytes.Slice(table + index * EventRecord.Size, EventRecord.Size);
             int entry = BinaryPrimitives.ReadUInt16LittleEndian(record[0x0A..]);
+            // A world map place (slot 0's records 5 on) holds its entry in the low byte and the event slot it leads to
+            // in the high byte: T'Bok's record 6 holds 0x0206 (entry 6 enters slot 2), the forest's record 22 0x1816
+            // (entry 22 enters slot 24).
+            int place = -1;
+            if (entry != index && (entry & 0xFF) == index && entry >> 8 != 0) { place = entry >> 8; entry = index; }
             if (entry != index) break;
             records.Add(new EventRecord(index, BinaryPrimitives.ReadInt16LittleEndian(record[0x04..]),
                 BinaryPrimitives.ReadUInt16LittleEndian(record[0x08..]), entry,
                 BinaryPrimitives.ReadUInt16LittleEndian(record[0x0E..]), record[0x13], BinaryPrimitives.ReadInt16LittleEndian(record),
                 BinaryPrimitives.ReadInt16LittleEndian(record[0x02..]), BinaryPrimitives.ReadInt16LittleEndian(record[0x06..]),
-                BinaryPrimitives.ReadInt16LittleEndian(record[0x0C..])));
+                BinaryPrimitives.ReadInt16LittleEndian(record[0x0C..]), place));
         }
         return records.ToArray();
     }

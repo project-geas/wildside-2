@@ -116,7 +116,7 @@ public partial class FieldHost
     }
 
     /// <summary>The game flags the movement obeys (see <see cref="LeaderRules"/>).</summary>
-    private LeaderRules Rules => new(World.Flags[1015] != 0, World.Flags[971] != 0, World.Flags[982] != 0);
+    private LeaderRules Rules => new(World.Flags[1015] != 0, World.Flags[971] != 0, World.Flags[982] != 0, Terrain: OnWorldMap);
 
     /// <summary>One game frame of player control (see the remarks), after the tasks and the event service.</summary>
     private void ControlFrame()
@@ -150,6 +150,10 @@ public partial class FieldHost
                 && Math.Abs(ground - (leader.Position.Y >> 8)) <= RoomCollision.MoveReach)
                 leader.Position.Y = ground << 8;
             _inside.Clear();
+            // Control starts in or beside a place (leaving one, or the forest Brad walks out of): it fires only once the
+            // leader has walked out and in again.
+            _insidePlaces.Clear();
+            if (OnWorldMap) MarkPlacesInside();
             foreach (var (record, x, y, z) in Areas(EventTrigger.Touch)) if (InArea(x, y, z)) _inside.Add(record);
         }
         _hadControl = HasControl;
@@ -190,7 +194,8 @@ public partial class FieldHost
         if ((World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
         FallOutFrame();
         if (!HasControl || wasOops || Movement.Oops || Movement.InAir) return;
-        if (pad.Tool) UseTool();
+        if (pad.Tool) { if (OnWorldMap) Search(); else UseTool(); }
+        if (OnWorldMap) PlaceFrame();
         if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, FieldWorld.TalkFlag, actor, Slot.Records[talked]); return; }
         foreach (var (record, x, y, z) in Areas(EventTrigger.Touch))
         {

@@ -155,6 +155,8 @@ public partial class FieldHost
             if (ReferenceEquals(actor, World.Leader) || actor.Id >= Slot.Records.Length || actor.Word1E == 0) continue;
             var record = Slot.Records[actor.Id];
             if ((record.Kind & 0x80) == 0 || record.HideFlag >= 0 && World.Flags[record.HideFlag] != 0) continue;
+            // A world map place is walked into, not around (FieldHost.WorldMap.cs).
+            if (record.IsPlace) continue;
             int model = record.StateFlag >= 0 && World.Flags[record.StateFlag] != 0 ? record.AltModel : record.Model;
             if (model < 0) continue;
             var (halfX, halfZ, height) = ObjectBox(actor, record, body: true);

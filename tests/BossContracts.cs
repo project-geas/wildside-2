@@ -148,6 +148,8 @@ public partial class BossContracts : Node
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
             bool through = OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--through", StringComparison.Ordinal));
             long throughFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--through=", StringComparison.Ordinal)) is { } throughArg ? long.Parse(throughArg["--through=".Length..]) : 20000;
+            string[]? mapWalk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--map-walk=", StringComparison.Ordinal))?["--map-walk=".Length..].Split(',');
+            int mapWalkAt = 0, mapPressed = 0;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
@@ -305,6 +307,14 @@ public partial class BossContracts : Node
                         throughControl = host.HasControl; throughSlot = host.Slot?.Index ?? -1; throughField = scene.Room.Room?.Index ?? -1;
                         GD.Print($"BOSS_THROUGH: frame {host.Frames}: slot {throughSlot}, field {throughField}, {(throughControl ? "control" : "scripted")}");
                     }
+                    if (trace && host.Frames == throughFrom)
+                    {
+                        var c = scene.Room.Room?.Collision; var lp = host.World.Leader.Position;
+                        for (int dz = -48; dz <= 48; dz += 16)
+                            GD.Print("BOSS_GROUND " + dz + ": " + string.Join(" ", Enumerable.Range(-3, 7).Select(k => c?.Ground((lp.X >> 8) + 16 * k, lp.Y >> 8, (lp.Z >> 8) + dz, 64)?.ToString() ?? "-")));
+                        GD.Print("BOSS_SOLIDS: " + string.Join(" ", c?.Solids.Select(b => $"({b.X},{b.Z} {b.Base}..{b.Top})") ?? []));
+                    }
+                    if (trace && host.Frames - throughFrom < 900 && ((host.Frames - throughFrom) % 20 == 0 || host.Frames is > 12870 and < 12910)) GD.Print($"BOSS_THROUGH_LEADER: frame {host.Frames} ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) control {host.HasControl} air {host.World.LeaderState.Air} speed {host.Movement.Speed} facing {host.Movement.Facing} ground {scene.Room.Room?.Collision?.Ground(host.World.Leader.Position.X >> 8, host.World.Leader.Position.Y >> 8, host.World.Leader.Position.Z >> 8, 64)?.ToString() ?? "none"} mesh {scene.Room.Room?.Mesh?.Vertices.Count}");
                     if (trace && (host.Frames - throughFrom) % 600 == 300) GD.Print($"BOSS_THROUGH_CAMERA: pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied} focus ({host.World.Camera.FocusApplied.X >> 8}, {host.World.Camera.FocusApplied.Y >> 8}, {host.World.Camera.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})"); GD.Print($"BOSS_THROUGH_TASKS: frame {host.Frames}: tasks {string.Join(" ", host.World.Overlay.Tasks)}; var[0] {host.World.Variables[0]}; control blockers {host.ControlBlockers}");
                     if (capture != null && (host.Frames - throughFrom) % 600 == 300)
                     {
@@ -321,6 +331,31 @@ public partial class BossContracts : Node
                         else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                         else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: name entry accepted"); }
                     }
+                    // --map-walk=x:z,S,...: with control, walk straight to each point (16 pad directions) or press
+                    // Square once (S), then go on to the next step.
+                    if (mapWalk != null && mapWalkAt < mapWalk.Length && host.HasControl)
+                    {
+                        string step = mapWalk[mapWalkAt];
+                        var at = host.World.Leader.Position;
+                        if (step == "S")
+                        {
+                            host.PadOverride = new FieldPad(-1, false, false, Tool: mapPressed++ < 4);
+                            if (mapPressed > 60) { mapWalkAt++; mapPressed = 0; GD.Print($"BOSS_MAP: searched at ({at.X >> 8}, {at.Z >> 8}), found {host.LastSearch?.ToString() ?? "-"}"); }
+                        }
+                        else
+                        {
+                            var goal = step.Split(':').Select(int.Parse).ToArray();
+                            int dx = goal[0] - (at.X >> 8), dz = goal[1] - (at.Z >> 8);
+                            if (dx * dx + dz * dz <= 16 * 16) { mapWalkAt++; host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: reached ({at.X >> 8}, {at.Y >> 8}, {at.Z >> 8}) at frame {host.Frames}"); }
+                            else
+                            {
+                                double angle = Math.Atan2(dx, dz) * 16 / Math.Tau;
+                                host.PadOverride = new FieldPad(((int)Math.Round(angle) + 16) & 15, false, false);
+                                if (host.Frames % 240 == 0) GD.Print($"BOSS_MAP: frame {host.Frames} at ({at.X >> 8}, {at.Y >> 8}, {at.Z >> 8}) to ({goal[0]}, {goal[1]}) blocked {host.Movement.Blocked}");
+                            }
+                        }
+                    }
+                    else if (mapWalk != null && !host.HasControl) host.PadOverride = FieldPad.None;
                     // CHARACTER SELECT runs on the engine's frames: while it shows, each step waits for one.
                     if (scene.Select.Visible) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     // The Save screen is left with Circle; CHARACTER SELECT takes --next=name (else its front card).
