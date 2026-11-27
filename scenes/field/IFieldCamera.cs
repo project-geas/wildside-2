@@ -24,6 +24,9 @@ public interface IFieldCamera
     /// </summary>
     Vector2? Project(int x, int y, int z);
 
+    /// <summary>The projection distance H (screen y = H · Y / Z + 120, x = H · X / Z + 160): 512 unless a script sets it.</summary>
+    float ProjectionDistance { get; }
+
     /// <summary>
     /// How many screen pixels one field unit spans at a field point (24.8 fixed point): the projection distance over the
     /// point's depth, 0 behind the camera. Field sprites are drawn at this scale (a sprite pixel is a field unit).

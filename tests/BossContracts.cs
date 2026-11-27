@@ -292,7 +292,7 @@ public partial class BossContracts : Node
                     GetTree().Quit(0);
                     return;
                 }
-                if (through && battles > 0 && throughFrom < 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
+                if (through && (battles > 0 || OS.GetCmdlineUserArgs().Contains("--through-now")) && throughFrom < 0 && (route == null || routeAt == route.Count && battles >= battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle || battles == 0))
                 {
                     // --through: past the boss, keep playing and report each slot and each grant of control.
                     throughFrom = host.Frames;
@@ -305,6 +305,7 @@ public partial class BossContracts : Node
                         throughControl = host.HasControl; throughSlot = host.Slot?.Index ?? -1; throughField = scene.Room.Room?.Index ?? -1;
                         GD.Print($"BOSS_THROUGH: frame {host.Frames}: slot {throughSlot}, field {throughField}, {(throughControl ? "control" : "scripted")}");
                     }
+                    if (trace && (host.Frames - throughFrom) % 600 == 300) GD.Print($"BOSS_THROUGH_TASKS: frame {host.Frames}: tasks {string.Join(" ", host.World.Overlay.Tasks)}; var[0] {host.World.Variables[0]}; control blockers {host.ControlBlockers}");
                     if (capture != null && (host.Frames - throughFrom) % 600 == 300)
                     {
                         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

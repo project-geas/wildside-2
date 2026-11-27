@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 
+using System.Collections.Generic;
+
 namespace Wol.Games.Wild2.Events;
 
 /// <summary>
@@ -66,6 +68,120 @@ public sealed partial class FieldOverlay
         Slot93Value = value;
         RecordWords[record, 2] = 0;
         if (value == 0) world.Variables[18] = 180;
+    }
+
+    /// <summary>
+    /// Slot 93's picture toggle(task), 1 site (+0x01377, as Lilka's ending opens), read from its routine (0x801470F4, the
+    /// user's allowed last resort): a running task stops; otherwise the first free task record starts it, and the
+    /// routine builds the slot's picture plane (<see cref="Slot93PictureShown"/>): a 2 × 2 plane of semi-transparent
+    /// textured quads (code 0x2E) over 320 × 256 units at depth 512, centred by (-160, -112), from the slot's four 7-byte
+    /// quad records (texture page, CLUT, corners). Drawing the plane is not built.
+    /// </summary>
+    public void ToggleSlot93Picture(int task, Slot93PictureQuad[] quads)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        if (StartTask(task) < 0) return;
+        Slot93Picture = quads;
+        Slot93PictureY = -112;
+        Slot93PictureShade = 0x8000;
+    }
+
+    /// <summary>Slot 93's picture plane as <see cref="ToggleSlot93Picture"/> built it, or null.</summary>
+    public Slot93PictureQuad[]? Slot93Picture;
+
+    /// <summary>One quad of slot 93's picture plane: its corners at depth 512 (GPU order), page and CLUT words.</summary>
+    public readonly record struct Slot93PictureQuad(EffectMeshCorner A, EffectMeshCorner B, EffectMeshCorner C, EffectMeshCorner D, ushort TexturePage, ushort Clut);
+
+    /// <summary>The ordering-table entry slot 93's picture is linked at (0x1000 bytes into the table: behind the field's actors).</summary>
+    public const int Slot93PictureEntry = 1024;
+
+    /// <summary>
+    /// Slot 93's task 1 handler (0x801473A0, read as the user's allowed last resort), which the picture toggle starts:
+    /// every frame it projects the plane's four quads (its nine vertices, each pushed back by the plane's depth offset
+    /// +0x14) through the GTE, shades them by +0x18 and moves them on screen by (+0x10 − var[17], +0x12 − var[18]),
+    /// then adds them to the frame (as <see cref="EffectMeshQuad"/>s at <see cref="Slot93PictureEntry"/>). It runs until
+    /// stopped.
+    /// </summary>
+    [FieldTaskHandler("slot93.picture_draw", 0xbee9ee7749f5cd9bul)]
+    internal bool Slot93PictureDrawHandler(FieldWorld world, int record)
+    {
+        if (Slot93Picture is not { } quads) return true;
+        byte shade = (byte)(Slot93PictureShade >> 8);
+        short offsetX = (short)(-160 - world.Variables[17]), offsetY = (short)(Slot93PictureY - world.Variables[18]);
+        foreach (var quad in quads)
+            Draws.Add(new EffectMeshQuad(quad.A, quad.B, quad.C, quad.D, [4096, 0, 0, 0, 4096, 0, 0, 0, 4096], [0, 0, 0],
+                offsetX, offsetY, new ScreenColor(shade, shade, shade), quad.TexturePage, quad.Clut, SemiTransparent: true, RawTexture: false,
+                OrderingEntry: Slot93PictureEntry));
+        return true;
+    }
+
+    /// <summary>The vertical offset of slot 93's picture plane (+0x12 of its state at 0x80149968; -112 as it is built).</summary>
+    public int Slot93PictureY = -112;
+
+    /// <summary>
+    /// Slot 93's task 2 handler (0x801477FC, read as the user's allowed last resort), which the toggle starts: each run
+    /// its record's counter (+0x04) counts up to 191, moving the picture plane by one unit and var[18] with it, down
+    /// when the toggle stored 0 (<see cref="Slot93Value"/>), up otherwise; at 191 the task ends and var[0] = 0, which
+    /// Lilka's ending waits on.
+    /// </summary>
+    [FieldTaskHandler("slot93.picture_pan", 0x0dc219e4cdbb08f1ul)]
+    internal bool Slot93PicturePanHandler(FieldWorld world, int record)
+    {
+        if (RecordWords[record, 2] >= 191) { Tasks[record] = 0; world.Variables[0] = 0; return false; }
+        RecordWords[record, 2]++;
+        int step = Slot93Value == 0 ? -1 : 1;
+        Slot93PictureY += step;
+        world.Variables[18] += step;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 93's task 4 handler (0x80147A50, read as the user's allowed last resort): once the field state's halfword
+    /// +0xD2 (<see cref="FieldWorld.FieldStateD2"/>) is below 5, var[0] = 0 (which the script waits on) and the task
+    /// ends; it also clears halfword +0x12 of the leader's record (G+0x810), whose meaning is not established and which
+    /// is not modelled.
+    /// </summary>
+    [FieldTaskHandler("slot93.wait_d2", 0x4a197181e8d04cd5ul)]
+    internal bool Slot93WaitD2Handler(FieldWorld world, int record)
+    {
+        if (world.FieldStateD2 >= 5) return true;
+        world.Variables[0] = 0;
+        Tasks[record] = 0;
+        return false;
+    }
+
+    /// <summary>Slot 93's picture shade (+0x18 of its state, 8.8 fixed point; 0x8000 as it is built).</summary>
+    public int Slot93PictureShade = 0x8000;
+
+    /// <summary>Slot 93's fade: the shade step per frame and its length in frames.</summary>
+    public int Slot93FadeStep, Slot93FadeFrames;
+
+    /// <summary>
+    /// Slot 93's fade(task, target, frames), 1 site (+0x01B27: 5, 64, 40, before Lilka's closing words), read from its
+    /// routine (0x8014765C, the user's allowed last resort): a running task stops; otherwise the first free record starts
+    /// it with its counter (+0x04) 0, the length stored and a step of (target × 256 − shade) / frames (truncated).
+    /// </summary>
+    public void FadeSlot93Picture(int task, int target, int frames)
+    {
+        if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
+        int record = StartTask(task);
+        if (record < 0) return;
+        Slot93FadeFrames = (short)frames;
+        Slot93FadeStep = (((short)target << 8) - Slot93PictureShade) / (short)frames;
+        RecordWords[record, 2] = 0;
+    }
+
+    /// <summary>
+    /// Slot 93's task 5 handler (0x80147704): past the fade's length the task ends and var[0] = 0 (the script waits on
+    /// it); otherwise the shade takes one step and the counter (+0x04) counts.
+    /// </summary>
+    [FieldTaskHandler("slot93.picture_fade", 0x9996fdda8a26190eul)]
+    internal bool Slot93PictureFadeHandler(FieldWorld world, int record)
+    {
+        if (RecordWords[record, 2] > Slot93FadeFrames) { Tasks[record] = 0; world.Variables[0] = 0; return false; }
+        Slot93PictureShade += Slot93FadeStep;
+        RecordWords[record, 2]++;
+        return true;
     }
 
     /// <summary>One of the ten 14-byte entries C0377 resets in mode 1.</summary>
