@@ -47,6 +47,25 @@ public partial class FieldRoomContracts : Node
                 for (int b = 0; b < room.MotionBanks.Count; b++) GD.Print($"WORLD_ROOM bank {b}: {(room.MotionBanks[b] is { } set ? $"{set.Sequences.Count} sequences" : "-")}");
                 foreach (var marker in room.Markers) GD.Print($"WORLD_ROOM marker {marker}");
                 GD.Print($"WORLD_ROOM encounters {room.Encounters}");
+                // --world-room=dir: each loaded slot's page (8-bit, 128 × 256 texels) through its colour row, as PNGs.
+                if (_arguments["world-room"] is var dir && dir != "1")
+                {
+                    var vram = room.Vram;
+                    foreach (var slot in room.VramSlots)
+                    {
+                        if (!slot.Loaded || slot.Width == 0) continue;
+                        ushort page = (ushort)((slot.X / 64) | (slot.Y / 256) << 4 | 0x80);
+                        ushort clut = (ushort)(slot.ColourRow << 6);
+                        var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
+                        for (int v = 0; v < 256; v++)
+                            for (int u = 0; u < 256; u++)
+                            {
+                                ushort t = vram.Texel(page, clut, u, v);
+                                image.SetPixel(u, v, new Color((t & 31) / 31f, (t >> 5 & 31) / 31f, (t >> 10 & 31) / 31f, t == 0 ? 0 : 1));
+                            }
+                        image.SavePng(System.IO.Path.Combine(dir, $"page_{slot.X}_{slot.Y}.png"));
+                    }
+                }
                 GetTree().Quit(0);
             }
             else if (_arguments.TryGetValue("stage", out string? stage)) ViewStage(content, int.Parse(stage, CultureInfo.InvariantCulture));
