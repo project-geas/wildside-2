@@ -146,7 +146,7 @@ public partial class BossContracts : Node
             (int X, int Z)? walk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } w
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
-            bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false;
+            bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
             int? lastHit = null;
@@ -207,6 +207,31 @@ public partial class BossContracts : Node
                             else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
                         }
                         else if (shown.AwaitingResult) shown.Confirm();
+                        // --motion-sheet: in the first battle, every motion part of the first member and the first enemy in
+                        // turn, three moments each, saved for identifying them against the footage (a reading aid).
+                        if (capture != null && battles == 0 && shown.AwaitingCommand && OS.GetCmdlineUserArgs().Contains("--motion-sheet") && !motionSheetDone)
+                        {
+                            motionSheetDone = true;
+                            foreach (var fighter in new[] { state.Party[0], state.Enemies[0] })
+                                for (int part = 1; part < 32; part++)
+                                {
+                                    var stream = content.Battle.Part(BattleUnit.Entry(fighter.Unit), part);
+                                    if (stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) continue;
+                                    int keys = BattleMotion.Decode(stream).Keys;
+                                    shown.PlayMotion(fighter, part, -1, holds: true);
+                                    for (int moment = 0; moment < 3; moment++)
+                                    {
+                                        for (int frame2 = 0; frame2 < (moment == 0 ? 3 : keys); frame2++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                        var picture = shown.GetViewport().GetTexture().GetImage();
+                                        picture.Convert(Image.Format.Rgba8);
+                                        System.IO.Directory.CreateDirectory(capture);
+                                        picture.SavePng(System.IO.Path.Combine(capture, $"motion_{fighter.Name}_p{part:00}_{moment}.png"));
+                                    }
+                                }
+                            shown.PlayMotion(state.Party[0], 1, -1);
+                            shown.PlayMotion(state.Enemies[0], 1, -1);
+                            GD.Print("BOSS_MOTION_SHEET: done");
+                        }
                         // --capture: each battle's opening, at its first command.
                         if (!openingCaptured && shown.AwaitingCommand)
                         {

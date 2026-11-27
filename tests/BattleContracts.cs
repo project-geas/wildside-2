@@ -81,6 +81,26 @@ public partial class BattleContracts : Node
                     GD.Print($"FORMATION {formation.Number}: unit {unitId} {unit.Name} ×{count} stats {string.Join(",", unit.Stats)} elements {unit.Elements}");
                 }
             }
+            // --part-dump=dir: Ashley's, Lilka's and the Kobold's motion parts at their middle key (a reading aid).
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--part-dump=", StringComparison.Ordinal)) is { } partDump)
+                foreach (int u in new[] { 0, 2, 18 })
+                {
+                    var unit = BattleUnit.Decode(archive, u);
+                    for (int part = 1; part < BattleUnit.ModelPart; part++)
+                    {
+                        var stream = archive.Part(BattleUnit.Entry(u), part);
+                        if (stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) continue;
+                        var motion = BattleMotion.Decode(stream);
+                        foreach (int key in new[] { 0, motion.Keys / 2, motion.Keys - 1 })
+                        {
+                            var vs = new System.Collections.Generic.List<Wol.Games.Wild2.Field.RoomVertex>();
+                            var ps = new System.Collections.Generic.List<Wol.Games.Wild2.Field.RoomPrimitive>();
+                            motion.Pose(unit, 0, 0, 0, 0, vs, ps, 1, key);
+                            System.IO.File.WriteAllLines(System.IO.Path.Combine(partDump["--part-dump=".Length..], $"u{u}_p{part}_k{key}of{motion.Keys}.txt"),
+                                ps.Select(pr => string.Join(" ", pr.Indices.Select(i => $"{vs[i].X},{vs[i].Y},{vs[i].Z}"))));
+                        }
+                    }
+                }
             if (OS.GetCmdlineUserArgs().Contains("--setup-nodes"))
                 foreach (int u in new[] { 0, 2, 18 })
                 {
@@ -264,10 +284,11 @@ public partial class BattleContracts : Node
 
     internal static void DumpUnits(RetailContent content, string spec)
     {
+        var archive = content.Battle;
         foreach (var id in spec.Split(',').Select(int.Parse))
         {
             var u = BattleUnit.Decode(content.Battle, id);
-            GD.Print($"UNIT {id} {u.Name} stats {string.Join(",", u.Stats)} hp {u.MaxHp} elements {u.Elements}");
+            GD.Print($"UNIT {id} {u.Name} +0x88 {Convert.ToHexString(archive.Part(BattleUnit.Entry(id), BattleUnit.RecordPart).Slice(0x88, 16))} stats {string.Join(",", u.Stats)} hp {u.MaxHp} elements {u.Elements}");
         }
     }
 

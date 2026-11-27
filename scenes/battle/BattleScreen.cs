@@ -143,7 +143,10 @@ public partial class BattleScreen : Control
         {
             var unit = BattleUnit.Decode(content.Battle, fighter.Unit).OwnArtOnly().InSlot(slot++);
             foreach (var (ux, uy, width, height, pixels) in unit.Uploads) vram.Upload(ux, uy, width, height, pixels);
-            _units.Add((fighter, unit, BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(fighter.Unit), MotionPart)), x, z, yaw));
+            var stance = BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(fighter.Unit), MotionPart));
+            _units.Add((fighter, unit, stance, x, z, yaw));
+            _stance.Add(stance);
+            _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
         }
         for (int i = 0; i < state.Party.Count; i++) Add(state.Party[i], PartyPlace.X + EnemySpacing * i, PartyPlace.Z, PartyYaw);
         for (int i = 0; i < state.Enemies.Count; i++) Add(state.Enemies[i], EnemyPlace.X + EnemySpacing * i, EnemyPlace.Z, EnemyYaw);
@@ -363,9 +366,11 @@ public partial class BattleScreen : Control
                 case BattleEventKind.Attack:
                     Overlay.ShowMessage(null);
                     if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
+                    Act(happened.Actor, happened.Target!);
                     break;
                 case BattleEventKind.Missed:
                     Overlay.ShowMessage(null);
+                    PlayMotion(happened.Actor, ActMotion, 1);
                     break;
                 case BattleEventKind.Defend:
                     Overlay.ShowMessage(_text.Format(BattleText.Defend));
@@ -373,6 +378,8 @@ public partial class BattleScreen : Control
                 case BattleEventKind.Spell:
                     Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
                     if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck);
+                    if (happened.Target!.Side == happened.Actor.Side) PlayMotion(happened.Actor, ActMotion, 1);
+                    else Act(happened.Actor, happened.Target!);
                     break;
                 case BattleEventKind.Item:
                     Overlay.ShowMessage([new BattleTextRun(new string((_content.ItemNames[happened.Item] ?? "").Where(c => c >= ' ').ToArray()), 0)]);
@@ -385,6 +392,7 @@ public partial class BattleScreen : Control
                     Overlay.ShowMessage(_text.Format(State.Party.Count(member => member.Alive) > 1 ? BattleText.PartyRanAway : BattleText.RanAway, happened.Actor.Name));
                     break;
                 case BattleEventKind.Defeated:
+                    if (happened.Actor.Side == BattleSide.Party) PlayMotion(happened.Actor, FallMotion, 1, holds: true);
                     _eventTime = EventSeconds / 2;
                     Pose();
                     break;
@@ -459,9 +467,63 @@ public partial class BattleScreen : Control
     {
         var vertices = new List<RoomVertex>(_stage.Vertices);
         var primitives = new List<RoomPrimitive>(_stage.Primitives);
-        foreach (var (fighter, unit, motion, x, z, yaw) in _units)
-            if (fighter.Side == BattleSide.Party || fighter.Alive)
-                motion.Pose(unit, x, 0, z, yaw, vertices, primitives, BattleMotion.BattleScale, _key % motion.Keys);
+        for (int i = 0; i < _units.Count; i++)
+        {
+            var (fighter, unit, _, x, z, yaw) = _units[i];
+            if (fighter.Side != BattleSide.Party && !fighter.Alive) continue;
+            var playing = _playing[i];
+            int key = _key - playing.Start;
+            int at = playing.Loops < 0 ? key % playing.Motion.Keys : key >= playing.Motion.Keys * playing.Loops ? playing.Motion.Keys - 1 : key % playing.Motion.Keys;
+            // A finished motion returns to the stance (part 1, looping), as a turn's end does (0x800B1FB0), unless it is a
+            // fall, which holds its last key.
+            if (playing.Loops >= 0 && key >= playing.Motion.Keys * playing.Loops && !playing.Holds)
+            {
+                _playing[i] = playing = playing with { Motion = _stance[i], Start = _key, Loops = -1, Part = MotionPart };
+                at = 0;
+            }
+            playing.Motion.Pose(unit, x, 0, z, yaw, vertices, primitives, BattleMotion.BattleScale, at);
+        }
         _view.Redraw(vertices, primitives);
+    }
+
+    /// <summary>
+    /// The motion parts a turn plays. <see cref="ActMotion"/>: the act, the default the executable gives a unit's act
+    /// motion (0x800C98C0 with 0x8009E124: part 18 unless a special action, id 330 or more, names another); here it is
+    /// also a spell's (inferred: a spell's own motion comes from its effect script, not decoded). <see cref="HitMotion"/>:
+    /// a struck fighter's (inferred: act kind 9, 0x800B7E54, plays it once, and the motion starter falls back to it).
+    /// <see cref="FallMotion"/>: a fallen member's, held (the turn's end, 0x800B1FB0, plays it once on status bit 1).
+    /// </summary>
+    public const int ActMotion = 18, HitMotion = 22, FallMotion = 23;
+
+    /// <summary>An act on <paramref name="target"/>: the actor's act motion, and the target's hit motion while it stands.</summary>
+    private void Act(Combatant actor, Combatant target)
+    {
+        PlayMotion(actor, ActMotion, 1);
+        if (target.Alive) PlayMotion(target, HitMotion, 1);
+    }
+
+    /// <summary>A unit's motion now: its part, the key it started at, and how many times it plays (-1: for ever).</summary>
+    private readonly record struct UnitMotion(BattleMotion Motion, int Start, int Loops, int Part, bool Holds = false);
+
+    private readonly List<UnitMotion> _playing = new();
+    private readonly List<BattleMotion> _stance = new();
+
+    /// <summary>The motion part <paramref name="fighter"/> plays now.</summary>
+    public int MotionOf(Combatant fighter) => _playing[_units.FindIndex(u => ReferenceEquals(u.Fighter, fighter))].Part;
+
+    /// <summary>
+    /// Starts motion part <paramref name="part"/> on <paramref name="fighter"/>, <paramref name="loops"/> times (-1: for
+    /// ever); a part the unit lacks plays part 22 instead, as the executable's motion starter does (0x800B147C: a part
+    /// shorter than 5 bytes is replaced by 22). With <paramref name="holds"/> the last key stays when it ends (a fall).
+    /// </summary>
+    public void PlayMotion(Combatant fighter, int part, int loops, bool holds = false)
+    {
+        int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, fighter));
+        if (i < 0) return;
+        int entry = BattleUnit.Entry(fighter.Unit);
+        var stream = _content.Battle.Part(entry, part);
+        if (stream.Length < 5 || stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) { part = 22; stream = _content.Battle.Part(entry, part); }
+        if (stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) return;
+        _playing[i] = new UnitMotion(BattleMotion.Decode(stream), _key, loops, part, holds);
     }
 }
