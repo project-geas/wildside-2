@@ -72,6 +72,60 @@ public partial class BattleContracts : Node
             Expect(kobold.Pieces.Count == 15 && pose.Nodes.Count(n => n.Piece >= 0) == 15 && pose.Nodes.Select(n => n.Piece).Where(p => p >= 0).Distinct().Count() == 15,
                 "the Kobold (unit 18) has 15 pieces, and its first motion shows each once");
             Expect(unparsed == 0, $"every motion decodes with its keys ({motions}, {unparsed} do not)");
+            if (OS.GetCmdlineUserArgs().Contains("--setup-nodes"))
+                foreach (int u in new[] { 0, 2, 18 })
+                {
+                    var motion = BattleMotion.Decode(archive.Part(BattleUnit.Entry(u), 1));
+                    foreach (var n in motion.Nodes) GD.Print($"NODE u{u} {n.Id} piece {n.Piece} parent {n.Parent} rot {n.Rotation} scale {n.Scale} move {n.Translation}");
+                }
+            // --poses=u,u: each motion part of those units: its keys and its pose's height at key 0 (a reading aid).
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--poses=", StringComparison.Ordinal)) is { } posesArg)
+                foreach (int u in posesArg["--poses=".Length..].Split(',').Select(int.Parse))
+                {
+                    var unit = BattleUnit.Decode(archive, u);
+                    for (int part = 1; part < BattleUnit.ModelPart; part++)
+                    {
+                        var stream = archive.Part(BattleUnit.Entry(u), part);
+                        if (stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) continue;
+                        try
+                        {
+                            var motion = BattleMotion.Decode(stream);
+                            var vs = new System.Collections.Generic.List<Wol.Games.Wild2.Field.RoomVertex>();
+                            var ps = new System.Collections.Generic.List<Wol.Games.Wild2.Field.RoomPrimitive>();
+                            motion.Pose(unit, 0, 0, 0, 0, vs, ps, 1, 0);
+                            GD.Print($"POSE unit {u} part {part}: {motion.Keys} keys, nodes {motion.Nodes.Count}, y {vs.Min(v => v.Y)}..{vs.Max(v => v.Y)} x {vs.Min(v => v.X)}..{vs.Max(v => v.X)}");
+                            if (part == 1)
+                            {
+                                // The setup's commands: node, op and size, for reading.
+                                int end = BitConverter.ToUInt16(stream[2..]) + 2, at = BattleMotion.HeaderSize;
+                                var ops = new System.Collections.Generic.List<string>();
+                                while (at < end)
+                                {
+                                    int op = stream[at + 1], fields = 0;
+                                    for (int bit = 0x20; bit <= 0x80; bit <<= 1) if ((op & bit) != 0) fields++;
+                                    int size = (op & 0x0F) == 1 ? (2 + 6 * fields + 3) & ~3 : 4;
+                                    ops.Add($"{stream[at]}:{op:X2}{(op is 0x48 or 0x43 ? ":" + stream[at + 2] : "")}");
+                                    at += size;
+                                }
+                                GD.Print($"POSE unit {u} setup: {string.Join(" ", ops)}");
+                            }
+                            if (part == 1 && OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--pose-dump=", StringComparison.Ordinal)) is { } poseDump)
+                            {
+                                vs.Clear(); ps.Clear();
+                                motion.Pose(unit, 0, 0, 0, 0, vs, ps, 1, 0);
+                                System.IO.File.WriteAllLines($"{poseDump["--pose-dump=".Length..]}_{u}.txt", ps.Select(pr => string.Join(" ", pr.Indices.Select(i => $"{vs[i].X},{vs[i].Y},{vs[i].Z}"))));
+                            }
+                            if (part == 1)
+                                for (int key = 0; key < motion.Keys; key += 3)
+                                {
+                                    vs.Clear(); ps.Clear();
+                                    motion.Pose(unit, 0, 0, 0, 0, vs, ps, 1, key);
+                                    GD.Print($"POSE unit {u} part 1 key {key}: y {vs.Min(v => v.Y)}..{vs.Max(v => v.Y)} x {vs.Min(v => v.X)}..{vs.Max(v => v.X)} z {vs.Min(v => v.Z)}..{vs.Max(v => v.Z)}");
+                                }
+                        }
+                        catch (Exception e) { GD.Print($"POSE unit {u} part {part}: {e.Message}"); }
+                    }
+                }
             // --dump-units=Name,Name: each unit of those names with its record's bytes (a reading aid; nothing is kept).
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--dump-units=", StringComparison.Ordinal)) is { } dump)
             {
