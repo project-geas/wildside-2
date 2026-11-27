@@ -72,21 +72,42 @@ public partial class FieldHost
     }
 
     /// <summary>
-    /// The world map's sky, drawn behind the terrain as backdrops (the executable's routine 0x80038500, read as the
-    /// user's allowed last resort). Its third argument picks the look: flag 456 set (the later world) animates each
-    /// cell's colour and makes its corners wobble (mode 2), flag 1101 a dark blue band with its own colour table (mode
-    /// 1), otherwise the cloud picture is drawn as it is (mode 0, the footage's blue sky with white clouds over Brad's
-    /// walk, longplay ~51:00). Mode 0 is built: textured quads of field 0's page 0x6F (x 960, 4-bit) through colour
-    /// table 0x7A80 (row 490; mode 1 shares both and scrolls the texture rows, mode 2 takes page 0x6C and table
-    /// 0x79C0), the corners at 128, 64 pixels a cell, texture rows 64 to 255 in three bands that end at the horizon, the
-    /// horizon being where a point 768 units ahead on the ground meets the screen, 12 lines down; the picture drifts
-    /// 0x40/256 pixels a frame and moves by half the camera's sideways turn.
+    /// The world map's sky, drawn behind the terrain as backdrops (the executable's routine 0x80038500 and the cell table
+    /// 0x80037AD8 builds, read as the user's allowed last resort). Its look is picked by flags: 456 set (the later world)
+    /// mode 2, else 1101 set mode 1, else mode 0 (the footage's blue sky with white clouds over Brad's walk, longplay
+    /// ~51:00). The sky is a lattice of 64-pixel cells in three bands that end at the horizon (where a point 768 units
+    /// ahead on the ground meets the screen, 12 lines down), textured from field 0's pages, drifting 0x40/256 pixels a
+    /// frame and moving by half the camera's sideways turn.
+    /// <list type="bullet">
+    /// <item>Mode 0: page 0x6F (x 960, 4-bit) through colour table 0x7A80 (row 490), texture rows 64–255, corners 128.</item>
+    /// <item>Mode 1: the same page and table, the texture rows scrolling a row a frame within 64–191, the corners blue
+    /// (0x10 over 0x15, 0x15 over 0x30, 0x30 over 0x80 from the top band down), the lattice's points wobbling.</item>
+    /// <item>Mode 2: page 0x6C (x 768) through 0x79C0 (row 487), each point wobbling and coloured by its cell, whose
+    /// colour steps 4 a frame toward a target and takes a new random one on reaching it (one channel always 0).</item>
+    /// </list>
+    /// A cell starts with amplitude 16 (the last row 0), a speed of 16–31 and a random angle; a point wobbles by
+    /// amplitude · (cos, sin) of its angle, which mode 2 advances by the speed each frame. The routine's rotation of the
+    /// lattice (angles at gp+0x94, zero on the map) leaves it in place. Not established: the routine's lattice spans 256
+    /// pixels from the drift's offset − 128, and how the original fills the rest of the screen was not found; here the
+    /// four columns repeat across it. The horizon's averaging over four frames is not modelled.
     /// </summary>
-    /// <remarks>Not built: modes 1 and 2, the averaging of the horizon over four frames, and the rotation the routine
-    /// gives the lattice through the GTE before drawing (here the four 64-pixel columns repeat across the screen).</remarks>
     private void SkyFrame()
     {
-        if (!OnWorldMap || World.Flags[SkyAnimatedFlag] != 0 || World.Flags[SkyNightFlag] != 0) return;
+        if (!OnWorldMap) return;
+        int mode = World.Flags[SkyAnimatedFlag] != 0 ? 2 : World.Flags[SkyNightFlag] != 0 ? 1 : 0;
+        if (_skyCells == null) SeedSky();
+        var cells = _skyCells!;
+        if (mode == 2)
+            for (int row = 0; row < SkyRows - 1; row++)
+                for (int column = 0; column < SkyRows - 1; column++)
+                {
+                    ref var cell = ref cells[row * SkyRows + column];
+                    cell.Angle = (cell.Angle + cell.Speed) & 4095;
+                    cell.Colour = (Toward(cell.Colour.R, cell.Target.R), Toward(cell.Colour.G, cell.Target.G), Toward(cell.Colour.B, cell.Target.B));
+                    if (cell.Colour == cell.Target) cell.Target = SkyColour();
+                    if (column == 0) cells[row * SkyRows + SkyRows - 1] = cell;
+                }
+        _skyScrollV = (_skyScrollV + 1) & 127;
         var leader = World.Leader.Position;
         int yaw = World.Camera.YawApplied;
         int dx = FieldOverlay.Sine(yaw) * SkyReach / 4096, dz = FieldOverlay.Cosine(yaw) * SkyReach / 4096;
@@ -97,29 +118,88 @@ public partial class FieldHost
         if (ahead is not { } horizonPoint) return;
         int horizon = (int)horizonPoint.Y + SkyHorizonDrop - TaskDrawLayer.PictureTop;
         int sideways = (int)horizonPoint.X;
-        _skyScroll = (_skyScroll + SkyDrift + (_skySideways is int last ? (sideways - last) << 7 : 0)) & 0xFFFF;
+        _skyScroll = (_skyScroll + (mode == 0 ? SkyDrift : 2 * SkyDrift) + (_skySideways is int last ? (sideways - last) << 7 : 0)) & 0xFFFF;
         _skySideways = sideways;
         int left = (_skyScroll >> 8) - 256;
+        (ushort page, ushort clut) = mode == 2 ? (SkyAnimatedPage, SkyAnimatedClut) : (SkyPage, SkyClut);
         for (int column = 0; left + 64 * column < 320; column++)
         {
-            int x = left + 64 * column;
-            byte u = (byte)(64 * (column & 3)), uRight = (byte)(u + 63);
+            int c = column & 3;
+            byte u = (byte)(64 * c), uRight = (byte)(u + 63);
             for (int band = 1; band < 4; band++)
             {
-                int top = horizon + 64 * band - 256;
-                byte v = (byte)(64 * band), vBottom = (byte)(band == 3 ? 255 : 64 * band + 63);
+                OverlayVertex Point(int pc, int pr, byte pu, byte pv, (int R, int G, int B) colour)
+                {
+                    int x = left + 64 * (column + pc - c), y = horizon + 64 * pr - 256;
+                    if (mode != 0)
+                    {
+                        var cell = cells[pr * SkyRows + pc];
+                        x += FieldOverlay.Cosine(cell.Angle) * cell.Amplitude >> 12;
+                        y += FieldOverlay.Sine(cell.Angle) * cell.Amplitude >> 12;
+                    }
+                    return new OverlayVertex((short)x, (short)y, pu, pv, (byte)colour.R, (byte)colour.G, (byte)colour.B);
+                }
+                (int, int, int) Corner(int pc, int pr) => mode switch
+                {
+                    2 => cells[pr * SkyRows + pc].Colour,
+                    1 => (0, 0, pr == band ? SkyBandTop[band - 1] : SkyBandBottom[band - 1]),
+                    _ => (128, 128, 128),
+                };
+                byte v, vBottom;
+                if (mode == 1) { v = (byte)(((64 * band + _skyScrollV) & 127) + 64); vBottom = (byte)(v + (band == 3 ? 63 : 64)); }
+                else { v = (byte)(64 * band); vBottom = (byte)(band == 3 ? 255 : 64 * band + 63); }
                 World.Overlay.Draws.Add(new ScreenTexturedBackdrop(
-                    new((short)x, (short)top, u, v, 128, 128, 128), new((short)(x + 64), (short)top, uRight, v, 128, 128, 128),
-                    new((short)x, (short)(top + 64), u, vBottom, 128, 128, 128), new((short)(x + 64), (short)(top + 64), uRight, vBottom, 128, 128, 128),
-                    SkyPage, SkyClut));
+                    Point(c, band, u, v, Corner(c, band)), Point(c + 1, band, uRight, v, Corner(c + 1, band)),
+                    Point(c, band + 1, u, vBottom, Corner(c, band + 1)), Point(c + 1, band + 1, uRight, vBottom, Corner(c + 1, band + 1)),
+                    page, clut));
             }
         }
     }
 
+    /// <summary>The sky's cell table as the map starts (0x80037AD8): see <see cref="SkyFrame"/>.</summary>
+    private void SeedSky()
+    {
+        var cells = new SkyCell[SkyRows * SkyRows];
+        for (int row = 0; row < SkyRows; row++)
+        {
+            for (int column = 0; column < SkyRows - 1; column++)
+            {
+                var cell = new SkyCell { Amplitude = row == SkyRows - 1 ? 0 : SkyAmplitude, Angle = World.NextRandom(4096), Speed = World.NextRandom(16) + 16 };
+                cell.Target = SkyColour();
+                cell.Colour = row == SkyRows - 1 ? (0, 0, 0) : SkyColour();
+                if (row == SkyRows - 1) cell.Target = (0, 0, 0);
+                cells[row * SkyRows + column] = cell;
+            }
+            cells[row * SkyRows + SkyRows - 1] = cells[row * SkyRows];
+        }
+        _skyCells = cells;
+    }
+
+    /// <summary>A random cell colour: each channel a multiple of 4 below 128, one of the three then 0.</summary>
+    private (int R, int G, int B) SkyColour()
+    {
+        int r = World.NextRandom(128) & 0xFC, b = World.NextRandom(128) & 0xFC, g = World.NextRandom(128) & 0xFC;
+        return World.NextRandom(3) switch { 0 => (0, g, b), 1 => (r, 0, b), _ => (r, g, 0) };
+    }
+
+    private static int Toward(int value, int target) => value < target ? value + 4 : value > target ? value - 4 : value;
+
+    private struct SkyCell
+    {
+        public int Amplitude, Speed, Angle;
+        public (int R, int G, int B) Colour, Target;
+    }
+
+    private const int SkyRows = 5, SkyAmplitude = 16;
+    private static readonly int[] SkyBandTop = [0x10, 0x15, 0x30], SkyBandBottom = [0x15, 0x30, 0x80];
+    private const ushort SkyAnimatedPage = 0x6C, SkyAnimatedClut = 0x79C0;
+    private SkyCell[]? _skyCells;
+    private int _skyScrollV;
     private const int SkyAnimatedFlag = 456, SkyNightFlag = 1101, SkyReach = 768, SkyHorizonDrop = 12, SkyDrift = 0x40;
     private const ushort SkyPage = 0x6F, SkyClut = 0x7A80;
     private int _skyScroll;
     private int? _skySideways;
+
     /// <summary>
     /// The world map's rain while flag 123 is set (the executable's 0x80042B20, called from the map's frame at
     /// 0x8003B4A0; read as the user's allowed last resort; footage: Brad's walk to T'Bok, longplay ~51:00). It keeps 96
