@@ -146,7 +146,7 @@ public partial class BossContracts : Node
             (int X, int Z)? walk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } w
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
-            bool captured = false, capturedFrame = false;
+            bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
             int? lastHit = null;
@@ -180,6 +180,7 @@ public partial class BossContracts : Node
                     shown.Finished += result => outcome = result;
                     var state = shown.State;
                     int rounds = 0, heals = 0, casts = 0;
+                    var member0Spells = state.Party.SelectMany(m => m.Spells).Select(spell => spell.Name).ToHashSet();
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
                         if (shown.AwaitingCommand)
@@ -205,6 +206,26 @@ public partial class BossContracts : Node
                             else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
                         }
                         else if (shown.AwaitingResult) shown.Confirm();
+                        // --capture: the spell window as it opens, and a spell's line and number as they show.
+                        if (capture != null && (shown.ChoosingSpell && !spellWindowCaptured || shown.Overlay.MessageText is { } line && member0Spells.Contains(line) && !spellCastCaptured))
+                        {
+                            bool window = shown.ChoosingSpell;
+                            if (window) spellWindowCaptured = true; else spellCastCaptured = true;
+                            for (int settle = 0; settle < (window ? 6 : 20); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            var picture = shown.GetViewport().GetTexture().GetImage();
+                            if (shown.GetViewport().UseHdr2D)
+                            {
+                                picture.Convert(Image.Format.Rgbaf);
+                                for (int y = 0; y < picture.GetHeight(); y++)
+                                    for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+                            }
+                            picture.Convert(Image.Format.Rgba8);
+                            System.IO.Directory.CreateDirectory(capture);
+                            string file = System.IO.Path.Combine(capture, window ? "battle_spell_window.png" : "battle_spell_cast.png");
+                            picture.SavePng(file);
+                            GD.Print($"BOSS_CAPTURE: {file}; target window {shown.Overlay.TargetName}; message {shown.Overlay.MessageText}");
+                            if (spellWindowCaptured && spellCastCaptured && OS.GetCmdlineUserArgs().Contains("--stop-after-capture")) { GetTree().Quit(0); return; }
+                        }
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
                     battles++;
