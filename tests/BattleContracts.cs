@@ -72,6 +72,15 @@ public partial class BattleContracts : Node
             Expect(kobold.Pieces.Count == 15 && pose.Nodes.Count(n => n.Piece >= 0) == 15 && pose.Nodes.Select(n => n.Piece).Where(p => p >= 0).Distinct().Count() == 15,
                 "the Kobold (unit 18) has 15 pieces, and its first motion shows each once");
             Expect(unparsed == 0, $"every motion decodes with its keys ({motions}, {unparsed} do not)");
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--formation=", StringComparison.Ordinal)) is { } formationArg)
+            {
+                var formation = content.Formations[int.Parse(formationArg["--formation=".Length..])];
+                foreach (var (unitId, count) in formation.Enemies)
+                {
+                    var unit = BattleUnit.Decode(archive, unitId);
+                    GD.Print($"FORMATION {formation.Number}: unit {unitId} {unit.Name} ×{count} stats {string.Join(",", unit.Stats)} elements {unit.Elements}");
+                }
+            }
             if (OS.GetCmdlineUserArgs().Contains("--setup-nodes"))
                 foreach (int u in new[] { 0, 2, 18 })
                 {
