@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -54,6 +54,10 @@ public partial class FieldMenu : Node2D
     public int MemberAt { get; private set; }
     public int SlotAt { get; private set; }
     public int WearAt { get; private set; }
+    public int SystemAt { get; private set; }
+
+    /// <summary>System's Load was chosen: the field shows the card's saved games over the menu.</summary>
+    public event Action? LoadChosen;
 
     /// <summary>The menu closed: the field goes on.</summary>
     public event Action? Closed;
@@ -78,7 +82,8 @@ public partial class FieldMenu : Node2D
         QueueRedraw();
     }
 
-    private void Close()
+    /// <summary>Closes the menu (also when a game is loaded from System).</summary>
+    public void Close()
     {
         At = Stage.Closed;
         Visible = false;
@@ -109,6 +114,7 @@ public partial class FieldMenu : Node2D
             case Stage.ItemMember or Stage.StatusMember or Stage.Status or Stage.EquipMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
             case Stage.EquipSlot: SlotAt = Wrap(SlotAt, step, FieldMenuText.Slots); break;
             case Stage.EquipItem: WearAt = Wrap(WearAt, step, _wearable.Count); break;
+            case Stage.System: SystemAt = Wrap(SystemAt, step, FieldMenuText.SystemItemCount); break;
         }
         QueueRedraw();
     }
@@ -124,6 +130,12 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.Commands when Command == FieldMenuText.StatusCommand:
                 ListMembers(); At = Stage.StatusMember;
+                break;
+            case Stage.Commands when Command == FieldMenuText.SystemCommand:
+                At = Stage.System;
+                break;
+            case Stage.System when SystemAt == FieldMenuText.LoadItem:
+                LoadChosen?.Invoke();
                 break;
             case Stage.Commands when Command == FieldMenuText.EquipCommand:
                 ListMembers(); At = Stage.EquipMember;
@@ -177,7 +189,7 @@ public partial class FieldMenu : Node2D
         At = At switch
         {
             Stage.ItemMember => Stage.Items,
-            Stage.Items or Stage.StatusMember or Stage.EquipMember => Stage.Commands,
+            Stage.Items or Stage.StatusMember or Stage.EquipMember or Stage.System => Stage.Commands,
             Stage.Status => Stage.StatusMember,
             Stage.EquipSlot => Stage.EquipMember,
             Stage.EquipItem => Stage.EquipSlot,
@@ -216,7 +228,7 @@ public partial class FieldMenu : Node2D
         {
             int top = CommandArea.Position.Y + 6 + LineStep * i;
             if (i == Command) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 1, CommandArea.Size.X - 8, LineStep), Box);
-            bool built = i is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand;
+            bool built = i is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand or FieldMenuText.SystemCommand;
             _art.Write(this, _text.CommandNames[i], CommandArea.Position.X + 8, top, built ? White : Grey);
         }
         switch (At)
@@ -227,6 +239,9 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.StatusMember or Stage.EquipMember:
                 DrawMembers();
+                break;
+            case Stage.System:
+                DrawList(ListArea, _text.SystemItems.Select((name, i) => (name, "", i == FieldMenuText.LoadItem)).ToList(), SystemAt);
                 break;
             case Stage.Status:
                 DrawStatus(_members[MemberAt]);

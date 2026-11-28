@@ -30,8 +30,9 @@ public partial class StartMenu : Node2D
 {
     public enum Item { Load, NewGame, MemoryCard, Settings }
 
-    /// <summary>The start menu on the title, or the Save screen.</summary>
-    public enum Form { Start, Save }
+    /// <summary>The start menu on the title, the Save screen, or the field's Load (System's Load: the card's saved
+    /// games straight away; the circle closes it).</summary>
+    public enum Form { Start, Save, Load }
 
     // Measured on retail footage, in screen pixels: windows (top, height), text tops and left edges, the item gap,
     // the question window, and the box behind a selected item reaching 5 pixels left and 7 right of its letters.
@@ -117,6 +118,7 @@ public partial class StartMenu : Node2D
         _status = "";
         ReadCard();
         Visible = true;
+        if (form == Form.Load) Begin(Stage.Checking);
         QueueRedraw();
     }
 
@@ -136,8 +138,9 @@ public partial class StartMenu : Node2D
             ReadCard();
             At = Stage.Blocks;
             Block = 0;
+            if (Shown == Form.Load && _blocks.All(game => game == null)) { Visible = false; Closed?.Invoke(); return; }
             if (Shown == Form.Start && _blocks.All(game => game == null)) At = Stage.Items;
-            else if (Shown == Form.Start) Block = Array.FindIndex(_blocks, game => game != null);
+            else if (Shown != Form.Save) Block = Array.FindIndex(_blocks, game => game != null);
             QueueRedraw();
         }
         else if (At == Stage.Working && _waited >= WorkingFrames) Finish();
@@ -192,6 +195,7 @@ public partial class StartMenu : Node2D
         {
             if (input.IsActionPressed("ps_left")) Block = (Block + _blocks.Length - 1) % _blocks.Length;
             else if (input.IsActionPressed("ps_right")) Block = (Block + 1) % _blocks.Length;
+            else if (input.IsActionPressed("ps_circle") && Shown == Form.Load) { Visible = false; Closed?.Invoke(); }
             else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _status = ""; }
             else if (input.IsActionPressed("ps_cross"))
             {
@@ -232,16 +236,20 @@ public partial class StartMenu : Node2D
         bool save = Shown == Form.Save;
         _art.Write(this, save ? _text.Save : _text.Load, TextLeft, NameTop, White);
 
-        (string Text, Item Item)[] items = save
-            ? [(_text.Save, Item.Load), (_text.MemoryCardManagement, Item.MemoryCard)]
-            : [(_text.Load, Item.Load), (_text.NewGame, Item.NewGame), (_text.MemoryCardManagement, Item.MemoryCard)];
+        (string Text, Item Item)[] items = Shown switch
+        {
+            Form.Save => [(_text.Save, Item.Load), (_text.MemoryCardManagement, Item.MemoryCard)],
+            // System's Load offers only the load.
+            Form.Load => [(_text.Load, Item.Load)],
+            _ => [(_text.Load, Item.Load), (_text.NewGame, Item.NewGame), (_text.MemoryCardManagement, Item.MemoryCard)],
+        };
         int x = TextLeft;
         foreach (var (text, item) in items)
         {
             WriteItem(text, x, ItemTop, Selected == item);
             x += _art.Measure(text) + ItemGap;
         }
-        if (!save) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
+        if (Shown == Form.Start) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
 
         bool card = At is Stage.Blocks or Stage.Working;
         _art.Write(this, _text.Slot1, TextLeft, Slot1Top, At == Stage.Checking ? Grey : White);
