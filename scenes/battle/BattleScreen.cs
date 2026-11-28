@@ -50,6 +50,24 @@ public partial class BattleScreen : Control
     /// the battle line at 0x8001E2E2 names it).</summary>
     public enum FightChoice { Items, Attack, Defend, Powers }
 
+    /// <summary>The picture as shown (the screen's texture over the whole host).</summary>
+    private TextureRect _shown = null!;
+
+    /// <summary>
+    /// System's ScreenLocation (G+0x998, G+0x99A: −8..8 each, in the 320 × 240 screen's pixels; the executable moves the
+    /// display by them, 0x8008093C): the picture is shifted by that much of the host's size.
+    /// </summary>
+    public Vector2I ScreenOffset
+    {
+        set
+        {
+            if (_shown == null) return;
+            var shift = new Vector2(value.X * Size.X / 320f, value.Y * Size.Y / 240f);
+            _shown.OffsetLeft = _shown.OffsetRight = shift.X;
+            _shown.OffsetTop = _shown.OffsetBottom = shift.Y;
+        }
+    }
+
     private SubViewport _screen = null!;
     private Control _hud = null!;
     private FieldRoomView _view = null!;
@@ -127,11 +145,12 @@ public partial class BattleScreen : Control
         // height, so a wider window sees more of the stage at the sides.
         _screen = new SubViewport { Size = new Vector2I(640, 480), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
-        AddChild(new TextureRect
+        _shown = new TextureRect
         {
             Texture = _screen.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, AnchorRight = 1, AnchorBottom = 1,
             StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear,
-        });
+        };
+        AddChild(_shown);
         // The windows keep the original 320 by 240 layout in a 4:3 area centred in the window.
         var frame = new AspectRatioContainer { Ratio = 4f / 3f, StretchMode = AspectRatioContainer.StretchModeEnum.Fit, AnchorRight = 1, AnchorBottom = 1 };
         AddChild(frame);

@@ -44,6 +44,9 @@ public sealed class FieldMenuText
     public string[] OptionWords { get; private init; } = [];
     public const uint OptionTable = 0x80018CE4;
     public const int OptionWordCount = 54;
+    /// <summary>ScreenLocation's place among the System items and its four help words (" - Adjust position",
+    /// " - Restore default", " - Save and quit", " - Cancel").</summary>
+    public const int ScreenLocationItem = 6, AdjustWord = 43;
 
     /// <summary>
     /// The System items that choose between two words (MENU.OVR 0x80189B00 …): the setting's place in

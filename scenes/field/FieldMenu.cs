@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -64,6 +64,8 @@ public partial class FieldMenu : Node2D
     public int SettingChoice { get; private set; }
     /// <summary>Auto's choice: 0 Auto Battle on, 1 off; then a member's style: 0 Attack, 1 Original powers.</summary>
     public int AutoChoice { get; private set; }
+    /// <summary>ScreenLocation's place as it was when its screen opened (Cancel puts it back).</summary>
+    private Vector2I _screenBefore;
     /// <summary>Form's choice (0 Change Places, 1 Change Party), the place under the cursor (0–5) and the place
     /// chosen first.</summary>
     public int FormChoice { get; private set; }
@@ -123,6 +125,23 @@ public partial class FieldMenu : Node2D
     public bool Press(InputEvent input)
     {
         if (At == Stage.Closed) return false;
+        // ScreenLocation (MENU.OVR 0x8018A588): the directions move the picture a pixel, kept to −8..8; the square
+        // restores the default (0, 0); the cross keeps it and the circle puts it back.
+        if (At == Stage.ScreenLocation)
+        {
+            var at = _world.ScreenLocation;
+            if (input.IsActionPressed("ps_left")) at.X--;
+            else if (input.IsActionPressed("ps_right")) at.X++;
+            else if (input.IsActionPressed("ps_up")) at.Y--;
+            else if (input.IsActionPressed("ps_down")) at.Y++;
+            else if (input.IsActionPressed("ps_square")) at = Vector2I.Zero;
+            else if (input.IsActionPressed("ps_cross")) { At = Stage.System; QueueRedraw(); return true; }
+            else if (input.IsActionPressed("ps_circle")) { _world.ScreenLocation = _screenBefore; At = Stage.System; QueueRedraw(); return true; }
+            else return false;
+            _world.ScreenLocation = at;
+            QueueRedraw();
+            return true;
+        }
         if (input.IsActionPressed("ps_up")) Move(-1);
         else if (input.IsActionPressed("ps_down")) Move(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
@@ -201,6 +220,9 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
                 At = Stage.System;
+                break;
+            case Stage.System when SystemAt == FieldMenuText.ScreenLocationItem:
+                _screenBefore = _world.ScreenLocation; At = Stage.ScreenLocation;
                 break;
             case Stage.System when FieldMenuText.Toggle(SystemAt) is not null:
                 SettingChoice = SettingShown(SystemAt); At = Stage.Setting;
@@ -339,6 +361,9 @@ public partial class FieldMenu : Node2D
                     At == Stage.Form ? FormChoice : -1);
                 break;
             }
+            case Stage.ScreenLocation:
+                DrawList(MemberArea, Enumerable.Range(FieldMenuText.AdjustWord, 4).Select(w => (_text.OptionWords[w], "", true)).ToList(), -1);
+                break;
             case Stage.Auto:
                 DrawList(ListArea, [(_text.SkillWords[FieldMenuText.AutoOn], "", true), (_text.SkillWords[FieldMenuText.AutoOff], "", true)], AutoChoice);
                 break;
@@ -356,7 +381,7 @@ public partial class FieldMenu : Node2D
             case Stage.System or Stage.Setting:
                 DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,
                     FieldMenuText.Toggle(i) is { } toggle ? _text.OptionWords[toggle.FirstWord + SettingShown(i)] : "",
-                    i == FieldMenuText.LoadItem || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
+                    i == FieldMenuText.LoadItem || i == FieldMenuText.ScreenLocationItem || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
                 if (At == Stage.Setting && FieldMenuText.Toggle(SystemAt) is { } chosen)
                     DrawList(MemberArea, [(_text.OptionWords[chosen.FirstWord], "", true), (_text.OptionWords[chosen.FirstWord + 1], "", true)], SettingChoice);
                 break;

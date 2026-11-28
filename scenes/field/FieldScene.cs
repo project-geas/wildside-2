@@ -286,8 +286,12 @@ public partial class FieldScene : Control
     /// <summary>System's Sound: Monaural folds the game's output to one channel (checked each frame, menus open or not).</summary>
     public override void _Process(double delta)
     {
-        if (Host.World is { } world && GetNodeOrNull<AudioSettings>("/root/AudioSettings") is { } audio)
-            audio.Monaural = world.Settings[FieldWorld.SoundSetting] != 0;
+        if (Host.World is not { } world) return;
+        if (GetNodeOrNull<AudioSettings>("/root/AudioSettings") is { } audio) audio.Monaural = world.Settings[FieldWorld.SoundSetting] != 0;
+        // System's ScreenLocation moves the picture, the field's and the battle's.
+        var offset = world.ScreenLocation;
+        Host.ScreenOffset = offset;
+        if (Battle != null) Battle.ScreenOffset = offset;
     }
 
     /// <summary>The item shop screen (<see cref="ShopScreen"/>).</summary>

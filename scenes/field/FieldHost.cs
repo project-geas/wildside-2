@@ -45,6 +45,24 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCommand>
 {
+    /// <summary>The picture as shown (the screen's texture over the whole host).</summary>
+    private TextureRect _shown = null!;
+
+    /// <summary>
+    /// System's ScreenLocation (G+0x998, G+0x99A: −8..8 each, in the 320 × 240 screen's pixels; the executable moves the
+    /// display by them, 0x8008093C): the picture is shifted by that much of the host's size.
+    /// </summary>
+    public Vector2I ScreenOffset
+    {
+        set
+        {
+            if (_shown == null) return;
+            var shift = new Vector2(value.X * Size.X / 320f, value.Y * Size.Y / 240f);
+            _shown.OffsetLeft = _shown.OffsetRight = shift.X;
+            _shown.OffsetTop = _shown.OffsetBottom = shift.Y;
+        }
+    }
+
     private SubViewport _screen = null!, _view = null!;
     private Node2D _field = null!, _actorLayer = null!, _world = null!, _hud = null!, _windows = null!;
     private ColorRect _backdrop = null!;
@@ -118,11 +136,12 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         // The picture is rendered at the output's resolution (Layout) and fills the host whatever its aspect ratio.
         _screen = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
-        AddChild(new TextureRect
+        _shown = new TextureRect
         {
             Texture = _screen.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, AnchorRight = 1, AnchorBottom = 1,
             StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear,
-        });
+        };
+        AddChild(_shown);
         _backdrop = new ColorRect { Color = Colors.Black };
         _screen.AddChild(_backdrop);
         // The 3D picture clears to transparent: the backdrops a slot links at the back of its ordering table (skies)
