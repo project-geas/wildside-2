@@ -57,18 +57,15 @@ public enum LeaderSound : byte
 /// so the "oops" state lets go, and a scripted walk into an edge stops there without the state (see the remarks).
 /// </param>
 /// <param name="Terrain">
-/// The world map's walking. Established from the executable's field control (0x8004D770, read as the user's allowed
+/// The world map's walking. Established from the executable's field control (0x8004CF9C, read as the user's allowed
 /// last resort): on the map the leader's height is the terrain's under it (0x80059558, probed from 32 units above) and
-/// the leaps a room's ground faces start (attribute bits 0x4200) are skipped, so the leader never jumps or falls.
-/// Not established: what stops the leader on the map. The room's thirteen-probe rule, run on the map's terrain faces
-/// (the executable's map collision is the loaded OUTMAP units, the faces drawn), stops Brad on ground the footage's Brad
-/// walks over; here the probe ahead must find ground within <see cref="TerrainReach"/> of the leader's height.
+/// the leaps a room's ground faces start (attribute bits 0x4200) are skipped, so the leader never jumps or falls. The
+/// step is the rooms' thirteen-probe rule (<see cref="LeaderMovement"/>) answered by the map's own ground query
+/// (0x80059558): it reaches <see cref="LeaderMovement.MapProbeReach"/> above each probe instead of 32, reads every face
+/// (no attribute 0x40 skip; <see cref="RoomCollision"/>'s map form), never reports a fall, and reports the probe ahead
+/// lower than the level as an edge with no further test.
 /// </param>
-public readonly record struct LeaderRules(bool DashJumps, bool EdgesHold, bool Quiet, bool Scripted = false, bool Terrain = false)
-{
-    /// <summary>How far up or down the next step's ground may lie on the world map (not established).</summary>
-    public const int TerrainReach = 32;
-}
+public readonly record struct LeaderRules(bool DashJumps, bool EdgesHold, bool Quiet, bool Scripted = false, bool Terrain = false);
 
 /// <summary>
 /// The leader's words of the field-state block (G+0x818) that the movement owns and the event code reads or sets: the
@@ -185,6 +182,8 @@ public sealed class LeaderMovement
     public const int DashAcceleration = 0x55;
     /// <summary>A probe within this many units of the leader's height (on a gentle face) is level ground.</summary>
     public const int Level = 8;
+    /// <summary>The map's ground query's reach for the step probes (0x80059558 with no reach given: 0x38).</summary>
+    public const int MapProbeReach = 56;
     /// <summary>The steepest walkable tilt: 512 4096ths of a turn (45°).</summary>
     public const int SteepTilt = 512;
     /// <summary>A scripted dash's length in game frames when nothing stops it first (an assumption: Length 4096 / 256).</summary>
@@ -321,9 +320,9 @@ public sealed class LeaderMovement
             if (Dashing && padDirection < 0) padDirection = -2;
         }
         int wx = x >> 8, wy = y >> 8, wz = z >> 8;
-        if (rules.Terrain) return TerrainStep(ref x, ref y, ref z, padDirection, yaw, room, obstacle);
+        bool mapRule = rules.Terrain;
         // A leader with nothing under it within the level drops straight down (see the remarks).
-        if (room?.Ground(wx, wy, wz, RoomCollision.MoveReach, out ushort under) is int floor && floor > wy + Level)
+        if (!mapRule && room?.Ground(wx, wy, wz, RoomCollision.MoveReach, out ushort under) is int floor && floor > wy + Level)
         {
             Stop();
             StartLeap(Facing, crouch: false, (under & FallOutFace) != 0 ? 1 : 0);
@@ -343,11 +342,12 @@ public sealed class LeaderMovement
         for (int i = 0; i < probes.Length; i++)
         {
             var (px, pz) = Probe(wx, wz, travel << 8, length, i);
-            int? ground = room.Ground(px, wy, pz, RoomCollision.MoveReach, out ushort attribute, out int tilt);
+            int? ground = room.Ground(px, wy, pz, mapRule ? MapProbeReach : RoomCollision.MoveReach, out ushort attribute, out int tilt);
+            if (mapRule) attribute = 0;
             if (obstacle?.Invoke(px, pz) == true) ground = null;
             probes[i] = new ProbeHit(px, pz, ground, attribute, tilt);
         }
-        var (kind, record) = Decide(probes, wy);
+        var (kind, record) = Decide(probes, wy, mapRule);
         switch (kind)
         {
             case StepKind.Ahead or StepKind.SlideLeft or StepKind.SlideRight:
@@ -424,24 +424,6 @@ public sealed class LeaderMovement
     }
 
     /// <summary>One frame in the air (see the remarks).</summary>
-    /// <summary>One step on the world map's terrain (<see cref="LeaderRules.Terrain"/>): onto the ground the probe ahead
-    /// finds within <see cref="LeaderRules.TerrainReach"/>, the leader standing on it; never a leap or a fall.</summary>
-    private bool TerrainStep(ref int x, ref int y, ref int z, int padDirection, int yaw, RoomCollision? room, Func<int, int, bool>? obstacle)
-    {
-        if (padDirection == -1) { Speed = 0; Dashing = false; return false; }
-        int target = padDirection == -2 ? Facing : FieldDirection(padDirection, yaw);
-        Speed = Dashing ? Math.Min(DashSpeed, Math.Max(Speed, DashStart) + DashAcceleration) : WalkSpeed;
-        int turn = ((target - Facing + 8) & 15) - 8;
-        int travel = (Facing + turn / 2) & 15;
-        Facing = target;
-        if (room == null) return false;
-        int wx = x >> 8, wy = y >> 8, wz = z >> 8;
-        var (px, pz) = Probe(wx, wz, travel << 8, Math.Max(1, Speed >> 8), 1);
-        if (obstacle?.Invoke(px, pz) == true || room.Ground(px, wy, pz, LeaderRules.TerrainReach) is not int ground) { Blocked = LeaderBlock.Wall; return false; }
-        x = px << 8; z = pz << 8; y = ground << 8;
-        Blocked = LeaderBlock.None;
-        return true;
-    }
 
     private bool Leap(ref int x, ref int y, ref int z, RoomCollision? room, LeaderRules rules)
     {
@@ -479,7 +461,7 @@ public sealed class LeaderMovement
     }
 
     /// <summary>The executable's decision over the probes (see the remarks): the kind of step and the probe that decided a fall.</summary>
-    private static (StepKind Kind, int Record) Decide(ProbeHit[] p, int y)
+    private static (StepKind Kind, int Record) Decide(ProbeHit[] p, int y, bool map)
     {
         int Class(ProbeHit hit)
         {
@@ -507,6 +489,8 @@ public sealed class LeaderMovement
             if (right && !left) return ((p[2].Attribute & FallFace) != 0 ? StepKind.Fall : StepKind.SlideRight, 2);
         }
         if (c1 != 2) return (StepKind.Blocked, 1);
+        // The map's query reports the probe ahead lower as an edge with no further test (0x8005AAD0).
+        if (map) return (StepKind.Edge, 1);
         if (p[5].Y is not int y5 || y5 < y + Level || p[4].Y == null || p[6].Y == null) return (StepKind.Blocked, 1);
         if ((p[1].Attribute & (FallOutFace | FallFace)) != 0) return (StepKind.Fall, 1);
         if ((p[10].Attribute & (FallOutFace | FallFace)) != 0) return (StepKind.Fall, 10);

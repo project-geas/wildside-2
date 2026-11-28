@@ -269,6 +269,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private void Begin(EventSlot slot)
     {
         Slot = slot;
+        World.SlotLoaded();
         Script = EventCompiler.Compile(slot);
         World.Overlay = new FieldOverlay();
         var image = slot.Image;
@@ -369,6 +370,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 TransitionFrame();
                 UpdateSolids();
                 ControlFrame();
+                GemFrame();
                 ToolFrame();
                 EncounterFrame();
                 // The "!" stays up once its battle has begun, until the battle takes the screen (footage 528.9 s).

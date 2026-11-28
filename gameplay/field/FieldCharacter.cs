@@ -155,6 +155,16 @@ public sealed class FieldCharacter
     public const int RestRows = 5, RestColumns = 20;
 
     /// <summary>
+    /// A gem's heal (the executable's 0x80065CBC, <see cref="FieldGem"/>): unless status bit 8 is set, <see cref="Hp"/>
+    /// gains <paramref name="percent"/> percent of <see cref="MaxHp"/> (at least one point), up to <see cref="MaxHp"/>.
+    /// </summary>
+    public void HealPercent(int percent)
+    {
+        if ((Status & 8) != 0) return;
+        Hp = Math.Min(MaxHp, Hp + Math.Max(1, MaxHp * percent / 100));
+    }
+
+    /// <summary>
     /// A rest (an inn, or the Health Official in the Withered Ruins, slot 23 +0x2AD9 and +0x390F, who heals the party
     /// with a screen flash): HP back to the maximum, status cleared, and the new rest level is
     /// <c>table[level * 20 + (random >> 4) % 20]</c>, kept at the old level when it would fall and

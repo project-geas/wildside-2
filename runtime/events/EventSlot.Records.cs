@@ -35,6 +35,8 @@ public enum EventTrigger : byte
 /// <param name="HideFlag">+0x02 (s16): a second flag, -1 for none (<see cref="ModelShown"/>).</param>
 /// <param name="AltModel">+0x06 (s16): the model an object shows once its <see cref="StateFlag"/> is set, -1 for none.</param>
 /// <param name="Value">+0x0C (s16): the record's value, -1 for none: a chest's item (<see cref="FieldWorld.StartEvent"/>).</param>
+/// <param name="Gem">+0x12 (u8): the low byte of the word the executable's record actors keep at +0x50; see
+/// <see cref="GemSize"/>.</param>
 /// <remarks>
 /// <para>+0x00, +0x02, +0x06 and +0x0C were read from slot 23's records against the room models and the footage. The
 /// eight chests (records 86–93, objects) hold +0x00 = 952..959, +0x04 = 0 and +0x06 = 1: the ruins' room model 0 is a
@@ -47,8 +49,15 @@ public enum EventTrigger : byte
 /// (<see cref="FieldWorld.FlagIndex"/>).</para>
 /// </remarks>
 public readonly record struct EventRecord(int Index, short Model, ushort Flags, int Entry, ushort Area, byte Kind,
-    short StateFlag = -1, short HideFlag = -1, short AltModel = -1, short Value = -1, int Place = -1)
+    short StateFlag = -1, short HideFlag = -1, short AltModel = -1, short Value = -1, int Place = -1, byte Gem = 0)
 {
+    /// <summary>
+    /// A gem's size, 1 to 3, or 0 for a record that is no gem: the low two bits of <see cref="Gem"/>, as the
+    /// executable's gem pickup (0x80065DB8) tests them. The gems are touch-area records of no kind with the size again as
+    /// their motion (slot 24's records 38–43 hold sizes 1, 2, 3, 1, 1, 1 and motions 1, 2, 3, 1, 1, 1).
+    /// </summary>
+    public int GemSize => Gem & 3;
+
     /// <summary>
     /// For a world map place (slot 0), the event slot it leads to (the entry word's high byte), else -1. Its
     /// <see cref="Value"/> is the flag that lets a search reveal it (T'Bok's 525, which the signpost sets when read),
@@ -140,7 +149,7 @@ public sealed partial class EventSlot
                 BinaryPrimitives.ReadUInt16LittleEndian(record[0x08..]), entry,
                 BinaryPrimitives.ReadUInt16LittleEndian(record[0x0E..]), record[0x13], BinaryPrimitives.ReadInt16LittleEndian(record),
                 BinaryPrimitives.ReadInt16LittleEndian(record[0x02..]), BinaryPrimitives.ReadInt16LittleEndian(record[0x06..]),
-                BinaryPrimitives.ReadInt16LittleEndian(record[0x0C..]), place));
+                BinaryPrimitives.ReadInt16LittleEndian(record[0x0C..]), place, record[0x12]));
         }
         return records.ToArray();
     }

@@ -32,6 +32,14 @@ public partial class BossContracts : Node
     /// and talk; P x:z: walk to a point; S: shoot a record; Z: stand for that many frames.
     /// </summary>
     /// <summary>
+    /// Brad's walk on the world map from the forest's exit to T'Bok (<c>--map-walk=brad-tbok</c>): the signpost searched
+    /// and read, west along the 40 terrace, down its slope to the 24 terrace, round the north of the hill (the map's
+    /// terraces are 24 units apart, which the map's step rule does not climb), south along its west side, T'Bok searched
+    /// for and entered from the north.
+    /// </summary>
+    private const string BradMapWalk = "10900:6800,11030:7020,S,11056:7070,T,11000:7120,10790:7120,10740:7115,10660:7065,10645:7040,10450:7040,10410:7080,10300:7135,10262:7170,10262:7590,10338:7625,S,10290:7560,10290:7585,T";
+
+    /// <summary>
     /// Ashley's way through the Withered Ruins (slot 23) from her first control in field 7 to Kalivos, as the footage
     /// goes: into field 12's pit (the fall that drops her beside the Musketeer in field 13, who gives her the knife), back
     /// round through fields 15 and 16 to throw at switch 103 (door 104), fields 17, 18, 19 (its narrow east ledge), 17's
@@ -185,7 +193,9 @@ public partial class BossContracts : Node
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
             bool through = OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--through", StringComparison.Ordinal));
             long throughFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--through=", StringComparison.Ordinal)) is { } throughArg ? long.Parse(throughArg["--through=".Length..]) : 20000;
-            string[]? mapWalk = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--map-walk=", StringComparison.Ordinal))?["--map-walk=".Length..].Split(',');
+            string? mapWalkSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--map-walk=", StringComparison.Ordinal))?["--map-walk=".Length..];
+            if (mapWalkSpec == "brad-tbok") mapWalkSpec = BradMapWalk;
+            string[]? mapWalk = mapWalkSpec?.Split(',');
             int mapWalkAt = 0, mapPressed = 0;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
@@ -504,7 +514,7 @@ public partial class BossContracts : Node
                     };
                     if (done)
                     {
-                        GD.Print($"BOSS_ROUTE: step {routeAt + 1} {kind}{record} done at frame {host.Frames} in field {scene.Room.Room?.Index}");
+                        GD.Print($"BOSS_ROUTE: step {routeAt + 1} {kind}{record} done at frame {host.Frames} in field {scene.Room.Room?.Index}; gems taken {string.Join(" ", host.World.GemsTaken.Select(w => w.ToString("X8")))} flags 1016 {host.World.Flags[1016]} 966 {host.World.Flags[966]}");
                         if (trace) GD.Print($"BOSS_OBJECTS: presses {string.Join(",", host.World.Overlay.Slot25Bytes)} flag69 {host.World.Flags[69]} flag30 {host.World.Flags[30]} flag963 {host.World.Flags[963]} var11 {host.World.Variables[11]}; {string.Join(" ", host.World.Actors.Where(a => a.Id > 0).Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) f{a.Flags:X}"))}; solids {string.Join(" ", scene.Room.Room?.Collision?.Solids.Select(b => $"({b.X},{b.Z} {b.Base}..{b.Top})") ?? [])}");
                         routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits; waitFrom = -1; stepField = -1; lining = false;
                         if (routeAt == route.Count) { battlesAtRouteEnd = battles; GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}"); }
@@ -604,7 +614,7 @@ public partial class BossContracts : Node
                         path = FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)to.X, (short)wanted, (short)to.Z, -1), -1, wanted);
                         GD.Print($"BOSS_PATH: {string.Join(" ", path.Select(p => $"({p.X},{p.Z})"))}");
                     }
-                    if (host.Frames % 120 == 0) GD.Print($"BOSS_WALK: frame {host.Frames} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) blocked {host.Movement.Blocked} oops {host.Movement.Oops}");
+                    if (host.Frames % 120 == 0) GD.Print($"BOSS_WALK: frame {host.Frames} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) blocked {host.Movement.Blocked} oops {host.Movement.Oops} gems {string.Join(" ", host.World.GemsTaken.Select(w => w.ToString("X")))} 1016 {host.World.Flags[1016]} 967 {host.World.Flags[967]} requests {string.Join(";", host.World.EventRequests)} blockers {host.ControlBlockers} fault {host.Fault}");
                     var aim = to;
                     if (path != null)
                     {

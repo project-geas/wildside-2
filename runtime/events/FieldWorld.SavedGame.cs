@@ -5,7 +5,7 @@ namespace Wol.Games.Wild2.Events;
 
 /// <summary>
 /// The part of the world a saved game keeps: what outlasts a room (the flags and variables, the money, the items, the
-/// character records, the parties, the names, the spell list, the scenarios' progress, the random state) and the play
+/// character records, the parties, the names, the spell list, the scenarios' progress, the random state, the taken gems) and the play
 /// time. What a room builds again when it loads (the actor table, the camera, the overlay's tasks, the tool block) is
 /// not kept.
 /// </summary>
@@ -41,6 +41,7 @@ public sealed partial class FieldWorld
         foreach (var name in Names) writer.Write(name);
         foreach (var name in CharacterNames) writer.Write(name);
         foreach (var mark in ScenarioProgress) { writer.Write(mark.First); writer.Write(mark.Second); }
+        foreach (uint gems in GemsTaken) writer.Write(gems);
     }
 
     /// <summary>Reads what <see cref="WriteSaved"/> wrote into this world.</summary>
@@ -68,6 +69,7 @@ public sealed partial class FieldWorld
         foreach (var name in Names) ReadExactly(reader, name);
         foreach (var name in CharacterNames) ReadExactly(reader, name);
         foreach (var mark in ScenarioProgress) { mark.First = reader.ReadUInt16(); mark.Second = reader.ReadUInt16(); }
+        for (int i = 0; i < GemsTaken.Length; i++) GemsTaken[i] = reader.ReadUInt32();
     }
 
     private static void ReadExactly(BinaryReader reader, byte[] into)

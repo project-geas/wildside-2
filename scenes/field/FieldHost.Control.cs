@@ -333,7 +333,9 @@ public partial class FieldHost
     {
         if (_room.Room is not { } room) yield break;
         foreach (var marker in room.Markers)
-            if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record].Trigger == trigger)
+            // A taken gem is no longer placed (its actor inactive), so it is no area either (FieldHost.Gems.cs).
+            if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record].Trigger == trigger
+                && (Slot.Records[marker.Record].GemSize == 0 || GemShown(marker)))
                 yield return (marker.Record, marker.X, marker.Y, marker.Z);
     }
 

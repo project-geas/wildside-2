@@ -58,7 +58,7 @@ public sealed class FieldRoom
     /// <summary>Section 16, the room's random encounters (resource 216); see <see cref="EncounterTable"/>.</summary>
     public EncounterTable Encounters { get; }
     /// <summary>The room's collision, from its mesh (<see cref="RoomCollision"/>); null when the room has no mesh.</summary>
-    public RoomCollision? Collision => _collision ??= Mesh is { } mesh ? new RoomCollision(mesh) : null;
+    public RoomCollision? Collision => _collision ??= Mesh is { } mesh ? new RoomCollision(mesh, everyFace: Header.Kind == FieldRoomHeader.WorldMapKind) : null;
 
     private RoomCollision? _collision;
     /// <summary>
@@ -188,8 +188,12 @@ public readonly record struct VramUpload(bool Loaded, int ColourRow, int X, int 
 /// </summary>
 public sealed class FieldRoomHeader
 {
-    /// <summary>+0x00: 0 in 994 rooms, otherwise 1, 2, 3, 9, 14, 15 or 2048; not established.</summary>
+    /// <summary>+0x00: 0 in 994 rooms, otherwise 1, 2, 3, 9, 14, 15 or 2048. The executable reads its low byte as the
+    /// room's kind: <see cref="WorldMapKind"/> for the world map (its own ground query and walking), 15 for a room whose
+    /// projection centre the variables 17 and 18 move; the other values are not established.</summary>
     public short Kind { get; }
+    /// <summary>The world map's <see cref="Kind"/>.</summary>
+    public const short WorldMapKind = 1;
     /// <summary>
     /// +0x08..+0x0C: a start point (x, y, z), zero in 1,051 rooms. For field 72 (T'Bok) it is exactly where the
     /// scripts enter it, (784, 0, 368); for the Withered Ruins entrance it is (280, -16, 120), beside the scripted (288, -16, 96).

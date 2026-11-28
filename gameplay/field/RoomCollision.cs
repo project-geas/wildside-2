@@ -46,14 +46,17 @@ public sealed class RoomCollision
         public ushort Attribute;
     }
 
-    public RoomCollision(RoomMesh mesh)
+    /// <param name="mesh">The room's mesh.</param>
+    /// <param name="everyFace">Keep the faces with attribute bit 0x40 too: the world map's ground query (0x80059558)
+    /// reads every face, the rooms' (0x80057B24) skips those.</param>
+    public RoomCollision(RoomMesh mesh, bool everyFace = false)
     {
         _columns = mesh.Columns; _rows = mesh.Rows;
         _cells = new List<Face>[_columns * _rows];
         for (int i = 0; i < _cells.Length; i++) _cells[i] = new List<Face>();
         foreach (var primitive in mesh.Primitives)
         {
-            if (!primitive.Collides || primitive.Cell >= _cells.Length) continue;
+            if ((!primitive.Collides && !everyFace) || primitive.Cell >= _cells.Length) continue;
             int[] order = primitive.Quad ? [0, 1, 3, 2] : [0, 1, 2];
             var corners = new (int X, int Y, int Z)[order.Length];
             for (int k = 0; k < order.Length; k++)

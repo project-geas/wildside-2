@@ -34,7 +34,8 @@ public partial class FieldHost
         if (_room.Room is not { } room || Slot == null) return;
         var sprites = new List<(int, int, int, int)>();
         foreach (var marker in room.Markers)
-            if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record] is { MarkerSprite: true } record)
+            if (marker.Record < Slot.Records.Length && Slot.Records[marker.Record] is { MarkerSprite: true } record
+                && (record.GemSize == 0 || GemShown(marker)))
                 sprites.Add((record.Model, marker.X, marker.Y - MarkerSpriteRise, marker.Z));
         _actors.PlaceMarkerSprites(sprites);
     }
