@@ -161,7 +161,7 @@ public partial class FieldRoomContracts : Node
         Expect(meshes == 1176, $"1176 rooms have a mesh, not {meshes}");
         Expect(unloaded <= 3, "every other room loads the pages it draws");
         var ruins = map.Room(7);
-        Expect(ruins.Header.Unknown12 == 2048 && ruins.Header.Unknown10 == 512 && ruins.Mesh!.Primitives.Count == 1246, "the Withered Ruins entrance header and mesh");
+        Expect(ruins.Header.North == 2048 && ruins.Header.Unknown10 == 512 && ruins.Mesh!.Primitives.Count == 1246, "the Withered Ruins entrance header and mesh");
         Expect(ruins.Markers.Count(m => m.Record is >= 60 and <= 63) == 4 && ruins.Markers.Count(m => m.Record == 112) == 6, "the ruins' markers: the four Musketeers and the six brazier flames");
         Expect(ruins.Collision!.Ground(288, -16, 96, RoomCollision.MoveReach) == -16 && ruins.Collision.Ground(20, 0, 100, RoomCollision.MoveReach) == null
             && ruins.Collision.Ground(288, 0, 200, RoomCollision.MoveReach) == -8, "the ruins' ground: the entrance corridor at -16, the dais at -8, none outside the walls");

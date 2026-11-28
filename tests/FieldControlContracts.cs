@@ -121,6 +121,15 @@ public partial class FieldControlContracts : Node
             await Save(host, "control_talk");
             AnswerWindows(host);
             Expect(host.HasControl, "control returns when the conversation has ended");
+            // The Compass: the entrance's north (header +0x12, 2048) at camera yaw 0 puts the needle on the screen's bottom
+            // edge, centred; the setting No hides it.
+            host.Frame();
+            Expect(host.Compass.Visible && host.Compass.Pivot == new Vector2(160 + host.World.ScreenLocation.X, 112 + 96 + host.World.ScreenLocation.Y),
+                $"the Compass shows north at the bottom edge ({host.Compass.Visible}, {host.Compass.Pivot}, yaw {host.World.Camera.YawApplied})");
+            host.World.Settings[FieldWorld.CompassSetting] = 1;
+            host.Frame();
+            Expect(!host.Compass.Visible, "Compass No hides the needle");
+            host.World.Settings[FieldWorld.CompassSetting] = 0;
 
             // Touch: walking down the entrance's corridor enters record 1's area; its program turns Ashley back.
             leader.Position.Set(288 << 8, -16 << 8, 96 << 8);

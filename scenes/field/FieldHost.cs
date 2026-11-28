@@ -98,6 +98,21 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public ControlGem Gem { get; private set; } = null!;
     /// <summary>The encounter sign over the leader.</summary>
     public EncounterSignView Sign { get; private set; } = null!;
+
+    /// <summary>The flag that leaves the room's north out of the Compass (0x8003BAA0), and the setting byte (G+0x9B2) that
+    /// hides it on the world map.</summary>
+    public const int CompassNorthlessFlag = 1023, MapCompassSetting = 0x22;
+
+    private void CompassFrame()
+    {
+        var header = _room.Room?.Header;
+        bool map = header?.Kind == Wol.Games.Wild2.Field.FieldRoomHeader.WorldMapKind;
+        bool shown = HasControl && World.Settings[FieldWorld.CompassSetting] == 0 && !(map && World.Settings[MapCompassSetting] == 1);
+        int north = World.Flags[CompassNorthlessFlag] != 0 ? 0 : header?.North ?? 0;
+        Compass.Frame(shown, north, World.Camera.YawApplied, World.ScreenLocation);
+    }
+    /// <summary>System's Compass (<see cref="CompassView"/>).</summary>
+    public CompassView Compass { get; private set; } = null!;
     /// <summary>The composed 640 by 480 screen.</summary>
     public SubViewport Screen => _screen;
     /// <summary>The windows' layer, in the original screen's 640 by 480 layout (the name entry screen goes here).</summary>
@@ -172,6 +187,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _hud.AddChild(_draws);
         Gem = new ControlGem();
         _hud.AddChild(Gem);
+        Compass = new CompassView();
+        _hud.AddChild(Compass);
         _fade = new ColorRect { Visible = false, Material = new CanvasItemMaterial() };
         _screen.AddChild(_fade);
         _capture = new TextureRect { Visible = false, TextureFilter = TextureFilterEnum.Nearest };
@@ -406,6 +423,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 // The "!" stays up once its battle has begun, until the battle takes the screen (footage 528.9 s).
                 Sign.Frame(Battle?.Random is { } encounter ? encounter.Sign : World.Encounters.Sign, _camera.Project(World.Leader.Position.X, World.Leader.Position.Y, World.Leader.Position.Z));
                 Gem.Frame(HasControl, Sign.Sign != EncounterSign.None);
+                CompassFrame();
                 ScreenFrame();
                 ShowObjects();
                 _actors.Frame(World, _camera);

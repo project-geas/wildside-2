@@ -754,6 +754,17 @@ public partial class BossContracts : Node
                         types.BlendRect(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.SystemPictures.Cut(1, type * 16, 192, 16, 16, 16 + type)), new Rect2I(0, 0, 16, 16), new Vector2I(type * 20, 20));
                     }
                     types.SavePng(System.IO.Path.Combine(capture, "cursor_types.png"));
+                    // The compass needle's corner of picture 2 (u 160..223, v 192..255) in palettes 16..31.
+                    var needles = Image.CreateEmpty(16 * 68, 64, false, Image.Format.Rgba8);
+                    needles.Fill(new Color(1, 0, 1));
+                    for (int palette = 16; palette < 32; palette++)
+                        needles.BlendRect(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.SystemPictures.Cut(2, 160, 192, 64, 64, palette)), new Rect2I(0, 0, 64, 64), new Vector2I((palette - 16) * 68, 0));
+                    needles.SavePng(System.IO.Path.Combine(capture, "needles.png"));
+                    var each = Image.CreateEmpty(5 * 52, 52, false, Image.Format.Rgba8);
+                    each.Fill(new Color(1, 0, 1));
+                    for (int picture = 0; picture < 5; picture++)
+                        each.BlendRect(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.SystemPictures.Cut(picture, 176, 208, 48, 48, 28)), new Rect2I(0, 0, 48, 48), new Vector2I(picture * 52, 0));
+                    each.SavePng(System.IO.Path.Combine(capture, "needle_each.png"));
                     GD.Print("BOSS_SKINS: dumped");
                 }
                 if (menuTour && !toured && host.HasControl && capture != null)
