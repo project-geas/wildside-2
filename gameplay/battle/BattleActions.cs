@@ -6,7 +6,9 @@ namespace Wol.Games.Wild2.Battle;
 
 /// <summary>One battle action's record: the formula that resolves it, its power and its elements (+0x0D, a bit set: Flame 4,
 /// Freeze 0x20, the plain Attack none; <see cref="BattleElements"/>).</summary>
-public readonly record struct BattleAction(int Id, int Formula, int Power, int Elements = 0);
+/// <paramref name="TargetClass"/>: record +0x12's low nibble, the side and number of targets an enemy's use picks (1 one
+/// fighter of the other side, 6 the user; 0x800D029C).
+public readonly record struct BattleAction(int Id, int Formula, int Power, int Elements = 0, int TargetClass = 1);
 
 /// <summary>
 /// The battle actions in the installed WILDARM2.EXE: records of <see cref="RecordSize"/> bytes at
@@ -44,7 +46,10 @@ public sealed class BattleActions
     public const int NormalAttackSkill = 0xE8, CriticalSkill = 0xE9, AdvancedGuardSkill = 0xD3;
 
     /// <summary>The action ability <paramref name="skill"/> performs (Critical: action 246, formula 30 at power 4).</summary>
-    public int SkillAction(int skill) => BitConverter.ToUInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill), 2));
+    public int SkillAction(int skill) => BitConverter.ToInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill), 2));
+
+    /// <summary>The second action ability <paramref name="skill"/> performs, -1 for none (the skill's second half-word).</summary>
+    public int SkillSecondAction(int skill) => BitConverter.ToInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill) + 2, 2));
 
     /// <summary>Ability <paramref name="skill"/>'s name.</summary>
     public string SkillName(int skill)
@@ -61,7 +66,7 @@ public sealed class BattleActions
         {
             if (id < 0) throw new ArgumentOutOfRangeException(nameof(id), $"There is no battle action {id}.");
             var record = GameExecutable.At(_executable, TableAddress + (uint)(id * RecordSize), RecordSize);
-            return new BattleAction(id, record[0x0B], record[0x0C], record[0x0D]);
+            return new BattleAction(id, record[0x0B], record[0x0C], record[0x0D], record[0x12] & 0xF);
         }
     }
 }

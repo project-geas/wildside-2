@@ -416,6 +416,24 @@ public partial class BattleScreen : Control
                     Overlay.ShowMessage(null);
                     PlayMotion(happened.Actor, ActMotion, 1);
                     break;
+                case BattleEventKind.Ability:
+                {
+                    Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
+                    var result = (BattleAbilityResult)happened.Item;
+                    if (result == BattleAbilityResult.Joined && _units.FindIndex(u => u.Fighter.Unit == happened.Target!.Unit) is var kin and >= 0)
+                    {
+                        var (_, unit, stance, _, z, yaw) = _units[kin];
+                        int place = State.Enemies.ToList().IndexOf(happened.Target!);
+                        _units.Add((happened.Target!, unit, stance, EnemyPlace.X + EnemySpacing * place, z, yaw));
+                        _stance.Add(stance);
+                        _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
+                    }
+                    if (result is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && happened.Damage > 0
+                        && Mark(happened.Target!) is { } over) Overlay.AddNumber(happened.Damage, over);
+                    PlayMotion(happened.Actor, ActMotion, 1);
+                    Pose();
+                    break;
+                }
                 case BattleEventKind.Guarded:
                     Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
                     PlayMotion(happened.Actor, ActMotion, 1);
