@@ -205,11 +205,11 @@ public sealed class FieldRoomHeader
     /// </summary>
     public short Unknown10 { get; }
     /// <summary>
-    /// +0x12: 0, 2048, 1024, -1024 or -512, an angle in 4096ths of a turn. It is not the camera's yaw: footage shows the
-    /// Withered Ruins entrance (2048 here) at camera yaw 0 and Lilka's house (-512 here) at yaw 512, the yaw slot 1's
-    /// script sets. What it is is not established.
+    /// +0x12: 0, 2048, 1024, -1024 or -512, an angle in 4096ths of a turn: the room's north, which the Compass adds to the
+    /// camera's yaw to find north on screen (0x8003BAD8). It is not the camera's yaw: footage shows the Withered Ruins
+    /// entrance (2048 here) at camera yaw 0 and Lilka's house (-512 here) at yaw 512, the yaw slot 1's script sets.
     /// </summary>
-    public short Unknown12 { get; }
+    public short North { get; }
     /// <summary>+0x14: 0, or 200 in 74 rooms; not established.</summary>
     public short Unknown14 { get; }
 
@@ -220,7 +220,7 @@ public sealed class FieldRoomHeader
         Kind = S(0);
         StartPoint = (S(8), S(10), S(12));
         Unknown10 = S(0x10);
-        Unknown12 = S(0x12);
+        North = S(0x12);
         Unknown14 = S(0x14);
     }
 }
