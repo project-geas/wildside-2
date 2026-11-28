@@ -36,6 +36,24 @@ public sealed class BattleActions
         return actions;
     }
 
+    /// <summary>The battle's abilities (skills) by number: the skill table (<see cref="BattleSpells.SkillAddress"/>, the
+    /// action in its first half-word) and their names through the pointer table at <see cref="SkillNameTable"/>. A queued
+    /// action names its ability (the battle's queue entry +0x0C: (Normal Attack) 0xE8, Critical 0xE9, Advanced Guard
+    /// 0xD3).</summary>
+    public const uint SkillNameTable = 0x80019BC8;
+    public const int NormalAttackSkill = 0xE8, CriticalSkill = 0xE9, AdvancedGuardSkill = 0xD3;
+
+    /// <summary>The action ability <paramref name="skill"/> performs (Critical: action 246, formula 30 at power 4).</summary>
+    public int SkillAction(int skill) => BitConverter.ToUInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill), 2));
+
+    /// <summary>Ability <paramref name="skill"/>'s name.</summary>
+    public string SkillName(int skill)
+    {
+        var bytes = GameExecutable.From(_executable, BitConverter.ToUInt32(GameExecutable.At(_executable, SkillNameTable + 4u * (uint)skill, 4)));
+        int end = bytes.IndexOf((byte)0);
+        return System.Text.Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]);
+    }
+
     /// <summary>Action <paramref name="id"/>.</summary>
     public BattleAction this[int id]
     {

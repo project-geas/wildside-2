@@ -267,6 +267,21 @@ public partial class BattleContracts : Node
         bool near = BattleState.NearDeath(skilled);
         skilled.Record.Hp = skilled.Record.MaxHp / 10 + 1;
         Expect(near && !BattleState.NearDeath(skilled), $"near death is HP at most a tenth of the max ({skilled.Record.MaxHp})");
+        // Reactions: Critical is its own ability (action 246: formula 30 at power 4, twice the Attack's power);
+        // Advanced Guard's and Counter's chances follow the skill's level, value and the luck factor.
+        var critical = content.BattleActions[content.BattleActions.SkillAction(BattleActions.CriticalSkill)];
+        Expect(critical is { Formula: 30, Power: 4 } && content.BattleActions.SkillName(BattleActions.CriticalSkill) == "Critical"
+            && content.BattleActions.SkillName(BattleActions.AdvancedGuardSkill) == "Advanced Guard",
+            $"the Critical ability attacks at power 4 ({critical}, {content.BattleActions.SkillName(BattleActions.CriticalSkill)})");
+        {
+            var guard = new BattleState([skilled], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, counts, items) { Skills = content.PersonalSkills };
+            int luck = skilled.Record.Stats[FieldCharacter.Luck].Current;
+            skilled.Record.RaiseSkill(BattleState.AdvancedGuardSkill, 3);
+            int factor = new[] { 1, 2, 4, 6, 8 }[Math.Clamp(luck, 0, 4)];
+            Expect(guard.SkillChance(skilled, BattleState.AdvancedGuardSkill) == Math.Min(100, 12 * factor / 4) && guard.SkillChance(skilled, BattleState.CounterSkill) == 0,
+                $"Advanced Guard at level 1 is 12 × the luck factor / 4 ({guard.SkillChance(skilled, BattleState.AdvancedGuardSkill)} at luck {luck})");
+        }
+        GD.Print($"BATTLE_COUNTER_RATES: {string.Join(", ", new[] { 1, 84, 220 }.Select(u => $"unit {u} {BattleUnit.Decode(content.Battle, u).Name} {BattleUnit.Decode(content.Battle, u).CounterRate}"))}");
         var gohmUnit = BattleUnit.Decode(content.Battle, 220);
         int flameLow = int.MaxValue, flameHigh = 0, healLow = int.MaxValue, healHigh = 0;
         for (int round = 0; round < 200; round++)

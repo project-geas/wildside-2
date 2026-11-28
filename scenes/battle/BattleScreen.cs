@@ -408,12 +408,16 @@ public partial class BattleScreen : Control
             switch (happened.Kind)
             {
                 case BattleEventKind.Attack:
-                    Overlay.ShowMessage(null);
+                    Overlay.ShowMessage(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
                     if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
                     Act(happened.Actor, happened.Target!);
                     break;
                 case BattleEventKind.Missed:
                     Overlay.ShowMessage(null);
+                    PlayMotion(happened.Actor, ActMotion, 1);
+                    break;
+                case BattleEventKind.Guarded:
+                    Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
                     PlayMotion(happened.Actor, ActMotion, 1);
                     break;
                 case BattleEventKind.Defend:

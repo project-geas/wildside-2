@@ -51,6 +51,9 @@ public sealed class BattleUnit
     /// fights with (<see cref="Field.FieldCharacter.FromUnit"/>). The Kobold's are 0, 0, 1, 8, 11, 20, 1, 0, 2.</summary>
     public int Status { get; private init; }
     public int Level { get; private init; }
+    /// <summary>Record +0x10D: the percent chance the enemy counters a physical attack that leaves it standing
+    /// (0x800AA308).</summary>
+    public int CounterRate { get; private init; }
     public IReadOnlyList<int> Stats { get; private init; } = [];
     public IReadOnlyList<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads { get; }
     /// <summary>The unit's elemental affinities, record +0x2B..+0x2E (<see cref="BattleElements"/>).</summary>
@@ -77,7 +80,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate };
     }
 
     /// <summary>
@@ -93,7 +96,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -134,6 +137,7 @@ public sealed class BattleUnit
             Stats = stats,
             Name = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]).TrimEnd(),
             Elements = new BattleElements(record[0x2B], record[0x2C], record[0x2D], record[0x2E]),
+            CounterRate = record[0x10D],
         };
     }
 

@@ -27,7 +27,9 @@ public sealed class BattleArm
 
 /// <summary>A party member's command for a round: attack a target, defend, flee (the whole party), use
 /// <paramref name="Item"/> on a party member, or cast <paramref name="Spell"/> on an enemy or a party member.</summary>
-public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1, BattleSpell? Spell = null, BattleArm? Arm = null);
+/// <paramref name="Automatic"/>: given by Auto Battle (its critical roll is the auto routine's).
+public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1, BattleSpell? Spell = null, BattleArm? Arm = null,
+    bool Automatic = false);
 
 /// <summary>One fighter: a party member over its character record, or an enemy over a record of its own.</summary>
 public sealed class Combatant
@@ -53,6 +55,8 @@ public sealed class Combatant
     public int Gella { get; init; }
     /// <summary>An enemy's letter among the enemies (A, B, …), as the target window shows it.</summary>
     public char Letter { get; init; }
+    /// <summary>An enemy's counter chance in percent (<see cref="BattleUnit.CounterRate"/>).</summary>
+    public int CounterRate { get; init; }
     /// <summary>Defending this round: the incoming physical power is halved and FP gains doubled.</summary>
     public bool Defending { get; internal set; }
     /// <summary>A party member's command for this round, null until it is given.</summary>
@@ -60,13 +64,15 @@ public sealed class Combatant
     public bool Alive => Record.Hp > 0;
 }
 
-public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed, Shot }
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed, Shot, Guarded }
 
 /// <summary>What happened, in order, for the screen to play: an attack with its damage, an item with the HP it restored
 /// (<paramref name="Damage"/>) and its number (<paramref name="Item"/>), a defence, a flee, or a fighter falling.</summary>
 /// <remarks>A spell's event holds its number in <paramref name="Item"/> and its damage, or for a heal the HP restored, in
 /// <paramref name="Damage"/>.</remarks>
-public readonly record struct BattleEvent(BattleEventKind Kind, Combatant Actor, Combatant? Target = null, int Damage = 0, int Item = -1);
+/// <paramref name="Ability"/>: the ability the action names when it is not the plain one (Critical; Advanced Guard on a
+/// <see cref="BattleEventKind.Guarded"/>), -1 otherwise.
+public readonly record struct BattleEvent(BattleEventKind Kind, Combatant Actor, Combatant? Target = null, int Damage = 0, int Item = -1, int Ability = -1);
 
 /// <summary>How a battle ended. <see cref="Continued"/>: the party fell and the player chose Continue on the defeat
 /// screen (the battle is fought again from the state before it; see FieldScene).</summary>
@@ -143,7 +149,7 @@ public sealed class BattleState
             _enemies.Add(new Combatant
             {
                 Side = BattleSide.Enemies, Record = FieldCharacter.FromUnit(unit), Name = unit.Name, Unit = unit.Index,
-                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++, Elements = unit.Elements,
+                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++, Elements = unit.Elements, CounterRate = unit.CounterRate,
             });
         _attack = actions[BattleActions.Attack];
         _actions = actions;
@@ -174,7 +180,7 @@ public sealed class BattleState
             if (member.Spells.Where(spell => spell.OnEnemy && CanCast(member, spell)).Select(spell => (BattleSpell?)spell).FirstOrDefault() is { } spell)
                 return new BattleCommand(BattleCommandKind.Cast, Spell: spell);
         }
-        return new BattleCommand(BattleCommandKind.Attack);
+        return new BattleCommand(BattleCommandKind.Attack, Automatic: true);
     }
 
     /// <summary>The next living party member without a command this round, or null when all have one.</summary>
@@ -278,7 +284,7 @@ public sealed class BattleState
                     continue;
                 }
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
-                if (target != null) Attack(fighter, target, random, events);
+                if (target != null) Attack(fighter, target, random, events, CriticalRoll(fighter, command.Automatic, random));
             }
             else if (RandomLiving(_party, random) is { } target) Attack(fighter, target, random, events);
             Settle();
@@ -317,8 +323,47 @@ public sealed class BattleState
     public int Carried(int item) => _itemCounts[item];
 
     /// <summary>One physical attack (see the remarks).</summary>
-    public void Attack(Combatant attacker, Combatant target, Func<int> random, List<BattleEvent> events)
+    /// <summary>
+    /// The personal skills' chance routine (0x80073FC4): a skill's level × its value × the luck factor (0x800EB8E0: 1, 2,
+    /// 4, 6, 8 for luck 0–4) / 4, at most 100.
+    /// </summary>
+    public int SkillChance(Combatant fighter, int skill)
     {
+        if (Skills == null) return 0;
+        int luck = Math.Clamp(fighter.Record.Stats[FieldCharacter.Luck].Current, 0, LuckFactors.Length - 1);
+        return Math.Min(100, fighter.Record.SkillLevel(skill) * Skills.Value(skill) * LuckFactors[luck] / 4);
+    }
+
+    private static readonly int[] LuckFactors = [1, 2, 4, 6, 8];
+    public const int CriticalSkill = 4, AdvancedGuardSkill = 5, CounterSkill = 6;
+
+    /// <summary>
+    /// Whether a party member's Attack is a critical: a command's when random % 100 + 1 is at most the Critical chance
+    /// (<see cref="SkillChance"/>, 0x80091500); Auto Battle's when random % 100 is under 12 × Critical's level
+    /// (0x800D0FB0). A critical performs the Critical ability's action (power 4 to the Attack's 2).
+    /// </summary>
+    private bool CriticalRoll(Combatant member, bool automatic, Func<int> random)
+    {
+        int level = member.Record.SkillLevel(CriticalSkill);
+        if (level == 0) return false;
+        return automatic ? random() % 100 < 12 * level : random() % 100 + 1 <= SkillChance(member, CriticalSkill);
+    }
+
+    /// <summary>
+    /// A physical attack (the plain Attack or a critical). Before an enemy's attack lands on a party member, Advanced
+    /// Guard may turn it aside (random % 100 under its <see cref="SkillChance"/>, 0x800B4054): the Advanced Guard ability
+    /// takes its place and does nothing. After a hit that leaves its target standing, the target may counter (random %
+    /// 100 under Counter's chance for a member, the unit record's rate for an enemy; 0x800AA290): it attacks the attacker
+    /// at once, and a counter is not countered.
+    /// </summary>
+    public void Attack(Combatant attacker, Combatant target, Func<int> random, List<BattleEvent> events, bool critical = false, bool counter = false)
+    {
+        if (attacker.Side == BattleSide.Enemies && target.Side == BattleSide.Party && !counter
+            && random() % 100 < SkillChance(target, AdvancedGuardSkill))
+        {
+            events.Add(new BattleEvent(BattleEventKind.Guarded, target, attacker, Ability: BattleActions.AdvancedGuardSkill));
+            return;
+        }
         // The hit check (0x800AA4F0 with the Attack's accuracy routine 0x800A3858): a hit when the draw's
         // (r >> 4) % 100 is under 100 less the target's stat 7, its evasion (RES / 10 for the party, 0 for the enemies
         // met so far). Statuses that force a hit or a miss are not modelled; a miss shows no number (how the game shows
@@ -329,7 +374,8 @@ public sealed class BattleState
             return;
         }
         GainFp(attacker, AttackFp);
-        int power = SkilledPower(_attack.Power * 10, attacker, target, magic: false);
+        var action = critical ? _actions[_actions.SkillAction(BattleActions.CriticalSkill)] : _attack;
+        int power = SkilledPower(action.Power * 10, attacker, target, magic: false);
         if (target.Defending) power /= 2;
         var a = attacker.Record; var t = target.Record;
         int value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Atp].Current * power / 10;
@@ -339,12 +385,16 @@ public sealed class BattleState
         int damage = -value;
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
-        events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage));
+        events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage, Ability: critical ? BattleActions.CriticalSkill : -1));
         if (!target.Alive)
         {
             if (target.Side == BattleSide.Party) t.Status = 0;
             events.Add(new BattleEvent(BattleEventKind.Defeated, target));
+            return;
         }
+        if (counter || !attacker.Alive) return;
+        int chance = target.Side == BattleSide.Party ? SkillChance(target, CounterSkill) : target.CounterRate;
+        if (random() % 100 < chance) Attack(target, attacker, random, events, counter: true);
     }
 
     /// <summary>Whether <paramref name="member"/> has the FP for <paramref name="spell"/>.</summary>
