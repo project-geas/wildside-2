@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, Auto, AutoMember, AutoStyle }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -64,6 +64,11 @@ public partial class FieldMenu : Node2D
     public int SettingChoice { get; private set; }
     /// <summary>Auto's choice: 0 Auto Battle on, 1 off; then a member's style: 0 Attack, 1 Original powers.</summary>
     public int AutoChoice { get; private set; }
+    /// <summary>Form's choice (0 Change Places, 1 Change Party), the place under the cursor (0–5) and the place
+    /// chosen first.</summary>
+    public int FormChoice { get; private set; }
+    public int PlaceAt { get; private set; }
+    public int FirstPlace { get; private set; }
 
     /// <summary>The word a two-word System item shows now (0 or 1).</summary>
     public int SettingShown(int item) => FieldMenuText.Toggle(item) is { } toggle
@@ -142,6 +147,8 @@ public partial class FieldMenu : Node2D
             case Stage.Setting: SettingChoice ^= 1; break;
             case Stage.Auto or Stage.AutoStyle: AutoChoice ^= 1; break;
             case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
+            case Stage.Form: FormChoice ^= 1; break;
+            case Stage.FormPlace or Stage.FormTarget: PlaceAt = Wrap(PlaceAt, step, FieldWorld.PartySize); break;
         }
         QueueRedraw();
     }
@@ -175,6 +182,22 @@ public partial class FieldMenu : Node2D
             case Stage.AutoStyle:
                 _world.Characters[_members[MemberAt]].AutoStyle = AutoChoice == 0 ? FieldCharacter.AutoAttack : FieldCharacter.AutoPowers;
                 At = Stage.AutoMember;
+                break;
+            case Stage.Commands when Command == FieldMenuText.FormCommand:
+                FormChoice = 0; At = Stage.Form;
+                break;
+            case Stage.Form when FormChoice == FieldMenuText.ChangePlaces:
+                PlaceAt = 0; At = Stage.FormPlace;
+                break;
+            case Stage.Form:
+                _world.SwapRanks();
+                break;
+            case Stage.FormPlace when _world.PartyMembers[_world.Scenario * FieldWorld.PartySize + PlaceAt] >= 0:
+                FirstPlace = PlaceAt; At = Stage.FormTarget;
+                break;
+            case Stage.FormTarget:
+                if (PlaceAt != FirstPlace) _world.SwapPlaces(FirstPlace, PlaceAt);
+                At = Stage.FormPlace;
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
                 At = Stage.System;
@@ -244,7 +267,9 @@ public partial class FieldMenu : Node2D
             Stage.Items or Stage.StatusMember or Stage.EquipMember or Stage.System => Stage.Commands,
             Stage.Status => Stage.StatusMember,
             Stage.Setting => Stage.System,
-            Stage.Auto or Stage.AutoMember => Stage.Commands,
+            Stage.Auto or Stage.AutoMember or Stage.Form => Stage.Commands,
+            Stage.FormPlace => Stage.Form,
+            Stage.FormTarget => Stage.FormPlace,
             Stage.AutoStyle => Stage.AutoMember,
             Stage.EquipSlot => Stage.EquipMember,
             Stage.EquipItem => Stage.EquipSlot,
@@ -286,7 +311,7 @@ public partial class FieldMenu : Node2D
             if (i == _shown[CommandAt]) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 1, CommandArea.Size.X - 8, LineStep), Box);
             int word = _text.CommandOrder[i];
             bool built = word is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand or FieldMenuText.SystemCommand
-                or FieldMenuText.AutoCommand;
+                or FieldMenuText.AutoCommand or FieldMenuText.FormCommand;
             _art.Write(this, _text.CommandNames[word], CommandArea.Position.X + 8, top, built ? White : Grey);
         }
         switch (At)
@@ -298,6 +323,22 @@ public partial class FieldMenu : Node2D
             case Stage.StatusMember or Stage.EquipMember:
                 DrawMembers();
                 break;
+            case Stage.Form or Stage.FormPlace or Stage.FormTarget:
+            {
+                var lines = new List<(string, string, bool)>();
+                int at = _world.Scenario * FieldWorld.PartySize;
+                for (int place = 0; place < FieldWorld.PartySize; place++)
+                {
+                    int member = _world.PartyMembers[at + place];
+                    string rank = place % FieldWorld.RankSize == 0 ? _text.FormWords[place < FieldWorld.RankSize ? FieldMenuText.Forward : FieldMenuText.Back] : "";
+                    lines.Add((member >= 0 ? FieldWorld.NameText(_world.CharacterNames[member]) : At == Stage.FormTarget ? _text.FormWords[FieldMenuText.MoveHere] : "",
+                        rank, member < 0 || _world.CanFight(place)));
+                }
+                DrawList(ListArea, lines, At == Stage.Form ? -1 : PlaceAt);
+                DrawList(MemberArea, [(_text.FormWords[FieldMenuText.ChangePlaces], "", true), (_text.FormWords[FieldMenuText.ChangeParty], "", _world.RankCanFight(1))],
+                    At == Stage.Form ? FormChoice : -1);
+                break;
+            }
             case Stage.Auto:
                 DrawList(ListArea, [(_text.SkillWords[FieldMenuText.AutoOn], "", true), (_text.SkillWords[FieldMenuText.AutoOff], "", true)], AutoChoice);
                 break;
