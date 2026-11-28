@@ -65,7 +65,8 @@ public partial class FieldHost
     /// <summary>The record of the last touch area entered, for the checks.</summary>
     public int? LastTouch { get; private set; }
 
-    private readonly HashSet<int> _inside = new();
+    /// <summary>The touch areas the leader stands in, by marker (a record may have several: slot 23's gem 139 has ten).</summary>
+    private readonly HashSet<(int Record, int X, int Y, int Z)> _inside = new();
     private bool _confirmHeld, _toolHeld, _hadControl;
 
     /// <summary>The pad now: <see cref="PadOverride"/>, else the d-pad, Circle (dash), Cross and Square (the tool; the
@@ -152,7 +153,7 @@ public partial class FieldHost
             _inside.Clear();
             // Control starts in or beside a place (leaving one, or the forest Brad walks out of): it fires only once the
             // leader has walked out and in again.
-            foreach (var (record, x, y, z) in Areas(EventTrigger.Touch)) if (InArea(x, y, z)) _inside.Add(record);
+            foreach (var area in Areas(EventTrigger.Touch)) if (InArea(area.X, area.Y, area.Z)) _inside.Add(area);
         }
         _hadControl = HasControl;
         bool wasOops = Movement.Oops;
@@ -197,11 +198,11 @@ public partial class FieldHost
         else if (pad.Tool) UseTool();
         _searchHeld = pad.Tool;
         if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, FieldWorld.TalkFlag, actor, Slot.Records[talked]); return; }
-        foreach (var (record, x, y, z) in Areas(EventTrigger.Touch))
+        foreach (var area in Areas(EventTrigger.Touch))
         {
-            bool inside = InArea(x, y, z);
-            if (inside && _inside.Add(record)) { LastTouch = record; World.RequestEvent(Slot.Records[record].Entry, -1, -1, Slot.Records[record]); }
-            else if (!inside) _inside.Remove(record);
+            bool inside = InArea(area.X, area.Y, area.Z);
+            if (inside && _inside.Add(area)) { LastTouch = area.Record; World.RequestEvent(Slot.Records[area.Record].Entry, -1, -1, Slot.Records[area.Record]); }
+            else if (!inside) _inside.Remove(area);
         }
     }
 

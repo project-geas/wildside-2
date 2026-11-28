@@ -28,7 +28,9 @@ public partial class BossContracts : Node
     /// <summary>
     /// The Millennium Puzzle (slot 25) from Lilka's control to switch 68, worked out from the room data and the
     /// footage: the south branch (fields 85, 87, 86, 89, 90, 92; switch 66), the west (94, 95, 98, 97, 99; switch 67)
-    /// and the east (101, 104 with its floor switches pressed 3, 2, 1 and 3 times, 106; switch 68). T: walk to a record
+    /// and the east (101, 104 with its floor switches pressed 3, 2, 1 and 3 times, 106; switch 68), then back in the
+    /// village (slot 1): out of field 51 to field 32's record 64 and into field 40 to record 51, which starts the
+    /// prologue's end. T: walk to a record
     /// and talk; P x:z: walk to a point; S: shoot a record; Z: stand for that many frames.
     /// </summary>
     /// <summary>
@@ -55,7 +57,7 @@ public partial class BossContracts : Node
     /// </summary>
     private const string BradForestRoute = "P864:1120,P640:1376,P752:1120,P544:2080,P672:1760,P960:736,P432:512,P208:160,T30,P16:32,P16:176,P160:512,P480:1376,P336:1568,P584:428,S76,Z60,P544:2096,P368:768";
 
-    private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68";
+    private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
 
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
     private const long FrameLimit = 60L * 900;
