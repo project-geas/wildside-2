@@ -20,7 +20,7 @@ public readonly record struct BattleTextRun(string Text, int Colour);
 public sealed class BattleText
 {
     public const uint GotExp = 0x8001DCD6, AcquiredGella = 0x8001DCE4, AchievedLevel = 0x8001DC0E, RanAway = 0x8001DBF0,
-        PartyRanAway = 0x8001DBFC, FailedToEscape = 0x8001DC91, CannotEscape = 0x8001E3A3, Attack = 0x8001E2D5, Items = 0x8001E2DC, OriginalPowers = 0x8001E2E2, Defend = 0x8001E301;
+        PartyRanAway = 0x8001DBFC, FailedToEscape = 0x8001DC91, CannotEscape = 0x8001E3A3, Attack = 0x8001E2D5, Items = 0x8001E2DC, OriginalPowers = 0x8001E2E2, CustomCommand = 0x8001E2F2, Defend = 0x8001E301;
     /// <summary>The defeat screen's line: an item's icon and name, " X ", and a number (the executable's defeat shows it
     /// with the Gimel Coins carried and item 47, 0x800D364C through the line pointer at 0x8001DB20).</summary>
     public const uint CoinCount = 0x8001DE2F;

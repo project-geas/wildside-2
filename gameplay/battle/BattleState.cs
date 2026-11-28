@@ -23,13 +23,17 @@ public sealed class BattleArm
     /// <summary>The battle action it performs (skill entry <see cref="Record"/>'s).</summary>
     public required int Action { get; init; }
     public int Bullets { get; set; }
+    /// <summary>Its HIT (<see cref="BattleArms.Accuracy"/>): a shot hits when the draw's (r >> 4) % 100 is under it (the
+    /// ARM actions' accuracy routine 7, 0x800A3884, through the hit check 0x800AA4F0). 100 when not given.</summary>
+    public int Accuracy { get; init; } = 100;
 }
 
 /// <summary>A party member's command for a round: attack a target, defend, flee (the whole party), use
 /// <paramref name="Item"/> on a party member, or cast <paramref name="Spell"/> on an enemy or a party member.</summary>
 /// <paramref name="Automatic"/>: given by Auto Battle (its critical roll is the auto routine's).
+/// <paramref name="Force"/>: the force ability (a skill number) the command is prefixed with (<see cref="BattleState.ForceSkills"/>).
 public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1, BattleSpell? Spell = null, BattleArm? Arm = null,
-    bool Automatic = false);
+    bool Automatic = false, int Force = -1);
 
 /// <summary>One fighter: a party member over its character record, or an enemy over a record of its own.</summary>
 public sealed class Combatant
@@ -175,6 +179,7 @@ public sealed partial class BattleState
         _attack = actions[BattleActions.Attack];
         _actions = actions;
         _escapeLuck = GameExecutable.At(executable, EscapeLuckAddress, 5).ToArray();
+        ReadForce(executable);
         CanFlee = canFlee;
         if (_party.Count == 0 || _enemies.Count == 0) throw new ArgumentException("A battle needs a party and enemies.");
     }
@@ -306,7 +311,11 @@ public sealed partial class BattleState
                 if (command.Kind == BattleCommandKind.Shoot && command.Arm is { Bullets: > 0 } arm)
                 {
                     var aim = command.Target is { Alive: true } aimed ? aimed : RandomLiving(_enemies, random);
-                    if (aim != null) Shoot(fighter, arm, aim, random, events);
+                    if (aim != null)
+                    {
+                        if (command.Force >= 0) Force(fighter, command.Force, events);
+                        Shoot(fighter, arm, aim, random, events, command.Force);
+                    }
                     Settle();
                     continue;
                 }
@@ -490,13 +499,24 @@ public sealed partial class BattleState
     /// value is damage. The ARM always hits outside the battle mode whose roll the formula also makes (not modelled).
     /// The struck fighter gains FP as from an attack (inferred).
     /// </summary>
-    public void Shoot(Combatant shooter, BattleArm arm, Combatant target, Func<int> random, List<BattleEvent> events)
+    public void Shoot(Combatant shooter, BattleArm arm, Combatant target, Func<int> random, List<BattleEvent> events, int force = -1)
     {
         arm.Bullets--;
         var action = _actions[arm.Action];
+        // Lock On, Boost and Full Clip make the shot sure (battle unit +0x7D4 bit 0x800000, 0x800B3E04 and 0x800AA554);
+        // Lock On and Boost scale its value by their action's power × 5 percent (0x80093118, applied at 0x800A9C90).
+        bool sure = force is LockOnSkill or BoostSkill or FullClipSkill;
+        if (!sure && (random() >> 4) % 100 >= arm.Accuracy)
+        {
+            events.Add(new BattleEvent(BattleEventKind.Missed, shooter, target));
+            if (force == FullClipSkill) arm.Bullets = 0;
+            return;
+        }
+        int percent = force is LockOnSkill or BoostSkill ? _actions[_actions.SkillAction(force)].Power * 5 : 100;
         int power = SkilledPower(action.Power * 10, shooter, target, magic: false);
         var t = target.Record;
         int value = t.Stats[FieldCharacter.Dfp].Current - (shooter.Record.Level * 15 + arm.Power * power / 10);
+        value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
         value = target.Elements.Apply(value, action.Elements);
@@ -504,6 +524,8 @@ public sealed partial class BattleState
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Shot, shooter, target, damage, arm.Record));
+        // Full Clip (battle flag 0x31, formula 48): the shot spends the ARM's every bullet (0x800A4FD8).
+        if (force == FullClipSkill) arm.Bullets = 0;
         if (!target.Alive) { Fall(target, events); return; }
         Afflict(target, action, random, events);
     }

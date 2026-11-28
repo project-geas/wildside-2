@@ -238,6 +238,47 @@ public partial class BattleContracts : Node
             Expect(!body.Parts[1]!.Alive && body.Parts[1]!.Swept && boss.Enemies.All(enemy => !enemy.Alive) && boss.Rewards == new BattleRewards(50 + 25, 250 + 150),
                 $"the body's fall takes the standing claw with it; the rewards are the body's and the beaten claw's ({boss.Rewards})");
         }
+        // ARMs and force: a shot misses when the draw is not under the ARM's HIT; Brad's first force ability is Lock On,
+        // which spends its 25 FP and makes the shot sure at 75 % of its value.
+        {
+            var bradRecord = FieldCharacter.Begin(1, data.Levels[1], data.EquipmentOf(1), data.ToolsOf(1), growth, items, Random);
+            BattleArm Arm(int accuracy) => new() { Record = 8, Name = content.Arms.Name(8), Power = content.Arms.Power(8, 0), Action = content.Arms.Action(8), Bullets = 9, Accuracy = accuracy };
+            var gunner = new Combatant { Side = BattleSide.Party, Record = bradRecord, Name = "Brad", Unit = 1, Character = 1, Arms = [Arm(0)] };
+            var range = new BattleState([gunner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+            var events = new System.Collections.Generic.List<BattleEvent>();
+            range.Shoot(gunner, gunner.Arms[0], range.Enemies[0], Random, events);
+            Expect(events.Count == 1 && events[0].Kind == BattleEventKind.Missed, "an ARM with HIT 0 misses");
+            var skills = range.ForceSkills(1);
+            Expect(skills[0] == BattleState.LockOnSkill && skills[3] == BattleState.BoostSkill && range.ForceSkills(0)[2] == BattleState.FullClipSkill,
+                $"the force table: Brad's Lock On … Boost, Ashley's Full Clip third ({string.Join(",", skills)})");
+            bradRecord.Fp = 240;
+            Expect(!range.CanForce(gunner, 0), "Lock On wants 25 FP");
+            bradRecord.Fp = 300;
+            Expect(range.CanForce(gunner, 0) && !range.CanForce(gunner, 1), "Lock On is offered at 25 FP; the unlearned Combine is not");
+            int plain = 0, locked = 0;
+            for (int i = 0; i < 200; i++)
+            {
+                var sure = new Combatant { Side = BattleSide.Party, Record = bradRecord, Name = "Brad", Unit = 1, Character = 1, Arms = [Arm(100)] };
+                var a = new BattleState([sure], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+                var e1 = new System.Collections.Generic.List<BattleEvent>();
+                a.Shoot(sure, sure.Arms[0], a.Enemies[0], Random, e1);
+                plain += e1[0].Damage;
+                var b = new BattleState([gunner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+                var e2 = new System.Collections.Generic.List<BattleEvent>();
+                gunner.Arms[0].Bullets = 9;
+                b.Shoot(gunner, gunner.Arms[0], b.Enemies[0], Random, e2, BattleState.LockOnSkill);
+                Expect(e2[0].Kind == BattleEventKind.Shot, "Lock On's shot is sure even at HIT 0");
+                locked += e2[0].Damage;
+            }
+            Expect(Math.Abs(locked * 100 / Math.Max(1, plain) - 75) <= 3, $"Lock On's shot is 75 % of a plain one ({locked} against {plain})");
+            bradRecord.Fp = 300;
+            var forced = new BattleState([gunner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+            gunner.Arms[0].Bullets = 9;
+            forced.Command(gunner, new BattleCommand(BattleCommandKind.Shoot, forced.Enemies[0], Arm: gunner.Arms[0], Force: BattleState.LockOnSkill));
+            var round = forced.PlayRound(Random);
+            Expect(round.Any(e => e.Kind == BattleEventKind.Ability && e.Ability == BattleState.LockOnSkill) && bradRecord.Fp < 300 - 250 + 200,
+                $"a Lock On command shows Lock On and spends 25 FP (FP {bradRecord.Fp})");
+        }
         var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
         var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
         for (int round = 0; round < 2 && won.Outcome == BattleOutcome.None; round++)
