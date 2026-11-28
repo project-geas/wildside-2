@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, Auto, AutoMember, AutoStyle }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -49,7 +49,12 @@ public partial class FieldMenu : Node2D
     private string? _notice;
 
     public Stage At { get; private set; }
-    public int Command { get; private set; }
+    /// <summary>The command under the cursor (its word number, <see cref="FieldMenuText"/>).</summary>
+    public int Command => _text.CommandOrder[_shown[CommandAt]];
+    /// <summary>The cursor's place among the commands shown.</summary>
+    public int CommandAt { get; private set; }
+    /// <summary>The screen rows (0–7) of the commands shown.</summary>
+    private readonly List<int> _shown = new();
     public int ItemAt { get; private set; }
     public int MemberAt { get; private set; }
     public int SlotAt { get; private set; }
@@ -57,6 +62,8 @@ public partial class FieldMenu : Node2D
     public int SystemAt { get; private set; }
     /// <summary>The word under the cursor while a System setting is chosen (0 or 1).</summary>
     public int SettingChoice { get; private set; }
+    /// <summary>Auto's choice: 0 Auto Battle on, 1 off; then a member's style: 0 Attack, 1 Original powers.</summary>
+    public int AutoChoice { get; private set; }
 
     /// <summary>The word a two-word System item shows now (0 or 1).</summary>
     public int SettingShown(int item) => FieldMenuText.Toggle(item) is { } toggle
@@ -85,7 +92,15 @@ public partial class FieldMenu : Node2D
     {
         _world = world;
         // CursorLocation: Return puts the cursor back on Items, Remember keeps it where it was.
-        if (world.Settings[FieldWorld.CursorSetting] == 0) Command = FieldMenuText.ItemsCommand;
+        _shown.Clear();
+        for (int row = 0; row < FieldMenuText.Commands; row++)
+        {
+            int word = _text.CommandOrder[row];
+            if (word == FieldMenuText.CallCommand && world.Flags[FieldMenuText.CallFlag] == 0) continue;
+            if (word == FieldMenuText.AlbumCommand && world.Flags[FieldMenuText.AlbumFlag] == 0) continue;
+            _shown.Add(row);
+        }
+        if (world.Settings[FieldWorld.CursorSetting] == 0 || CommandAt >= _shown.Count) CommandAt = 0;
         At = Stage.Commands; _notice = null;
         Visible = true;
         QueueRedraw();
@@ -118,13 +133,15 @@ public partial class FieldMenu : Node2D
         _notice = null;
         switch (At)
         {
-            case Stage.Commands: Command = Wrap(Command, step, FieldMenuText.Commands); break;
+            case Stage.Commands: CommandAt = Wrap(CommandAt, step, _shown.Count); break;
             case Stage.Items: ItemAt = Wrap(ItemAt, step, _carried.Count); break;
             case Stage.ItemMember or Stage.StatusMember or Stage.Status or Stage.EquipMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
             case Stage.EquipSlot: SlotAt = Wrap(SlotAt, step, FieldMenuText.Slots); break;
             case Stage.EquipItem: WearAt = Wrap(WearAt, step, _wearable.Count); break;
             case Stage.System: SystemAt = Wrap(SystemAt, step, FieldMenuText.SystemItemCount); break;
             case Stage.Setting: SettingChoice ^= 1; break;
+            case Stage.Auto or Stage.AutoStyle: AutoChoice ^= 1; break;
+            case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
         }
         QueueRedraw();
     }
@@ -140,6 +157,24 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.Commands when Command == FieldMenuText.StatusCommand:
                 ListMembers(); At = Stage.StatusMember;
+                break;
+            case Stage.Commands when Command == FieldMenuText.AutoCommand:
+                AutoChoice = _world.Settings[FieldWorld.AutoSetting] != 0 ? 0 : 1; At = Stage.Auto;
+                break;
+            // 0x80085FEC: on sets G+0x9B6 and goes on to the members' styles, off clears it.
+            case Stage.Auto when AutoChoice == 0:
+                _world.Settings[FieldWorld.AutoSetting] = 1;
+                ListMembers(); At = Stage.AutoMember;
+                break;
+            case Stage.Auto:
+                _world.Settings[FieldWorld.AutoSetting] = 0; At = Stage.Commands;
+                break;
+            case Stage.AutoMember when MemberAt < _members.Count:
+                AutoChoice = _world.Characters[_members[MemberAt]].AutoStyle == FieldCharacter.AutoPowers ? 1 : 0; At = Stage.AutoStyle;
+                break;
+            case Stage.AutoStyle:
+                _world.Characters[_members[MemberAt]].AutoStyle = AutoChoice == 0 ? FieldCharacter.AutoAttack : FieldCharacter.AutoPowers;
+                At = Stage.AutoMember;
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
                 At = Stage.System;
@@ -209,6 +244,8 @@ public partial class FieldMenu : Node2D
             Stage.Items or Stage.StatusMember or Stage.EquipMember or Stage.System => Stage.Commands,
             Stage.Status => Stage.StatusMember,
             Stage.Setting => Stage.System,
+            Stage.Auto or Stage.AutoMember => Stage.Commands,
+            Stage.AutoStyle => Stage.AutoMember,
             Stage.EquipSlot => Stage.EquipMember,
             Stage.EquipItem => Stage.EquipSlot,
             _ => Stage.Closed,
@@ -245,9 +282,12 @@ public partial class FieldMenu : Node2D
         for (int i = 0; i < FieldMenuText.Commands; i++)
         {
             int top = CommandArea.Position.Y + 6 + LineStep * i;
-            if (i == Command) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 1, CommandArea.Size.X - 8, LineStep), Box);
-            bool built = i is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand or FieldMenuText.SystemCommand;
-            _art.Write(this, _text.CommandNames[i], CommandArea.Position.X + 8, top, built ? White : Grey);
+            if (!_shown.Contains(i)) continue;
+            if (i == _shown[CommandAt]) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 1, CommandArea.Size.X - 8, LineStep), Box);
+            int word = _text.CommandOrder[i];
+            bool built = word is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand or FieldMenuText.SystemCommand
+                or FieldMenuText.AutoCommand;
+            _art.Write(this, _text.CommandNames[word], CommandArea.Position.X + 8, top, built ? White : Grey);
         }
         switch (At)
         {
@@ -257,6 +297,20 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.StatusMember or Stage.EquipMember:
                 DrawMembers();
+                break;
+            case Stage.Auto:
+                DrawList(ListArea, [(_text.SkillWords[FieldMenuText.AutoOn], "", true), (_text.SkillWords[FieldMenuText.AutoOff], "", true)], AutoChoice);
+                break;
+            case Stage.AutoMember or Stage.AutoStyle:
+                DrawList(ListArea, _members.Select(member => (FieldWorld.NameText(_world.CharacterNames[member]),
+                    _world.Characters[member].AutoStyle switch
+                    {
+                        FieldCharacter.AutoAttack => _text.SkillWords[FieldMenuText.AttackWord],
+                        FieldCharacter.AutoPowers => _text.SkillWords[FieldMenuText.OriginalPowers],
+                        _ => "",
+                    }, true)).ToList(), MemberAt);
+                if (At == Stage.AutoStyle)
+                    DrawList(MemberArea, [(_text.SkillWords[FieldMenuText.AttackWord], "", true), (_text.SkillWords[FieldMenuText.OriginalPowers], "", true)], AutoChoice);
                 break;
             case Stage.System or Stage.Setting:
                 DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,

@@ -152,8 +152,30 @@ public sealed class BattleState
         if (_party.Count == 0 || _enemies.Count == 0) throw new ArgumentException("A battle needs a party and enemies.");
     }
 
+    /// <summary>Auto Battle (G+0x9B6): members with an auto style (<see cref="FieldCharacter.AutoStyle"/>) take no
+    /// command and act by it when the round plays (0x800A17F8).</summary>
+    public bool Auto { get; init; }
+
+    private bool Automatic(Combatant member) => Auto && member.Record.AutoStyle is FieldCharacter.AutoAttack or FieldCharacter.AutoPowers;
+
+    /// <summary>
+    /// An automatic member's command: Attack on a living enemy drawn at random (0x800D0F58 through 0x800D0B04); with
+    /// original powers first, an ARM with bullets is shot, else an attack spell with the FP is cast, else it attacks.
+    /// The second's order is inferred from the routine's calls (0x800D1744), not read through.
+    /// </summary>
+    private BattleCommand AutoCommand(Combatant member)
+    {
+        if (member.Record.AutoStyle == FieldCharacter.AutoPowers)
+        {
+            if (member.Arms.FirstOrDefault(arm => arm.Bullets > 0) is { } arm) return new BattleCommand(BattleCommandKind.Shoot, Arm: arm);
+            if (member.Spells.Where(spell => spell.OnEnemy && CanCast(member, spell)).Select(spell => (BattleSpell?)spell).FirstOrDefault() is { } spell)
+                return new BattleCommand(BattleCommandKind.Cast, Spell: spell);
+        }
+        return new BattleCommand(BattleCommandKind.Attack);
+    }
+
     /// <summary>The next living party member without a command this round, or null when all have one.</summary>
-    public Combatant? NextCommander => _party.FirstOrDefault(member => member.Alive && member.Command == null);
+    public Combatant? NextCommander => _party.FirstOrDefault(member => member.Alive && member.Command == null && !Automatic(member));
 
     /// <summary>Gives <paramref name="member"/> its command for this round. A flee is the whole party's.</summary>
     public void Command(Combatant member, BattleCommand command)
@@ -198,6 +220,7 @@ public sealed class BattleState
         if (Outcome != BattleOutcome.None) throw new InvalidOperationException("The battle is over.");
         if (NextCommander is { } waiting) throw new InvalidOperationException($"{waiting.Name} has no command yet.");
         var events = new List<BattleEvent>();
+        foreach (var member in _party.Where(member => member.Alive && member.Command == null && Automatic(member))) member.Command = AutoCommand(member);
         foreach (var fighter in _party.Concat(_enemies)) fighter.Defending = fighter.Command?.Kind == BattleCommandKind.Defend;
         var fleeing = _party.Any(member => member.Command?.Kind == BattleCommandKind.Flee);
         var leader = _party.First(member => member.Alive);

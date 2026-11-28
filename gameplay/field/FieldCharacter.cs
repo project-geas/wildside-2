@@ -142,6 +142,12 @@ public sealed class FieldCharacter
         Words[word] = (short)(Words[word] & ~(0xFF << shift) | (tool & 0xFF) << shift);
     }
 
+    /// <summary>+0x68 (byte, the low byte of <see cref="Words"/>[5]): how Auto Battle plays the character
+    /// (0x800A17F8): 0 not at all (the player chooses), 1 attacks (0x800D0F58), 2 its original powers first (0x800D1744).
+    /// The field menu's Auto sets it.</summary>
+    public int AutoStyle { get => Words[5] & 0xFF; set => Words[5] = (short)((Words[5] & 0xFF00) | (value & 0xFF)); }
+    public const int AutoAttack = 1, AutoPowers = 2;
+
     /// <summary>The three tool places start at <see cref="Words"/> byte 12 (record +0x6A).</summary>
     public const int ToolPlaces = 3, ToolByte = 12;
 

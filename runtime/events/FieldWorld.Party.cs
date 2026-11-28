@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Linq;
 using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Events;
@@ -171,6 +172,43 @@ public sealed partial class FieldWorld
     /// it sets the flag and makes 0 the leader; making 0 the leader while the flag is set clears it. Returns 0.
     /// </summary>
     /// <remarks>Data: 321 writes, of 0..5, 8 and variables.</remarks>
+    /// <summary>The party's two ranks of <see cref="RankSize"/> places: places 0–2 the forward rank, which fights, and
+    /// 3–5 the back rank (the menu's Form, 0x8008A4FC).</summary>
+    public const int RankSize = 3;
+
+    /// <summary>Whether place <paramref name="place"/> of the current party holds a member who can fight: present,
+    /// with HP and without status bit 0x800 (0x8008921C).</summary>
+    public bool CanFight(int place)
+    {
+        int member = PartyMembers[Scenario * PartySize + place];
+        return member >= 0 && Characters[member].Hp > 0 && (Characters[member].Status & 0x800) == 0;
+    }
+
+    /// <summary>Whether rank <paramref name="rank"/> has a member who can fight (0x80089340 for the back rank).</summary>
+    public bool RankCanFight(int rank) => Enumerable.Range(rank * RankSize, RankSize).Any(CanFight);
+
+    /// <summary>Form's Change Places: the members of places <paramref name="a"/> and <paramref name="b"/> trade places
+    /// (an empty place may be one). Refused (false) when the forward rank would be left without a fighter.</summary>
+    public bool SwapPlaces(int a, int b)
+    {
+        int at = Scenario * PartySize;
+        (PartyMembers[at + a], PartyMembers[at + b]) = (PartyMembers[at + b], PartyMembers[at + a]);
+        if (RankCanFight(0)) { PartyRevision++; return true; }
+        (PartyMembers[at + a], PartyMembers[at + b]) = (PartyMembers[at + b], PartyMembers[at + a]);
+        return false;
+    }
+
+    /// <summary>Form's Change Party: the forward and back ranks trade places, when the back rank has a fighter.</summary>
+    public bool SwapRanks()
+    {
+        if (!RankCanFight(1)) return false;
+        int at = Scenario * PartySize;
+        for (int place = 0; place < RankSize; place++)
+            (PartyMembers[at + place], PartyMembers[at + RankSize + place]) = (PartyMembers[at + RankSize + place], PartyMembers[at + place]);
+        PartyRevision++;
+        return true;
+    }
+
     public int SetPartyLeader(int character)
     {
         if (character == 8 && Flags[971] == 0) { character = 0; Flags[971] = 1; PartyRevision++; }

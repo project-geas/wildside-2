@@ -24,8 +24,15 @@ public sealed class FieldMenuText
     public const int Slots = 5, Stats = 9, Labels = 9;
     /// <summary>The labels' places: LV, HP, FP, EXP, NXT, the HP's "/", Gella, Continue, BLT.</summary>
     public const int Lv = 0, Hp = 1, Fp = 2, Exp = 3, Next = 4, Gella = 6, Continue = 7, Bullets = 8;
-    /// <summary>The commands built besides Items: Equip, Status and System.</summary>
-    public const int EquipCommand = 1, StatusCommand = 3, SystemCommand = 7;
+    /// <summary>The commands by their word: Equip, Auto, Status, Form, Call, Album, System.</summary>
+    public const int EquipCommand = 1, AutoCommand = 2, StatusCommand = 3, FormCommand = 4, CallCommand = 5, AlbumCommand = 6, SystemCommand = 7;
+    /// <summary>The menu shows Call only once flag <see cref="CallFlag"/> is set and Album once <see cref="AlbumFlag"/>
+    /// is (0x8008D6D0); a hidden command keeps its blank row and the cursor passes over it.</summary>
+    public const int CallFlag = 1000, AlbumFlag = 1001;
+    /// <summary>The commands' order on screen (word numbers) at <see cref="OrderTable"/>: Items, Equip, Auto, Form,
+    /// Status, Call, Album, System (0x8008E334 draws through it).</summary>
+    public byte[] CommandOrder { get; private init; } = [];
+    public const uint OrderTable = 0x800EBF94;
     /// <summary>The System command's twelve items (Controller, Sound, Compass, MotionView, CursorLocation,
     /// BattleCommand, ScreenLocation, Screensaver, WindowDesign, IconDesign, BattleEncounter, Load) through the pointer
     /// table at <see cref="SystemTable"/> (MENU.OVR's System screen reads it, 0x8018AE30).</summary>
@@ -69,11 +76,12 @@ public sealed class FieldMenuText
     /// BLT (length-prefixed; UTIL.OVR's ARM shop reads it).</summary>
     public string[] ArmWords { get; private init; } = [];
     public const uint ArmTable = 0x8001E6A4;
-    /// <summary>The skill words through the pointer table at <see cref="SkillWordTable"/>: PS points, Required
-    /// (UTIL.OVR's skill shop reads it).</summary>
+    /// <summary>The status words through the pointer table at <see cref="SkillWordTable"/>: PS points, Required,
+    /// Force abilities, Name, Custom command, Auto Battle on, Auto Battle off, Acknowledge, Attack, Item, Original powers
+    /// (UTIL.OVR's skill shop and the menu's Auto read it).</summary>
     public string[] SkillWords { get; private init; } = [];
     public const uint SkillWordTable = 0x8001876C;
-    public const int PsPoints = 0, Required = 1, SkillWordCount = 2;
+    public const int PsPoints = 0, Required = 1, AutoOn = 5, AutoOff = 6, AttackWord = 8, OriginalPowers = 10, SkillWordCount = 11;
     public const int ArmGella = 0, ArmCost = 1, ArmLevel = 2, ArmAttack = 3, ArmHit = 4, ArmBullets = 5, ArmWordCount = 6;
 
     private FieldMenuText(string[] commands) => CommandNames = commands;
@@ -108,6 +116,7 @@ public sealed class FieldMenuText
         if (names[ItemsCommand] != "Items") throw new System.IO.InvalidDataException("WILDARM2.EXE does not hold the retail field menu.");
         return new FieldMenuText(names)
         {
+            CommandOrder = GameExecutable.At(executable, OrderTable, Commands).ToArray(),
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
             ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),

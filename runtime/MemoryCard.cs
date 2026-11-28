@@ -42,7 +42,7 @@ public sealed class MemoryCard(string directory)
 {
     public const int Blocks = 15;
     private const uint Magic = 0x32415757;  // "WWA2"
-    private const int Version = 6;
+    private const int Version = 7;
 
     public string Directory { get; } = directory;
 
