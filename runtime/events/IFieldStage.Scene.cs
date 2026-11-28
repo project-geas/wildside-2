@@ -28,6 +28,10 @@ public readonly record struct SystemScreen(int Kind, int First, int Second, int 
     public const int SpellGuild = 3;
     /// <summary>The Memory Service's "Save my game." (slot 1 +0x16B7).</summary>
     public const int MemoryService = 7;
+    /// <summary>The item shop (<c>Wol.Games.Wild2.Field.ItemShop</c>): <see cref="First"/> the script address of its lines,
+    /// <see cref="Third"/> that of its goods. Kind 1 is the ARM Upgrade Shop and 2 the Personal Skill Shop (slot 1's
+    /// entries 59 and 53, called with those shops' lines).</summary>
+    public const int ItemShop = 4, ArmUpgradeShop = 1, PersonalSkillShop = 2;
     /// <summary>Not a screen: the request <see cref="IFieldStage.RequestChapterSave"/> (see opcode 0x16).</summary>
     public const int ChapterSave = 9;
 }

@@ -32,6 +32,11 @@ public sealed class FieldMenuText
     public string[] StatNames { get; private init; } = [];
     public string[] LabelNames { get; private init; } = [];
     public string None { get; private init; } = "";
+    /// <summary>The shops' words through the pointer table at <see cref="ShopTable"/>: Buy, Sell, Gella, No. items,
+    /// No. owned (UTIL.OVR's shop reads it).</summary>
+    public string[] ShopWords { get; private init; } = [];
+    public const uint ShopTable = 0x8001E804;
+    public const int Buy = 0, Sell = 1, ShopGella = 2, NumberOfItems = 3, NumberOwned = 4, ShopWordCount = 5;
     public string CannotRemove { get; private init; } = "";
 
     private FieldMenuText(string[] commands) => CommandNames = commands;
@@ -67,6 +72,7 @@ public sealed class FieldMenuText
         return new FieldMenuText(names)
         {
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
+            ShopWords = Table(executable, ShopTable, ShopWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
         };
     }

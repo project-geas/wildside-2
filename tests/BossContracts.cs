@@ -20,7 +20,7 @@ namespace Wol.Games.Wild2.Tests;
 /// must be won, and the scripts must go on after it, until the player has control or the slot hands over. A fault, a
 /// lost battle or no battle at all fails the check. Arguments: <c>--install-root=</c>, <c>--start=</c>; <c>--walk=x:z</c>
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
-/// <c>--shoot</c> fires the leader's tool toward the walk's point once within reach (every second); <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z</c> moves the leader to that field and place once the player first has control;
+/// <c>--shoot</c> fires the leader's tool toward the walk's point once within reach (every second); <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z[:slot]</c> moves the leader to that field and place once the player first has control (with a slot, that slot takes over at the field first);
 /// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record.
 /// </summary>
 public partial class BossContracts : Node
@@ -205,7 +205,9 @@ public partial class BossContracts : Node
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             bool defeatCaptured = false;
             int menuUses = 0;
-            bool menuCaptured = false;
+            bool menuCaptured = false, shopCaptured = false, shopBought = false;
+            long enteredAt = -1;
+            int talkRecord = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-record=", StringComparison.Ordinal)) is { } tr ? int.Parse(tr["--talk-record=".Length..]) : -1;
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
@@ -431,6 +433,58 @@ public partial class BossContracts : Node
                     throughFrom = host.Frames;
                     GD.Print($"BOSS_THROUGH: boss done at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                 }
+                // A shop: buy one of its first goods, then leave (the screen's own controls).
+                if (scene.Shop.At != Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.Closed)
+                {
+                    var shop = scene.Shop;
+                    if (host.Frames % 10 != 0) continue;
+                    if (capture != null && !shopCaptured && shop.At == Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.BuyList)
+                    {
+                        shopCaptured = true;
+                        for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        var picture = GetViewport().GetTexture().GetImage();
+                        if (GetViewport().UseHdr2D)
+                        {
+                            picture.Convert(Image.Format.Rgbaf);
+                            for (int y = 0; y < picture.GetHeight(); y++)
+                                for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+                        }
+                        picture.Convert(Image.Format.Rgba8);
+                        System.IO.Directory.CreateDirectory(capture);
+                        picture.SavePng(System.IO.Path.Combine(capture, "shop_buy.png"));
+                    }
+                    GD.Print($"BOSS_SHOP: frame {host.Frames}: {shop.At}, says \"{shop.Message}\", Gella {host.World.Gella}, listed {string.Join(",", shop.Listed)}");
+                    if (shop.At is Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.BuyList && shopBought) shop.Back();
+                    else if (shop.At is Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.Choose && shopBought) shop.Back();
+                    else if (shop.At is Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.BuyConfirm) { shop.Confirm(); shopBought = true; }
+                    else if (shop.At is Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.EquipAsk) { shop.Move(1); shop.Confirm(); }
+                    else shop.Confirm();
+                    continue;
+                }
+                // --talk-record=n: at the first control after any warp, record n's talk program starts as if the player
+                // talked to it (a check of what it opens).
+                if (host.HasControl && warp == null && talkRecord >= 0 && host.Frames > enteredAt + 60)
+                {
+                    // --clear-flags=a,b: those flags are cleared just before (a reading aid for a branch).
+                    if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--clear-flags=", StringComparison.Ordinal)) is { } clear)
+                        foreach (var flag in clear["--clear-flags=".Length..].Split(',')) host.World.Flags[int.Parse(flag)] = 0;
+                    // --talk-flags=n=v,...: those flags take those values just before.
+                    if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-flags=", StringComparison.Ordinal)) is { } talkFlags)
+                        foreach (var pair in talkFlags["--talk-flags=".Length..].Split(',')) host.World.Flags[int.Parse(pair.Split('=')[0])] = int.Parse(pair.Split('=')[1]);
+                    GD.Print($"BOSS_TALK_RECORD: {talkRecord} in field {scene.Room.Room?.Index}: {host.Talk(talkRecord)}");
+                    talkRecord = -1;
+                    continue;
+                }
+                if (host.HasControl && warp != null && battles == 0)
+                {
+                    GD.Print($"BOSS_WARP: control at frame {host.Frames} in field {scene.Room.Room?.Index}; to field {warp[0]} at ({warp[1]}, {warp[2]}, {warp[3]})");
+                    // A fifth number names a slot: that slot takes over at the field, and the leader is placed at the
+                    // next control.
+                    if (warp.Length > 4) { host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), warp[4]), warp[0]); warp = null; enteredAt = host.Frames; continue; }
+                    host.Warp(warp[0], warp[1], warp[2], warp[3]);
+                    warp = null;
+                    continue;
+                }
                 if (through && throughFrom >= 0)
                 {
                     if (host.HasControl != throughControl || (host.Slot?.Index ?? -1) != throughSlot || (scene.Room.Room?.Index ?? -1) != throughField)
@@ -477,7 +531,7 @@ public partial class BossContracts : Node
                         host.Picture().SavePng(System.IO.Path.Combine(capture, $"through_{host.Frames}.png"));
                     }
                     if (host.Frames - throughFrom > throughFrames) { GD.Print("BOSS_THROUGH: frame limit"); GetTree().Quit(0); return; }
-                    if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed"); host.Messages.Press(Cross); awaiting = -1; } }
+                    if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                     else awaiting = -1;
                     if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
                     {
@@ -567,13 +621,6 @@ public partial class BossContracts : Node
                     System.IO.Directory.CreateDirectory(capture);
                     host.Picture().SavePng(System.IO.Path.Combine(capture, $"boss_control_field{scene.Room.Room?.Index}.png"));
                     GD.Print($"BOSS_CAPTURE: field {scene.Room.Room?.Index} at frame {host.Frames}");
-                }
-                if (host.HasControl && warp != null && battles == 0)
-                {
-                    GD.Print($"BOSS_WARP: control at frame {host.Frames} in field {scene.Room.Room?.Index}; to field {warp[0]} at ({warp[1]}, {warp[2]}, {warp[3]})");
-                    host.Warp(warp[0], warp[1], warp[2], warp[3]);
-                    warp = null;
-                    continue;
                 }
                 if (route != null && routeAt < route.Count)
                 {
