@@ -261,6 +261,7 @@ public partial class BossContracts : Node
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
+            bool commandChecked = false;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
             int pathAt = 0;
@@ -284,6 +285,17 @@ public partial class BossContracts : Node
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
                         if (autoStyle > 0 && shown.AwaitingCommand) { GD.Print($"BOSS_AUTO_FAILED: {shown.Commander?.Name} was asked for a command"); autoStyle = 0; }
+                        // BattleCommand Neutral (the default): Flee only while right is held, the centre again on its release.
+                        if (!commandChecked && shown.ChoosingCommand && !shown.FixedCommand)
+                        {
+                            commandChecked = true;
+                            shown._UnhandledInput(new InputEventAction { Action = "ps_right", Pressed = true });
+                            bool held = shown.Window.Selected == Wol.Games.Wild2.Scenes.Battle.BattleWindow.FleeIcon;
+                            shown._UnhandledInput(new InputEventAction { Action = "ps_right", Pressed = false });
+                            bool back = shown.Window.Selected == Wol.Games.Wild2.Scenes.Battle.BattleWindow.FightIcon;
+                            GD.Print($"BOSS_COMMAND: BattleCommand Neutral: right held {held}, released {back}");
+                            if (!held || !back) throw new InvalidOperationException("BattleCommand Neutral does not hold Flee only while right is held");
+                        }
                         if (shown.AwaitingCommand)
                         {
                             // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
@@ -846,7 +858,24 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_MENU_TOUR: IconDesign {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.IconDesignSetting]}");
                     menu.Confirm();
                     GD.Print($"BOSS_MENU_TOUR: System {menu.At}, Sound shows word {menu.SettingShown(1)}, setting byte {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.SoundSetting]}, monaural {GetNodeOrNull<Wol.Games.Wild2.Runtime.AudioSettings>("/root/AudioSettings")?.Monaural} (Master effects {AudioServer.GetBusEffectCount(0)})");
+                    // Screensaver: Setting Yes through the menu; then, left idle for its time, the dominoes run until a press.
+                    for (int step = 0; step < 12 && menu.SystemAt != Wol.Games.Wild2.Field.FieldMenuText.ScreensaverItem; step++) menu.Move(1);
+                    menu.Confirm(); menu.Confirm(); menu.Move(1); menu.Confirm();
+                    for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    await Shot("field_menu_screensaver.png");
+                    int saver = host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.ScreensaverSetting];
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
+                    host.PadOverride = FieldPad.None;
+                    for (int wait = 0; wait < 120 && !host.HasControl; wait++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    host.IdleFrames = host.World.ScreensaverFrames - 2;
+                    for (int wait = 0; wait < 240 && !scene.Screensaver.Running; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    bool ran = scene.Screensaver.Running;
+                    for (int wait = 0; wait < 200; wait++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    await Shot("screensaver.png");
+                    scene._UnhandledInput(new InputEventAction { Action = "ps_cross", Pressed = true });
+                    GD.Print($"BOSS_MENU_TOUR: Screensaver setting {saver}, time {host.World.ScreensaverFrames} frames, ran {ran}, stopped {!scene.Screensaver.Running}");
+                    if (saver != 1 || !ran || scene.Screensaver.Running) throw new InvalidOperationException("the Screensaver did not start when idle or stop at a press");
+                    host.PadOverride = null;
                     continue;
                 }
                 if (autoStyle > 0 && !autoSet && host.HasControl)

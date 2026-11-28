@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Screensaver, ScreensaverChoice, ScreensaverTime, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -72,6 +72,11 @@ public partial class FieldMenu : Node2D
     /// <summary>WindowDesign: the choice under the cursor (0 Custom, 1–4 Type A–D), Custom's corner and colour (0 R, 1 G, 2 B).</summary>
     public int DesignAt { get; private set; }
     public int CornerAt { get; private set; }
+    /// <summary>The Screensaver screen's row (0 Setting, 1 Time) and the Time being set: hours, minutes and which of the
+    /// two the directions change (MENU.OVR 0x8018A3A4: hours 0–99, minutes 0–59, 0:00 not kept).</summary>
+    public int ScreensaverAt { get; private set; }
+    private int _hours, _minutes;
+    private bool _onMinutes;
     /// <summary>The menu cursor's four types (IconDesign): SY0.BIN picture 1's 16 by 16 cursors at x = 16 × type, y 192,
     /// each in palette 16 + type (the boot puts SY0's palettes 16–31 at colour rows 0x1F0–0x1FF, 0x80030384, and MENU.OVR
     /// draws type t with row 0x1F0 + t, 0x8018C4E8).</summary>
@@ -161,6 +166,26 @@ public partial class FieldMenu : Node2D
             QueueRedraw();
             return true;
         }
+        if (At == Stage.ScreensaverTime)
+        {
+            if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right")) _onMinutes = !_onMinutes;
+            else if (input.IsActionPressed("ps_up") || input.IsActionPressed("ps_down"))
+            {
+                int step = input.IsActionPressed("ps_up") ? 1 : -1;
+                if (_onMinutes) _minutes = Wrap(_minutes, step, 60); else _hours = Wrap(_hours, step, 100);
+            }
+            else if (input.IsActionPressed("ps_cross"))
+            {
+                if (_hours == 0 && _minutes == 0) _minutes = 59;
+                _world.Settings[FieldWorld.ScreensaverHours] = (byte)_hours;
+                _world.Settings[FieldWorld.ScreensaverMinutes] = (byte)_minutes;
+                At = Stage.Screensaver;
+            }
+            else if (input.IsActionPressed("ps_circle")) At = Stage.Screensaver;
+            else return false;
+            QueueRedraw();
+            return true;
+        }
         // ScreenLocation (MENU.OVR 0x8018A588): the directions move the picture a pixel, kept to −8..8; the square
         // restores the default (0, 0); the cross keeps it and the circle puts it back.
         if (At == Stage.ScreenLocation)
@@ -202,6 +227,8 @@ public partial class FieldMenu : Node2D
             case Stage.Setting: SettingChoice ^= 1; break;
             case Stage.Controller: ControllerAt = Wrap(ControllerAt, step, ControllerRows); break;
             case Stage.Design: DesignAt = Wrap(DesignAt, step, 5); _world.Settings[FieldWorld.WindowDesignSetting] = (byte)DesignAt; break;
+            case Stage.Screensaver: ScreensaverAt ^= 1; break;
+            case Stage.ScreensaverChoice: _world.Settings[FieldWorld.ScreensaverSetting] = (byte)Wrap(_world.Settings[FieldWorld.ScreensaverSetting], step, FieldMenuText.ScreensaverChoices); break;
             case Stage.IconDesign: _world.Settings[FieldWorld.IconDesignSetting] = (byte)Wrap(_world.Settings[FieldWorld.IconDesignSetting], step, 4); break;
             case Stage.DesignCorner: CornerAt = Wrap(CornerAt, step, 4); break;
             case Stage.DesignColour: ColourAt = Wrap(ColourAt, step, 3); break;
@@ -262,6 +289,19 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
                 At = Stage.System;
+                break;
+            case Stage.System when SystemAt == FieldMenuText.ScreensaverItem:
+                At = Stage.Screensaver; ScreensaverAt = 0;
+                break;
+            case Stage.Screensaver when ScreensaverAt == 0:
+                At = Stage.ScreensaverChoice;
+                break;
+            case Stage.Screensaver:
+                (_hours, _minutes, _onMinutes) = (_world.Settings[FieldWorld.ScreensaverHours], _world.Settings[FieldWorld.ScreensaverMinutes], false);
+                At = Stage.ScreensaverTime;
+                break;
+            case Stage.ScreensaverChoice:
+                At = Stage.Screensaver;
                 break;
             case Stage.System when SystemAt == FieldMenuText.IconDesignItem:
                 At = Stage.IconDesign;
@@ -377,7 +417,8 @@ public partial class FieldMenu : Node2D
             Stage.Status => Stage.StatusMember,
             Stage.Setting => Stage.System,
             Stage.ControllerButton => Stage.Controller,
-            Stage.Design or Stage.IconDesign => Stage.System,
+            Stage.Design or Stage.IconDesign or Stage.Screensaver => Stage.System,
+            Stage.ScreensaverChoice => Stage.Screensaver,
             Stage.DesignCorner => Stage.Design,
             Stage.DesignColour => Stage.DesignCorner,
             Stage.Controller => Stage.System,
@@ -453,6 +494,18 @@ public partial class FieldMenu : Node2D
                     At == Stage.Form ? FormChoice : -1);
                 break;
             }
+            case Stage.Screensaver or Stage.ScreensaverChoice or Stage.ScreensaverTime:
+            {
+                var s = _world.Settings;
+                int hours = At == Stage.ScreensaverTime ? _hours : s[FieldWorld.ScreensaverHours], minutes = At == Stage.ScreensaverTime ? _minutes : s[FieldWorld.ScreensaverMinutes];
+                DrawList(ListArea, [(_text.OptionWords[FieldMenuText.ScreensaverRowWord], _text.OptionWords[FieldMenuText.ScreensaverWord + s[FieldWorld.ScreensaverSetting]], true),
+                    (_text.OptionWords[FieldMenuText.ScreensaverRowWord + 1], At == Stage.ScreensaverTime ? (_onMinutes ? $"{hours}:[{minutes:00}]" : $"[{hours}]:{minutes:00}") : $"{hours}:{minutes:00}", true)],
+                    At == Stage.Screensaver ? ScreensaverAt : -1);
+                if (At == Stage.ScreensaverChoice)
+                    DrawList(MemberArea, Enumerable.Range(0, FieldMenuText.ScreensaverChoices).Select(i => (_text.OptionWords[FieldMenuText.ScreensaverWord + i], "", true)).ToList(),
+                        s[FieldWorld.ScreensaverSetting]);
+                break;
+            }
             case Stage.IconDesign:
                 DrawList(ListArea, Enumerable.Range(1, 4).Select(i => (_text.OptionWords[FieldMenuText.DesignWord + i], "", true)).ToList(),
                     _world.Settings[FieldWorld.IconDesignSetting]);
@@ -518,7 +571,7 @@ public partial class FieldMenu : Node2D
             case Stage.System or Stage.Setting:
                 DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,
                     FieldMenuText.Toggle(i) is { } toggle ? _text.OptionWords[toggle.FirstWord + SettingShown(i)] : "",
-                    i is FieldMenuText.LoadItem or FieldMenuText.ScreenLocationItem or FieldMenuText.ControllerItem or FieldMenuText.WindowDesignItem or FieldMenuText.IconDesignItem
+                    i is FieldMenuText.LoadItem or FieldMenuText.ScreenLocationItem or FieldMenuText.ControllerItem or FieldMenuText.WindowDesignItem or FieldMenuText.IconDesignItem or FieldMenuText.ScreensaverItem
                     || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
                 if (At == Stage.Setting && FieldMenuText.Toggle(SystemAt) is { } chosen)
                     DrawList(MemberArea, [(_text.OptionWords[chosen.FirstWord], "", true), (_text.OptionWords[chosen.FirstWord + 1], "", true)], SettingChoice);

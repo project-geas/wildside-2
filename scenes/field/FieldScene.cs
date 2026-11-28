@@ -74,6 +74,10 @@ public partial class FieldScene : Control
         Menu.Pictures = _content.SystemPictures;
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
+        Screensaver = new ScreensaverView { Name = "Screensaver" };
+        var saverLayer = new CanvasLayer { Layer = 100 };
+        AddChild(saverLayer);
+        saverLayer.AddChild(Screensaver);
         LoadScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, Name = "Load" };
         LoadScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
         Host.Windows.AddChild(LoadScreen);
@@ -280,8 +284,31 @@ public partial class FieldScene : Control
         Host.EndBattle();
     }
 
+    /// <summary>System's Screensaver (<see cref="ScreensaverView"/>).</summary>
+    public ScreensaverView Screensaver { get; private set; } = null!;
+
+    /// <summary>The Screensaver starts once the player has left the pad alone for its time under control (0x8002BC98)
+    /// and stops at any button, the field going on where it was; the field waits meanwhile. Only the first saver is
+    /// built: the others' choices do not start one.</summary>
+    private void ScreensaverFrame(FieldWorld world)
+    {
+        if (Screensaver.Running) { Screensaver.Frame(); return; }
+        if (world.Settings[FieldWorld.ScreensaverSetting] != 1 || Host.IdleFrames < world.ScreensaverFrames || !Host.HasControl || Menu.At != FieldMenu.Stage.Closed) return;
+        Screensaver.Start();
+        Host.ProcessMode = ProcessModeEnum.Disabled;
+    }
+
     public override void _UnhandledInput(InputEvent input)
     {
+        if (Screensaver.Running)
+        {
+            if (!input.IsPressed() || input.IsEcho()) return;
+            Screensaver.Stop();
+            Host.IdleFrames = 0;
+            Host.ProcessMode = ProcessModeEnum.Inherit;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || SkillShop.Press(input) || LoadScreen.Visible && LoadScreen.Press(input) || Menu.Press(input))
             GetViewport().SetInputAsHandled();
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
@@ -299,6 +326,7 @@ public partial class FieldScene : Control
     public override void _Process(double delta)
     {
         if (Host.World is not { } world) return;
+        ScreensaverFrame(world);
         // System's Controller: a world without an assignment takes the defaults; the input map follows it.
         if (world.Controller.All(b => b == 0)) _content.ControllerDefaults.Restore(world.Controller);
         Wol.Games.Wild2.Runtime.PadMap.Apply(world.Controller);
@@ -322,7 +350,11 @@ public partial class FieldScene : Control
         // System's ScreenLocation moves the picture, the field's and the battle's.
         var offset = world.ScreenLocation;
         Host.ScreenOffset = offset;
-        if (Battle != null) Battle.ScreenOffset = offset;
+        if (Battle != null)
+        {
+            Battle.ScreenOffset = offset;
+            Battle.FixedCommand = world.Settings[FieldWorld.BattleCommandSetting] != 0;
+        }
     }
 
     /// <summary>The item shop screen (<see cref="ShopScreen"/>).</summary>

@@ -514,14 +514,28 @@ public sealed partial class FieldWorld
     /// </summary>
     public readonly byte[] Settings = NewSettings();
 
+    /// <summary>The settings as the boot sets them (0x8002E438): MotionView Yes, the Screensaver off with a time of 1:00,
+    /// +0x0C and +0x0E 320 and 224, the Custom design's corners (0x8002E3E8: upper left (7, 135, 71), upper right (7, 87,
+    /// 55), lower left (7, 71, 39), lower right (7, 39, 23)), +0x20 1 and WindowDesign Type A; the rest 0.</summary>
     private static byte[] NewSettings()
     {
-        var settings = new byte[0x27];
-        // WindowDesign's Type A, the marble field windows of the footage (inferred: the game's default is set before the
-        // block is saved, and the field windows in the footage are skin 1).
+        var settings = new byte[0x28];
+        settings[MotionViewSetting] = 1;
+        settings[ScreensaverHours] = 1;
+        settings[0x0C] = 0x40; settings[0x0D] = 0x01; settings[0x0E] = 0xE0;
+        byte[] corners = [7, 135, 71, 0, 7, 87, 55, 0, 7, 71, 39, 0, 7, 39, 23, 0];
+        corners.CopyTo(settings, CornerSetting);
+        settings[0x20] = 1;
         settings[WindowDesignSetting] = 1;
         return settings;
     }
+
+    /// <summary>System's Screensaver: G+0x994 its choice (0 No, 1 Yes, 2–6 Screensaver 2–6), G+0x995 and G+0x996 the
+    /// idle time before it starts, hours (0–99) and minutes (0–59; never 0:00).</summary>
+    public const int ScreensaverSetting = 4, ScreensaverHours = 5, ScreensaverMinutes = 6;
+
+    /// <summary>The idle time before the Screensaver starts, in 60 Hz frames (0x80054E9C: hours × 216000 + minutes × 3600).</summary>
+    public int ScreensaverFrames => Settings[ScreensaverHours] * 216000 + Settings[ScreensaverMinutes] * 3600;
     /// <summary>The settings' places: Sound (0 Stereo), MotionView (inverted: 1 Yes), CursorLocation (0 Return),
     /// Compass (0 Yes), BattleCommand (0 Neutral).</summary>
     public const int SoundSetting = 0, MotionViewSetting = 1, CursorSetting = 2, CompassSetting = 3, BattleCommandSetting = 7;

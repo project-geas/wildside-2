@@ -56,6 +56,9 @@ public sealed class FieldMenuText
     public const int WindowDesignItem = 8, DesignWord = 35, CornerWord = 47, ColourWord = 51;
     /// <summary>IconDesign: its place among the System items; its choices are Type A–D (<see cref="DesignWord"/> + 1 …).</summary>
     public const int IconDesignItem = 9;
+    /// <summary>Screensaver: its place among the System items; its two rows' words (Setting, Time) from
+    /// <see cref="ScreensaverRowWord"/>; its choices' (No, Yes, Screensaver 2–6) from <see cref="ScreensaverWord"/>.</summary>
+    public const int ScreensaverItem = 7, ScreensaverRowWord = 33, ScreensaverWord = 22, ScreensaverChoices = 7;
 
     /// <summary>
     /// The System items that choose between two words (MENU.OVR 0x80189B00 …): the setting's place in
