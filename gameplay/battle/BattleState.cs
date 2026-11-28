@@ -52,7 +52,9 @@ public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Ite
 /// <paramref name="Damage"/>.</remarks>
 public readonly record struct BattleEvent(BattleEventKind Kind, Combatant Actor, Combatant? Target = null, int Damage = 0, int Item = -1);
 
-public enum BattleOutcome { None, Victory, Defeat, Escaped }
+/// <summary>How a battle ended. <see cref="Continued"/>: the party fell and the player chose Continue on the defeat
+/// screen (the battle is fought again from the state before it; see FieldScene).</summary>
+public enum BattleOutcome { None, Victory, Defeat, Escaped, Continued }
 
 /// <summary>The party's reward for a won battle: the beaten enemies' EXP and Gella.</summary>
 public readonly record struct BattleRewards(int Exp, int Gella);
@@ -239,6 +241,15 @@ public sealed class BattleState
     }
 
     /// <summary>Whether <paramref name="item"/> can be chosen in battle: the party carries it and it restores HP or FP.</summary>
+    /// <summary>Continue was chosen on the defeat screen: the outcome becomes <see cref="BattleOutcome.Continued"/>.</summary>
+    public void ContinueChosen()
+    {
+        if (Outcome == BattleOutcome.Defeat) Outcome = BattleOutcome.Continued;
+    }
+
+    /// <summary>The Gimel Coin: each Continue after a defeat spends one (see FieldScene).</summary>
+    public const int GimelCoin = 47;
+
     public bool Usable(int item) => item >= 0 && item < _itemCounts.Length && _itemCounts[item] > 0 && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0);
 
     /// <summary>The items <see cref="Usable"/> in battle, by number.</summary>

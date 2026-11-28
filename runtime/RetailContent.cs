@@ -140,6 +140,10 @@ public partial class RetailContent : Node
 
     /// <summary>The battle data (BTL/BATL.BIN through the executable's index), read on first use.</summary>
     public BattleArchive Battle => _battle ??= BattleArchive.Open(Executable, System.IO.File.ReadAllBytes(DiscFile(BattleArchive.File)));
+
+    /// <summary>The defeat screen's pictures (BATL entry 2), decoded on first use.</summary>
+    public BattleDefeatArt BattleDefeat => _battleDefeat ??= BattleDefeatArt.Decode(Battle);
+    private BattleDefeatArt? _battleDefeat;
     private SystemPictures? _systemPictures;
 
     /// <summary>The retail default names, read from the installed UTIL.OVR on first use.</summary>

@@ -138,6 +138,18 @@ public partial class FieldScene : Control
     private void OpenBattle(FieldBattle battle)
     {
         var world = Host.World;
+        // Continue's snapshot (the battle's start, 0x8009B568, read as the user's allowed last resort): unless flag 983 is
+        // set, the game state as the battle begins is kept and no Continue has been chosen; with it set (the battle fought
+        // again after a Continue) as many Gimel Coins are taken as Continues have been chosen since that snapshot.
+        if (world.Flags[ContinueFlag] == 0)
+        {
+            using var stream = new System.IO.MemoryStream();
+            using (var writer = new System.IO.BinaryWriter(stream)) world.WriteSaved(writer);
+            _beforeBattle = stream.ToArray();
+            _continues = 0;
+        }
+        else for (int i = 0; i < _continues; i++) world.RemoveItem(BattleState.GimelCoin);
+        _battleRequest = battle;
         var members = new List<int>();
         for (int i = 0; i < FieldWorld.PartySize; i++)
             if (world.PartyMembers[world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) members.Add(member);
@@ -158,14 +170,46 @@ public partial class FieldScene : Control
         Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));
     }
 
+    /// <summary>The flag a battle fought again after Continue starts with (the executable's 983).</summary>
+    public const int ContinueFlag = 983;
+
+    /// <summary>The game state as the battle being fought first began (see <see cref="OpenBattle"/>).</summary>
+    private byte[]? _beforeBattle;
+    /// <summary>The Continues chosen since <see cref="_beforeBattle"/> (the executable's byte gp+0x614, 0x800F6308).</summary>
+    private int _continues;
+    private FieldBattle? _battleRequest;
+
+    /// <summary>The Continues chosen since the battle being fought first began, for the checks.</summary>
+    public int Continues => _continues;
+
     /// <summary>
     /// The battle is over: a win adds its Gella (its EXP and levels are already in the records) and the field goes on
-    /// where it stopped, as it does after a flight; a defeat goes back to the title (the game-over screen is not built).
+    /// where it stopped, as it does after a flight, and flag 983 is cleared (0x80054F38). A Continue (the defeat screen,
+    /// 0x800D33A4) puts back the game state the battle began with (the executable copies its whole block G back; the
+    /// random generator and the play time, which lie outside it, go on), sets flag 983, counts the Continue and fights
+    /// the same battle again, whose start then takes the Gimel Coins. A defeat ends the game: it goes back to the title
+    /// (the executable fades out first, which is not modelled).
     /// </summary>
     private void EndBattle(BattleOutcome outcome)
     {
         if (Battle is null) return;
         var world = Host.World;
+        if (outcome == BattleOutcome.Continued && _beforeBattle is { } before && _battleRequest is { } again)
+        {
+            Battle.QueueFree();
+            Battle = null;
+            uint random = world.RandomState;
+            long played = world.PlayFrames;
+            using (var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(before))) world.ReadSaved(reader);
+            world.RandomState = random;
+            world.PlayFrames = played;
+            world.Flags[ContinueFlag] = 1;
+            _continues++;
+            GD.Print($"FIELD_BATTLE_OUTCOME: Continue {_continues}; the battle begins again");
+            OpenBattle(again);
+            return;
+        }
+        world.Flags[ContinueFlag] = 0;
         if (outcome == BattleOutcome.Victory) world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);
         GD.Print($"FIELD_BATTLE_OUTCOME: {outcome}; " + string.Join(", ", Battle.State.Party.Select(member => $"{member.Name} {member.Record.Hp}/{member.Record.MaxHp} HP, FP {member.Record.Fp / 10}, EXP {member.Record.Exp}, level {member.Record.Level + 1}")) + $"; {world.Gella} Gella");
         Battle.QueueFree();
