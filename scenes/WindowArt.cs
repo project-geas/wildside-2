@@ -24,6 +24,22 @@ public sealed class WindowArt
     private readonly TitleArt _art;
     private readonly Texture2D _skin, _font;
 
+    /// <summary>
+    /// System's WindowDesign (G+0x9B4; MENU.OVR's list: Custom, Type A–D): the skin every window takes, 0 Custom (skin 0:
+    /// its border pieces round a background shaded between <see cref="DesignCorners"/>), 1–4 the textured skins. Null
+    /// leaves each window its own skin (the title's).
+    /// </summary>
+    public static int? DesignSkin { get; set; }
+    /// <summary>Custom's corner colours, upper left, upper right, lower left, lower right (G+0x9A0 …).</summary>
+    public static Color[] DesignCorners { get; set; } = [Colors.Black, Colors.Black, Colors.Black, Colors.Black];
+    /// <summary>The skins as the installation holds them, for the design.</summary>
+    public static Func<int, WindowSkin>? Skins { get; set; }
+    private static readonly Texture2D?[] Designed = new Texture2D?[WindowSkin.Count];
+
+    private Texture2D Skin => DesignSkin is { } skin && Skins != null
+        ? Designed[skin] ??= ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(Skins(skin).Picture))
+        : _skin;
+
     public WindowArt(TitleArt art, WindowSkin skin)
     {
         _art = art;
@@ -57,7 +73,13 @@ public sealed class WindowArt
     public void DrawWindow(CanvasItem canvas, Rect2I area)
     {
         var (_, _, tile, _) = WindowSkin.Background;
-        for (int y = area.Position.Y; y < area.End.Y; y += tile)
+        if (DesignSkin == 0)
+        {
+            var c = DesignCorners;
+            canvas.DrawPolygon([new Vector2(area.Position.X, area.Position.Y), new Vector2(area.End.X, area.Position.Y),
+                new Vector2(area.End.X, area.End.Y), new Vector2(area.Position.X, area.End.Y)], [c[0], c[1], c[3], c[2]]);
+        }
+        else for (int y = area.Position.Y; y < area.End.Y; y += tile)
             for (int x = area.Position.X; x < area.End.X; x += tile)
                 Piece(canvas, WindowSkin.Background, x, y, Math.Min(tile, area.End.X - x), Math.Min(tile, area.End.Y - y));
         var (_, _, run, edge) = WindowSkin.TopEdge;
@@ -76,5 +98,5 @@ public sealed class WindowArt
     }
 
     private void Piece(CanvasItem canvas, (int X, int Y, int Width, int Height) piece, int x, int y, int width, int height) =>
-        canvas.DrawTextureRectRegion(_skin, new Rect2(x, y, width, height), new Rect2(piece.X, piece.Y, width, height));
+        canvas.DrawTextureRectRegion(Skin, new Rect2(x, y, width, height), new Rect2(piece.X, piece.Y, width, height));
 }

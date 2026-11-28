@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -69,6 +69,10 @@ public partial class FieldMenu : Node2D
     /// <summary>Controller: the row (an action, then Restore defaults, Save and quit, Cancel), the button row chosen and
     /// the assignment as it was when the screen opened.</summary>
     public int ControllerAt { get; private set; }
+    /// <summary>WindowDesign: the choice under the cursor (0 Custom, 1–4 Type A–D), Custom's corner and colour (0 R, 1 G, 2 B).</summary>
+    public int DesignAt { get; private set; }
+    public int CornerAt { get; private set; }
+    public int ColourAt { get; private set; }
     public int ButtonAt { get; private set; }
     private byte[] _controllerBefore = [];
     private Wol.Games.Wild2.Field.ControllerAssignment? _controllerDefaults;
@@ -139,6 +143,14 @@ public partial class FieldMenu : Node2D
     public bool Press(InputEvent input)
     {
         if (At == Stage.Closed) return false;
+        // Custom's colours: left and right change the one under the cursor by 8.
+        if (At == Stage.DesignColour && (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right")))
+        {
+            int at = FieldWorld.CornerSetting + 4 * CornerAt + ColourAt;
+            _world.Settings[at] = (byte)Math.Clamp(_world.Settings[at] + (input.IsActionPressed("ps_right") ? 8 : -8), 0, 255);
+            QueueRedraw();
+            return true;
+        }
         // ScreenLocation (MENU.OVR 0x8018A588): the directions move the picture a pixel, kept to −8..8; the square
         // restores the default (0, 0); the cross keeps it and the circle puts it back.
         if (At == Stage.ScreenLocation)
@@ -179,6 +191,9 @@ public partial class FieldMenu : Node2D
             case Stage.System: SystemAt = Wrap(SystemAt, step, FieldMenuText.SystemItemCount); break;
             case Stage.Setting: SettingChoice ^= 1; break;
             case Stage.Controller: ControllerAt = Wrap(ControllerAt, step, ControllerRows); break;
+            case Stage.Design: DesignAt = Wrap(DesignAt, step, 5); _world.Settings[FieldWorld.WindowDesignSetting] = (byte)DesignAt; break;
+            case Stage.DesignCorner: CornerAt = Wrap(CornerAt, step, 4); break;
+            case Stage.DesignColour: ColourAt = Wrap(ColourAt, step, 3); break;
             case Stage.ControllerButton: ButtonAt = Wrap(ButtonAt, step, Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length + 1); break;
             case Stage.Auto or Stage.AutoStyle: AutoChoice ^= 1; break;
             case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
@@ -236,6 +251,21 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
                 At = Stage.System;
+                break;
+            case Stage.System when SystemAt == FieldMenuText.WindowDesignItem:
+                DesignAt = _world.Settings[FieldWorld.WindowDesignSetting]; At = Stage.Design;
+                break;
+            case Stage.Design when DesignAt == 0:
+                CornerAt = 0; At = Stage.DesignCorner;
+                break;
+            case Stage.Design:
+                At = Stage.System;
+                break;
+            case Stage.DesignCorner:
+                ColourAt = 0; At = Stage.DesignColour;
+                break;
+            case Stage.DesignColour:
+                At = Stage.DesignCorner;
                 break;
             case Stage.System when SystemAt == FieldMenuText.ControllerItem:
                 _controllerBefore = (byte[])_world.Controller.Clone(); ControllerAt = 0; At = Stage.Controller;
@@ -330,6 +360,9 @@ public partial class FieldMenu : Node2D
             Stage.Status => Stage.StatusMember,
             Stage.Setting => Stage.System,
             Stage.ControllerButton => Stage.Controller,
+            Stage.Design => Stage.System,
+            Stage.DesignCorner => Stage.Design,
+            Stage.DesignColour => Stage.DesignCorner,
             Stage.Controller => Stage.System,
             Stage.Auto or Stage.AutoMember or Stage.Form => Stage.Commands,
             Stage.FormPlace => Stage.Form,
@@ -403,6 +436,28 @@ public partial class FieldMenu : Node2D
                     At == Stage.Form ? FormChoice : -1);
                 break;
             }
+            case Stage.Design or Stage.DesignCorner or Stage.DesignColour:
+            {
+                DrawList(ListArea, Enumerable.Range(0, 5).Select(i => (_text.OptionWords[FieldMenuText.DesignWord + i], "", true)).ToList(), DesignAt);
+                if (At != Stage.Design)
+                {
+                    var corners = Enumerable.Range(0, 4).Select(k =>
+                    {
+                        int at = FieldWorld.CornerSetting + 4 * k;
+                        return (_text.OptionWords[FieldMenuText.CornerWord + k],
+                            string.Join(" ", Enumerable.Range(0, 3).Select(c => $"{_text.OptionWords[FieldMenuText.ColourWord + c]}{_world.Settings[at + c]}")), true);
+                    }).ToList();
+                    DrawList(MemberArea, corners, CornerAt);
+                    if (At == Stage.DesignColour)
+                    {
+                        var area = new Rect2I(84, 200, 228, 24);
+                        _art.DrawWindow(this, area);
+                        _art.Write(this, $"{_text.OptionWords[FieldMenuText.CornerWord + CornerAt]} {_text.OptionWords[FieldMenuText.ColourWord + ColourAt]} {_world.Settings[FieldWorld.CornerSetting + 4 * CornerAt + ColourAt]}",
+                            area.Position.X + 8, area.Position.Y + 6, White);
+                    }
+                }
+                break;
+            }
             case Stage.Controller or Stage.ControllerButton:
             {
                 var rows = new List<(string, string, bool)>();
@@ -442,7 +497,8 @@ public partial class FieldMenu : Node2D
             case Stage.System or Stage.Setting:
                 DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,
                     FieldMenuText.Toggle(i) is { } toggle ? _text.OptionWords[toggle.FirstWord + SettingShown(i)] : "",
-                    i is FieldMenuText.LoadItem or FieldMenuText.ScreenLocationItem or FieldMenuText.ControllerItem || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
+                    i is FieldMenuText.LoadItem or FieldMenuText.ScreenLocationItem or FieldMenuText.ControllerItem or FieldMenuText.WindowDesignItem
+                    || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
                 if (At == Stage.Setting && FieldMenuText.Toggle(SystemAt) is { } chosen)
                     DrawList(MemberArea, [(_text.OptionWords[chosen.FirstWord], "", true), (_text.OptionWords[chosen.FirstWord + 1], "", true)], SettingChoice);
                 break;
