@@ -54,6 +54,8 @@ public sealed class FieldMenuText
     /// <see cref="DesignWord"/>, the corners' (UL, UR, LL, LR) from <see cref="CornerWord"/>, the colours' (R, G, B) from
     /// <see cref="ColourWord"/>.</summary>
     public const int WindowDesignItem = 8, DesignWord = 35, CornerWord = 47, ColourWord = 51;
+    /// <summary>IconDesign: its place among the System items; its choices are Type A–D (<see cref="DesignWord"/> + 1 …).</summary>
+    public const int IconDesignItem = 9;
 
     /// <summary>
     /// The System items that choose between two words (MENU.OVR 0x80189B00 …): the setting's place in

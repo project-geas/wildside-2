@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -72,6 +72,16 @@ public partial class FieldMenu : Node2D
     /// <summary>WindowDesign: the choice under the cursor (0 Custom, 1–4 Type A–D), Custom's corner and colour (0 R, 1 G, 2 B).</summary>
     public int DesignAt { get; private set; }
     public int CornerAt { get; private set; }
+    /// <summary>The menu cursor's four types (IconDesign): SY0.BIN picture 1's 16 by 16 cursors at x = 16 × type, y 192,
+    /// each in palette 16 + type (the boot puts SY0's palettes 16–31 at colour rows 0x1F0–0x1FF, 0x80030384, and MENU.OVR
+    /// draws type t with row 0x1F0 + t, 0x8018C4E8).</summary>
+    private Texture2D[] _cursors = [];
+    public const int CursorPicture = 1, CursorTop = 192, CursorPalette = 16, CursorSize = 16;
+    public Wol.Games.Wild2.Field.SystemPictures Pictures
+    {
+        set => _cursors = Enumerable.Range(0, 4).Select(t => (Texture2D)ImageTexture.CreateFromImage(
+            Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Cut(CursorPicture, t * CursorSize, CursorTop, CursorSize, CursorSize, CursorPalette + t)))).ToArray();
+    }
     public int ColourAt { get; private set; }
     public int ButtonAt { get; private set; }
     private byte[] _controllerBefore = [];
@@ -192,6 +202,7 @@ public partial class FieldMenu : Node2D
             case Stage.Setting: SettingChoice ^= 1; break;
             case Stage.Controller: ControllerAt = Wrap(ControllerAt, step, ControllerRows); break;
             case Stage.Design: DesignAt = Wrap(DesignAt, step, 5); _world.Settings[FieldWorld.WindowDesignSetting] = (byte)DesignAt; break;
+            case Stage.IconDesign: _world.Settings[FieldWorld.IconDesignSetting] = (byte)Wrap(_world.Settings[FieldWorld.IconDesignSetting], step, 4); break;
             case Stage.DesignCorner: CornerAt = Wrap(CornerAt, step, 4); break;
             case Stage.DesignColour: ColourAt = Wrap(ColourAt, step, 3); break;
             case Stage.ControllerButton: ButtonAt = Wrap(ButtonAt, step, Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length + 1); break;
@@ -250,6 +261,12 @@ public partial class FieldMenu : Node2D
                 At = Stage.FormPlace;
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
+                At = Stage.System;
+                break;
+            case Stage.System when SystemAt == FieldMenuText.IconDesignItem:
+                At = Stage.IconDesign;
+                break;
+            case Stage.IconDesign:
                 At = Stage.System;
                 break;
             case Stage.System when SystemAt == FieldMenuText.WindowDesignItem:
@@ -360,7 +377,7 @@ public partial class FieldMenu : Node2D
             Stage.Status => Stage.StatusMember,
             Stage.Setting => Stage.System,
             Stage.ControllerButton => Stage.Controller,
-            Stage.Design => Stage.System,
+            Stage.Design or Stage.IconDesign => Stage.System,
             Stage.DesignCorner => Stage.Design,
             Stage.DesignColour => Stage.DesignCorner,
             Stage.Controller => Stage.System,
@@ -436,6 +453,10 @@ public partial class FieldMenu : Node2D
                     At == Stage.Form ? FormChoice : -1);
                 break;
             }
+            case Stage.IconDesign:
+                DrawList(ListArea, Enumerable.Range(1, 4).Select(i => (_text.OptionWords[FieldMenuText.DesignWord + i], "", true)).ToList(),
+                    _world.Settings[FieldWorld.IconDesignSetting]);
+                break;
             case Stage.Design or Stage.DesignCorner or Stage.DesignColour:
             {
                 DrawList(ListArea, Enumerable.Range(0, 5).Select(i => (_text.OptionWords[FieldMenuText.DesignWord + i], "", true)).ToList(), DesignAt);
@@ -497,7 +518,7 @@ public partial class FieldMenu : Node2D
             case Stage.System or Stage.Setting:
                 DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,
                     FieldMenuText.Toggle(i) is { } toggle ? _text.OptionWords[toggle.FirstWord + SettingShown(i)] : "",
-                    i is FieldMenuText.LoadItem or FieldMenuText.ScreenLocationItem or FieldMenuText.ControllerItem or FieldMenuText.WindowDesignItem
+                    i is FieldMenuText.LoadItem or FieldMenuText.ScreenLocationItem or FieldMenuText.ControllerItem or FieldMenuText.WindowDesignItem or FieldMenuText.IconDesignItem
                     || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
                 if (At == Stage.Setting && FieldMenuText.Toggle(SystemAt) is { } chosen)
                     DrawList(MemberArea, [(_text.OptionWords[chosen.FirstWord], "", true), (_text.OptionWords[chosen.FirstWord + 1], "", true)], SettingChoice);
@@ -531,7 +552,13 @@ public partial class FieldMenu : Node2D
         {
             var (left, right, bright) = lines[first + line];
             int top = area.Position.Y + 6 + LineStep * line;
-            if (first + line == cursor) DrawRect(new Rect2(area.Position.X + 4, top - 1, area.Size.X - 8, LineStep), Box);
+            if (first + line == cursor)
+            {
+                DrawRect(new Rect2(area.Position.X + 4, top - 1, area.Size.X - 8, LineStep), Box);
+                // The cursor of the chosen type (IconDesign) at the row's left.
+                if (_cursors.Length > 0 && _world != null)
+                    DrawTexture(_cursors[_world.Settings[FieldWorld.IconDesignSetting] & 3], new Vector2(area.Position.X - 10, top - 3));
+            }
             var colour = bright ? White : Grey;
             _art.Write(this, left, area.Position.X + 8, top, colour);
             _art.Write(this, right, area.End.X - 8 - _art.Measure(right), top, colour);
