@@ -156,6 +156,9 @@ public sealed class BattleState
     /// command and act by it when the round plays (0x800A17F8).</summary>
     public bool Auto { get; init; }
 
+    /// <summary>The personal skills' values (Up HP's percent); without them a level gains no Up HP bonus.</summary>
+    public Wol.Games.Wild2.Field.PersonalSkills? Skills { get; init; }
+
     private bool Automatic(Combatant member) => Auto && member.Record.AutoStyle is FieldCharacter.AutoAttack or FieldCharacter.AutoPowers;
 
     /// <summary>
@@ -209,7 +212,13 @@ public sealed class BattleState
         return fighters;
     }
 
-    private static int Initiative(Combatant fighter) => fighter.Record.Stats[FieldCharacter.Res].Current;
+    /// <summary>A fighter's initiative: its RES, raised by RES × 25 × RES Up's level / 100 near death (personal skill 9,
+    /// 0x800A16E4).</summary>
+    private static int Initiative(Combatant fighter)
+    {
+        int res = fighter.Record.Stats[FieldCharacter.Res].Current;
+        return NearDeath(fighter) ? res + res * 25 * fighter.Record.SkillLevel(ResUpSkill) / 100 : res;
+    }
 
     /// <summary>
     /// Plays a round once every living member has its command: a flee first when chosen, then each fighter in
@@ -222,6 +231,9 @@ public sealed class BattleState
         var events = new List<BattleEvent>();
         foreach (var member in _party.Where(member => member.Alive && member.Command == null && Automatic(member))) member.Command = AutoCommand(member);
         foreach (var fighter in _party.Concat(_enemies)) fighter.Defending = fighter.Command?.Kind == BattleCommandKind.Defend;
+        // Auto Guard (personal skill 11, 0x800B4298): a member near death guards with 50 × its level percent.
+        foreach (var member in _party.Where(member => NearDeath(member) && member.Record.SkillLevel(AutoGuardSkill) > 0))
+            if (random() % 100 < 50 * member.Record.SkillLevel(AutoGuardSkill)) member.Defending = true;
         var fleeing = _party.Any(member => member.Command?.Kind == BattleCommandKind.Flee);
         var leader = _party.First(member => member.Alive);
         if (fleeing)
@@ -317,7 +329,7 @@ public sealed class BattleState
             return;
         }
         GainFp(attacker, AttackFp);
-        int power = _attack.Power * 10;
+        int power = SkilledPower(_attack.Power * 10, attacker, target, magic: false);
         if (target.Defending) power /= 2;
         var a = attacker.Record; var t = target.Record;
         int value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Atp].Current * power / 10;
@@ -326,8 +338,7 @@ public sealed class BattleState
         if (value > 0) value = 0;
         int damage = -value;
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
-        int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
-        GainFp(target, (target.Defending ? gain * 2 : gain) * 10);
+        StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage));
         if (!target.Alive)
         {
@@ -337,7 +348,12 @@ public sealed class BattleState
     }
 
     /// <summary>Whether <paramref name="member"/> has the FP for <paramref name="spell"/>.</summary>
-    public static bool CanCast(Combatant member, BattleSpell spell) => member.Record.Fp >= spell.FpCost;
+    public static bool CanCast(Combatant member, BattleSpell spell) => member.Record.Fp >= SpellCost(member, spell);
+
+    /// <summary>A spell's FP cost in tenths with Cut FP Use (personal skill 0, 0x80073EC4): the cost in FP less the
+    /// skill's level, kept to 0..100.</summary>
+    public static int SpellCost(Combatant member, BattleSpell spell) =>
+        Math.Clamp(spell.FpCost / 10 - member.Record.SkillLevel(CutFpSkill), 0, 100) * 10;
 
     /// <summary>
     /// Casts <paramref name="spell"/>: its FP cost is spent and its action's formula resolved. Formula 36 (Flame,
@@ -350,9 +366,9 @@ public sealed class BattleState
     /// </summary>
     public void Cast(Combatant caster, BattleSpell spell, Combatant target, Func<int> random, List<BattleEvent> events)
     {
-        caster.Record.Fp -= spell.FpCost;
+        caster.Record.Fp -= SpellCost(caster, spell);
         var action = _actions[spell.Action];
-        int power = action.Power * 10;
+        int power = SkilledPower(action.Power * 10, caster, target, magic: true, damaging: action.Formula != HealFormula);
         var a = caster.Record; var t = target.Record;
         int sor = a.Stats[FieldCharacter.Sor].Current;
         int value = action.Formula switch
@@ -373,8 +389,7 @@ public sealed class BattleState
         }
         int damage = Math.Max(0, -value);
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
-        int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
-        GainFp(target, (target.Defending ? gain * 2 : gain) * 10);
+        StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
         if (!target.Alive)
         {
@@ -394,7 +409,7 @@ public sealed class BattleState
     {
         arm.Bullets--;
         var action = _actions[arm.Action];
-        int power = action.Power * 10;
+        int power = SkilledPower(action.Power * 10, shooter, target, magic: false);
         var t = target.Record;
         int value = t.Stats[FieldCharacter.Dfp].Current - (shooter.Record.Level * 15 + arm.Power * power / 10);
         value = value * (100 + (random() >> 4) % 11) / 100;
@@ -402,8 +417,7 @@ public sealed class BattleState
         value = target.Elements.Apply(value, action.Elements);
         int damage = Math.Max(0, -value);
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
-        int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
-        GainFp(target, (target.Defending ? gain * 2 : gain) * 10);
+        StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Shot, shooter, target, damage, arm.Record));
         if (!target.Alive)
         {
@@ -414,6 +428,42 @@ public sealed class BattleState
 
     /// <summary>The formulas the spells built here use: magic damage (Flame, Freeze) and healing (Heal).</summary>
     public const int MagicDamageFormula = 36, HealFormula = 39;
+
+    /// <summary>
+    /// The FP a struck fighter gains (0x800AB534): damage × 40 / its max HP + 4, doubled while defending, in tenths;
+    /// FP Up (personal skill 10, 0x800AA06C) adds 250 × its level while the fighter is near death (HP at most a tenth of
+    /// its max).
+    /// </summary>
+    private static void StruckFp(Combatant target, int damage)
+    {
+        var t = target.Record;
+        int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
+        int tenths = (target.Defending ? gain * 2 : gain) * 10;
+        if (NearDeath(target)) tenths += 250 * t.SkillLevel(FpUpSkill);
+        GainFp(target, tenths);
+    }
+
+    /// <summary>A party member at most a tenth of its max HP (0x800A16A0): the near-death skills' condition.</summary>
+    public static bool NearDeath(Combatant fighter) => fighter.Side == BattleSide.Party && fighter.Alive && fighter.Record.Hp <= fighter.Record.MaxHp / 10;
+
+    /// <summary>The personal skills battle reads (<see cref="Wol.Games.Wild2.Field.PersonalSkills"/>).</summary>
+    public const int CutFpSkill = 0, UpHpSkill = 1, RestoreHp2Skill = 7, ConvertHpSkill = 8, ResUpSkill = 9, FpUpSkill = 10, AutoGuardSkill = 11,
+        UpPhysicalAttack = 13, UpMagicAttack = 14, UpPhysicalDefend = 15, UpMagicDefend = 16;
+
+    /// <summary>The power steps of the attack and defend skills by level (0x800EC760: 0, 5, 10, 15).</summary>
+    private static readonly int[] PowerSteps = [0, 5, 10, 15];
+
+    /// <summary>
+    /// An action's power × 10 with the attack and defend skills (0x800AAF48): a party attacker adds its Up P Attack (a
+    /// physical action, skill flags &amp; 3 = 0) or Up M Attack (magic, 1) step, a party target takes off its Up P
+    /// Defend or Up M Defend step. Healing takes no defend step (inferred: the game tests the action's class).
+    /// </summary>
+    private static int SkilledPower(int power, Combatant attacker, Combatant target, bool magic, bool damaging = true)
+    {
+        if (attacker.Side == BattleSide.Party) power += PowerSteps[attacker.Record.SkillLevel(magic ? UpMagicAttack : UpPhysicalAttack)];
+        if (damaging && target.Side == BattleSide.Party) power -= PowerSteps[target.Record.SkillLevel(magic ? UpMagicDefend : UpPhysicalDefend)];
+        return power;
+    }
 
     private static void GainFp(Combatant fighter, int tenths) =>
         fighter.Record.Fp = Math.Clamp(fighter.Record.Fp + tenths, 0, FieldCharacter.MaxFp);
@@ -448,6 +498,10 @@ public sealed class BattleState
         if (Outcome != BattleOutcome.Victory) throw new InvalidOperationException("The battle is not won.");
         var gains = new List<LevelGain>();
         int exp = Rewards.Exp;
+        // Convert HP (personal skill 8, 0x800A284C with 0x800740D8): a living member gains FP / 10 × 10 × its level HP,
+        // up to its max.
+        foreach (var member in _party.Where(member => member.Alive))
+            member.Record.Hp += Math.Min(member.Record.Fp / 10 * 10 * member.Record.SkillLevel(ConvertHpSkill), member.Record.MaxHp - member.Record.Hp);
         foreach (var member in _party.Where(member => member.Alive))
         {
             var record = member.Record;
@@ -456,7 +510,9 @@ public sealed class BattleState
             while (record.Level + 1 < CharacterGrowth.Levels && record.Exp >= growth.Step(member.Character, record.Level + 1).Exp)
             {
                 record.Level++;
-                record.LevelUp(growth, member.Character, record.Level, random);
+                record.LevelUp(growth, member.Character, record.Level, random, Skills?.Value(UpHpSkill) ?? 0);
+                // Restore HP2 (personal skill 7, 0x800740D8): a level gained restores max HP / 2 × its level, up to the max.
+                record.Hp += Math.Min(record.MaxHp / 2 * record.SkillLevel(RestoreHp2Skill), record.MaxHp - record.Hp);
                 gains.Add(new LevelGain(member, record.Level + 1));
                 levelled = true;
             }

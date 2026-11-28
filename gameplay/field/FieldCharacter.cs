@@ -254,12 +254,15 @@ public sealed class FieldCharacter
     /// (<see cref="CharacterGrowth.LuckChange"/>, kept to 0..4); then every middle is its base and the current values
     /// follow (<see cref="Refresh"/>).
     /// </summary>
-    public void LevelUp(CharacterGrowth growth, int character, int step, Func<int> random)
+    /// <remarks>Up HP (personal skill 1, 0x80074274): the entry's HP is raised by its level × <paramref name="upHpValue"/>
+    /// percent.</remarks>
+    public void LevelUp(CharacterGrowth growth, int character, int step, Func<int> random, int upHpValue = 0)
     {
         SkillPoints++;
         var entry = growth.Step(character, step);
-        MaxHp += entry.Hp;
-        GrownMaxHp += entry.Hp;
+        int hp = entry.Hp + entry.Hp * (SkillLevel(1) * upHpValue) / 100;
+        MaxHp += hp;
+        GrownMaxHp += hp;
         FpFloor += 10;
         Fp = FpFloor;
         var (str, vit, sor, res) = step == 0 ? growth.Start(character) : (entry.Str, entry.Vit, entry.Sor, entry.Res);

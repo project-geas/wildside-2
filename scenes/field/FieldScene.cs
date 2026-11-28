@@ -192,6 +192,7 @@ public partial class FieldScene : Control
         var state = new BattleState(party, enemies, _content.BattleActions, _content.Executable, canFlee: battle.Random != null, world.ItemCounts, _content.ItemStats)
         {
             Auto = world.Settings[FieldWorld.AutoSetting] != 0,
+            Skills = _content.PersonalSkills,
         };
         Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle" };
         AddChild(Battle);
