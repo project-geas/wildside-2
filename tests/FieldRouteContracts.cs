@@ -249,7 +249,9 @@ public partial class FieldRouteContracts : Node
         Expect(field13At >= restartAt && scene.Room.Room!.Index == 13 && host.Slot.Index == 23, "entry 8 enters field 13");
         Expect(brightAt > field13At && brightStep == 16, $"field 13 brightens by 16 a frame (footage 439.77–440.27 s; step {brightStep})");
         Expect(landedAt > brightAt && landedY == -32, $"Ashley drops onto the floor at -32 as the screen brightens ({landedY})");
-        Expect(controlAt > landedAt && host.World.Flags[982] == 0 && host.World.Flags[966] == 0, "the player has control in field 13 once she has landed (flag 966 cleared by the entry into field 13)");
+        // Flag 966 stays set: only the next restart clears it (FieldWorld.StartWithFlag), and no room entry runs the init
+        // script that tests it (FieldHost.InitIdle), so field 12 entered again drops no one.
+        Expect(controlAt > landedAt && host.World.Flags[982] == 0 && host.World.Flags[966] != 0, "the player has control in field 13 once she has landed (flag 966 still set: no entry runs the init script)");
         await Save(host, "route_fall_field13");
     }
 
