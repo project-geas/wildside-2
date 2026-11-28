@@ -272,15 +272,25 @@ public partial class BossContracts : Node
                             BattleSpell? wanted = member?.Spells.Where(spell => (hurt ? spell.Name == "Heal" : spell.OnEnemy) && BattleState.CanCast(member, spell))
                                 .Select(spell => (BattleSpell?)spell).FirstOrDefault();
                             bool low = hurt && shown.State.UsableItems.Any();
+                            // A member with ARMs shoots one with bullets left at a strong enemy (200 HP or more), as a
+                            // player saves the ARMs' few bullets for a boss.
+                            var armWanted = !hurt && member != null && shown.State.Enemies.Any(e => e.Alive && e.Record.MaxHp >= 200)
+                                ? member.Arms.FirstOrDefault(arm => arm.Bullets > 0) : null;
                             if (trace && frame % 30 == 0) GD.Print($"BOSS_BOT: frame {frame} member {member?.Name} spells {member?.Spells.Count} fp {member?.Record.Fp} wanted {wanted?.Name} cursor {shown.FightCursor} spell {shown.SpellCursor?.Name} choosing {shown.ChoosingSpell}");
-                            if (shown.ChoosingSpell)
+                            if (shown.ChoosingSpell && member?.Arms.Count > 0)
+                            {
+                                if (armWanted == null) shown.Back();
+                                else if (!ReferenceEquals(shown.ArmCursor, armWanted)) shown.Move(1);
+                                else { casts++; shown.Confirm(); }
+                            }
+                            else if (shown.ChoosingSpell)
                             {
                                 if (wanted == null) shown.Back();
                                 else if (shown.SpellCursor?.Number != wanted.Value.Number) shown.Move(1);
                                 else { casts++; shown.Confirm(); }
                             }
-                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && wanted != null) shown.Move(2);
-                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Powers && wanted == null) shown.Move(-2);
+                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && (wanted != null || armWanted != null)) shown.Move(2);
+                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Powers && wanted == null && armWanted == null) shown.Move(-2);
                             else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && low) { shown.Move(-1); heals++; }
                             else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
                         }

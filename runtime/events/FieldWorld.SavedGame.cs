@@ -34,7 +34,7 @@ public sealed partial class FieldWorld
         foreach (sbyte member in PartyMembers) writer.Write(member);
         foreach (var group in PartyGroups)
         {
-            foreach (var entry in group.Entries) { writer.Write(entry.Member); writer.Write(entry.Bonus); writer.Write(entry.Charge); }
+            foreach (var entry in group.Entries) { writer.Write(entry.Member); writer.Write(entry.Bonus); writer.Write(entry.Charge); writer.Write(entry.Power); }
             foreach (int charge in group.BaseCharges) writer.Write(charge);
         }
         writer.Write(Spells);
@@ -62,7 +62,7 @@ public sealed partial class FieldWorld
         for (int i = 0; i < PartyMembers.Length; i++) PartyMembers[i] = reader.ReadSByte();
         foreach (var group in PartyGroups)
         {
-            foreach (var entry in group.Entries) { entry.Member = reader.ReadInt32(); entry.Bonus = reader.ReadInt32(); entry.Charge = reader.ReadInt32(); }
+            foreach (var entry in group.Entries) { entry.Member = reader.ReadInt32(); entry.Bonus = reader.ReadInt32(); entry.Charge = reader.ReadInt32(); entry.Power = reader.ReadInt32(); }
             for (int i = 0; i < group.BaseCharges.Length; i++) group.BaseCharges[i] = reader.ReadInt32();
         }
         ReadExactly(reader, Spells);

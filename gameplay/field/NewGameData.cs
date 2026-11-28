@@ -33,6 +33,10 @@ public sealed class NewGameData
     /// <summary>Member i of scenario s's party is <c>PartyMembers[s × 6 + i]</c>, -1 for an empty place.</summary>
     public sbyte[] PartyMembers { get; } = new sbyte[Scenarios * PartySize];
 
+    /// <summary>Ashley's and Brad's ARM rosters (sections 6 and 7, eight bytes each: ARM numbers within the
+    /// character's eight, 0xFF for none; a new game holds ARM 0 each).</summary>
+    public byte[][] Arms { get; } = [new byte[8], new byte[8]];
+
     /// <summary>The party's spell list (section 8, 32 bytes, copied to G+0x864; 0xFF for none): spell numbers in the
     /// order the spell window lists them (<c>Wol.Games.Wild2.Battle.BattleSpells</c>). A new game holds 1, 5 and 7, Lilka's Flame,
     /// Freeze and Heal.</summary>
@@ -55,6 +59,8 @@ public sealed class NewGameData
         var parties = Section(file, 5, Scenarios * PartySize);
         for (int i = 0; i < data.PartyMembers.Length; i++) data.PartyMembers[i] = (sbyte)parties[i];
         Section(file, 8, SpellSlots).CopyTo(data.Spells);
+        Section(file, 6, 8).CopyTo(data.Arms[0]);
+        Section(file, 7, 8).CopyTo(data.Arms[1]);
         return data;
     }
 

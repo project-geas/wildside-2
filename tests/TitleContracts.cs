@@ -268,7 +268,7 @@ public partial class TitleContracts : Node
         var card = new Wol.Games.Wild2.Runtime.MemoryCard(ProjectSettings.GlobalizePath("user://checks/card-one"));
         if (System.IO.Directory.Exists(card.Directory)) System.IO.Directory.Delete(card.Directory, recursive: true);
         var saved = new Wol.Games.Wild2.Events.FieldWorld();
-        saved.BeginNewGame(content.NewGame, content.Growth, content.ItemStats);
+        saved.BeginNewGame(content.NewGame, content.Growth, content.ItemStats, content.Arms);
         saved.ResetNames(content.DefaultNames);
         saved.BeginPrologue(starts[1]);
         saved.Gella = 1234;

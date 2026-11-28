@@ -91,7 +91,7 @@ public partial class FieldScene : Control
     public void Begin(PrologueStart start)
     {
         var world = new FieldWorld();
-        world.BeginNewGame(_content.NewGame, _content.Growth, _content.ItemStats);
+        world.BeginNewGame(_content.NewGame, _content.Growth, _content.ItemStats, _content.Arms);
         world.BeginPrologue(start);
         world.ResetNames(_content.DefaultNames);
         world.ItemNames = _content.ItemNames;
@@ -112,7 +112,7 @@ public partial class FieldScene : Control
     public void Resume(SavedGame game)
     {
         var world = new FieldWorld();
-        world.BeginNewGame(_content.NewGame, _content.Growth, _content.ItemStats);
+        world.BeginNewGame(_content.NewGame, _content.Growth, _content.ItemStats, _content.Arms);
         world.ResetNames(_content.DefaultNames);
         game.Restore(world);
         world.ItemNames = _content.ItemNames;
@@ -163,6 +163,7 @@ public partial class FieldScene : Control
             Side = BattleSide.Party, Record = world.Characters[member], Name = FieldWorld.NameText(world.CharacterNames[member]),
             Unit = member, Character = member,
             Spells = member == FieldWorld.SpellCaster ? world.Spells.Where(n => n != 0xFF).Select(n => _content.Spells[n]).ToList() : [],
+            Arms = Arms(world, member),
         });
         var enemies = new List<BattleUnit>();
         foreach (var (unit, count) in battle.Formation.Enemies)
@@ -172,6 +173,25 @@ public partial class FieldScene : Control
         AddChild(Battle);
         Battle.Finished += EndBattle;
         Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));
+    }
+
+    /// <summary>
+    /// Character <paramref name="member"/>'s ARMs from its roster (Ashley roster 0, Brad roster 1; <see cref="PartyGroup"/>)
+    /// with their bullets; the others have none. <see cref="EndBattle"/> writes the bullets back.
+    /// </summary>
+    private List<BattleArm> Arms(FieldWorld world, int member)
+    {
+        var arms = new List<BattleArm>();
+        if ((uint)member >= (uint)world.PartyGroups.Length) return arms;
+        var group = world.PartyGroups[member];
+        foreach (var entry in group.Entries)
+        {
+            if (entry.Member < 0) break;
+            int record = group.RecordBase + entry.Member;
+            arms.Add(new BattleArm { Record = record, Name = _content.Arms.Name(record), Power = _content.Arms.Power(record, entry.Power),
+                Action = _content.Arms.Action(record), Bullets = entry.Charge });
+        }
+        return arms;
     }
 
     /// <summary>The flag a battle fought again after Continue starts with (the executable's 983).</summary>
@@ -214,6 +234,11 @@ public partial class FieldScene : Control
             return;
         }
         world.Flags[ContinueFlag] = 0;
+        // The bullets spent stay spent: each member's ARMs write their bullets back to its roster.
+        foreach (var fighter in Battle.State.Party)
+            foreach (var arm in fighter.Arms)
+                foreach (var entry in world.PartyGroups[fighter.Character].Entries)
+                    if (entry.Member >= 0 && world.PartyGroups[fighter.Character].RecordBase + entry.Member == arm.Record) entry.Charge = arm.Bullets;
         if (outcome == BattleOutcome.Victory) world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);
         GD.Print($"FIELD_BATTLE_OUTCOME: {outcome}; " + string.Join(", ", Battle.State.Party.Select(member => $"{member.Name} {member.Record.Hp}/{member.Record.MaxHp} HP, FP {member.Record.Fp / 10}, EXP {member.Record.Exp}, level {member.Record.Level + 1}")) + $"; {world.Gella} Gella");
         Battle.QueueFree();

@@ -66,6 +66,14 @@ public partial class BattleScreen : Control
     private int _target;
     private FightChoice _fight = FightChoice.Attack;
     private int _spellAt;
+    private BattleArm? _arm;
+
+    /// <summary>Whether the member has original powers: Lilka's spells or Ashley's and Brad's ARMs.</summary>
+    private static bool HasPowers(Combatant member) => member.Spells.Count > 0 || member.Arms.Count > 0;
+    private static int PowerCount(Combatant member) => member.Arms.Count > 0 ? member.Arms.Count : member.Spells.Count;
+
+    /// <summary>The ARM under the cursor while the ARM window is open, null otherwise.</summary>
+    public BattleArm? ArmCursor => _phase == Phase.Spells && _member!.Arms.Count > 0 ? _member.Arms[_spellAt] : null;
     private BattleSpell? _spell;
     private List<int> _usable = new();
     private int _itemAt, _ally;
@@ -91,7 +99,7 @@ public partial class BattleScreen : Control
     public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells;
     /// <summary>Whether the spell window is open, and the spell under the cursor.</summary>
     public bool ChoosingSpell => _phase == Phase.Spells;
-    public BattleSpell? SpellCursor => _phase == Phase.Spells ? _member!.Spells[_spellAt] : null;
+    public BattleSpell? SpellCursor => _phase == Phase.Spells && _member!.Arms.Count == 0 ? _member.Spells[_spellAt] : null;
     /// <summary>The choice the cursor is on in the Fight cross (while it is open).</summary>
     public FightChoice? FightCursor => _phase == Phase.Fight ? _fight : null;
     /// <summary>Whether the item list or the ally choice is open.</summary>
@@ -196,8 +204,8 @@ public partial class BattleScreen : Control
         if (_phase == Phase.Defeated) { Continue?.Choose(step < 0 ? 0 : 1); return; }
         if (_phase == Phase.Command)
             Window.Selected = Window.Selected == BattleWindow.FightIcon ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
-        else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, _member!.Spells.Count > 0 ? 3 : 2); ShowFight(); }
-        else if (_phase == Phase.Spells) { _spellAt = (_spellAt + step + _member!.Spells.Count) % _member.Spells.Count; ShowSpell(); }
+        else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, HasPowers(_member!) ? 3 : 2); ShowFight(); }
+        else if (_phase == Phase.Spells) { int count = PowerCount(_member!); _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
         else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
         else if (_phase == Phase.Ally)
         {
@@ -239,8 +247,17 @@ public partial class BattleScreen : Control
                 _spellAt = 0;
                 ShowSpell();
                 break;
+            case Phase.Spells when _member!.Arms.Count > 0:
+            {
+                var arm = _member.Arms[_spellAt];
+                if (arm.Bullets <= 0) return;
+                _spell = null; _arm = arm;
+                _phase = Phase.Target; _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]); ShowTarget();
+                break;
+            }
             case Phase.Spells:
             {
+                _arm = null;
                 var spell = _member!.Spells[_spellAt];
                 if (!BattleState.CanCast(_member, spell)) return;
                 _spell = spell;
@@ -249,7 +266,7 @@ public partial class BattleScreen : Control
                 break;
             }
             case Phase.Fight when _fight == FightChoice.Attack:
-                _spell = null;
+                _spell = null; _arm = null;
                 _phase = Phase.Target;
                 _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
                 ShowTarget();
@@ -282,6 +299,7 @@ public partial class BattleScreen : Control
             case Phase.Target:
                 Overlay.ShowTarget(null, null);
                 State.Command(_member!, _spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast)
+                    : _arm is { } shot ? new BattleCommand(BattleCommandKind.Shoot, State.Enemies[_target], Arm: shot)
                     : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target]));
                 NextCommand();
                 break;
@@ -297,7 +315,7 @@ public partial class BattleScreen : Control
     {
         switch (_phase)
         {
-            case Phase.Target or Phase.Ally when _spell != null: _phase = Phase.Spells; ShowSpell(); break;
+            case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
             case Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
             case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
             case Phase.Fight: Overlay.ShowTarget(null, null); _phase = Phase.Command; break;
@@ -315,7 +333,9 @@ public partial class BattleScreen : Control
     private void ShowSpell()
     {
         Overlay.ShowTarget(null, null);
-        Overlay.ShowSpells(_member!.Spells.Select(spell => (spell.Name, spell.FpCost / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
+        // A member with ARMs (Ashley, Brad) lists them with their bullets; Lilka her spells with their FP cost.
+        if (_member!.Arms.Count > 0) Overlay.ShowSpells(_member.Arms.Select(arm => (arm.Name, arm.Bullets, arm.Bullets > 0)).ToList(), _spellAt);
+        else Overlay.ShowSpells(_member.Spells.Select(spell => (spell.Name, spell.FpCost / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
     }
 
     private void ShowItem()
@@ -385,6 +405,11 @@ public partial class BattleScreen : Control
                     if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck);
                     if (happened.Target!.Side == happened.Actor.Side) PlayMotion(happened.Actor, ActMotion, 1);
                     else Act(happened.Actor, happened.Target!);
+                    break;
+                case BattleEventKind.Shot:
+                    Overlay.ShowMessage([new BattleTextRun(_content.Arms.Name(happened.Item), 0)]);
+                    if (Mark(happened.Target!) is { } shotAt) Overlay.AddNumber(happened.Damage, shotAt);
+                    Act(happened.Actor, happened.Target!);
                     break;
                 case BattleEventKind.Item:
                     Overlay.ShowMessage([new BattleTextRun(new string((_content.ItemNames[happened.Item] ?? "").Where(c => c >= ' ').ToArray()), 0)]);

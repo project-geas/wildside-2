@@ -215,8 +215,21 @@ public sealed partial class FieldWorld
     /// new-game data, the growth tables and the items (<see cref="FieldCharacter.Begin"/>), the party lists, the Gella
     /// and the items carried.
     /// </summary>
-    public void BeginNewGame(NewGameData data, CharacterGrowth growth, ItemStats items)
+    public void BeginNewGame(NewGameData data, CharacterGrowth growth, ItemStats items, Wol.Games.Wild2.Battle.BattleArms arms)
     {
+        // The ARM rosters (0x80055418): each entry's ARM from the data, its upgrades cleared and its bullets full.
+        for (int g = 0; g < PartyGroups.Length; g++)
+        {
+            var group = PartyGroups[g];
+            for (int m = 0; m < PartyGroup.Size; m++) group.BaseCharges[m] = arms.Bullets(group.RecordBase + m);
+            for (int i = 0; i < PartyGroup.Size; i++)
+            {
+                var entry = group.Entries[i];
+                entry.Member = data.Arms[g][i] == 0xFF ? -1 : data.Arms[g][i];
+                entry.Bonus = 0; entry.Power = 0;
+                entry.Charge = entry.Member >= 0 ? group.Maximum(entry) : 0;
+            }
+        }
         for (int c = 0; c < Characters.Length; c++)
             Characters[c] = FieldCharacter.Begin(c, data.Levels[c], data.EquipmentOf(c), data.ToolsOf(c), growth, items, () => NextRandom(0x8000));
         data.PartyMembers.CopyTo(PartyMembers, 0);
@@ -330,18 +343,22 @@ public sealed class PartyGroupEntry
     public int Bonus;
     /// <summary>Byte 3: the member's charge, which a refill raises to its maximum.</summary>
     public int Charge;
+    /// <summary>The high nibble of byte 1: for an ARM, its first upgrade level, which raises its power
+    /// (<see cref="Wol.Games.Wild2.Battle.BattleArms.Power"/>).</summary>
+    public int Power;
 }
 
 /// <summary>
 /// One of the two rosters of the game-state block (G+0x824 and G+0x844): eight entries of a member and a charge
-/// that refills to a maximum. What the charge is in play is not established.
+/// that refills to a maximum: an ARM and its bullets (roster 0 Ashley's ARMs, roster 1 Brad's;
+/// <see cref="Wol.Games.Wild2.Battle.BattleArms"/>).
 /// </summary>
 /// <remarks>
 /// Established from the retail store and read of bank 0x22 cells 97..99 and bank 0x28 and the routines they call
 /// (the user's allowed last resort): the record of a member is <see cref="RecordBase"/> + member; its maximum is byte
 /// 3 of that record in an executable table (0x800246A0, four bytes per record) plus the entry's
-/// <see cref="PartyGroupEntry.Bonus"/>, capped at 9. That table is not read yet: the state that starts or loads a game
-/// fills <see cref="BaseCharges"/>.
+/// <see cref="PartyGroupEntry.Bonus"/>, capped at 9. A new game fills <see cref="BaseCharges"/> from that table
+/// (<see cref="FieldWorld.BeginNewGame"/>); a saved game keeps them.
 /// </remarks>
 public sealed class PartyGroup(int recordBase)
 {
