@@ -8,7 +8,12 @@ namespace Wol.Games.Wild2.Battle;
 /// Freeze 0x20, the plain Attack none; <see cref="BattleElements"/>).</summary>
 /// <paramref name="TargetClass"/>: record +0x12's low nibble, the side and number of targets an enemy's use picks (1 one
 /// fighter of the other side, 6 the user; 0x800D029C).
-public readonly record struct BattleAction(int Id, int Formula, int Power, int Elements = 0, int TargetClass = 1);
+/// <paramref name="Inflicts"/> and <paramref name="Cures"/>: the statuses the action gives and takes away (record +0x00
+/// and +0x04), each drawn against <paramref name="StatusChance"/> (+0x13) percent (0x800A9A14).
+/// <paramref name="HitClass"/>: record +0x08, the hit routine's class bits (0x800AA4F0; 0x40 an instant death, which
+/// Down Guard resists).
+public readonly record struct BattleAction(int Id, int Formula, int Power, int Elements = 0, int TargetClass = 1, int Inflicts = 0, int Cures = 0, int StatusChance = 0,
+    int HitClass = 0);
 
 /// <summary>
 /// The battle actions in the installed WILDARM2.EXE: records of <see cref="RecordSize"/> bytes at
@@ -66,7 +71,8 @@ public sealed class BattleActions
         {
             if (id < 0) throw new ArgumentOutOfRangeException(nameof(id), $"There is no battle action {id}.");
             var record = GameExecutable.At(_executable, TableAddress + (uint)(id * RecordSize), RecordSize);
-            return new BattleAction(id, record[0x0B], record[0x0C], record[0x0D], record[0x12] & 0xF);
+            return new BattleAction(id, record[0x0B], record[0x0C], record[0x0D], record[0x12] & 0xF,
+                BitConverter.ToInt32(record[0x00..]), BitConverter.ToInt32(record[0x04..]), record[0x13], record[0x08]);
         }
     }
 }

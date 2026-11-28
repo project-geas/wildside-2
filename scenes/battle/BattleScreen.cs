@@ -87,7 +87,20 @@ public partial class BattleScreen : Control
     private BattleArm? _arm;
 
     /// <summary>Whether the member has original powers: Lilka's spells or Ashley's and Brad's ARMs.</summary>
-    private static bool HasPowers(Combatant member) => member.Spells.Count > 0 || member.Arms.Count > 0;
+    /// <summary>Whether the member's original powers are offered: it has some and no ability block (0x8008FC7C).</summary>
+    /// <summary>A status's name: its resistance skill's (Poison, Disease, Forgetful, Blocking, Downhearted, Confusion,
+    /// Sleep, Paralysis, Petrify; 0x8001962C).</summary>
+    private string StatusName(BattleStatus status) => status switch
+    {
+        BattleStatus.Poison or BattleStatus.VilePoison => _content.PersonalSkills.Names[17],
+        BattleStatus.Disease => _content.PersonalSkills.Names[18], BattleStatus.Forgetful => _content.PersonalSkills.Names[19],
+        BattleStatus.Blocked => _content.PersonalSkills.Names[20], BattleStatus.Downhearted => _content.PersonalSkills.Names[21],
+        BattleStatus.Confused => _content.PersonalSkills.Names[22], BattleStatus.Asleep or BattleStatus.Nightmare => _content.PersonalSkills.Names[23],
+        BattleStatus.Paralysed => _content.PersonalSkills.Names[24], BattleStatus.Petrified => _content.PersonalSkills.Names[25],
+        _ => "",
+    };
+
+    private static bool HasPowers(Combatant member) => (member.Spells.Count > 0 || member.Arms.Count > 0) && !BattleState.PowersBlocked(member);
     private static int PowerCount(Combatant member) => member.Arms.Count > 0 ? member.Arms.Count : member.Spells.Count;
 
     /// <summary>The ARM under the cursor while the ARM window is open, null otherwise.</summary>
@@ -434,6 +447,17 @@ public partial class BattleScreen : Control
                     Pose();
                     break;
                 }
+                case BattleEventKind.Status or BattleEventKind.Recovered:
+                {
+                    var names = Enum.GetValues<BattleStatus>().Where(s => s is not (BattleStatus.None or BattleStatus.Down) && (happened.Damage & (int)s) != 0)
+                        .Select(StatusName).Where(n => n.Length > 0);
+                    Overlay.ShowMessage([new BattleTextRun(string.Join(" ", names), 0)]);
+                    break;
+                }
+                case BattleEventKind.Tick:
+                    Overlay.ShowMessage(null);
+                    if (Mark(happened.Target!) is { } ticked) Overlay.AddNumber(Math.Abs(happened.Damage), ticked);
+                    break;
                 case BattleEventKind.Guarded:
                     Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
                     PlayMotion(happened.Actor, ActMotion, 1);

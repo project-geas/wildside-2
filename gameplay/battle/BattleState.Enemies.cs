@@ -121,6 +121,7 @@ public sealed partial class BattleState
             var target = action.TargetClass == 6 ? user : Pick(user, mode, random);
             if (target == null) continue;
             Resolve(user, target, ability, action, random, events);
+            if (action.Formula is not (PhysicalFormulaNumber or 71)) Afflict(target, action, random, events);
             Settle();
         }
     }
@@ -128,6 +129,14 @@ public sealed partial class BattleState
     private void Resolve(Combatant user, Combatant target, int ability, BattleAction action, Func<int> random, List<BattleEvent> events)
     {
         var u = user.Record; var t = target.Record;
+        // An instant death (hit class 0x40) on a party member misses as often as Down Guard (personal skill 12) takes off
+        // its chance: a quarter a level (0x800AA7B8).
+        if ((action.HitClass & InstantDeathClass) != 0 && target.Side == BattleSide.Party
+            && random() % 100 >= 100 - 100 * target.Record.SkillLevel(DownGuardSkill) / 4)
+        {
+            events.Add(new BattleEvent(BattleEventKind.Missed, user, target));
+            return;
+        }
         switch (action.Formula)
         {
             case PhysicalFormulaNumber:
@@ -193,6 +202,10 @@ public sealed partial class BattleState
                 if (target.Side == BattleSide.Enemies) target.Doubled = true;
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
+            case 57:
+                // The target's remaining HP (0x800A5668).
+                Strike(user, target, ability, -t.Hp, events);
+                return;
             case 95 or 0:
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
@@ -205,6 +218,7 @@ public sealed partial class BattleState
 
     /// <summary>The most enemies a battle holds (the battle's sixteen unit slots less the party's; 0x800A0610).</summary>
     public const int MaximumEnemies = 13;
+    public const int InstantDeathClass = 0x40, DownGuardSkill = 12;
     private const int PhysicalFormulaNumber = 30;
 
     private static int Vary(int value, Func<int> random, Combatant target, BattleAction action)

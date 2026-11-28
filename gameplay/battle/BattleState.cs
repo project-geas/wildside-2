@@ -59,6 +59,10 @@ public sealed class Combatant
     public int CounterRate { get; init; }
     /// <summary>Defending this round: the incoming physical power is halved and FP gains doubled.</summary>
     public bool Defending { get; internal set; }
+    /// <summary>The statuses held as the round began (battle unit +0x1A8): only those may lift at its end.</summary>
+    public BattleStatus RoundStatus { get; internal set; }
+    /// <summary>Force levels gained since the round began (battle unit +0x03), for Up Param.</summary>
+    public int ForceGained { get; internal set; }
     /// <summary>An enemy's unit data (its AI: <see cref="BattleUnit.Abilities"/>, <see cref="BattleUnit.Rules"/>).</summary>
     public BattleUnit? Source { get; init; }
     /// <summary>The charge (battle unit +0x7CE): formula 30 adds 1.5 × it to the value and clears it (0x800A4880); an
@@ -77,7 +81,10 @@ public sealed class Combatant
     public bool Alive => Record.Hp > 0 && !Fled;
 }
 
-public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed, Shot, Guarded, Ability }
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed, Shot, Guarded, Ability,
+    /// <summary>Statuses given (<see cref="BattleEvent.Damage"/>: the <see cref="BattleStatus"/> bits), lifted, or a round's
+    /// status change of HP (Damage: the signed change).</summary>
+    Status, Recovered, Tick }
 
 /// <summary>What happened, in order, for the screen to play: an attack with its damage, an item with the HP it restored
 /// (<paramref name="Damage"/>) and its number (<paramref name="Item"/>), a defence, a flee, or a fighter falling.</summary>
@@ -187,7 +194,7 @@ public sealed partial class BattleState
     /// </summary>
     private BattleCommand AutoCommand(Combatant member)
     {
-        if (member.Record.AutoStyle == FieldCharacter.AutoPowers)
+        if (member.Record.AutoStyle == FieldCharacter.AutoPowers && !PowersBlocked(member))
         {
             if (member.Arms.FirstOrDefault(arm => arm.Bullets > 0) is { } arm) return new BattleCommand(BattleCommandKind.Shoot, Arm: arm);
             if (member.Spells.Where(spell => spell.OnEnemy && CanCast(member, spell)).Select(spell => (BattleSpell?)spell).FirstOrDefault() is { } spell)
@@ -266,12 +273,23 @@ public sealed partial class BattleState
             }
             events.Add(new BattleEvent(BattleEventKind.FleeFailed, leader));
         }
+        BeginRoundStatuses();
+        ForceParameters();
         foreach (var fighter in Order(random))
         {
             _previousActor = _currentActor;
             _currentActor = fighter;
             if (Outcome != BattleOutcome.None) break;
             if (!fighter.Alive) continue;
+            // A held fighter does nothing; a confused one strikes anyone standing (0x800D0F58, mode 15).
+            if (Held(fighter)) continue;
+            if ((StatusOf(fighter) & BattleStatus.Confused) != 0)
+            {
+                var anyone = _party.Concat(_enemies).Where(other => other != fighter && Pickable(other)).ToList();
+                if (anyone.Count > 0) Attack(fighter, anyone[random() % anyone.Count], random, events);
+                Settle();
+                continue;
+            }
             if (fighter.Side == BattleSide.Party)
             {
                 if (fighter.Command is not { } command || command.Kind == BattleCommandKind.Flee) continue;
@@ -304,6 +322,7 @@ public sealed partial class BattleState
             else EnemyTurn(fighter, random, events);
             Settle();
         }
+        if (Outcome == BattleOutcome.None) EndRoundStatuses(random, events);
         ClearCommands();
         return events;
     }
@@ -329,7 +348,7 @@ public sealed partial class BattleState
     /// <summary>The Gimel Coin: each Continue after a defeat spends one (see FieldScene).</summary>
     public const int GimelCoin = 47;
 
-    public bool Usable(int item) => item >= 0 && item < _itemCounts.Length && _itemCounts[item] > 0 && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0);
+    public bool Usable(int item) => item >= 0 && item < _itemCounts.Length && _itemCounts[item] > 0 && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0 || _items.Cures(item) != 0);
 
     /// <summary>The items <see cref="Usable"/> in battle, by number.</summary>
     public IEnumerable<int> UsableItems => Enumerable.Range(0, _itemCounts.Length).Where(Usable);
@@ -408,12 +427,8 @@ public sealed partial class BattleState
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage,
             Ability: critical ? BattleActions.CriticalSkill : ability is BattleActions.NormalAttackSkill ? -1 : ability));
-        if (!target.Alive)
-        {
-            if (target.Side == BattleSide.Party) t.Status = 0;
-            events.Add(new BattleEvent(BattleEventKind.Defeated, target));
-            return;
-        }
+        Afflict(target, action, random, events);
+        if (!target.Alive) { Fall(target, events); return; }
         if (counter || !attacker.Alive) return;
         int chance = target.Side == BattleSide.Party ? SkillChance(target, CounterSkill) : target.CounterRate;
         if (random() % 100 < chance) Attack(target, attacker, random, events, counter: true);
@@ -463,11 +478,8 @@ public sealed partial class BattleState
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
-        if (!target.Alive)
-        {
-            if (target.Side == BattleSide.Party) t.Status = 0;
-            events.Add(new BattleEvent(BattleEventKind.Defeated, target));
-        }
+        if (!target.Alive) { Fall(target, events); return; }
+        Afflict(target, action, random, events);
     }
 
     /// <summary>
@@ -491,11 +503,8 @@ public sealed partial class BattleState
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Shot, shooter, target, damage, arm.Record));
-        if (!target.Alive)
-        {
-            if (target.Side == BattleSide.Party) t.Status = 0;
-            events.Add(new BattleEvent(BattleEventKind.Defeated, target));
-        }
+        if (!target.Alive) { Fall(target, events); return; }
+        Afflict(target, action, random, events);
     }
 
     /// <summary>The formulas the spells built here use: magic damage (Flame, Freeze) and healing (Heal).</summary>
@@ -537,13 +546,50 @@ public sealed partial class BattleState
         return power;
     }
 
-    private static void GainFp(Combatant fighter, int tenths) =>
-        fighter.Record.Fp = Math.Clamp(fighter.Record.Fp + tenths, 0, FieldCharacter.MaxFp);
+    /// <summary>FP gained (in tenths); downhearted, a single FP (0x800AB5EC).</summary>
+    private static void GainFp(Combatant fighter, int tenths) => SetFp(fighter, fighter.Record.Fp + ((StatusOf(fighter) & BattleStatus.Downhearted) != 0 && tenths > 0 ? 10 : tenths));
 
+    /// <summary>
+    /// A member's FP set (0x800A31BC), in tenths, kept to 0..1000. The force level is FP / 250 (0–4): each level gained
+    /// restores max HP / 10 × Restore HP's level (personal skill 2) and counts toward Up Param. (skill 3, spent as the next
+    /// round begins: <see cref="ForceParameters"/>); reaching the full 100 FP lifts every status but a fall (0x7FE).
+    /// </summary>
+    private static void SetFp(Combatant fighter, int tenths)
+    {
+        var record = fighter.Record;
+        int before = record.Fp;
+        record.Fp = Math.Clamp(tenths, 0, FieldCharacter.MaxFp);
+        if (fighter.Side != BattleSide.Party || record.Fp <= before) return;
+        if (record.Fp == FieldCharacter.MaxFp && before < FieldCharacter.MaxFp) record.Status &= ~0x7FE;
+        int levels = record.Fp / ForceStep - before / ForceStep;
+        if (levels <= 0) return;
+        record.Hp += Math.Min(record.MaxHp / 10 * levels * record.SkillLevel(RestoreHpSkill), record.MaxHp - record.Hp);
+        if (record.SkillLevel(UpParameterSkill) > 0) fighter.ForceGained += levels;
+    }
+
+    /// <summary>The FP of a force level (0x800A329C: FP / 250).</summary>
+    public const int ForceStep = 250, RestoreHpSkill = 2, UpParameterSkill = 3;
+
+    /// <summary>Up Param. (personal skill 3, 0x800B44CC): as a round begins, each member's force levels gained raise its
+    /// ATP, DFP, SOR, MGR and RES by the current value × the levels × the skill's level / 33, for the battle.</summary>
+    private void ForceParameters()
+    {
+        foreach (var member in _party)
+        {
+            int n = member.ForceGained, level = member.Record.SkillLevel(UpParameterSkill);
+            member.ForceGained = 0;
+            if (n == 0 || level == 0 || !member.Alive) continue;
+            foreach (int k in (ReadOnlySpan<int>)[FieldCharacter.Atp, FieldCharacter.Dfp, FieldCharacter.Sor, FieldCharacter.Mgr, FieldCharacter.Res])
+                Shift(member, k, member.Record.Stats[k].Current * n * level / 33);
+        }
+    }
+
+    /// <summary>Victory when no enemy stands (fallen, fled or petrified), defeat when no member does.</summary>
     private void Settle()
     {
-        if (_enemies.All(enemy => !enemy.Alive)) Outcome = BattleOutcome.Victory;
-        else if (_party.All(member => !member.Alive)) Outcome = BattleOutcome.Defeat;
+        static bool Out(Combatant fighter) => !fighter.Alive || (StatusOf(fighter) & BattleStatus.Petrified) != 0;
+        if (_enemies.All(Out)) Outcome = BattleOutcome.Victory;
+        else if (_party.All(Out)) Outcome = BattleOutcome.Defeat;
     }
 
     /// <summary>The flee odds in percent (see the remarks).</summary>
