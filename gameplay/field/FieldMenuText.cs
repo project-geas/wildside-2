@@ -47,6 +47,9 @@ public sealed class FieldMenuText
     /// <summary>ScreenLocation's place among the System items and its four help words (" - Adjust position",
     /// " - Restore default", " - Save and quit", " - Cancel").</summary>
     public const int ScreenLocationItem = 6, AdjustWord = 43;
+    /// <summary>Controller: its place among the System items; the actions' words (Menu … Dash) from
+    /// <see cref="ActionWord"/>, then Restore defaults, Start over, Save and quit, Cancel.</summary>
+    public const int ControllerItem = 0, ActionWord = 3, RestoreWord = 12, SaveQuitWord = 14, CancelWord = 15;
 
     /// <summary>
     /// The System items that choose between two words (MENU.OVR 0x80189B00 …): the setting's place in

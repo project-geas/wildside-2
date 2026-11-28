@@ -150,6 +150,9 @@ public partial class RetailContent : Node
     /// <summary>The field menu's and shops' words (<see cref="FieldMenuText"/>), read from the installed WILDARM2.EXE on first use.</summary>
     public FieldMenuText MenuWords => _menuWords ??= FieldMenuText.Read(Executable);
     private FieldMenuText? _menuWords;
+    /// <summary>The Controller's default buttons (<see cref="ControllerAssignment"/>), read on first use.</summary>
+    public ControllerAssignment ControllerDefaults => _controllerDefaults ??= ControllerAssignment.Read(Executable);
+    private ControllerAssignment? _controllerDefaults;
     /// <summary>The personal skills (<see cref="PersonalSkills"/>), read from the installed WILDARM2.EXE on first use.</summary>
     public PersonalSkills PersonalSkills => _personalSkills ??= PersonalSkills.Read(Executable);
     private PersonalSkills? _personalSkills;

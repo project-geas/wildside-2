@@ -750,6 +750,19 @@ public partial class BossContracts : Node
                     menu.Confirm();
                     foreach (var action in new[] { "ps_right", "ps_right", "ps_up", "ps_cross" }) menu.Press(new InputEventAction { Action = action, Pressed = true });
                     GD.Print($"BOSS_MENU_TOUR: ScreenLocation after right, right, up and the cross: {host.World.ScreenLocation} ({menu.At})");
+                    // Controller: Decide to the circle, then Save and quit; the input map follows on the next frame.
+                    for (int step = 0; step < 12 && menu.SystemAt != Wol.Games.Wild2.Field.FieldMenuText.ControllerItem; step++) menu.Move(1);
+                    menu.Confirm();
+                    menu.Move(Wol.Games.Wild2.Field.ControllerAssignment.Decide); menu.Confirm();
+                    for (int step = 0; step < 11 && (menu.ButtonAt >= Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length || Wol.Games.Wild2.Field.ControllerAssignment.Buttons[menu.ButtonAt] != 5); step++) menu.Move(1);
+                    menu.Confirm();
+                    for (int step = 0; step < 12 && menu.ControllerAt != Wol.Games.Wild2.Field.ControllerAssignment.Actions + 1; step++) menu.Move(1);
+                    await Shot("field_menu_controller.png");
+                    menu.Confirm();
+                    for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    var circleKeys = string.Join("|", InputMap.ActionGetEvents("ps_cross").Select(e => e.AsText()));
+                    GD.Print($"BOSS_MENU_TOUR: Controller Decide {string.Join(",", host.World.Controller)}; ps_cross now {circleKeys}; wa2_dash {string.Join("|", InputMap.ActionGetEvents("wa2_dash").Select(e => e.AsText()))}");
+                    host.World.Controller[Wol.Games.Wild2.Field.ControllerAssignment.Decide * 2] = 7;
                     GD.Print($"BOSS_MENU_TOUR: System {menu.At}, Sound shows word {menu.SettingShown(1)}, setting byte {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.SoundSetting]}, monaural {GetNodeOrNull<Wol.Games.Wild2.Runtime.AudioSettings>("/root/AudioSettings")?.Monaural} (Master effects {AudioServer.GetBusEffectCount(0)})");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     continue;

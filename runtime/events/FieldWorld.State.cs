@@ -518,6 +518,10 @@ public sealed partial class FieldWorld
     public const int SoundSetting = 0, MotionViewSetting = 1, CursorSetting = 2, CompassSetting = 3, BattleCommandSetting = 7;
     /// <summary>G+0x9B6: Auto Battle, 1 on (the field menu's Auto, 0x8008600C; battle reads it at 0x800A17F8).</summary>
     public const int AutoSetting = 0x26;
+
+    /// <summary>System's Controller (0x80122A90): two buttons for each field action, pad bit + 1
+    /// (<see cref="Wol.Games.Wild2.Field.ControllerAssignment"/>); all zero until the defaults are set.</summary>
+    public readonly byte[] Controller = new byte[Wol.Games.Wild2.Field.ControllerAssignment.Actions * Wol.Games.Wild2.Field.ControllerAssignment.Slots];
     /// <summary>G+0x9B3: BattleEncounter, 0 a press cancels the "!", 1 a press starts the battle (0x80075664).</summary>
     public const int EncounterSetting = 0x23;
     /// <summary>G+0x998 and G+0x99A: ScreenLocation's X and Y (signed halfwords, −8..8).</summary>

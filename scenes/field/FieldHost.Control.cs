@@ -69,8 +69,8 @@ public partial class FieldHost
     private readonly HashSet<(int Record, int X, int Y, int Z)> _inside = new();
     private bool _confirmHeld, _toolHeld, _hadControl;
 
-    /// <summary>The pad now: <see cref="PadOverride"/>, else the d-pad, Circle (dash), Cross and Square (the tool; the
-    /// executable tests bit 0x40 of its pad word, whose button is not established).</summary>
+    /// <summary>The pad now: <see cref="PadOverride"/>, else the d-pad, the Dash action (System's Controller; the
+    /// cross by default), Cross and Square (the tool).</summary>
     private FieldPad ReadPad()
     {
         if (PadOverride is { } pad) return pad;
@@ -82,7 +82,9 @@ public partial class FieldHost
         bool square = Input.IsActionPressed("ps_square");
         bool tool = square && !_toolHeld;
         _toolHeld = square;
-        return new FieldPad(direction, Input.IsActionPressed("ps_circle"), pressed, tool);
+        // Dash: its own action (System's Controller; the retail default is the cross, 0x800EBC10).
+        Wol.Games.Wild2.Runtime.PadMap.Ensure();
+        return new FieldPad(direction, Input.IsActionPressed("wa2_dash"), pressed, tool);
     }
 
     private bool ControlAllowed() =>

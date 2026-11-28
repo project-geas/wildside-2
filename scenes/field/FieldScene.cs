@@ -70,6 +70,7 @@ public partial class FieldScene : Control
         SaveScreen.Saved += block => _savedBlock = block;
         Menu = new FieldMenu { Visible = false, Name = "Menu" };
         Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.Growth);
+        Menu.ControllerDefaults = _content.ControllerDefaults;
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
         LoadScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, Name = "Load" };
@@ -289,6 +290,9 @@ public partial class FieldScene : Control
     public override void _Process(double delta)
     {
         if (Host.World is not { } world) return;
+        // System's Controller: a world without an assignment takes the defaults; the input map follows it.
+        if (world.Controller.All(b => b == 0)) _content.ControllerDefaults.Restore(world.Controller);
+        Wol.Games.Wild2.Runtime.PadMap.Apply(world.Controller);
         if (GetNodeOrNull<AudioSettings>("/root/AudioSettings") is { } audio) audio.Monaural = world.Settings[FieldWorld.SoundSetting] != 0;
         // System's ScreenLocation moves the picture, the field's and the battle's.
         var offset = world.ScreenLocation;
