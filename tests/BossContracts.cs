@@ -203,6 +203,7 @@ public partial class BossContracts : Node
             string[]? mapWalk = mapWalkSpec?.Split(',');
             int mapWalkAt = 0, mapPressed = 0;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
+            bool defeatCaptured = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
@@ -254,6 +255,9 @@ public partial class BossContracts : Node
                     int rounds = 0, heals = 0, casts = 0;
                     var member0Spells = state.Party.SelectMany(m => m.Spells).Select(spell => spell.Name).ToHashSet();
                     bool openingCaptured = capture == null;
+                    // --hp=n: every party member starts the battle with n HP (a check of the defeat screen and Continue).
+                    if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--hp=", StringComparison.Ordinal)) is { } hpArg)
+                        foreach (var member in state.Party) member.Record.Hp = int.Parse(hpArg["--hp=".Length..]);
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
                         if (shown.AwaitingCommand)
@@ -279,6 +283,26 @@ public partial class BossContracts : Node
                             else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
                         }
                         else if (shown.AwaitingResult) shown.Confirm();
+                        // The defeat screen: Continue (the cursor starts on it) while a Gimel Coin is left.
+                        else if (shown.AwaitingDefeat && frame % 30 == 29)
+                        {
+                            // --capture: the defeat screen as it first shows.
+                            if (capture != null && !defeatCaptured)
+                            {
+                                defeatCaptured = true;
+                                var picture = shown.GetViewport().GetTexture().GetImage();
+                                if (shown.GetViewport().UseHdr2D)
+                                {
+                                    picture.Convert(Image.Format.Rgbaf);
+                                    for (int y = 0; y < picture.GetHeight(); y++)
+                                        for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+                                }
+                                picture.Convert(Image.Format.Rgba8);
+                                System.IO.Directory.CreateDirectory(capture);
+                                picture.SavePng(System.IO.Path.Combine(capture, "battle_defeat.png"));
+                            }
+                            shown.Confirm();
+                        }
                         // --motion-sheet: in the first battle, every motion part of the first member and the first enemy in
                         // turn, three moments each, saved for identifying them against the footage (a reading aid).
                         if (capture != null && battles == 0 && shown.AwaitingCommand && OS.GetCmdlineUserArgs().Contains("--motion-sheet") && !motionSheetDone)
@@ -345,6 +369,14 @@ public partial class BossContracts : Node
                     battles++;
                     GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} (unit {e.Unit}, {e.Record.MaxHp} HP, elements {e.Elements})"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks, {casts} spells and {heals} heals; "
                         + string.Join(", ", state.Party.Select(m => $"{m.Name} {m.Record.Hp}/{m.Record.MaxHp} HP, level {m.Record.Level + 1}")));
+                    if (outcome == BattleOutcome.Continued)
+                    {
+                        // The field fights the same battle again from the state it began with (FieldScene.EndBattle).
+                        GD.Print($"BOSS_CONTINUE: Continue {scene.Continues} chosen; {host.World.ItemCounts[BattleState.GimelCoin]} Gimel Coin(s) left after the retry took them");
+                        battles--;
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                        continue;
+                    }
                     if (outcome != BattleOutcome.Victory) throw new InvalidOperationException($"the battle was not won ({outcome})");
                     slotsAtBattle = slots.Count;
                     continue;

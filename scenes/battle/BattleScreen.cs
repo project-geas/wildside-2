@@ -42,7 +42,7 @@ public partial class BattleScreen : Control
     /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
     public const int MarkHeight = 170;
 
-    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Playing, Result, Done }
+    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Playing, Result, Defeated, Done }
 
     /// <summary>The second cross under Fight, as the footage shows it: Items left, Attack in the middle, Defend right
     /// (Force above and the star below are not built).</summary>
@@ -169,7 +169,7 @@ public partial class BattleScreen : Control
         Resize();
         bool stepped = false;
         for (_time += delta; _time >= 1 / KeyRate; _time -= 1 / KeyRate) { _key++; stepped = true; }
-        if (stepped) Pose();
+        if (stepped) { Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -193,6 +193,7 @@ public partial class BattleScreen : Control
     /// enemies.</summary>
     public void Move(int step)
     {
+        if (_phase == Phase.Defeated) { Continue?.Choose(step < 0 ? 0 : 1); return; }
         if (_phase == Phase.Command)
             Window.Selected = Window.Selected == BattleWindow.FightIcon ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
         else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, _member!.Spells.Count > 0 ? 3 : 2); ShowFight(); }
@@ -219,6 +220,10 @@ public partial class BattleScreen : Control
     {
         switch (_phase)
         {
+            case Phase.Defeated:
+                if (Continue is { Cursor: 0 }) State.ContinueChosen();
+                Finish();
+                break;
             case Phase.Command when Window.Selected == BattleWindow.FleeIcon:
                 if (!State.CanFlee) { Overlay.ShowMessage(_text.Format(BattleText.CannotEscape)); return; }
                 State.Command(_member!, new BattleCommand(BattleCommandKind.Flee));
@@ -415,11 +420,38 @@ public partial class BattleScreen : Control
                 _phase = Phase.Result;
                 NextResult();
                 break;
+            case BattleOutcome.Defeat:
+                StartDefeat();
+                break;
             default:
                 Finish();
                 break;
         }
     }
+
+    /// <summary>
+    /// The party has fallen (the executable's defeat, 0x800D39F4, read as the user's allowed last resort): with no Gimel
+    /// Coin the screen waits for the cross and the battle ends in defeat; with coins the defeat screen
+    /// (<see cref="ContinueScreen"/>) shows over the battle with the line "&lt;icon&gt; Gimel Coin X n" (n the coins
+    /// carried) and the cursor on Continue. The cross on Continue ends the battle as <see cref="BattleOutcome.Continued"/>,
+    /// on the other choice as a defeat. Not modelled: the defeat's sound (0x15) and the fade before the game ends.
+    /// </summary>
+    private void StartDefeat()
+    {
+        _phase = Phase.Defeated;
+        int coins = State.Carried(BattleState.GimelCoin);
+        if (coins == 0) return;
+        Overlay.ShowMessage(_text.Format(BattleText.CoinCount, numbers: [coins], words: [_content.ItemNames[BattleState.GimelCoin] ?? ""]));
+        Continue = new ContinueScreen { Name = "Continue" };
+        _hud.AddChild(Continue);
+        Continue.Setup(_content.BattleDefeat);
+    }
+
+    /// <summary>The defeat screen while it shows (the party fell with Gimel Coins carried), null otherwise.</summary>
+    public ContinueScreen? Continue { get; private set; }
+
+    /// <summary>Whether the party has fallen and the screen waits for the cross (the defeat screen when coins are carried).</summary>
+    public bool AwaitingDefeat => _phase == Phase.Defeated;
 
     private void NextResult()
     {
@@ -460,6 +492,7 @@ public partial class BattleScreen : Control
         float scale = _hud.Size.Y / BattleWindow.Screen.Y;
         Window.Scale = new Vector2(scale, scale);
         Overlay.Scale = new Vector2(scale, scale);
+        if (Continue != null) Continue.Scale = new Vector2(scale, scale);
     }
 
     /// <summary>The stage and every standing unit at the current key (a fallen enemy is no longer drawn).</summary>
