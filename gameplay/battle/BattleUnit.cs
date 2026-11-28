@@ -72,6 +72,14 @@ public sealed class BattleUnit
     /// <summary>The unit's elemental affinities, record +0x2B..+0x2E (<see cref="BattleElements"/>).</summary>
     public BattleElements Elements { get; private init; }
     public IReadOnlyList<BattleUnitPiece> Pieces { get; }
+    /// <summary>
+    /// The unit's linked parts (a boss's arms, legs, belly …): the records of parts <see cref="FirstLinkedPart"/> and
+    /// <see cref="FirstLinkedPart"/> + 1 when they hold one (the battle makes a part for each longer than 16 bytes,
+    /// 0x800ABA2C). A part is a fighter of its own, with no model or abilities of its own; it is drawn and placed with
+    /// its body (0x800A0E00). Kalivos's are its Right Claw and Left Claw.
+    /// </summary>
+    public IReadOnlyList<BattleUnit> Parts { get; private init; } = [];
+    public const int FirstLinkedPart = 35, LinkedParts = 2;
 
     private BattleUnit(int index, List<(int, int, int, int, byte[])> uploads, List<BattleUnitPiece> pieces) { Index = index; Uploads = uploads; Pieces = pieces; }
 
@@ -93,7 +101,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts };
     }
 
     /// <summary>
@@ -109,7 +117,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -138,6 +146,20 @@ public sealed class BattleUnit
         foreach (var u in cluts) uploads.Add((u.X, u.Y, u.W * u.H, 1, u.P));
         var record = archive.Part(body, RecordPart);
         if (record.Length < 0x110 + 24) throw new InvalidDataException($"Battle unit {unit}'s record is short.");
+        var parts = new List<BattleUnit>();
+        for (int k = 0; k < LinkedParts && FirstLinkedPart + k < archive.Parts(body); k++)
+        {
+            var linked = archive.Part(body, FirstLinkedPart + k);
+            if (linked.Length <= 16) continue;
+            if (linked.Length < 0x110 + 24) throw new InvalidDataException($"Battle unit {unit}'s part {k} record is short.");
+            parts.Add(Read(unit, linked, [], [], []));
+        }
+        return Read(unit, record, uploads, pieces, parts);
+    }
+
+    /// <summary>A unit record (part <see cref="RecordPart"/>, or a linked part's) read.</summary>
+    private static BattleUnit Read(int unit, ReadOnlySpan<byte> record, List<(int, int, int, int, byte[])> uploads, List<BattleUnitPiece> pieces, List<BattleUnit> parts)
+    {
         var stats = new int[Field.FieldCharacter.StatCount];
         for (int k = 0; k < stats.Length; k++) stats[k] = BitConverter.ToInt16(record[(0x16 + 2 * k)..]);
         var abilities = new int[AbilitySlots];
@@ -156,6 +178,7 @@ public sealed class BattleUnit
             Abilities = abilities,
             Rules = record.Slice(0xC4, AbilitySlots * RuleSize).ToArray(),
             Kind = record[0x09],
+            Parts = parts,
         };
     }
 

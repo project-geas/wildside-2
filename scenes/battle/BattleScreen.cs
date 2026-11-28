@@ -189,7 +189,9 @@ public partial class BattleScreen : Control
             _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
         }
         for (int i = 0; i < state.Party.Count; i++) Add(state.Party[i], PartyPlace.X + EnemySpacing * i, PartyPlace.Z, PartyYaw);
-        for (int i = 0; i < state.Enemies.Count; i++) Add(state.Enemies[i], EnemyPlace.X + EnemySpacing * i, EnemyPlace.Z, EnemyYaw);
+        // A linked part has no model of its own: it is drawn with its body (0x800A0E00) and marked there.
+        var bodies = state.Enemies.Where(enemy => enemy.Body == null).ToList();
+        for (int i = 0; i < bodies.Count; i++) Add(bodies[i], EnemyPlace.X + EnemySpacing * i, EnemyPlace.Z, EnemyYaw);
         _view.Show(vram, _stage.Vertices, _stage.Primitives);
         Pose();
         Window = new BattleWindow { Name = "Window" };
@@ -436,7 +438,7 @@ public partial class BattleScreen : Control
                     if (result == BattleAbilityResult.Joined && _units.FindIndex(u => u.Fighter.Unit == happened.Target!.Unit) is var kin and >= 0)
                     {
                         var (_, unit, stance, _, z, yaw) = _units[kin];
-                        int place = State.Enemies.ToList().IndexOf(happened.Target!);
+                        int place = State.Enemies.Where(enemy => enemy.Body == null).ToList().IndexOf(happened.Target!);
                         _units.Add((happened.Target!, unit, stance, EnemyPlace.X + EnemySpacing * place, z, yaw));
                         _stance.Add(stance);
                         _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
@@ -560,8 +562,9 @@ public partial class BattleScreen : Control
     /// <summary>Where over <paramref name="fighter"/> its marks show, in the screen layout (null when behind the camera).</summary>
     private Vector2? Mark(Combatant fighter)
     {
+        var shown = fighter.Body ?? fighter;
         foreach (var (owner, _, _, x, z, _) in _units)
-            if (owner == fighter) return _camera.Project(x << 8, -MarkHeight << 8, z << 8);
+            if (owner == shown) return _camera.Project(x << 8, -MarkHeight << 8, z << 8);
         return null;
     }
 
@@ -641,6 +644,8 @@ public partial class BattleScreen : Control
     /// </summary>
     public void PlayMotion(Combatant fighter, int part, int loops, bool holds = false)
     {
+        // A linked part moves with its body; a part's fall is not the body's.
+        if (fighter.Body is { } body) { if (part == FallMotion) return; fighter = body; }
         int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, fighter));
         if (i < 0) return;
         int entry = BattleUnit.Entry(fighter.Unit);

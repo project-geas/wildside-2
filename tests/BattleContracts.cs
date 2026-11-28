@@ -222,6 +222,22 @@ public partial class BattleContracts : Node
         Expect(lowestTaken == 6 && highestTaken == 7, $"the Kobold's hits on Ashley are 6–7 ({lowestTaken}–{highestTaken})");
         Expect(ashley.Stats[FieldCharacter.Stat7].Current == 1 && kobold.Stats[FieldCharacter.Stat7].Current == 0 && misses <= 16,
             $"hits: Ashley evades 1 % (stat 7 = 1), the Kobold none; the Kobold missed {misses} of 400");
+        // Linked parts: Kalivos (unit 331) brings its Right Claw and Left Claw as fighters of their own; a claw beaten
+        // gives its rewards and leaves its link empty, and the body's fall takes the other with it, without rewards.
+        var kalivosUnit = BattleUnit.Decode(content.Battle, 331);
+        Expect(kalivosUnit.Parts.Count == 2 && kalivosUnit.Parts[0].Name == "Right Claw" && kalivosUnit.Parts[1].Name == "Left Claw" && kalivosUnit.Parts[0].MaxHp == 200,
+            $"Kalivos's record links its two claws ({string.Join(", ", kalivosUnit.Parts.Select(part => part.Name))})");
+        {
+            var slayer = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
+            var boss = new BattleState([slayer], [kalivosUnit], content.BattleActions, content.Executable, canFlee: false, (int[])data.ItemCounts.Clone(), items);
+            var body = boss.Enemies[0];
+            Expect(boss.Enemies.Count == 3 && boss.Enemies[1].Body == body && body.Parts[1] == boss.Enemies[2], "a battle with Kalivos holds it and its two claws");
+            var events = new System.Collections.Generic.List<BattleEvent>();
+            for (int blow = 0; blow < 20 && body.Parts[0]!.Alive; blow++) boss.Attack(slayer, body.Parts[0]!, Random, events);
+            for (int blow = 0; blow < 40 && body.Alive; blow++) boss.Attack(slayer, body, Random, events);
+            Expect(!body.Parts[1]!.Alive && body.Parts[1]!.Swept && boss.Enemies.All(enemy => !enemy.Alive) && boss.Rewards == new BattleRewards(50 + 25, 250 + 150),
+                $"the body's fall takes the standing claw with it; the rewards are the body's and the beaten claw's ({boss.Rewards})");
+        }
         var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
         var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
         for (int round = 0; round < 2 && won.Outcome == BattleOutcome.None; round++)

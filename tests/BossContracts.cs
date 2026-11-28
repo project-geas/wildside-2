@@ -48,7 +48,15 @@ public partial class BossContracts : Node
     /// upper level, 21 (switch 107, door 108), 23, 24, 15's bridge, 25, 26 (switch 109, struck by a knife bounced off the
     /// pillar behind it; door 110), 27 and 28. W x:z walks straight to a point.
     /// </summary>
-    private const string AshleyRuinsRoute = "P288:432,P320:512,W320:640,T68,P480:432,P320:16,P32:32,P320:512,S103,P32:624,P320:752,P32:368,W64:584,W64:384,W224:384,W224:60,W144:30,P608:496,P128:560,S107,P448:560,P224:16,P64:16,W80:336,W300:336,P320:400,P688:624,P80:256,S109,P384:496,P336:128,P128:64";
+    private const string AshleyRuinsRoute = "P288:432,P320:512,W320:640,T68,P480:432,P320:16,P32:32,P320:512,S103,P32:624,P320:752,P32:368,W64:584,W64:384,R0,W224:384,W224:60,W144:30,P608:496,P128:560,S107,P448:560,P224:16,P64:16,W80:336,W300:336,P320:400,P688:624,P80:256,S109,P384:496,P336:128,P128:64";
+
+    /// <summary>
+    /// Ashley's way back to the Health Official (actor 62 in field 7, who rests the party and lifts its statuses) from
+    /// field 19's ledge and on again, which route step R takes when the leader has a lasting status that keeps HP from
+    /// healing (disease, as field 19's Gagison gives) and no item cures it: fields 18, 17 and 12 north to 7, the talk,
+    /// and back through 12, 17 and 18 to the ledge.
+    /// </summary>
+    private const string AshleyRestDetour = "W64:584,P141:620,P256:16,P320:16,P320:16,T62,P288:432,P32:624,P320:752,P32:368,W64:584,W64:384";
 
     /// <summary>
     /// Brad's way through the forest (slot 24) from field 58 to Gremalkin: fields 56, 57, 55, 62, 63, a detour through
@@ -281,7 +289,8 @@ public partial class BossContracts : Node
                             // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
                             // member's HP is under 40 %, otherwise attack the first enemy.
                             var member = shown.Commander;
-                            bool hurt = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 4;
+                            // Hurt and able to heal: disease (status 8) keeps HP from healing, so a diseased member fights on.
+                            bool hurt = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 4 && (member.Record.Status & 8) == 0;
                             // A member with spells: Heal when hurt and Flame otherwise, while the FP lasts.
                             BattleSpell? wanted = member?.Spells.Where(spell => (hurt ? spell.Name == "Heal" : spell.OnEnemy) && BattleState.CanCast(member, spell))
                                 .Select(spell => (BattleSpell?)spell).FirstOrDefault();
@@ -681,6 +690,20 @@ public partial class BossContracts : Node
                 if (route != null && routeAt < route.Count)
                 {
                     var (kind, record) = route[routeAt];
+                    // R: the rest detour (AshleyRestDetour) when the leader cannot heal and nothing cures it.
+                    if (kind == 'R')
+                    {
+                        var resting = host.World.Characters[host.World.PartyLeaders[host.World.Scenario]];
+                        bool cured = Enumerable.Range(0, Wol.Games.Wild2.Field.ItemNames.Count).Any(item => host.World.ItemCounts[item] > 0
+                            && content.ItemStats.FieldUsable(item) && (content.ItemStats.Cures(item) & 8) != 0);
+                        route.RemoveAt(routeAt);
+                        if ((resting.Status & 8) != 0 && !cured)
+                        {
+                            route.InsertRange(routeAt, ParseRoute(AshleyRestDetour));
+                            GD.Print($"BOSS_ROUTE: the leader is diseased with no cure at frame {host.Frames}: back to the Health Official");
+                        }
+                        continue;
+                    }
                     var here = host.World.Leader.Position;
                     if (stepField < 0 && host.HasControl) stepField = scene.Room.Room?.Index ?? -1;
                     bool done = kind switch
@@ -880,17 +903,20 @@ public partial class BossContracts : Node
                         picture.SavePng(System.IO.Path.Combine(capture, "field_menu_items.png"));
                     }
                     var leaderRecord = host.World.Characters[host.World.PartyLeaders[host.World.Scenario]];
-                    int healing = menu.Carried.Count == 0 ? -1 : menu.Carried.ToList().FindIndex(item => content.ItemStats.FieldUsable(item) && content.ItemStats.HpEffect(item) != 0);
+                    int healing = menu.Carried.Count == 0 ? -1 : menu.Carried.ToList().FindIndex(item => content.ItemStats.FieldUsable(item) && content.ItemStats.HpEffect(item) != 0 && item != BattleState.GimelCoin);
+                    // A lasting status (disease keeps HP from healing) is cured first, when an item cures it.
+                    int curing = menu.Carried.Count == 0 ? -1 : menu.Carried.ToList().FindIndex(item => content.ItemStats.FieldUsable(item) && (content.ItemStats.Cures(item) & leaderRecord.Status & 0x7E) != 0);
+                    if (curing >= 0) healing = curing;
                     switch (menu.At)
                     {
-                        case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands when leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6 && menuUses < 8: menu.Confirm(); break;
+                        case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands when leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6 && menuUses < 8 && ((leaderRecord.Status & 8) == 0 || curing >= 0): menu.Confirm(); break;
                         case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Items when healing >= 0 && leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6:
                             if (menu.ItemAt != healing) menu.Move(healing > menu.ItemAt ? 1 : -1); else menu.Confirm();
                             break;
                         case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.ItemMember when leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6:
                             int hpBefore = leaderRecord.Hp;
                             menu.Confirm(); menuUses++;
-                            GD.Print($"BOSS_MENU: frame {host.Frames}: used {content.ItemNames[menu.Carried.ElementAtOrDefault(menu.ItemAt)]} in the field menu, HP {hpBefore} -> {leaderRecord.Hp}/{leaderRecord.MaxHp}");
+                            GD.Print($"BOSS_MENU: frame {host.Frames}: used {content.ItemNames[menu.Carried.ElementAtOrDefault(menu.ItemAt)]} in the field menu, HP {hpBefore} -> {leaderRecord.Hp}/{leaderRecord.MaxHp}, status {leaderRecord.Status:X}");
                             break;
                         default: menu.Back(); break;
                     }
@@ -899,14 +925,15 @@ public partial class BossContracts : Node
                 if (host.HasControl && route != null && routeAt < route.Count && menuUses < 8)
                 {
                     var leaderRecord = host.World.Characters[host.World.PartyLeaders[host.World.Scenario]];
-                    bool healable = Enumerable.Range(0, Wol.Games.Wild2.Field.ItemNames.Count).Any(item => host.World.ItemCounts[item] > 0 && content.ItemStats.FieldUsable(item) && content.ItemStats.HpEffect(item) != 0);
+                    bool healable = Enumerable.Range(0, Wol.Games.Wild2.Field.ItemNames.Count).Any(item => host.World.ItemCounts[item] > 0 && content.ItemStats.FieldUsable(item)
+                        && ((leaderRecord.Status & 8) == 0 ? content.ItemStats.HpEffect(item) != 0 && item != BattleState.GimelCoin : (content.ItemStats.Cures(item) & 8) != 0));
                     if (leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6 && healable && scene.OpenMenu()) { host.PadOverride = FieldPad.None; continue; }
                 }
                 if (host.HasControl && route != null && routeAt < route.Count)
                 {
                     menuUses = 0;
                     var (kind, record) = route[routeAt];
-                    if (kind == 'Z') { host.PadOverride = FieldPad.None; continue; }
+                    if (kind is 'Z' or 'R') { host.PadOverride = FieldPad.None; continue; }
                     int tx, ty, tz;
                     bool boxed = false;
                     if (kind is 'P' or 'W') { tx = record / 65536; tz = record % 65536; ty = host.World.Leader.Position.Y >> 8; }
