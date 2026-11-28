@@ -55,6 +55,21 @@ public sealed partial class FieldWorld
         return 0;
     }
 
+    /// <summary>
+    /// The field menu's item use (the executable's 0x80037770 and its caller in the Items screen, 0x8008ABEC, read as the
+    /// user's allowed last resort): an item carried and usable in the field (<see cref="Wol.Games.Wild2.Field.ItemStats.FieldUsable"/>)
+    /// takes effect on character <paramref name="character"/>'s record (<see cref="Wol.Games.Wild2.Field.FieldCharacter.UseItem"/>,
+    /// the effect the battle shares) and one is taken from the bag. Returns false when the item cannot be used.
+    /// </summary>
+    public bool UseItem(int item, int character, Wol.Games.Wild2.Field.ItemStats items)
+    {
+        Check(item);
+        if (ItemCounts[item] == 0 || !items.FieldUsable(item) || (uint)character >= (uint)Characters.Length) return false;
+        Characters[character].UseItem(items, item);
+        ItemCounts[item]--;
+        return true;
+    }
+
     /// <summary><c>cell26[n]</c>: 1 while item n is carried, else 0. Data: the scripts read 41, 45, 355, 356 and 372..374.</summary>
     public int Carries(int item)
     {

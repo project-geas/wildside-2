@@ -34,6 +34,12 @@ public sealed class ItemStats
     /// <summary>Item <paramref name="item"/>'s price in Gella (+0x10, u16; the Heal Berry's 20).</summary>
     public int Price(int item) => BitConverter.ToUInt16(Record(item)[0x10..]);
 
+    /// <summary>
+    /// Whether item <paramref name="item"/> can be used from the field menu: bits 25–26 of its first word are not 0 (the
+    /// executable's field item use, 0x80037770, refuses the item otherwise; read as the user's allowed last resort).
+    /// </summary>
+    public bool FieldUsable(int item) => (BitConverter.ToUInt32(Record(item)) >> 25 & 3) != 0;
+
     private ReadOnlySpan<byte> Record(int item) => (uint)item < ItemNames.Count
         ? _records.AsSpan(item * RecordSize, RecordSize) : throw new ArgumentOutOfRangeException(nameof(item), $"There is no item {item}.");
 

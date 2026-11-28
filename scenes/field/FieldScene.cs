@@ -68,6 +68,10 @@ public partial class FieldScene : Control
         SaveScreen.GameToSave = () => SavedGame.Of(Host.World, Host.Slot.Index, Room.Room?.Index ?? 0);
         SaveScreen.Pictures = _content.SystemPictures;
         SaveScreen.Saved += block => _savedBlock = block;
+        Menu = new FieldMenu { Visible = false, Name = "Menu" };
+        Menu.Setup(_art, Wol.Games.Wild2.Field.FieldMenuText.Read(_content.Executable), _content.ItemStats, _content.ItemNames);
+        Host.Windows.AddChild(Menu);
+        Menu.Closed += () => Host.ControlEnabled = true;
         Host.Framed += () => { SaveScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
@@ -224,8 +228,21 @@ public partial class FieldScene : Control
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input))
+        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Menu.Press(input))
             GetViewport().SetInputAsHandled();
+        else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The field menu (<see cref="FieldMenu"/>).</summary>
+    public FieldMenu Menu { get; private set; } = null!;
+
+    /// <summary>Opens the field menu while the player has control; the field waits until it closes.</summary>
+    public bool OpenMenu()
+    {
+        if (!Host.HasControl || Battle != null || Menu.At != FieldMenu.Stage.Closed) return false;
+        Host.ControlEnabled = false;
+        Menu.Open(Host.World);
+        return true;
     }
 
     /// <summary>
