@@ -61,6 +61,9 @@ public partial class BossContracts : Node
 
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
     private const long FrameLimit = 60L * 900;
+    /// <summary>The event slot every prologue's ending enters once all three have been played (slot 70 +0x1709, slot 2
+    /// +0x3366, slot 93 +0x1D72 test flags 1002–1004 and enter it instead of asking for CHARACTER SELECT).</summary>
+    private const int AfterProloguesSlot = 94;
 
     /// <summary>The actors the running animation-end tasks watch, with their frame bytes.</summary>
     private static string Watched(FieldHost host)
@@ -215,10 +218,19 @@ public partial class BossContracts : Node
             if (routeSpec?.StartsWith("lilka-puzzle", StringComparison.Ordinal) == true) routeSpec = LilkaPuzzleRoute + routeSpec["lilka-puzzle".Length..];
             if (routeSpec?.StartsWith("ashley-ruins", StringComparison.Ordinal) == true) routeSpec = AshleyRuinsRoute + routeSpec["ashley-ruins".Length..];
             if (routeSpec?.StartsWith("brad-forest", StringComparison.Ordinal) == true) routeSpec = BradForestRoute + routeSpec["brad-forest".Length..];
-            var route = routeSpec?
+            static List<(char Kind, int Record)> ParseRoute(string spec) => spec
                 .Split(',').Select(step => step[0] is 'P' or 'W'
                     ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
                     : (Kind: step[0], Record: int.Parse(step[1..]))).ToList();
+            var route = routeSpec == null ? null : ParseRoute(routeSpec);
+            // --chain=brad,lilka: the prologues played in one game, as a player plays them: after each ending's CHARACTER
+            // SELECT the next character of the list is chosen and its named route played; once the last ending enters
+            // slot 94 (the story after the prologues) the check ends.
+            var chain = new Queue<Protagonist>((OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--chain=", StringComparison.Ordinal))?["--chain=".Length..]
+                .Split(',', StringSplitOptions.RemoveEmptyEntries) ?? []).Select(name => Enum.Parse<Protagonist>(name, ignoreCase: true)));
+            bool chained = chain.Count > 0;
+            Protagonist? chosenNext = null;
+            long frameLimit = chained ? FrameLimit * 4 : FrameLimit;
             int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1;
             long struckAt = -1, waitFrom = -1;
             int hitsAtStep = 0, stepField = -1;
@@ -232,7 +244,7 @@ public partial class BossContracts : Node
             long awaiting = -1, naming = -1;
             int battles = 0, slotsAtBattle = 0;
             var slots = new List<int> { start.Slot };
-            for (long i = 0; i < FrameLimit; i++)
+            for (long i = 0; i < frameLimit; i++)
             {
                 if (scene.Battle is { } shown)
                 {
@@ -340,6 +352,25 @@ public partial class BossContracts : Node
                 host.Frame();
                 scene.Driver.Advance();
                 if (host.Slot is { } slot && slots[^1] != slot.Index) { slots.Add(slot.Index); GD.Print($"BOSS_SLOT: frame {host.Frames}: slot {slot.Index}, field {scene.Room.Room?.Index}"); if (trace) GD.Print($"BOSS_FLAGS: {string.Join(" ", Enumerable.Range(0, 2048).Where(f => host.World.Flags[f] != 0))}; actors {string.Join(" ", host.World.Actors.Select(a => a.Id))}"); }
+                if (chained && host.Slot?.Index == AfterProloguesSlot)
+                {
+                    GD.Print($"BOSS_CHAIN_OK: the three prologues played in one game ({battles} battles won); the last ending entered slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
+                    GetTree().Quit(0);
+                    return;
+                }
+                if (chosenNext is { } nextCharacter && !scene.Select.Visible && host.Slot?.Index == content.Prologues[(int)nextCharacter].Slot)
+                {
+                    // The chosen prologue has begun: its route from the start, the following again.
+                    chosenNext = null;
+                    character = nextCharacter;
+                    route = ParseRoute(nextCharacter switch { Protagonist.Ashley => AshleyRuinsRoute, Protagonist.Brad => BradForestRoute, _ => LilkaPuzzleRoute });
+                    mapWalk = nextCharacter == Protagonist.Brad ? BradMapWalk.Split(',') : null;
+                    mapWalkAt = 0; mapPressed = 0;
+                    routeAt = 0; battlesAtRouteEnd = -1; reachedAt = -1; struckAt = -1; waitFrom = -1; stepField = -1; hitsAtStep = host.ToolHits;
+                    path = null; pathAt = 0; lining = false; lostAfterStrike = false; precise = false; stalled = 0;
+                    throughFrom = -1; throughControl = false; throughSlot = -2; throughField = -2;
+                    GD.Print($"BOSS_CHAIN: frame {host.Frames}: {nextCharacter}'s prologue begins in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                }
                 if (host.Fault != null) throw new InvalidOperationException($"fault at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}: {host.Fault.Message}");
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
@@ -461,11 +492,12 @@ public partial class BossContracts : Node
                     }
                     if (scene.Select.Visible && scene.Select.Current == Wol.Games.Wild2.Scenes.Title.CharacterSelect.Phase.Choosing && (host.Frames - throughFrom) % 30 == 29)
                     {
-                        string? next = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--next=", StringComparison.Ordinal))?["--next=".Length..];
+                        string? next = chained ? chain.Peek().ToString() : OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--next=", StringComparison.Ordinal))?["--next=".Length..];
                         bool wanted = next == null || string.Equals(scene.Select.Front.Character.ToString(), next, StringComparison.OrdinalIgnoreCase);
                         GD.Print($"BOSS_THROUGH: frame {host.Frames}: CHARACTER SELECT offers {string.Join(", ", scene.Select.Choices.Select(c => c.Character))}, front {scene.Select.Front.Character}"
                             + (savedTo is int block ? $"; block {block + 1} goes on at CHARACTER SELECT: {card.Read(block)?.ResumeAtSelect}" : ""));
                         scene.Select.Press(new InputEventAction { Action = wanted ? "ps_cross" : "ps_left", Pressed = true });
+                        if (chained && wanted) chosenNext = chain.Dequeue();
                     }
                     continue;
                 }
@@ -652,7 +684,7 @@ public partial class BossContracts : Node
                     else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
                 }
             }
-            throw new InvalidOperationException($"nothing happened in {FrameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}))");
+            throw new InvalidOperationException($"nothing happened in {frameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}))");
         }
         catch (Exception error)
         {

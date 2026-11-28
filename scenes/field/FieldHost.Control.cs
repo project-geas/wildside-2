@@ -87,7 +87,7 @@ public partial class FieldHost
 
     private bool ControlAllowed() =>
         ControlEnabled && _fieldStarted && (_event < 0 || Runtime.Status(_event) is FlowStatus.Complete or FlowStatus.Cancelled)
-        && Runtime.Status(_initProgram) is FlowStatus.Complete or FlowStatus.Cancelled
+        && InitIdle
         && World.EventRequests.Count == 0 && Messages.Phase == MessagePhase.Closed && _systemScreen == null && !FadeRunning
         && _waits.Count == 0 && _handOver == null && _transition == null && World.Encounters.Sign == EncounterSign.None && Battle == null
         && !Movement.InAir;
@@ -101,8 +101,8 @@ public partial class FieldHost
             var reasons = new System.Collections.Generic.List<string>();
             if (!ControlEnabled) reasons.Add("control disabled");
             if (!_fieldStarted) reasons.Add("field not started");
-            if (_event >= 0 && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) reasons.Add($"event program running ({Runtime.Status(_event)})");
-            if (Runtime.Status(_initProgram) is not (FlowStatus.Complete or FlowStatus.Cancelled)) reasons.Add($"init program running ({Runtime.Status(_initProgram)})");
+            if (_event >= 0 && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) reasons.Add($"event program {_event} running ({Runtime.Status(_event)})");
+            if (!InitIdle) reasons.Add($"init program running ({Runtime.Status(_initProgram)})");
             if (World.EventRequests.Count > 0) reasons.Add($"{World.EventRequests.Count} event requests");
             if (Messages.Phase != MessagePhase.Closed) reasons.Add($"message {Messages.Phase}");
             if (_systemScreen != null) reasons.Add("system screen");
@@ -236,7 +236,7 @@ public partial class FieldHost
     /// </summary>
     private void FallOutFrame()
     {
-        if (_fallRestart && Runtime.Status(_initProgram) is FlowStatus.Complete or FlowStatus.Cancelled && !_roomInit)
+        if (_fallRestart && InitIdle && !_roomInit)
         {
             _fallRestart = false;
             if (_fadeCommand == (FallOutFade with { Step = 255 })) Fade(FallOutFade with { From = FallOutFade.To, To = FallOutFade.From });
