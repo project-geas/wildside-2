@@ -17,9 +17,41 @@ public sealed class FieldMenuText
     /// <summary>The Items command's place in the list.</summary>
     public const int ItemsCommand = 0;
 
+    /// <summary>The equipment slots' names (Weapon, Gear, Body, Head, Guard), the stats' (STR … LCK) and the status
+    /// labels (LV, HP, FP, EXP, NXT, "/", Gella, Continue, BLT), through the pointer tables at <see cref="SlotTable"/>,
+    /// <see cref="StatTable"/> and <see cref="LabelTable"/>; the Items words None and "Cannot remove" (length-prefixed).</summary>
+    public const uint SlotTable = 0x8001869C, StatTable = 0x800186B4, LabelTable = 0x80018728, NonePointer = 0x80018B88, CannotRemoveText = 0x80018BA8;
+    public const int Slots = 5, Stats = 9, Labels = 9;
+    /// <summary>The labels' places: LV, HP, FP, EXP, NXT, the HP's "/", Gella, Continue, BLT.</summary>
+    public const int Lv = 0, Hp = 1, Fp = 2, Exp = 3, Next = 4, Gella = 6, Continue = 7, Bullets = 8;
+    /// <summary>The commands built besides Items: Equip and Status.</summary>
+    public const int EquipCommand = 1, StatusCommand = 3;
+
     public string[] CommandNames { get; }
+    public string[] SlotNames { get; private init; } = [];
+    public string[] StatNames { get; private init; } = [];
+    public string[] LabelNames { get; private init; } = [];
+    public string None { get; private init; } = "";
+    public string CannotRemove { get; private init; } = "";
 
     private FieldMenuText(string[] commands) => CommandNames = commands;
+
+    private static string Text(ReadOnlySpan<byte> executable, uint address)
+    {
+        var bytes = GameExecutable.From(executable, address);
+        int end = bytes.IndexOf((byte)0);
+        var text = end < 0 ? bytes : bytes[..end];
+        // The Items words begin with their length.
+        if (text.Length > 0 && text[0] < 0x20) text = text[1..];
+        return Encoding.ASCII.GetString(text);
+    }
+
+    private static string[] Table(ReadOnlySpan<byte> executable, uint table, int count)
+    {
+        var names = new string[count];
+        for (int i = 0; i < count; i++) names[i] = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, table + 4u * (uint)i, 4)));
+        return names;
+    }
 
     public static FieldMenuText Read(ReadOnlySpan<byte> executable)
     {
@@ -32,6 +64,10 @@ public sealed class FieldMenuText
             names[i] = Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]);
         }
         if (names[ItemsCommand] != "Items") throw new System.IO.InvalidDataException("WILDARM2.EXE does not hold the retail field menu.");
-        return new FieldMenuText(names);
+        return new FieldMenuText(names)
+        {
+            SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
+            None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
+        };
     }
 }

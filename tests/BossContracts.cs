@@ -206,6 +206,7 @@ public partial class BossContracts : Node
             bool defeatCaptured = false;
             int menuUses = 0;
             bool menuCaptured = false;
+            bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
@@ -598,6 +599,36 @@ public partial class BossContracts : Node
                         if (routeAt == route.Count) { battlesAtRouteEnd = battles; GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}"); }
                     }
                 }
+                // --menu-tour (with --capture): at the first control, the field menu's Status and Equip screens are
+                // opened and captured (a reading aid), then the check goes on.
+                if (menuTour && !toured && host.HasControl && capture != null)
+                {
+                    toured = true;
+                    var menu = scene.Menu;
+                    async System.Threading.Tasks.Task Shot(string name)
+                    {
+                        for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        var picture = GetViewport().GetTexture().GetImage();
+                        if (GetViewport().UseHdr2D)
+                        {
+                            picture.Convert(Image.Format.Rgbaf);
+                            for (int y = 0; y < picture.GetHeight(); y++)
+                                for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+                        }
+                        picture.Convert(Image.Format.Rgba8);
+                        System.IO.Directory.CreateDirectory(capture);
+                        picture.SavePng(System.IO.Path.Combine(capture, name));
+                    }
+                    scene.OpenMenu();
+                    menu.Move(Wol.Games.Wild2.Field.FieldMenuText.StatusCommand); menu.Confirm(); menu.Confirm();
+                    await Shot("field_menu_status.png");
+                    menu.Back(); menu.Back(); menu.Move(Wol.Games.Wild2.Field.FieldMenuText.EquipCommand - Wol.Games.Wild2.Field.FieldMenuText.StatusCommand);
+                    menu.Confirm(); menu.Confirm(); menu.Move(2); menu.Confirm();
+                    await Shot("field_menu_equip.png");
+                    GD.Print($"BOSS_MENU_TOUR: equip list for slot {menu.SlotAt}: {string.Join(", ", menu.Wearable)}");
+                    while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
+                    continue;
+                }
                 // Between fights, as a player would: a leader under 60 % HP with an item that restores HP in the field
                 // opens the field menu (FieldMenu) and uses it on the leader.
                 if (scene.Menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed)
@@ -628,7 +659,7 @@ public partial class BossContracts : Node
                         case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Items when healing >= 0 && leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6:
                             if (menu.ItemAt != healing) menu.Move(healing > menu.ItemAt ? 1 : -1); else menu.Confirm();
                             break;
-                        case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Members when leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6:
+                        case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.ItemMember when leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6:
                             int hpBefore = leaderRecord.Hp;
                             menu.Confirm(); menuUses++;
                             GD.Print($"BOSS_MENU: frame {host.Frames}: used {content.ItemNames[menu.Carried.ElementAtOrDefault(menu.ItemAt)]} in the field menu, HP {hpBefore} -> {leaderRecord.Hp}/{leaderRecord.MaxHp}");

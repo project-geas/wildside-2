@@ -103,6 +103,16 @@ public sealed class FieldCharacter
     }
 
     /// <summary>Equipment slot <paramref name="slot"/> (0..4): an item number, -1 for none.</summary>
+    /// <summary>Puts <paramref name="item"/> (-1 for none) in equipment slot <paramref name="slot"/> and derives the stats
+    /// again (<see cref="Derive"/>); returns the item taken off (-1 for none).</summary>
+    public int Equip(int slot, int item, ItemStats items)
+    {
+        int old = Equipment(slot);
+        Words[slot] = (short)item;
+        Derive(items);
+        return old;
+    }
+
     public int Equipment(int slot) => (uint)slot < EquipmentSlots ? Words[slot] : throw new ArgumentOutOfRangeException(nameof(slot));
 
     /// <summary>

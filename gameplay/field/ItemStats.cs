@@ -40,6 +40,15 @@ public sealed class ItemStats
     /// </summary>
     public bool FieldUsable(int item) => (BitConverter.ToUInt32(Record(item)) >> 25 & 3) != 0;
 
+    /// <summary>
+    /// Whether character <paramref name="character"/> can put item <paramref name="item"/> on in equipment slot
+    /// <paramref name="slot"/>: bit <c>character</c> of the record's first byte and bit <c>slot</c> of its third.
+    /// Established by data inspection: every new-game equipment item holds its wearer's bit (Ashley 1, Brad 2, Lilka 4)
+    /// and its slot's (weapons 1, body 4, head 8); the other items hold 0 in both.
+    /// </summary>
+    public bool Wearable(int item, int character, int slot) =>
+        item >= 0 && (Record(item)[0] >> character & 1) != 0 && (Record(item)[2] >> slot & 1) != 0;
+
     private ReadOnlySpan<byte> Record(int item) => (uint)item < ItemNames.Count
         ? _records.AsSpan(item * RecordSize, RecordSize) : throw new ArgumentOutOfRangeException(nameof(item), $"There is no item {item}.");
 
