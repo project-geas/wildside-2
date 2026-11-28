@@ -54,8 +54,8 @@ public sealed partial class EventCompiler
     private void VariableFromLeader15(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[(short)a[0]] = world.LeaderByte15);
 
     /// <summary>
-    /// C0116 character_mark(n, b): sets bit 28 + b of character n's <see cref="FieldCharacter.Mark"/> (17 reached sites in
-    /// 13 slots, n 0..5, b 1..3).
+    /// C0116 character_mark(n, b): character n learns force ability b (bit 28 + b of <see cref="FieldCharacter.Mark"/>;
+    /// 17 reached sites in 13 slots, n 0..5, b 1..3).
     /// </summary>
     [EventNative("character.mark", 0xb8565048c68472ca)]
     private void CharacterMark(EventNativeCall call) =>

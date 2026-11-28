@@ -163,8 +163,9 @@ public sealed class FieldCharacter
     public uint Skills;
     /// <summary>+0x6E (byte): the tenths the equipped stats are taken at (10, all of them, on a new game; 0 reads as 10).</summary>
     public int StatScale = 10;
-    /// <summary>+0x74 (32 bits): the levels of personal skills 16–31, two bits each (see <see cref="Skills"/>);
-    /// character_mark (C0116) sets bit 28 + b of it (a level bit of skill 30 or 31, which have no names).</summary>
+    /// <summary>+0x74 (32 bits): the levels of personal skills 16–27, two bits each (see <see cref="Skills"/>), and in
+    /// bits 28–31 the force abilities learned: force ability k is offered when bit 28 + k is set (0x8003522C);
+    /// character_mark (C0116) teaches abilities 1–3 (the first is the character's from the start).</summary>
     public uint Mark;
     /// <summary>+0x78: the EXP gained in all.</summary>
     public int Exp;

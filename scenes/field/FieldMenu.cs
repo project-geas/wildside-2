@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -66,6 +66,20 @@ public partial class FieldMenu : Node2D
     public int AutoChoice { get; private set; }
     /// <summary>ScreenLocation's place as it was when its screen opened (Cancel puts it back).</summary>
     private Vector2I _screenBefore;
+    /// <summary>Controller: the row (an action, then Restore defaults, Save and quit, Cancel), the button row chosen and
+    /// the assignment as it was when the screen opened.</summary>
+    public int ControllerAt { get; private set; }
+    public int ButtonAt { get; private set; }
+    private byte[] _controllerBefore = [];
+    private Wol.Games.Wild2.Field.ControllerAssignment? _controllerDefaults;
+    /// <summary>The Controller's defaults (the executable's), for Restore defaults.</summary>
+    public Wol.Games.Wild2.Field.ControllerAssignment ControllerDefaults { set => _controllerDefaults = value; }
+    private const int ControllerRows = Wol.Games.Wild2.Field.ControllerAssignment.Actions + 3;
+    /// <summary>The buttons' names as the Controller lists them (the game shows the buttons' pictures).</summary>
+    private static string ButtonName(int bit) => bit switch
+    {
+        0 => "L2", 1 => "R2", 2 => "L1", 3 => "R1", 4 => "Triangle", 5 => "Circle", 6 => "Cross", 7 => "Square", 8 => "Select", 11 => "Start", _ => "",
+    };
     /// <summary>Form's choice (0 Change Places, 1 Change Party), the place under the cursor (0–5) and the place
     /// chosen first.</summary>
     public int FormChoice { get; private set; }
@@ -164,6 +178,8 @@ public partial class FieldMenu : Node2D
             case Stage.EquipItem: WearAt = Wrap(WearAt, step, _wearable.Count); break;
             case Stage.System: SystemAt = Wrap(SystemAt, step, FieldMenuText.SystemItemCount); break;
             case Stage.Setting: SettingChoice ^= 1; break;
+            case Stage.Controller: ControllerAt = Wrap(ControllerAt, step, ControllerRows); break;
+            case Stage.ControllerButton: ButtonAt = Wrap(ButtonAt, step, Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length + 1); break;
             case Stage.Auto or Stage.AutoStyle: AutoChoice ^= 1; break;
             case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
             case Stage.Form: FormChoice ^= 1; break;
@@ -220,6 +236,30 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
                 At = Stage.System;
+                break;
+            case Stage.System when SystemAt == FieldMenuText.ControllerItem:
+                _controllerBefore = (byte[])_world.Controller.Clone(); ControllerAt = 0; At = Stage.Controller;
+                break;
+            case Stage.Controller when ControllerAt < Wol.Games.Wild2.Field.ControllerAssignment.Actions:
+            {
+                int button = _world.Controller[ControllerAt * Wol.Games.Wild2.Field.ControllerAssignment.Slots];
+                ButtonAt = button == 0 ? Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length : Array.IndexOf(Wol.Games.Wild2.Field.ControllerAssignment.Buttons, button - 1);
+                At = Stage.ControllerButton;
+                break;
+            }
+            case Stage.Controller when ControllerAt == Wol.Games.Wild2.Field.ControllerAssignment.Actions:
+                _controllerDefaults?.Restore(_world.Controller);
+                break;
+            case Stage.Controller when ControllerAt == Wol.Games.Wild2.Field.ControllerAssignment.Actions + 1:
+                At = Stage.System;
+                break;
+            case Stage.Controller:
+                _controllerBefore.CopyTo(_world.Controller, 0); At = Stage.System;
+                break;
+            case Stage.ControllerButton:
+                _world.Controller[ControllerAt * Wol.Games.Wild2.Field.ControllerAssignment.Slots] =
+                    (byte)(ButtonAt < Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length ? Wol.Games.Wild2.Field.ControllerAssignment.Buttons[ButtonAt] + 1 : 0);
+                At = Stage.Controller;
                 break;
             case Stage.System when SystemAt == FieldMenuText.ScreenLocationItem:
                 _screenBefore = _world.ScreenLocation; At = Stage.ScreenLocation;
@@ -289,6 +329,8 @@ public partial class FieldMenu : Node2D
             Stage.Items or Stage.StatusMember or Stage.EquipMember or Stage.System => Stage.Commands,
             Stage.Status => Stage.StatusMember,
             Stage.Setting => Stage.System,
+            Stage.ControllerButton => Stage.Controller,
+            Stage.Controller => Stage.System,
             Stage.Auto or Stage.AutoMember or Stage.Form => Stage.Commands,
             Stage.FormPlace => Stage.Form,
             Stage.FormTarget => Stage.FormPlace,
@@ -361,6 +403,25 @@ public partial class FieldMenu : Node2D
                     At == Stage.Form ? FormChoice : -1);
                 break;
             }
+            case Stage.Controller or Stage.ControllerButton:
+            {
+                var rows = new List<(string, string, bool)>();
+                for (int action = 0; action < Wol.Games.Wild2.Field.ControllerAssignment.Actions; action++)
+                {
+                    var names = Enumerable.Range(0, Wol.Games.Wild2.Field.ControllerAssignment.Slots)
+                        .Select(slot => _world.Controller[action * Wol.Games.Wild2.Field.ControllerAssignment.Slots + slot])
+                        .Where(b => b != 0).Select(b => ButtonName(b - 1));
+                    rows.Add((_text.OptionWords[FieldMenuText.ActionWord + action], string.Join(" ", names), true));
+                }
+                rows.Add((_text.OptionWords[FieldMenuText.RestoreWord], "", true));
+                rows.Add((_text.OptionWords[FieldMenuText.SaveQuitWord], "", true));
+                rows.Add((_text.OptionWords[FieldMenuText.CancelWord], "", true));
+                DrawList(StatusArea, rows, ControllerAt);
+                if (At == Stage.ControllerButton)
+                    DrawList(MemberArea, Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Select(b => (ButtonName(b), "", true))
+                        .Append((_text.None, "", true)).ToList(), ButtonAt);
+                break;
+            }
             case Stage.ScreenLocation:
                 DrawList(MemberArea, Enumerable.Range(FieldMenuText.AdjustWord, 4).Select(w => (_text.OptionWords[w], "", true)).ToList(), -1);
                 break;
@@ -381,7 +442,7 @@ public partial class FieldMenu : Node2D
             case Stage.System or Stage.Setting:
                 DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,
                     FieldMenuText.Toggle(i) is { } toggle ? _text.OptionWords[toggle.FirstWord + SettingShown(i)] : "",
-                    i == FieldMenuText.LoadItem || i == FieldMenuText.ScreenLocationItem || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
+                    i is FieldMenuText.LoadItem or FieldMenuText.ScreenLocationItem or FieldMenuText.ControllerItem || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
                 if (At == Stage.Setting && FieldMenuText.Toggle(SystemAt) is { } chosen)
                     DrawList(MemberArea, [(_text.OptionWords[chosen.FirstWord], "", true), (_text.OptionWords[chosen.FirstWord + 1], "", true)], SettingChoice);
                 break;

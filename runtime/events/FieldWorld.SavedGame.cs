@@ -43,6 +43,7 @@ public sealed partial class FieldWorld
         foreach (var mark in ScenarioProgress) { writer.Write(mark.First); writer.Write(mark.Second); }
         foreach (uint gems in GemsTaken) writer.Write(gems);
         writer.Write(Settings);
+        writer.Write(Controller);
     }
 
     /// <summary>Reads what <see cref="WriteSaved"/> wrote into this world.</summary>
@@ -72,6 +73,7 @@ public sealed partial class FieldWorld
         foreach (var mark in ScenarioProgress) { mark.First = reader.ReadUInt16(); mark.Second = reader.ReadUInt16(); }
         for (int i = 0; i < GemsTaken.Length; i++) GemsTaken[i] = reader.ReadUInt32();
         if (reader.Read(Settings, 0, Settings.Length) != Settings.Length) throw new InvalidDataException("The saved game ends early.");
+        if (reader.Read(Controller, 0, Controller.Length) != Controller.Length) throw new InvalidDataException("The saved game ends early.");
     }
 
     private static void ReadExactly(BinaryReader reader, byte[] into)
