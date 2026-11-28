@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using Wol.Games.Wild2.Field;
@@ -54,6 +55,18 @@ public sealed class BattleUnit
     /// <summary>Record +0x10D: the percent chance the enemy counters a physical attack that leaves it standing
     /// (0x800AA308).</summary>
     public int CounterRate { get; private init; }
+
+    /// <summary>
+    /// The enemy's AI (0x800D09B4): eight abilities (skill numbers, -1 for none) at record +0x50, and eight rules of
+    /// <see cref="RuleSize"/> bytes at +0xC4: a condition (0x800ED410's routines), then for each ability slot a byte
+    /// whose top three bits choose its chance (0x800ED4B0: 0, 5, 10, 25, 50, 70, 90, 100 %) and whose low five bits
+    /// choose how its target is picked (0x800ED498).
+    /// </summary>
+    public IReadOnlyList<int> Abilities { get; private init; } = [];
+    public IReadOnlyList<byte> Rules { get; private init; } = [];
+    public const int AbilitySlots = 8, RuleSize = 9;
+    /// <summary>Record +0x09: the unit's kind bits; 4 marks the undead, whom a drain heals in reverse (0x800A6380).</summary>
+    public int Kind { get; private init; }
     public IReadOnlyList<int> Stats { get; private init; } = [];
     public IReadOnlyList<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads { get; }
     /// <summary>The unit's elemental affinities, record +0x2B..+0x2E (<see cref="BattleElements"/>).</summary>
@@ -80,7 +93,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind };
     }
 
     /// <summary>
@@ -96,7 +109,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -127,6 +140,8 @@ public sealed class BattleUnit
         if (record.Length < 0x110 + 24) throw new InvalidDataException($"Battle unit {unit}'s record is short.");
         var stats = new int[Field.FieldCharacter.StatCount];
         for (int k = 0; k < stats.Length; k++) stats[k] = BitConverter.ToInt16(record[(0x16 + 2 * k)..]);
+        var abilities = new int[AbilitySlots];
+        for (int i = 0; i < AbilitySlots; i++) abilities[i] = BitConverter.ToInt16(record[(0x50 + 2 * i)..]);
         var name = record.Slice(0x110, 24);
         int end = name.IndexOf((byte)0);
         return new BattleUnit(unit, uploads, pieces)
@@ -138,6 +153,9 @@ public sealed class BattleUnit
             Name = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]).TrimEnd(),
             Elements = new BattleElements(record[0x2B], record[0x2C], record[0x2D], record[0x2E]),
             CounterRate = record[0x10D],
+            Abilities = abilities,
+            Rules = record.Slice(0xC4, AbilitySlots * RuleSize).ToArray(),
+            Kind = record[0x09],
         };
     }
 

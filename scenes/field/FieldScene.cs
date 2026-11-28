@@ -243,6 +243,8 @@ public partial class FieldScene : Control
     {
         if (Battle is null) return;
         var world = Host.World;
+        // The battle's stat changes to the party end with it (the game's battle records are copies).
+        Battle.State.EndBattle();
         if (outcome == BattleOutcome.Continued && _beforeBattle is { } before && _battleRequest is { } again)
         {
             Battle.QueueFree();

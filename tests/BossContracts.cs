@@ -392,7 +392,7 @@ public partial class BossContracts : Node
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
                     battles++;
-                    GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} (unit {e.Unit}, {e.Record.MaxHp} HP, elements {e.Elements})"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks, {casts} spells and {heals} heals; "
+                    if (state.UnbuiltFormulas.Count > 0) GD.Print($"BOSS_UNBUILT_FORMULAS: {string.Join(",", state.UnbuiltFormulas)}"); GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} (unit {e.Unit}, {e.Record.MaxHp} HP, elements {e.Elements})"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks, {casts} spells and {heals} heals; "
                         + string.Join(", ", state.Party.Select(m => $"{m.Name} {m.Record.Hp}/{m.Record.MaxHp} HP, level {m.Record.Level + 1}")));
                     if (outcome == BattleOutcome.Continued)
                     {

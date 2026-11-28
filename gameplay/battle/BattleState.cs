@@ -59,12 +59,25 @@ public sealed class Combatant
     public int CounterRate { get; init; }
     /// <summary>Defending this round: the incoming physical power is halved and FP gains doubled.</summary>
     public bool Defending { get; internal set; }
+    /// <summary>An enemy's unit data (its AI: <see cref="BattleUnit.Abilities"/>, <see cref="BattleUnit.Rules"/>).</summary>
+    public BattleUnit? Source { get; init; }
+    /// <summary>The charge (battle unit +0x7CE): formula 30 adds 1.5 × it to the value and clears it (0x800A4880); an
+    /// enemy with a charge spends its next turn attacking (0x800D0AC4).</summary>
+    public int Charge { get; internal set; }
+    /// <summary>Battle unit +0x7D8 bit 0x1000000: the next formula-30 value is doubled (an enemy's Undead Howl).</summary>
+    public bool Doubled { get; internal set; }
+    /// <summary>Battle unit +0x7D8 bit 0x10: Hunting Time's mark, which AI condition 14 tests.</summary>
+    public bool Hunting { get; internal set; }
+    /// <summary>Gone from the battle without falling (an enemy's Flee, formula 92).</summary>
+    public bool Fled { get; internal set; }
+    /// <summary>The stat bonuses the battle added, undone when it ends (<see cref="BattleState.EndBattle"/>).</summary>
+    internal readonly int[] StatShifts = new int[FieldCharacter.StatCount];
     /// <summary>A party member's command for this round, null until it is given.</summary>
     public BattleCommand? Command { get; internal set; }
-    public bool Alive => Record.Hp > 0;
+    public bool Alive => Record.Hp > 0 && !Fled;
 }
 
-public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed, Shot, Guarded }
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed, Shot, Guarded, Ability }
 
 /// <summary>What happened, in order, for the screen to play: an attack with its damage, an item with the HP it restored
 /// (<paramref name="Damage"/>) and its number (<paramref name="Item"/>), a defence, a flee, or a fighter falling.</summary>
@@ -115,7 +128,7 @@ public readonly record struct LevelGain(Combatant Member, int Level);
 /// <para><b>Victory</b> (0x800A8E0C): the beaten enemies' EXP and Gella; every living member gains the EXP and the
 /// levels it reaches (<see cref="CharacterGrowth"/>).</para>
 /// </remarks>
-public sealed class BattleState
+public sealed partial class BattleState
 {
     /// <summary>The escape odds' luck table at <see cref="EscapeLuckAddress"/>: percentages for the luck 0..4.</summary>
     public const uint EscapeLuckAddress = 0x800EC7FC;
@@ -149,7 +162,7 @@ public sealed class BattleState
             _enemies.Add(new Combatant
             {
                 Side = BattleSide.Enemies, Record = FieldCharacter.FromUnit(unit), Name = unit.Name, Unit = unit.Index,
-                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++, Elements = unit.Elements, CounterRate = unit.CounterRate,
+                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++, Elements = unit.Elements, CounterRate = unit.CounterRate, Source = unit,
             });
         _attack = actions[BattleActions.Attack];
         _actions = actions;
@@ -255,6 +268,8 @@ public sealed class BattleState
         }
         foreach (var fighter in Order(random))
         {
+            _previousActor = _currentActor;
+            _currentActor = fighter;
             if (Outcome != BattleOutcome.None) break;
             if (!fighter.Alive) continue;
             if (fighter.Side == BattleSide.Party)
@@ -286,7 +301,7 @@ public sealed class BattleState
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
                 if (target != null) Attack(fighter, target, random, events, CriticalRoll(fighter, command.Automatic, random));
             }
-            else if (RandomLiving(_party, random) is { } target) Attack(fighter, target, random, events);
+            else EnemyTurn(fighter, random, events);
             Settle();
         }
         ClearCommands();
@@ -356,9 +371,10 @@ public sealed class BattleState
     /// 100 under Counter's chance for a member, the unit record's rate for an enemy; 0x800AA290): it attacks the attacker
     /// at once, and a counter is not countered.
     /// </summary>
-    public void Attack(Combatant attacker, Combatant target, Func<int> random, List<BattleEvent> events, bool critical = false, bool counter = false)
+    public void Attack(Combatant attacker, Combatant target, Func<int> random, List<BattleEvent> events, bool critical = false, bool counter = false,
+        BattleAction? performed = null, int ability = -1)
     {
-        if (attacker.Side == BattleSide.Enemies && target.Side == BattleSide.Party && !counter
+        if (attacker.Side == BattleSide.Enemies && target.Side == BattleSide.Party && !counter && ability is -1 or BattleActions.NormalAttackSkill
             && random() % 100 < SkillChance(target, AdvancedGuardSkill))
         {
             events.Add(new BattleEvent(BattleEventKind.Guarded, target, attacker, Ability: BattleActions.AdvancedGuardSkill));
@@ -374,18 +390,24 @@ public sealed class BattleState
             return;
         }
         GainFp(attacker, AttackFp);
-        var action = critical ? _actions[_actions.SkillAction(BattleActions.CriticalSkill)] : _attack;
+        var action = performed ?? (critical ? _actions[_actions.SkillAction(BattleActions.CriticalSkill)] : _attack);
         int power = SkilledPower(action.Power * 10, attacker, target, magic: false);
         if (target.Defending) power /= 2;
         var a = attacker.Record; var t = target.Record;
         int value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Atp].Current * power / 10;
+        // Formula 30's charge (0x800A4880): 1.5 × the charge more, doubled once by the enemy's flag; both are spent.
+        value += value * attacker.Charge * 3 / 2;
+        if (attacker.Doubled) value *= 2;
+        attacker.Charge = 0; attacker.Doubled = false;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
+        value = target.Elements.Apply(value, action.Elements);
         if (value > 0) value = 0;
         int damage = -value;
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
-        events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage, Ability: critical ? BattleActions.CriticalSkill : -1));
+        events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage,
+            Ability: critical ? BattleActions.CriticalSkill : ability is BattleActions.NormalAttackSkill ? -1 : ability));
         if (!target.Alive)
         {
             if (target.Side == BattleSide.Party) t.Status = 0;
@@ -536,7 +558,8 @@ public sealed class BattleState
     }
 
     /// <summary>The beaten enemies' EXP and Gella.</summary>
-    public BattleRewards Rewards => new(_enemies.Where(enemy => !enemy.Alive).Sum(enemy => enemy.Exp), _enemies.Where(enemy => !enemy.Alive).Sum(enemy => enemy.Gella));
+    public BattleRewards Rewards => new(_enemies.Where(enemy => !enemy.Alive && !enemy.Fled).Sum(enemy => enemy.Exp),
+        _enemies.Where(enemy => !enemy.Alive && !enemy.Fled).Sum(enemy => enemy.Gella));
 
     /// <summary>
     /// Gives the living members the <see cref="Rewards"/>' EXP and the levels it reaches: each level's entry
