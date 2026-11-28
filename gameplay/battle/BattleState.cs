@@ -9,11 +9,25 @@ namespace Wol.Games.Wild2.Battle;
 
 public enum BattleSide { Party, Enemies }
 
-public enum BattleCommandKind { Attack, Defend, Flee, Item, Cast }
+public enum BattleCommandKind { Attack, Defend, Flee, Item, Cast, Shoot }
+
+/// <summary>
+/// One of a member's ARMs in battle (<see cref="BattleArms"/>): its record, name, power (base and first upgrade) and the
+/// bullets left, which the field copies back to its roster when the battle ends.
+/// </summary>
+public sealed class BattleArm
+{
+    public required int Record { get; init; }
+    public required string Name { get; init; }
+    public required int Power { get; init; }
+    /// <summary>The battle action it performs (skill entry <see cref="Record"/>'s).</summary>
+    public required int Action { get; init; }
+    public int Bullets { get; set; }
+}
 
 /// <summary>A party member's command for a round: attack a target, defend, flee (the whole party), use
 /// <paramref name="Item"/> on a party member, or cast <paramref name="Spell"/> on an enemy or a party member.</summary>
-public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1, BattleSpell? Spell = null);
+public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1, BattleSpell? Spell = null, BattleArm? Arm = null);
 
 /// <summary>One fighter: a party member over its character record, or an enemy over a record of its own.</summary>
 public sealed class Combatant
@@ -29,6 +43,8 @@ public sealed class Combatant
     public int Character { get; init; } = -1;
     /// <summary>The spells the member can cast (Lilka's, <see cref="BattleSpells"/>), in the spell window's order.</summary>
     public IReadOnlyList<BattleSpell> Spells { get; init; } = [];
+    /// <summary>The member's ARMs (Ashley's and Brad's original powers), in roster order.</summary>
+    public IReadOnlyList<BattleArm> Arms { get; init; } = [];
     /// <summary>The fighter's elemental affinities (an enemy's unit record; none for the party here: what the members'
     /// equipment adds is not established).</summary>
     public BattleElements Elements { get; init; }
@@ -44,7 +60,7 @@ public sealed class Combatant
     public bool Alive => Record.Hp > 0;
 }
 
-public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed }
+public enum BattleEventKind { Attack, Defend, FleeFailed, Escaped, Defeated, Item, Spell, Missed, Shot }
 
 /// <summary>What happened, in order, for the screen to play: an attack with its damage, an item with the HP it restored
 /// (<paramref name="Damage"/>) and its number (<paramref name="Item"/>), a defence, a flee, or a fighter falling.</summary>
@@ -212,6 +228,13 @@ public sealed class BattleState
                     events.Add(new BattleEvent(BattleEventKind.Item, fighter, ally, ally.Record.UseItem(_items, command.Item), command.Item));
                     continue;
                 }
+                if (command.Kind == BattleCommandKind.Shoot && command.Arm is { Bullets: > 0 } arm)
+                {
+                    var aim = command.Target is { Alive: true } aimed ? aimed : RandomLiving(_enemies, random);
+                    if (aim != null) Shoot(fighter, arm, aim, random, events);
+                    Settle();
+                    continue;
+                }
                 if (command.Kind == BattleCommandKind.Cast && command.Spell is { } spell)
                 {
                     var on = command.Target is { Alive: true } aimed ? aimed : spell.OnEnemy ? RandomLiving(_enemies, random) : fighter;
@@ -330,6 +353,35 @@ public sealed class BattleState
         int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
         GainFp(target, (target.Defending ? gain * 2 : gain) * 10);
         events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
+        if (!target.Alive)
+        {
+            if (target.Side == BattleSide.Party) t.Status = 0;
+            events.Add(new BattleEvent(BattleEventKind.Defeated, target));
+        }
+    }
+
+    /// <summary>
+    /// An ARM's shot (formula 44, 0x800A4EB4, read as the user's allowed last resort; see <see cref="BattleArms"/>): one
+    /// bullet is spent (0x800AB4D8); the value is the target's DFP less the shooter's level × 15 and the ARM's power ×
+    /// the action's power × 10 / 10, then the variance and the target's elements as for the other formulas; a negative
+    /// value is damage. The ARM always hits outside the battle mode whose roll the formula also makes (not modelled).
+    /// The struck fighter gains FP as from an attack (inferred).
+    /// </summary>
+    public void Shoot(Combatant shooter, BattleArm arm, Combatant target, Func<int> random, List<BattleEvent> events)
+    {
+        arm.Bullets--;
+        var action = _actions[arm.Action];
+        int power = action.Power * 10;
+        var t = target.Record;
+        int value = t.Stats[FieldCharacter.Dfp].Current - (shooter.Record.Level * 15 + arm.Power * power / 10);
+        value = value * (100 + (random() >> 4) % 11) / 100;
+        value -= (random() >> 4) % 2;
+        value = target.Elements.Apply(value, action.Elements);
+        int damage = Math.Max(0, -value);
+        t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
+        int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
+        GainFp(target, (target.Defending ? gain * 2 : gain) * 10);
+        events.Add(new BattleEvent(BattleEventKind.Shot, shooter, target, damage, arm.Record));
         if (!target.Alive)
         {
             if (target.Side == BattleSide.Party) t.Status = 0;
