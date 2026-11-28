@@ -72,6 +72,14 @@ public partial class FieldScene : Control
         Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.Growth);
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
+        LoadScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, Name = "Load" };
+        LoadScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
+        Host.Windows.AddChild(LoadScreen);
+        LoadScreen.Card = _card;
+        LoadScreen.Pictures = _content.SystemPictures;
+        Menu.LoadChosen += () => LoadScreen.Open(Wol.Games.Wild2.Scenes.Title.StartMenu.Form.Load);
+        LoadScreen.Closed += Menu.QueueRedraw;
+        LoadScreen.LoadChosen += game => { LoadScreen.Visible = false; Menu.Close(); Resume(game); };
         Shop = new ShopScreen { Visible = false, Name = "Shop" };
         Shop.Setup(_art, _content.MenuWords, _content.MenuText, _content.ItemStats, _content.ItemNames);
         Host.Windows.AddChild(Shop);
@@ -84,7 +92,7 @@ public partial class FieldScene : Control
         SkillShop.Setup(_art, _content.MenuWords, _content.MenuText, _content.PersonalSkills);
         Host.Windows.AddChild(SkillShop);
         SkillShop.Closed += Host.CloseSystemScreen;
-        Host.Framed += () => { SaveScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
+        Host.Framed += () => { SaveScreen.Tick(); LoadScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
         Host.Windows.AddChild(Select);
@@ -265,7 +273,7 @@ public partial class FieldScene : Control
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || SkillShop.Press(input) || Menu.Press(input))
+        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || SkillShop.Press(input) || LoadScreen.Visible && LoadScreen.Press(input) || Menu.Press(input))
             GetViewport().SetInputAsHandled();
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
     }
@@ -276,6 +284,8 @@ public partial class FieldScene : Control
     public ArmShopScreen ArmShop { get; private set; } = null!;
     /// <summary>The Personal Skill Shop screen (<see cref="SkillShopScreen"/>).</summary>
     public SkillShopScreen SkillShop { get; private set; } = null!;
+    /// <summary>System's Load over the field menu (the start menu's Load form).</summary>
+    public Wol.Games.Wild2.Scenes.Title.StartMenu LoadScreen { get; private set; } = null!;
 
     /// <summary>The field menu (<see cref="FieldMenu"/>).</summary>
     public FieldMenu Menu { get; private set; } = null!;

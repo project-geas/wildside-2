@@ -212,6 +212,8 @@ public partial class BossContracts : Node
             bool armBought = false, armCaptured = false, talked = false;
             int talkRecord = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-record=", StringComparison.Ordinal)) is { } tr ? int.Parse(tr["--talk-record=".Length..]) : -1;
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
+            bool menuLoad = OS.GetCmdlineUserArgs().Contains("--menu-load");
+            int loadStep = 0; long loadedAt = 0;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
@@ -723,6 +725,41 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_MENU_TOUR: equip list for slot {menu.SlotAt}: {string.Join(", ", menu.Wearable)}");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     continue;
+                }
+                // --menu-load (with --memory-card=DIR): at the first control the game is written to block 1, then the
+                // field menu's System > Load reads it back and the field resumes from it.
+                if (menuLoad && loadStep == 0 && host.HasControl)
+                {
+                    card.Write(0, Wol.Games.Wild2.Runtime.SavedGame.Of(host.World, host.Slot!.Index, scene.Room.Room?.Index ?? 0));
+                    scene.OpenMenu();
+                    scene.Menu.Move(Wol.Games.Wild2.Field.FieldMenuText.SystemCommand); scene.Menu.Confirm();
+                    scene.Menu.Move(-1); scene.Menu.Confirm();
+                    GD.Print($"BOSS_MENU_LOAD: saved slot {host.Slot?.Index} field {scene.Room.Room?.Index} at frame {host.Frames}; System item {scene.Menu.SystemAt} ({scene.Menu.At}), load screen {scene.LoadScreen.Visible}");
+                    loadStep = 1;
+                    continue;
+                }
+                if (loadStep == 1)
+                {
+                    var load = scene.LoadScreen;
+                    if (load.Confirming) { load.Press(Cross); loadStep = 2; loadedAt = host.Frames; GD.Print($"BOSS_MENU_LOAD: block {load.Block + 1} confirmed"); }
+                    else if (load.At == Wol.Games.Wild2.Scenes.Title.StartMenu.Stage.Blocks)
+                    {
+                        if (capture != null)
+                        {
+                            for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            System.IO.Directory.CreateDirectory(capture);
+                            host.Picture().SavePng(System.IO.Path.Combine(capture, "field_load.png"));
+                        }
+                        load.Press(Cross);
+                    }
+                    else if (!load.Visible) { GD.Print("BOSS_MENU_LOAD: the load screen closed without a game"); loadStep = 3; }
+                    continue;
+                }
+                if (loadStep == 2 && scene.LoadScreen.Visible) continue;
+                if (loadStep == 2 && host.HasControl)
+                {
+                    GD.Print($"BOSS_MENU_LOAD_OK: control again in slot {host.Slot?.Index} field {scene.Room.Room?.Index} at frame {host.Frames}, menu {scene.Menu.At}");
+                    loadStep = 3;
                 }
                 // Between fights, as a player would: a leader under 60 % HP with an item that restores HP in the field
                 // opens the field menu (FieldMenu) and uses it on the leader.
