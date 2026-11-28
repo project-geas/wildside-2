@@ -72,8 +72,9 @@ public partial class EventContracts
         int Roll() => rolls.Dequeue();
         var party = new EncounterParty(10, BackRow: false);
         var state = new EncounterState();
-        EncounterStep Step(bool stepped = true, bool dashing = false, bool countHeld = false, bool battleHeld = false, EncounterRecord? on = null) =>
-            state.Frame(on ?? record, Formation, party, stepped, dashing, countHeld, battleHeld, Roll);
+        EncounterStep Step(bool stepped = true, bool dashing = false, bool countHeld = false, bool battleHeld = false, EncounterRecord? on = null,
+            bool pressed = false, bool pressStarts = false) =>
+            state.Frame(on ?? record, Formation, party, stepped, dashing, countHeld, battleHeld, Roll, pressed, pressStarts);
 
         state.EnterRoom(EncounterTable.Read(off).RecordFor(false));
         Expect(state.Chance == 0 && state.Threshold == EncounterState.FirstThreshold, "a room without encounters leaves the chance unset");
@@ -104,6 +105,22 @@ public partial class EventContracts
             && state.Threshold == EncounterState.BattleThreshold && state.Fought && state.Chance == 40 && state.Distance == 0,
             "after 30 frames the battle starts: the chance starts again, the threshold is 900 and the hit is remembered");
 
+        // The press (0x80075664): on "cancels battle" it ends a cancellable sign without a battle; on "starts battle" it
+        // starts the battle at once, and the time cancels instead.
+        {
+            var saved = (state.Chance, state.Threshold, state.Fought, state.Distance);
+            state.Sign = EncounterSign.Cancellable; state.SignStart = 0; state.Distance = 0;
+            Expect(Step(stepped: false, pressed: true) == EncounterStep.Cancelled && state.Sign == EncounterSign.None, "a press cancels the white sign");
+            state.Sign = EncounterSign.Cancellable; state.SignStart = 0; state.Distance = 0; state.Pending = null;
+            var pending = new EncounterBattle(Formation(other[4]), 1, 4, 60, EncounterSign.Cancellable);
+            state.Pending = pending;
+            Expect(Step(stepped: false, pressed: true, pressStarts: true) == EncounterStep.Battle, "with \"starts battle\" a press starts it");
+            state.Sign = EncounterSign.Cancellable; state.SignStart = 0; state.Distance = 0; state.Pending = pending;
+            for (int i = 0; i < EncounterState.CancelFrames - 1; i++) Step(stepped: false, pressStarts: true);
+            Expect(Step(stepped: false, pressStarts: true) == EncounterStep.Cancelled, "with \"starts battle\" the time cancels it");
+            (state.Chance, state.Threshold, state.Fought, state.Distance) = saved;
+            state.Pending = null;
+        }
         for (int i = 0; i < 90; i++) Step();
         rolls.Enqueue(0);
         Expect(Step() == EncounterStep.None && state.Checks == 3 && state.Hits == 1 && !state.Fought && state.Chance == 46,

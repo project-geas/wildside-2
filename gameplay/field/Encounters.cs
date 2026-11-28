@@ -26,6 +26,9 @@ public enum EncounterStep
     SignShown,
     /// <summary>The sign's time is up: the battle starts (<see cref="EncounterState.Pending"/>).</summary>
     Battle,
+    /// <summary>A cancellable sign ended without a battle (the press, or the time with BattleEncounter on "starts
+    /// battle").</summary>
+    Cancelled,
 }
 
 /// <summary>
@@ -63,9 +66,11 @@ public readonly record struct EncounterParty(int MeanLevelTerm, bool BackRow);
 /// distance passes its start + 1 (two frames); a cancellable one after <see cref="CancelFrames"/> frames (60 with
 /// ability 0x6A), while field state +0x54 is clear. A battle resets the chance, sets the threshold to 900 and the "last
 /// hit" bit, and the field leaves for the battle (state bit 0x20).</para>
-/// <para><b>Not modelled</b> (the checks report it where it matters): the cancel press itself (the per-frame routine
-/// tests bit 0x80000 of the pad word the main loop passes, whose button is not established) and the option byte
-/// 0x8011B0A3 that swaps press and timeout; the party abilities 0x67–0x6A (equipment the prologue has none of); the
+/// <para><b>The press</b> (0x80075664): on a cancellable sign the per-frame routine tests bit 0x80000 of the pad word,
+/// the Cancel button (the circle). With System's BattleEncounter on "cancels battle" (G+0x9B3 = 0) the press cancels
+/// the encounter and the time starts the battle; on "starts battle" (1) the press starts it at once and the time
+/// cancels it. A cancel resets the chance (0x80074630) and plays sound 0x2A.</para>
+/// <para><b>Not modelled</b> (the checks report it where it matters): the party abilities 0x67–0x6A (equipment the prologue has none of); the
 /// "forced battle" state bit 0x40000, which counts every check as a hit and opens groups with weights over 100; and the
 /// world map, whose zones (resource 215) and terrain stages take the room record's place.</para>
 /// </remarks>
@@ -125,7 +130,7 @@ public sealed class EncounterState
     /// <paramref name="battleHeld"/>: field state +0x64 and +0x54; <paramref name="random"/>: the game's rand(), 0..32767.
     /// </summary>
     public EncounterStep Frame(EncounterRecord? record, Func<int, EnemyFormation> formations, EncounterParty party, bool stepped, bool dashing,
-        bool countHeld, bool battleHeld, Func<int> random)
+        bool countHeld, bool battleHeld, Func<int> random, bool pressed = false, bool pressStarts = false)
     {
         if (Sign == EncounterSign.None)
         {
@@ -150,7 +155,13 @@ public sealed class EncounterState
             return EncounterStep.None;
         }
         if (!countHeld) Distance++;
-        bool due = Sign == EncounterSign.Forced ? SignStart + 1 < Distance : Distance >= SignStart + CancelFrames && !battleHeld;
+        bool timeUp = Distance >= SignStart + CancelFrames && !battleHeld;
+        if (Sign == EncounterSign.Cancellable && (pressed && !pressStarts || timeUp && pressStarts && !pressed))
+        {
+            Reset(record, chance: true);
+            return EncounterStep.Cancelled;
+        }
+        bool due = Sign == EncounterSign.Forced ? SignStart + 1 < Distance : pressed && pressStarts || timeUp;
         if (!due) return EncounterStep.None;
         var started = Pending;
         Reset(record, chance: true);

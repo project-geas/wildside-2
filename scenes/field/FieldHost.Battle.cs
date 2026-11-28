@@ -57,6 +57,12 @@ public partial class FieldHost
             $"{Describe(formation)}, mode {request.Mode}"));
     }
 
+    private bool _cancelWasHeld;
+    /// <summary>A Cancel press handed in by a check (the pad's own is read each frame).</summary>
+    public bool CancelPressed { get; set; }
+    /// <summary>The sound a cancelled encounter plays (0x80075758: 0x10002A).</summary>
+    public const int EncounterCancelSound = 0x2A;
+
     /// <summary>The room's encounter record now (null when the room has none).</summary>
     private EncounterRecord? EncounterRecord => _room.Room?.Encounters.RecordFor(World.SecondEncounterRecord);
 
@@ -75,8 +81,19 @@ public partial class FieldHost
         _stepped = false;
         if (encounters.Sign == EncounterSign.None && !stepped) return;
         var record = EncounterRecord;
+        // The Cancel button's press this game frame (the circle), for a cancellable sign.
+        bool held = Input.IsActionPressed("ps_circle") || CancelPressed, pressed = held && !_cancelWasHeld;
+        _cancelWasHeld = held; CancelPressed = false;
         var step = encounters.Frame(record, number => Content.Formations[number], World.EncounterParty(), stepped, Movement.Dashing,
-            World.LeaderState.Air != 0, World.FieldState54 != 0, () => World.NextRandom(EncounterState.RandomRange));
+            World.LeaderState.Air != 0, World.FieldState54 != 0, () => World.NextRandom(EncounterState.RandomRange),
+            pressed, World.Settings[FieldWorld.EncounterSetting] != 0);
+        if (step == EncounterStep.Cancelled)
+        {
+            PlaySound(EncounterCancelSound, LeaderEffectOptions);
+            HasControl = true;
+            GD.Print($"FIELD_ENCOUNTER: field {_room.Room?.Index} frame {Frames}: the white \"!\" ends without a battle");
+            return;
+        }
         if (step == EncounterStep.SignShown)
         {
             Movement.Stop();
@@ -87,7 +104,7 @@ public partial class FieldHost
         if (step != EncounterStep.Battle || encounters.Pending is not { } battle) return;
         string sign = battle.Sign == EncounterSign.Forced
             ? "red \"!\" (forced), 2 game frames"
-            : $"white \"!\" (cancellable; the cancel press is not implemented), {EncounterState.CancelFrames} game frames";
+            : $"white \"!\" (cancellable), {EncounterState.CancelFrames} game frames";
         Stop(new FieldBattle(null, battle, _room.Room?.Index ?? -1, battle.Stage, battle.Formation,
             $"random encounter in field {_room.Room?.Index} (stage {battle.Stage}, check {encounters.Checks}, {encounters.Hits} hit): " +
             $"group {battle.Group} slot {battle.Slot}, {Describe(battle.Formation)}; {sign}"));
