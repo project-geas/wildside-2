@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
+
+namespace Wol.Games.Wild2.Scenes.Field;
+
+/// <summary>
+/// An item shop (<see cref="ItemShop"/>) on the 320 by 240 screen: the shop's lines in the message window, Buy and Sell
+/// with the executable's words (<see cref="FieldMenuText.ShopWords"/>), the goods with their prices or the bag with
+/// the counts owned, the count chosen with Up and Down (Left and Right by ten), then the total asked. A piece of
+/// equipment the party already has (carried or worn) asks first; one bought can be put on a member at once. The circle
+/// goes back; from the first choice it says the farewell and closes.
+/// </summary>
+/// <remarks><b>Not established.</b> The windows' places and sizes and how the counts are chosen: the shop's drawing code
+/// in UTIL.OVR was not read beyond its rules, and no footage of a shop was measured.</remarks>
+public partial class ShopScreen : Node2D
+{
+    public enum Stage { Closed, Choose, BuyList, BuyAsk, BuyCount, BuyConfirm, EquipAsk, EquipWho, SellList, SellCount, SellConfirm, Farewell, Notice }
+
+    private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
+        Box = new(1, 1, 1, 0.26f);
+    private static readonly Rect2I MessageArea = new(8, 8, 304, 28), ChoiceArea = new(8, 40, 72, 32), ListArea = new(84, 40, 228, 150),
+        GellaArea = new(8, 196, 120, 24), AskArea = new(84, 194, 228, 40);
+    private const int LineStep = 12;
+
+    private WindowArt _art = null!;
+    private FieldMenuText _words = null!;
+    private Wol.Games.Wild2.Title.MenuText _menuText = null!;
+    private ItemStats _items = null!;
+    private ItemNames _names = null!;
+    private FieldWorld _world = null!;
+    private ItemShop _shop = null!;
+    private List<int> _list = new();
+    private List<int> _members = new();
+    private Stage _after;
+    private string _message = "";
+
+    public Stage At { get; private set; }
+    public int Choice { get; private set; }
+    public int ListAt { get; private set; }
+    public int Count { get; private set; }
+    public bool Yes { get; private set; } = true;
+    public int MemberAt { get; private set; }
+
+    /// <summary>The shop closed: the field goes on.</summary>
+    public event Action? Closed;
+
+    public IReadOnlyList<int> Listed => _list;
+    public string Message => _message;
+
+    public void Setup(WindowArt art, FieldMenuText words, Wol.Games.Wild2.Title.MenuText menuText, ItemStats items, ItemNames names)
+    {
+        _art = art; _words = words; _menuText = menuText; _items = items; _names = names;
+        TextureFilter = TextureFilterEnum.Nearest;
+    }
+
+    public void Open(FieldWorld world, ItemShop shop)
+    {
+        _world = world; _shop = shop;
+        At = Stage.Choose; Choice = 0;
+        _message = shop.Line(ItemShop.Welcome);
+        Visible = true;
+        QueueRedraw();
+    }
+
+    public bool Press(InputEvent input)
+    {
+        if (At == Stage.Closed) return false;
+        if (input.IsActionPressed("ps_up")) Move(-1);
+        else if (input.IsActionPressed("ps_down")) Move(1);
+        else if (input.IsActionPressed("ps_left")) Move(-10);
+        else if (input.IsActionPressed("ps_right")) Move(10);
+        else if (input.IsActionPressed("ps_cross")) Confirm();
+        else if (input.IsActionPressed("ps_circle")) Back();
+        else return false;
+        return true;
+    }
+
+    private static int Wrap(int value, int step, int count) => count == 0 ? 0 : ((value + Math.Sign(step)) % count + count) % count;
+
+    public void Move(int step)
+    {
+        switch (At)
+        {
+            case Stage.Choose: Choice = Wrap(Choice, step, 2); break;
+            case Stage.BuyList or Stage.SellList: ListAt = Wrap(ListAt, step, _list.Count); break;
+            case Stage.BuyCount: Count = Math.Clamp(Count - step, 1, Math.Max(1, MostBuyable())); break;
+            case Stage.SellCount: Count = Math.Clamp(Count - step, 1, Math.Max(1, _world.ItemCounts[_list[ListAt]])); break;
+            case Stage.BuyAsk or Stage.BuyConfirm or Stage.EquipAsk or Stage.SellConfirm: Yes = !Yes; break;
+            case Stage.EquipWho: MemberAt = Wrap(MemberAt, step, _members.Count); break;
+        }
+        QueueRedraw();
+    }
+
+    private int Item => _list[ListAt];
+
+    private int MostBuyable() => ItemShop.MostAffordable(_items, Item, _world.Gella, _world.ItemCounts[Item]);
+
+    private bool IsEquipment(int item) => Enumerable.Range(0, FieldMenuText.Slots).Any(slot => Enumerable.Range(0, 8).Any(c => _items.Wearable(item, c, slot)));
+
+    private bool Worn(int item) => _world.Characters.Any(record => Enumerable.Range(0, FieldMenuText.Slots).Any(slot => record.Equipment(slot) == item));
+
+    public void Confirm()
+    {
+        switch (At)
+        {
+            case Stage.Choose when Choice == 0:
+                _list = _shop.Goods.ToList(); ListAt = 0;
+                At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse);
+                break;
+            case Stage.Choose:
+                _list = Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && !string.IsNullOrEmpty(_names[item])).ToList();
+                ListAt = 0;
+                At = Stage.SellList; _message = _shop.Line(ItemShop.SellWhat);
+                break;
+            case Stage.BuyList when _list.Count > 0:
+                if (IsEquipment(Item) && (_world.ItemCounts[Item] > 0 || Worn(Item)))
+                {
+                    At = Stage.BuyAsk; Yes = true;
+                    _message = _shop.Line(_world.ItemCounts[Item] > 0 ? ItemShop.AlreadyHave : ItemShop.AlreadyEquipped);
+                }
+                else StartCount();
+                break;
+            case Stage.BuyAsk:
+                if (Yes) StartCount(); else { At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse); }
+                break;
+            case Stage.BuyCount:
+                At = Stage.BuyConfirm; Yes = true;
+                _message = _shop.Line(ItemShop.Total, ItemShop.Cost(_items, Item, Count));
+                break;
+            case Stage.BuyConfirm:
+                if (!Yes) { At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse); break; }
+                _world.Gella -= ItemShop.Cost(_items, Item, Count);
+                for (int i = 0; i < Count; i++) _world.AddItem(Item);
+                if (IsEquipment(Item)) { At = Stage.EquipAsk; Yes = true; _message = _shop.Line(ItemShop.EquipNow); }
+                else { At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse); }
+                break;
+            case Stage.EquipAsk:
+                if (!Yes) { At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse); break; }
+                _members = Members().Where(member => Enumerable.Range(0, FieldMenuText.Slots).Any(slot => _items.Wearable(Item, member, slot))).ToList();
+                if (_members.Count == 0) { At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse); break; }
+                MemberAt = 0; At = Stage.EquipWho; _message = _shop.Line(ItemShop.EquipWho);
+                break;
+            case Stage.EquipWho:
+            {
+                int member = _members[MemberAt];
+                int slot = Enumerable.Range(0, FieldMenuText.Slots).First(s => _items.Wearable(Item, member, s));
+                if (_world.RemoveItem(Item) == 0)
+                {
+                    int old = _world.Characters[member].Equip(slot, Item, _items);
+                    if (old >= 0) _world.AddItem(old);
+                }
+                At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse);
+                break;
+            }
+            case Stage.SellList when _list.Count > 0:
+                Count = 1; At = Stage.SellCount; _message = _shop.Line(ItemShop.SellHowMany);
+                break;
+            case Stage.SellCount:
+                At = Stage.SellConfirm; Yes = true;
+                _message = _shop.Line(ItemShop.SellTotal, ItemShop.SalePrice(_items, Item, Count));
+                break;
+            case Stage.SellConfirm:
+                if (Yes)
+                {
+                    _world.Gella = Math.Min(ItemShop.MaximumGella, _world.Gella + ItemShop.SalePrice(_items, Item, Count));
+                    for (int i = 0; i < Count; i++) _world.RemoveItem(Item);
+                    if (_world.ItemCounts[Item] == 0) { _list.RemoveAt(ListAt); ListAt = Math.Max(0, Math.Min(ListAt, _list.Count - 1)); }
+                }
+                At = Stage.SellList; _message = _shop.Line(ItemShop.SellWhat);
+                break;
+            case Stage.Notice:
+                At = _after; _message = _shop.Line(_after == Stage.SellList ? ItemShop.SellWhat : ItemShop.Browse);
+                break;
+            case Stage.Farewell:
+                At = Stage.Closed; Visible = false; Closed?.Invoke();
+                break;
+        }
+        QueueRedraw();
+    }
+
+    private void StartCount()
+    {
+        if (_world.ItemCounts[Item] >= ItemShop.MaximumCount) { Notice(ItemShop.CannotCarry, Stage.BuyList); return; }
+        if (_world.Gella < _items.Price(Item)) { Notice(ItemShop.NotEnough, Stage.BuyList); return; }
+        Count = 1; At = Stage.BuyCount; _message = _shop.Line(ItemShop.HowMany);
+    }
+
+    private void Notice(int line, Stage after) { _after = after; At = Stage.Notice; _message = _shop.Line(line); }
+
+    private List<int> Members()
+    {
+        var members = new List<int>();
+        for (int i = 0; i < FieldWorld.PartySize; i++)
+            if (_world.PartyMembers[_world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) members.Add(member);
+        if (members.Count == 0) members.Add(_world.PartyLeaders[_world.Scenario]);
+        return members;
+    }
+
+    public void Back()
+    {
+        switch (At)
+        {
+            case Stage.Choose: At = Stage.Farewell; _message = _shop.Line(ItemShop.Farewell); break;
+            case Stage.BuyList or Stage.SellList: At = Stage.Choose; _message = _shop.Line(ItemShop.Welcome); break;
+            case Stage.BuyAsk or Stage.BuyCount or Stage.BuyConfirm or Stage.EquipAsk or Stage.EquipWho: At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse); break;
+            case Stage.SellCount or Stage.SellConfirm: At = Stage.SellList; _message = _shop.Line(ItemShop.SellWhat); break;
+            case Stage.Notice or Stage.Farewell: Confirm(); return;
+        }
+        QueueRedraw();
+    }
+
+    private string ItemName(int item) => new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
+
+    public override void _Draw()
+    {
+        if (At == Stage.Closed || _art == null) return;
+        _art.DrawWindow(this, MessageArea);
+        _art.Write(this, _message, MessageArea.Position.X + 8, MessageArea.Position.Y + 9, White);
+        _art.DrawWindow(this, ChoiceArea);
+        for (int i = 0; i < 2; i++)
+        {
+            int top = ChoiceArea.Position.Y + 4 + LineStep * i;
+            if (At == Stage.Choose && i == Choice) DrawRect(new Rect2(ChoiceArea.Position.X + 4, top - 1, ChoiceArea.Size.X - 8, LineStep), Box);
+            _art.Write(this, _words.ShopWords[i == 0 ? FieldMenuText.Buy : FieldMenuText.Sell], ChoiceArea.Position.X + 8, top, White);
+        }
+        _art.DrawWindow(this, GellaArea);
+        string gella = _world.Gella.ToString(CultureInfo.InvariantCulture);
+        _art.Write(this, _words.ShopWords[FieldMenuText.ShopGella], GellaArea.Position.X + 8, GellaArea.Position.Y + 6, White);
+        _art.Write(this, gella, GellaArea.End.X - 8 - _art.Measure(gella), GellaArea.Position.Y + 6, White);
+        bool buying = At is Stage.BuyList or Stage.BuyAsk or Stage.BuyCount or Stage.BuyConfirm or Stage.EquipAsk or Stage.EquipWho
+            || At == Stage.Notice && _after == Stage.BuyList;
+        bool selling = At is Stage.SellList or Stage.SellCount or Stage.SellConfirm || At == Stage.Notice && _after == Stage.SellList;
+        if (buying || selling)
+        {
+            _art.DrawWindow(this, ListArea);
+            int fits = (ListArea.Size.Y - 8) / LineStep;
+            int first = Math.Max(0, Math.Min(ListAt - fits / 2, _list.Count - fits));
+            for (int line = 0; line < fits && first + line < _list.Count; line++)
+            {
+                int item = _list[first + line], top = ListArea.Position.Y + 6 + LineStep * line;
+                if (first + line == ListAt) DrawRect(new Rect2(ListArea.Position.X + 4, top - 1, ListArea.Size.X - 8, LineStep), Box);
+                string right = (buying ? _items.Price(item) : _world.ItemCounts[item]).ToString(CultureInfo.InvariantCulture);
+                var colour = buying ? (_items.Price(item) <= _world.Gella ? White : Grey) : White;
+                _art.Write(this, ItemName(item), ListArea.Position.X + 8, top, colour);
+                _art.Write(this, right, ListArea.End.X - 8 - _art.Measure(right), top, colour);
+            }
+        }
+        if (At is Stage.BuyCount or Stage.SellCount)
+        {
+            _art.DrawWindow(this, AskArea);
+            _art.Write(this, _words.ShopWords[FieldMenuText.NumberOfItems], AskArea.Position.X + 8, AskArea.Position.Y + 6, White);
+            string count = Count.ToString(CultureInfo.InvariantCulture);
+            _art.Write(this, count, AskArea.End.X - 8 - _art.Measure(count), AskArea.Position.Y + 6, White);
+            _art.Write(this, _words.ShopWords[FieldMenuText.NumberOwned], AskArea.Position.X + 8, AskArea.Position.Y + 6 + LineStep, White);
+            string owned = _world.ItemCounts[Item].ToString(CultureInfo.InvariantCulture);
+            _art.Write(this, owned, AskArea.End.X - 8 - _art.Measure(owned), AskArea.Position.Y + 6 + LineStep, White);
+        }
+        if (At is Stage.BuyAsk or Stage.BuyConfirm or Stage.EquipAsk or Stage.SellConfirm)
+        {
+            _art.DrawWindow(this, AskArea);
+            for (int i = 0; i < 2; i++)
+            {
+                int top = AskArea.Position.Y + 6 + LineStep * i;
+                if (Yes == (i == 0)) DrawRect(new Rect2(AskArea.Position.X + 4, top - 1, 60, LineStep), Box);
+                _art.Write(this, i == 0 ? _menuText.Yes : _menuText.No, AskArea.Position.X + 8, top, White);
+            }
+        }
+        if (At == Stage.EquipWho)
+        {
+            _art.DrawWindow(this, AskArea);
+            for (int i = 0; i < _members.Count && i < 2; i++)
+            {
+                int top = AskArea.Position.Y + 6 + LineStep * i;
+                if (i == MemberAt) DrawRect(new Rect2(AskArea.Position.X + 4, top - 1, AskArea.Size.X - 8, LineStep), Box);
+                _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[i]]), AskArea.Position.X + 8, top, White);
+            }
+        }
+    }
+}

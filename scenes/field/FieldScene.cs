@@ -72,6 +72,10 @@ public partial class FieldScene : Control
         Menu.Setup(_art, Wol.Games.Wild2.Field.FieldMenuText.Read(_content.Executable), _content.ItemStats, _content.ItemNames, _content.Growth);
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
+        Shop = new ShopScreen { Visible = false, Name = "Shop" };
+        Shop.Setup(_art, Wol.Games.Wild2.Field.FieldMenuText.Read(_content.Executable), _content.MenuText, _content.ItemStats, _content.ItemNames);
+        Host.Windows.AddChild(Shop);
+        Shop.Closed += Host.CloseSystemScreen;
         Host.Framed += () => { SaveScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
@@ -253,10 +257,13 @@ public partial class FieldScene : Control
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Menu.Press(input))
+        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || Menu.Press(input))
             GetViewport().SetInputAsHandled();
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
     }
+
+    /// <summary>The item shop screen (<see cref="ShopScreen"/>).</summary>
+    public ShopScreen Shop { get; private set; } = null!;
 
     /// <summary>The field menu (<see cref="FieldMenu"/>).</summary>
     public FieldMenu Menu { get; private set; } = null!;
@@ -319,6 +326,13 @@ public partial class FieldScene : Control
             return;
         }
         if (screen.Kind == SystemScreen.MemoryService) { SaveScreen.Open(Wol.Games.Wild2.Scenes.Title.StartMenu.Form.Save); return; }
+        if (screen.Kind == SystemScreen.ItemShop)
+        {
+            var image = Host.Slot.Image.Span;
+            Shop.Open(Host.World, Wol.Games.Wild2.Field.ItemShop.Read(image, EventSlot.Base,
+                EventSlot.OffsetOf((ushort)screen.First), EventSlot.OffsetOf((ushort)screen.Third)));
+            return;
+        }
         GD.PrintErr($"FIELD_SCREEN: game screen {screen} is not built yet; the field waits for it.");
     }
 
