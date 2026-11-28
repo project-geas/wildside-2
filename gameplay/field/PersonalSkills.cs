@@ -17,7 +17,7 @@ namespace Wol.Games.Wild2.Field;
 /// <see cref="Withheld"/> is clear) with the character's level (<see cref="FieldCharacter.SkillLevel"/>). A skill
 /// rises to level 3 when its bit of the word at <see cref="ThirdLevel"/> is set, else to 2 (0x80073D74). Buying a
 /// level takes its cost from the PS points (<see cref="FieldCharacter.SkillPoints"/>).
-/// The skills' effects in battle and on the stats are not built yet.
+/// Battle applies the skills (<c>BattleState</c>) whose mechanics are built.
 /// </remarks>
 public sealed class PersonalSkills
 {
@@ -64,6 +64,10 @@ public sealed class PersonalSkills
 
     /// <summary>The PS points a level of <paramref name="skill"/> costs.</summary>
     public int Cost(int skill) => _costs[2 * Check(skill)];
+
+    /// <summary>The value of <paramref name="skill"/>'s effect (the second byte of its pair; Up HP's 10 is the percent
+    /// a level adds to the HP of each level gained, 0x80074274).</summary>
+    public int Value(int skill) => _costs[2 * Check(skill) + 1];
 
     /// <summary>The highest level <paramref name="skill"/> reaches.</summary>
     public int Maximum(int skill) => (_thirdLevel >> Check(skill) & 1) != 0 ? 3 : 2;

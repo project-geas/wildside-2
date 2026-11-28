@@ -255,6 +255,18 @@ public partial class BattleContracts : Node
         var known = data.Spells.Where(n => n != 0xFF).Select(n => spells[n]).ToList();
         Expect(string.Join(" ", known.Select(spell => $"{spell.Name}:{spell.FpCost / 10}")) == "Flame:12 Freeze:12 Heal:5" && known[0].OnEnemy && !known[2].OnEnemy,
             $"a new game's spells are Flame, Freeze and Heal at 12, 12 and 5 FP ({string.Join(", ", known)})");
+        // Personal skills in battle: Cut FP Use takes a level's FP off a spell; near death is a tenth of the max HP; the
+        // personal skill table gives Up HP its 10 %.
+        var skilled = new Combatant { Side = BattleSide.Party, Record = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random),
+            Name = "Lilka", Unit = 0, Character = 2, Spells = known };
+        skilled.Record.RaiseSkill(BattleState.CutFpSkill, 3);
+        skilled.Record.RaiseSkill(BattleState.CutFpSkill, 3);
+        Expect(BattleState.SpellCost(skilled, known[0]) == 100 && BattleState.SpellCost(skilled, known[2]) == 30 && content.PersonalSkills.Value(BattleState.UpHpSkill) == 10,
+            $"Cut FP Use at level 2 makes Flame 10 FP and Heal 3; Up HP's value is 10 ({BattleState.SpellCost(skilled, known[0])}, {BattleState.SpellCost(skilled, known[2])}, {content.PersonalSkills.Value(BattleState.UpHpSkill)})");
+        skilled.Record.Hp = skilled.Record.MaxHp / 10;
+        bool near = BattleState.NearDeath(skilled);
+        skilled.Record.Hp = skilled.Record.MaxHp / 10 + 1;
+        Expect(near && !BattleState.NearDeath(skilled), $"near death is HP at most a tenth of the max ({skilled.Record.MaxHp})");
         var gohmUnit = BattleUnit.Decode(content.Battle, 220);
         int flameLow = int.MaxValue, flameHigh = 0, healLow = int.MaxValue, healHigh = 0;
         for (int round = 0; round < 200; round++)
