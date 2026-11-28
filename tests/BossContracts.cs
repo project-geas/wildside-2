@@ -59,6 +59,7 @@ public partial class BossContracts : Node
 
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
 
+    private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
     private const long FrameLimit = 60L * 900;
     /// <summary>The event slot every prologue's ending enters once all three have been played (slot 70 +0x1709, slot 2
@@ -207,6 +208,8 @@ public partial class BossContracts : Node
             int menuUses = 0;
             bool menuCaptured = false, shopCaptured = false, shopBought = false;
             long enteredAt = -1;
+            int choiceWanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--choice=", StringComparison.Ordinal)) is { } choiceArgument ? int.Parse(choiceArgument["--choice=".Length..]) : -1;
+            bool armBought = false, armCaptured = false, talked = false;
             int talkRecord = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-record=", StringComparison.Ordinal)) is { } tr ? int.Parse(tr["--talk-record=".Length..]) : -1;
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
@@ -461,6 +464,24 @@ public partial class BossContracts : Node
                     else shop.Confirm();
                     continue;
                 }
+                // The ARM Upgrade Shop: raise the first ARM's ATP once, then leave.
+                if (scene.ArmShop.At != Wol.Games.Wild2.Scenes.Field.ArmShopScreen.Stage.Closed)
+                {
+                    var shop = scene.ArmShop;
+                    if (host.Frames % 10 != 0) continue;
+                    if (capture != null && !armCaptured && shop.At == Wol.Games.Wild2.Scenes.Field.ArmShopScreen.Stage.Confirm)
+                    {
+                        armCaptured = true;
+                        for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        System.IO.Directory.CreateDirectory(capture);
+                        host.Picture().SavePng(System.IO.Path.Combine(capture, "arm_shop.png"));
+                    }
+                    var group = host.World.PartyGroups[0].Entries[0];
+                    GD.Print($"BOSS_ARM_SHOP: frame {host.Frames}: {shop.At}, says \"{shop.Message}\", Gella {host.World.Gella}, first ARM upgrades {group.Upgrades} ATP level {group.Power}");
+                    if (armBought && shop.At is not (Wol.Games.Wild2.Scenes.Field.ArmShopScreen.Stage.Notice or Wol.Games.Wild2.Scenes.Field.ArmShopScreen.Stage.Farewell)) shop.Back();
+                    else { if (shop.At == Wol.Games.Wild2.Scenes.Field.ArmShopScreen.Stage.Confirm) armBought = true; shop.Confirm(); }
+                    continue;
+                }
                 // --talk-record=n: at the first control after any warp, record n's talk program starts as if the player
                 // talked to it (a check of what it opens).
                 if (host.HasControl && warp == null && talkRecord >= 0 && host.Frames > enteredAt + 60)
@@ -471,8 +492,13 @@ public partial class BossContracts : Node
                     // --talk-flags=n=v,...: those flags take those values just before.
                     if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-flags=", StringComparison.Ordinal)) is { } talkFlags)
                         foreach (var pair in talkFlags["--talk-flags=".Length..].Split(',')) host.World.Flags[int.Parse(pair.Split('=')[0])] = int.Parse(pair.Split('=')[1]);
+                    // --talk-join=a,b: those characters join the party just before; --talk-gella=n: the Gella is n.
+                    if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-join=", StringComparison.Ordinal)) is { } join)
+                        foreach (var joining in join["--talk-join=".Length..].Split(",")) host.World.JoinParty(int.Parse(joining));
+                    if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-gella=", StringComparison.Ordinal)) is { } gella)
+                        host.World.Gella = int.Parse(gella["--talk-gella=".Length..]);
                     GD.Print($"BOSS_TALK_RECORD: {talkRecord} in field {scene.Room.Room?.Index}: {host.Talk(talkRecord)}");
-                    talkRecord = -1;
+                    talkRecord = -1; talked = true;
                     continue;
                 }
                 if (host.HasControl && warp != null && battles == 0)
@@ -531,7 +557,9 @@ public partial class BossContracts : Node
                         host.Picture().SavePng(System.IO.Path.Combine(capture, $"through_{host.Frames}.png"));
                     }
                     if (host.Frames - throughFrom > throughFrames) { GD.Print("BOSS_THROUGH: frame limit"); GetTree().Quit(0); return; }
-                    if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
+                    // --choice=n: the first choice window takes option n.
+                    if (choiceWanted > 0 && talked && host.Messages.Choice >= 0 && host.Messages.Choice != choiceWanted) { host.Messages.Press(Down); continue; }
+                    if (host.Messages.AwaitingButton || host.Messages.Choice >= 0) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { if (host.Messages.Choice >= 0) choiceWanted = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                     else awaiting = -1;
                     if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
                     {

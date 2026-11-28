@@ -9,7 +9,7 @@ namespace Wol.Games.Wild2.Battle;
 /// The ARMs of the installed WILDARM2.EXE: sixteen records, Ashley's 0–7 (ShotWeapon … RisingNova) and Brad's 8–15
 /// (Bazooka … EZ Missile). Each is skill entry <c>record</c> of the skill table (<see cref="BattleSpells.SkillAddress"/>:
 /// the battle action, all formula 44 with power 9), a name of the sixteen packed from <see cref="NameAddress"/>, and four
-/// bytes at <see cref="TableAddress"/>: the power (u16), a byte not read here, and the base bullets. The power rises
+/// bytes at <see cref="TableAddress"/>: the power (u16), the HIT and the base bullets. The power rises
 /// with the ARM's first upgrade level by the ten u16 steps of the record's row at <see cref="PowerStepAddress"/>.
 /// </summary>
 /// <remarks>
@@ -57,6 +57,10 @@ public sealed class BattleArms
     /// <summary>The power of ARM <paramref name="record"/> at first upgrade level <paramref name="level"/> (capped at 9).</summary>
     public int Power(int record, int level) =>
         BitConverter.ToUInt16(_table, 4 * Check(record)) + BitConverter.ToUInt16(_steps, 2 * (Levels * record + Math.Clamp(level, 0, Levels - 1)));
+
+    /// <summary>The HIT of ARM <paramref name="record"/> at second upgrade level <paramref name="level"/> (0x8009AB80):
+    /// the table's third byte plus twice the level, capped at 9.</summary>
+    public int Accuracy(int record, int level) => _table[4 * Check(record) + 2] + 2 * Math.Clamp(level, 0, 9);
 
     private static int Check(int record) => (uint)record < Count ? record : throw new ArgumentOutOfRangeException(nameof(record), $"There is no ARM {record}.");
 }

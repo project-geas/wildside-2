@@ -226,7 +226,7 @@ public sealed partial class FieldWorld
             {
                 var entry = group.Entries[i];
                 entry.Member = data.Arms[g][i] == 0xFF ? -1 : data.Arms[g][i];
-                entry.Bonus = 0; entry.Power = 0;
+                entry.Bonus = 0; entry.Power = 0; entry.Upgrades = 0; entry.Accuracy = 0;
                 entry.Charge = entry.Member >= 0 ? group.Maximum(entry) : 0;
             }
         }
@@ -346,6 +346,37 @@ public sealed class PartyGroupEntry
     /// <summary>The high nibble of byte 1: for an ARM, its first upgrade level, which raises its power
     /// (<see cref="Wol.Games.Wild2.Battle.BattleArms.Power"/>).</summary>
     public int Power;
+    /// <summary>The low nibble of byte 1: for an ARM, the upgrades made, at most nine in all.</summary>
+    public int Upgrades;
+    /// <summary>The low nibble of byte 2: for an ARM, its second upgrade level, which raises its HIT
+    /// (<see cref="Wol.Games.Wild2.Battle.BattleArms.Accuracy"/>).</summary>
+    public int Accuracy;
+
+    /// <summary>The upgrade attributes (0x8009A938): 0 the count, 1 ATP (<see cref="Power"/>), 2 HIT
+    /// (<see cref="Accuracy"/>), 3 BLT (<see cref="Bonus"/>).</summary>
+    public const int Count = 0, Attack = 1, Hit = 2, BulletLevel = 3;
+
+    public int Level(int attribute) => attribute switch
+    {
+        Count => Upgrades, Attack => Power, Hit => Accuracy, BulletLevel => Bonus,
+        _ => throw new ArgumentOutOfRangeException(nameof(attribute)),
+    };
+
+    /// <summary>One upgrade of <paramref name="attribute"/> (1–3; 0x8009A9F0): nothing once nine are made, else the
+    /// count and the attribute each rise by one.</summary>
+    public bool Upgrade(int attribute)
+    {
+        if (Upgrades >= 9) return false;
+        Upgrades++;
+        switch (attribute)
+        {
+            case Attack: Power++; break;
+            case Hit: Accuracy++; break;
+            case BulletLevel: Bonus++; break;
+            default: throw new ArgumentOutOfRangeException(nameof(attribute));
+        }
+        return true;
+    }
 }
 
 /// <summary>

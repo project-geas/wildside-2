@@ -69,13 +69,17 @@ public partial class FieldScene : Control
         SaveScreen.Pictures = _content.SystemPictures;
         SaveScreen.Saved += block => _savedBlock = block;
         Menu = new FieldMenu { Visible = false, Name = "Menu" };
-        Menu.Setup(_art, Wol.Games.Wild2.Field.FieldMenuText.Read(_content.Executable), _content.ItemStats, _content.ItemNames, _content.Growth);
+        Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.Growth);
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
         Shop = new ShopScreen { Visible = false, Name = "Shop" };
-        Shop.Setup(_art, Wol.Games.Wild2.Field.FieldMenuText.Read(_content.Executable), _content.MenuText, _content.ItemStats, _content.ItemNames);
+        Shop.Setup(_art, _content.MenuWords, _content.MenuText, _content.ItemStats, _content.ItemNames);
         Host.Windows.AddChild(Shop);
         Shop.Closed += Host.CloseSystemScreen;
+        ArmShop = new ArmShopScreen { Visible = false, Name = "ArmShop" };
+        ArmShop.Setup(_art, _content.MenuWords, _content.MenuText, _content.Arms);
+        Host.Windows.AddChild(ArmShop);
+        ArmShop.Closed += Host.CloseSystemScreen;
         Host.Framed += () => { SaveScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
@@ -257,13 +261,15 @@ public partial class FieldScene : Control
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || Menu.Press(input))
+        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || Menu.Press(input))
             GetViewport().SetInputAsHandled();
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
     }
 
     /// <summary>The item shop screen (<see cref="ShopScreen"/>).</summary>
     public ShopScreen Shop { get; private set; } = null!;
+    /// <summary>The ARM Upgrade Shop screen (<see cref="ArmShopScreen"/>).</summary>
+    public ArmShopScreen ArmShop { get; private set; } = null!;
 
     /// <summary>The field menu (<see cref="FieldMenu"/>).</summary>
     public FieldMenu Menu { get; private set; } = null!;
@@ -331,6 +337,12 @@ public partial class FieldScene : Control
             var image = Host.Slot.Image.Span;
             Shop.Open(Host.World, Wol.Games.Wild2.Field.ItemShop.Read(image, EventSlot.Base,
                 EventSlot.OffsetOf((ushort)screen.First), EventSlot.OffsetOf((ushort)screen.Third)));
+            return;
+        }
+        if (screen.Kind == SystemScreen.ArmUpgradeShop)
+        {
+            ArmShop.Open(Host.World, Wol.Games.Wild2.Field.ArmShop.Read(Host.Slot.Image.Span, EventSlot.Base,
+                EventSlot.OffsetOf((ushort)screen.First), _content.ArmUpgradeCosts));
             return;
         }
         GD.PrintErr($"FIELD_SCREEN: game screen {screen} is not built yet; the field waits for it.");
