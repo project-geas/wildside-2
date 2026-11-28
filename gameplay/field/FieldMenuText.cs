@@ -81,6 +81,11 @@ public sealed class FieldMenuText
     /// (UTIL.OVR's skill shop and the menu's Auto read it).</summary>
     public string[] SkillWords { get; private init; } = [];
     public const uint SkillWordTable = 0x8001876C;
+    /// <summary>Form's words through the pointer table at <see cref="FormTable"/>: Change Places, Change Party, Forward,
+    /// Back, &lt;You can move here&gt; (length-prefixed; the menu's Form reads them).</summary>
+    public string[] FormWords { get; private init; } = [];
+    public const uint FormTable = 0x80018BCC;
+    public const int ChangePlaces = 0, ChangeParty = 1, Forward = 2, Back = 3, MoveHere = 4, FormWordCount = 5;
     public const int PsPoints = 0, Required = 1, AutoOn = 5, AutoOff = 6, AttackWord = 8, OriginalPowers = 10, SkillWordCount = 11;
     public const int ArmGella = 0, ArmCost = 1, ArmLevel = 2, ArmAttack = 3, ArmHit = 4, ArmBullets = 5, ArmWordCount = 6;
 
@@ -118,7 +123,7 @@ public sealed class FieldMenuText
         {
             CommandOrder = GameExecutable.At(executable, OrderTable, Commands).ToArray(),
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
-            ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
+            ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), FormWords = Table(executable, FormTable, FormWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
         };
     }
