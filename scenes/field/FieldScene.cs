@@ -69,7 +69,7 @@ public partial class FieldScene : Control
         SaveScreen.Pictures = _content.SystemPictures;
         SaveScreen.Saved += block => _savedBlock = block;
         Menu = new FieldMenu { Visible = false, Name = "Menu" };
-        Menu.Setup(_art, Wol.Games.Wild2.Field.FieldMenuText.Read(_content.Executable), _content.ItemStats, _content.ItemNames);
+        Menu.Setup(_art, Wol.Games.Wild2.Field.FieldMenuText.Read(_content.Executable), _content.ItemStats, _content.ItemNames, _content.Growth);
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
         Host.Framed += () => { SaveScreen.Tick(); if (Host.HasControl) _savedBlock = null; };

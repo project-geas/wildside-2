@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Godot;
+using Wol.Games.Wild2.Battle;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
 
@@ -10,56 +12,68 @@ namespace Wol.Games.Wild2.Scenes.Field;
 
 /// <summary>
 /// The field menu, on the 320 by 240 screen: the eight commands of the executable (<see cref="FieldMenuText"/>), of which
-/// Items works; Items lists the carried items with their counts, and an item usable in the field
-/// (<see cref="ItemStats.FieldUsable"/>) is used on a member of the running scenario's party chosen from its names and
-/// HP (<see cref="FieldWorld.UseItem"/>). Up and Down move, the cross chooses, the circle goes back and closes.
+/// Items, Equip and Status work. Items lists the carried items with their counts, and an item usable in the field
+/// (<see cref="ItemStats.FieldUsable"/>) is used on a member of the running scenario's party (<see cref="FieldWorld.UseItem"/>).
+/// Status shows a member's level, HP, FP, EXP, the EXP to the next level (<see cref="CharacterGrowth"/>), the nine stats,
+/// the equipment, the Gella, the Gimel Coins (Continue) and, for a member with ARMs, the bullets left. Equip puts on a
+/// member, in a slot, an item of the bag the member can wear there (<see cref="ItemStats.Wearable"/>; the item taken off
+/// goes back to the bag), or None; the weapon cannot be removed. Up and Down move, the cross chooses, the circle goes back.
 /// </summary>
 /// <remarks>
 /// <b>Not established.</b> The button that opens the menu (here Triangle), the windows' places and sizes, the item
-/// list's order (here by item number) and what the other seven commands show: the executable's menu code (SYS/MENU.OVR
-/// with the screens in WILDARM2.EXE from 0x8007E000) was not read beyond the item use, and no footage of the menu was
-/// measured.
+/// list's order (here by item number), what the Status screen shows beyond the executable's labels and how, and what the
+/// other five commands do: the executable's menu code (SYS/MENU.OVR, loaded at 0x80188C00, with the screens in
+/// WILDARM2.EXE from 0x8007E000) was not read beyond the item use, and no footage of the menu was measured.
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, Members }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
     private static readonly Rect2I CommandArea = new(8, 8, 72, 8 + 12 * FieldMenuText.Commands),
-        ListArea = new(84, 8, 228, 160), MemberArea = new(84, 172, 228, 60);
+        ListArea = new(84, 8, 228, 160), MemberArea = new(84, 172, 228, 60), StatusArea = new(84, 8, 228, 224);
     private const int LineStep = 12, ListLines = 12;
+    /// <summary>The Gimel Coin, whose count the Status screen shows as Continue.</summary>
+    private const int GimelCoin = 47;
 
     private WindowArt _art = null!;
     private FieldMenuText _text = null!;
     private FieldWorld _world = null!;
     private ItemStats _items = null!;
     private ItemNames _names = null!;
+    private CharacterGrowth _growth = null!;
     private List<int> _carried = new();
     private List<int> _members = new();
+    private List<int> _wearable = new();
+    private string? _notice;
 
     public Stage At { get; private set; }
     public int Command { get; private set; }
     public int ItemAt { get; private set; }
     public int MemberAt { get; private set; }
+    public int SlotAt { get; private set; }
+    public int WearAt { get; private set; }
 
     /// <summary>The menu closed: the field goes on.</summary>
     public event Action? Closed;
 
-    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names)
+    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, CharacterGrowth growth)
     {
-        _art = art; _text = text; _items = items; _names = names;
+        _art = art; _text = text; _items = items; _names = names; _growth = growth;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
-    /// <summary>The items listed (item numbers) and the members offered (character numbers), for the checks.</summary>
+    /// <summary>The items listed (item numbers), the members offered (character numbers) and the items the equip list
+    /// offers (-1 for None), for the checks.</summary>
     public IReadOnlyList<int> Carried => _carried;
     public IReadOnlyList<int> Members => _members;
+    public IReadOnlyList<int> Wearable => _wearable;
 
     public void Open(FieldWorld world)
     {
         _world = world;
-        At = Stage.Commands; Command = FieldMenuText.ItemsCommand;
+        At = Stage.Commands; Command = FieldMenuText.ItemsCommand; _notice = null;
         Visible = true;
         QueueRedraw();
     }
@@ -83,33 +97,41 @@ public partial class FieldMenu : Node2D
         return true;
     }
 
+    private static int Wrap(int value, int step, int count) => count == 0 ? 0 : (value + step + count) % count;
+
     public void Move(int step)
     {
+        _notice = null;
         switch (At)
         {
-            case Stage.Commands: Command = (Command + step + FieldMenuText.Commands) % FieldMenuText.Commands; break;
-            case Stage.Items when _carried.Count > 0: ItemAt = (ItemAt + step + _carried.Count) % _carried.Count; break;
-            case Stage.Members when _members.Count > 0: MemberAt = (MemberAt + step + _members.Count) % _members.Count; break;
+            case Stage.Commands: Command = Wrap(Command, step, FieldMenuText.Commands); break;
+            case Stage.Items: ItemAt = Wrap(ItemAt, step, _carried.Count); break;
+            case Stage.ItemMember or Stage.StatusMember or Stage.Status or Stage.EquipMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
+            case Stage.EquipSlot: SlotAt = Wrap(SlotAt, step, FieldMenuText.Slots); break;
+            case Stage.EquipItem: WearAt = Wrap(WearAt, step, _wearable.Count); break;
         }
         QueueRedraw();
     }
 
     public void Confirm()
     {
+        _notice = null;
         switch (At)
         {
             case Stage.Commands when Command == FieldMenuText.ItemsCommand:
                 ListItems();
                 At = Stage.Items; ItemAt = 0;
                 break;
-            case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
-                _members.Clear();
-                for (int i = 0; i < FieldWorld.PartySize; i++)
-                    if (_world.PartyMembers[_world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) _members.Add(member);
-                if (_members.Count == 0) _members.Add(_world.PartyLeaders[_world.Scenario]);
-                At = Stage.Members; MemberAt = 0;
+            case Stage.Commands when Command == FieldMenuText.StatusCommand:
+                ListMembers(); At = Stage.StatusMember;
                 break;
-            case Stage.Members when MemberAt < _members.Count:
+            case Stage.Commands when Command == FieldMenuText.EquipCommand:
+                ListMembers(); At = Stage.EquipMember;
+                break;
+            case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
+                ListMembers(); At = Stage.ItemMember;
+                break;
+            case Stage.ItemMember when MemberAt < _members.Count:
                 int item = _carried[ItemAt];
                 if (_world.UseItem(item, _members[MemberAt], _items) && _world.ItemCounts[item] == 0)
                 {
@@ -118,21 +140,73 @@ public partial class FieldMenu : Node2D
                     At = Stage.Items;
                 }
                 break;
+            case Stage.StatusMember when MemberAt < _members.Count:
+                At = Stage.Status;
+                break;
+            case Stage.EquipMember when MemberAt < _members.Count:
+                At = Stage.EquipSlot; SlotAt = 0;
+                break;
+            case Stage.EquipSlot:
+                ListWearable();
+                At = Stage.EquipItem; WearAt = 0;
+                break;
+            case Stage.EquipItem when WearAt < _wearable.Count:
+                Wear(_members[MemberAt], SlotAt, _wearable[WearAt]);
+                break;
         }
         QueueRedraw();
     }
 
+    /// <summary>
+    /// Puts <paramref name="item"/> (-1 for None) on <paramref name="character"/> in <paramref name="slot"/>: the item
+    /// leaves the bag and the one taken off returns to it; the weapon cannot be taken off ("Cannot remove").
+    /// </summary>
+    private void Wear(int character, int slot, int item)
+    {
+        var record = _world.Characters[character];
+        if (item < 0 && slot == 0) { _notice = _text.CannotRemove; return; }
+        if (item >= 0 && _world.RemoveItem(item) != 0) return;
+        int old = record.Equip(slot, item, _items);
+        if (old >= 0) _world.AddItem(old);
+        At = Stage.EquipSlot;
+    }
+
     public void Back()
     {
-        At = At switch { Stage.Members => Stage.Items, Stage.Items => Stage.Commands, _ => Stage.Closed };
+        _notice = null;
+        At = At switch
+        {
+            Stage.ItemMember => Stage.Items,
+            Stage.Items or Stage.StatusMember or Stage.EquipMember => Stage.Commands,
+            Stage.Status => Stage.StatusMember,
+            Stage.EquipSlot => Stage.EquipMember,
+            Stage.EquipItem => Stage.EquipSlot,
+            _ => Stage.Closed,
+        };
         if (At == Stage.Closed) { Close(); return; }
         QueueRedraw();
     }
 
-    private void ListItems()
-    {
+    private void ListItems() =>
         _carried = Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && !string.IsNullOrEmpty(_names[item])).ToList();
+
+    private void ListMembers()
+    {
+        _members.Clear();
+        for (int i = 0; i < FieldWorld.PartySize; i++)
+            if (_world.PartyMembers[_world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) _members.Add(member);
+        if (_members.Count == 0) _members.Add(_world.PartyLeaders[_world.Scenario]);
+        MemberAt = Math.Min(MemberAt, _members.Count - 1);
     }
+
+    private void ListWearable()
+    {
+        int character = _members[MemberAt];
+        _wearable = Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && _items.Wearable(item, character, SlotAt)).ToList();
+        _wearable.Add(-1);
+    }
+
+    private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
 
     public override void _Draw()
     {
@@ -142,34 +216,102 @@ public partial class FieldMenu : Node2D
         {
             int top = CommandArea.Position.Y + 6 + LineStep * i;
             if (i == Command) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 1, CommandArea.Size.X - 8, LineStep), Box);
-            _art.Write(this, _text.CommandNames[i], CommandArea.Position.X + 8, top, i == FieldMenuText.ItemsCommand ? White : Grey);
+            bool built = i is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand;
+            _art.Write(this, _text.CommandNames[i], CommandArea.Position.X + 8, top, built ? White : Grey);
         }
-        if (At is Stage.Items or Stage.Members)
+        switch (At)
         {
-            _art.DrawWindow(this, ListArea);
-            int first = Math.Max(0, Math.Min(ItemAt - ListLines / 2, _carried.Count - ListLines));
-            for (int line = 0; line < ListLines && first + line < _carried.Count; line++)
+            case Stage.Items or Stage.ItemMember:
+                DrawList(ListArea, _carried.Select(item => (ItemName(item), _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture), _items.FieldUsable(item))).ToList(), ItemAt);
+                if (At == Stage.ItemMember) DrawMembers();
+                break;
+            case Stage.StatusMember or Stage.EquipMember:
+                DrawMembers();
+                break;
+            case Stage.Status:
+                DrawStatus(_members[MemberAt]);
+                break;
+            case Stage.EquipSlot or Stage.EquipItem:
             {
-                int item = _carried[first + line], top = ListArea.Position.Y + 6 + LineStep * line;
-                if (first + line == ItemAt) DrawRect(new Rect2(ListArea.Position.X + 4, top - 1, ListArea.Size.X - 8, LineStep), Box);
-                var colour = _items.FieldUsable(item) ? White : Grey;
-                _art.Write(this, _names[item] ?? "", ListArea.Position.X + 8, top, colour);
-                string count = _world.ItemCounts[item].ToString(System.Globalization.CultureInfo.InvariantCulture);
-                _art.Write(this, count, ListArea.End.X - 8 - _art.Measure(count), top, colour);
+                var record = _world.Characters[_members[MemberAt]];
+                DrawList(ListArea, Enumerable.Range(0, FieldMenuText.Slots).Select(slot => (_text.SlotNames[slot], ItemName(record.Equipment(slot)), true)).ToList(), SlotAt);
+                if (At == Stage.EquipItem)
+                    DrawList(MemberArea, _wearable.Select(item => (ItemName(item), item < 0 ? "" : _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture), true)).ToList(), WearAt);
+                break;
             }
         }
-        if (At == Stage.Members)
+        if (_notice != null)
         {
-            _art.DrawWindow(this, MemberArea);
-            for (int i = 0; i < _members.Count && i < 4; i++)
-            {
-                var record = _world.Characters[_members[i]];
-                int top = MemberArea.Position.Y + 6 + LineStep * i;
-                if (i == MemberAt) DrawRect(new Rect2(MemberArea.Position.X + 4, top - 1, MemberArea.Size.X - 8, LineStep), Box);
-                _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[i]]), MemberArea.Position.X + 8, top, White);
-                string hp = $"{record.Hp}/{record.MaxHp}";
-                _art.Write(this, hp, MemberArea.End.X - 8 - _art.Measure(hp), top, White);
-            }
+            var area = new Rect2I(84, 200, 228, 24);
+            _art.DrawWindow(this, area);
+            _art.Write(this, _notice, area.Position.X + 8, area.Position.Y + 6, White);
+        }
+    }
+
+    private void DrawList(Rect2I area, IReadOnlyList<(string Left, string Right, bool Bright)> lines, int cursor)
+    {
+        _art.DrawWindow(this, area);
+        int fits = (area.Size.Y - 8) / LineStep;
+        int first = Math.Max(0, Math.Min(cursor - fits / 2, lines.Count - fits));
+        for (int line = 0; line < fits && first + line < lines.Count; line++)
+        {
+            var (left, right, bright) = lines[first + line];
+            int top = area.Position.Y + 6 + LineStep * line;
+            if (first + line == cursor) DrawRect(new Rect2(area.Position.X + 4, top - 1, area.Size.X - 8, LineStep), Box);
+            var colour = bright ? White : Grey;
+            _art.Write(this, left, area.Position.X + 8, top, colour);
+            _art.Write(this, right, area.End.X - 8 - _art.Measure(right), top, colour);
+        }
+    }
+
+    private void DrawMembers() =>
+        DrawList(MemberArea, _members.Select(member =>
+        {
+            var record = _world.Characters[member];
+            return (FieldWorld.NameText(_world.CharacterNames[member]), $"{record.Hp}/{record.MaxHp}", true);
+        }).ToList(), MemberAt);
+
+    private void DrawStatus(int character)
+    {
+        var record = _world.Characters[character];
+        var labels = _text.LabelNames;
+        _art.DrawWindow(this, StatusArea);
+        int left = StatusArea.Position.X + 8, right = StatusArea.End.X - 8, top = StatusArea.Position.Y + 6;
+        void Line(string label, string value, int x0, int x1)
+        {
+            _art.Write(this, label, x0, top, White);
+            _art.Write(this, value, x1 - _art.Measure(value), top, White);
+        }
+        _art.Write(this, FieldWorld.NameText(_world.CharacterNames[character]), left, top, White);
+        Line(labels[FieldMenuText.Lv], (record.Level + 1).ToString(CultureInfo.InvariantCulture), left + 110, right);
+        top += LineStep;
+        Line(labels[FieldMenuText.Hp], $"{record.Hp}/{record.MaxHp}", left, left + 100);
+        Line(labels[FieldMenuText.Fp], (record.Fp / 10).ToString(CultureInfo.InvariantCulture), left + 110, right);
+        top += LineStep;
+        int next = record.Level + 1 < CharacterGrowth.Levels ? Math.Max(0, _growth.Step(character, record.Level + 1).Exp - record.Exp) : 0;
+        Line(labels[FieldMenuText.Exp], record.Exp.ToString(CultureInfo.InvariantCulture), left, left + 100);
+        Line(labels[FieldMenuText.Next], next.ToString(CultureInfo.InvariantCulture), left + 110, right);
+        top += LineStep + 4;
+        for (int k = 0; k < FieldMenuText.Stats; k++)
+        {
+            int x0 = k % 2 == 0 ? left : left + 110, x1 = k % 2 == 0 ? left + 100 : right;
+            Line(_text.StatNames[k], record.Stats[k].Current.ToString(CultureInfo.InvariantCulture), x0, x1);
+            if (k % 2 == 1 || k == FieldMenuText.Stats - 1) top += LineStep;
+        }
+        top += 4;
+        for (int slot = 0; slot < FieldMenuText.Slots; slot++)
+        {
+            Line(_text.SlotNames[slot], ItemName(record.Equipment(slot)), left, right);
+            top += LineStep;
+        }
+        top += 4;
+        Line(labels[FieldMenuText.Gella], _world.Gella.ToString(CultureInfo.InvariantCulture), left, left + 100);
+        Line(labels[FieldMenuText.Continue], _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture), left + 110, right);
+        if ((uint)character < (uint)_world.PartyGroups.Length)
+        {
+            top += LineStep;
+            int bullets = _world.PartyGroups[character].Entries.Where(entry => entry.Member >= 0).Sum(entry => entry.Charge);
+            Line(labels[FieldMenuText.Bullets], bullets.ToString(CultureInfo.InvariantCulture), left, left + 100);
         }
     }
 }
