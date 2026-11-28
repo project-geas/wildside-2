@@ -105,6 +105,7 @@ public partial class FieldActors : Node2D, IFieldActors
         var kept = _views.GetValueOrDefault(leader);
         _views.Clear();
         _markerSprites.Clear();
+        _effectSprites.Clear();
         _guided = null;
         // A field entry shows the leader again (the camp hides Ashley; the ruins' footage shows her from the fade-in).
         if (kept != null) { _views[leader] = kept; kept.Clock = null; kept.Sequence = -1; kept.Shown = true; if (fresh) { kept.Motion = null; kept.Mode = 0; kept.Paused = false; } }
@@ -150,6 +151,29 @@ public partial class FieldActors : Node2D, IFieldActors
             _markerSprites.Add(sprite);
         }
     }
+
+    /// <summary>
+    /// The room's effect sprites (FieldHost.Gems.cs: the gems' sparkles): one sprite playing <paramref name="motion"/> at
+    /// each point (whole units), a pool kept across frames so each keeps its clock; the sprites past the points' count are
+    /// hidden. They leave with the room like the marker sprites.
+    /// </summary>
+    public void ShowEffectSprites(int motion, IReadOnlyList<(int X, int Y, int Z)> points)
+    {
+        while (_effectSprites.Count < points.Count)
+        {
+            var sprite = new FieldActor();
+            View(sprite).Motion = new ActorMotion(ActorMotionKind.Motion, motion);
+            _effectSprites.Add(sprite);
+        }
+        for (int i = 0; i < _effectSprites.Count; i++)
+        {
+            var view = View(_effectSprites[i]);
+            view.Shown = i < points.Count;
+            if (i < points.Count) _effectSprites[i].Position.Set(points[i].X << 8, points[i].Y << 8, points[i].Z << 8);
+        }
+    }
+
+    private readonly List<FieldActor> _effectSprites = new();
 
     /// <summary>The marker sprites placed in the room, for the checks.</summary>
     public IReadOnlyList<FieldActor> MarkerSprites => _markerSprites;

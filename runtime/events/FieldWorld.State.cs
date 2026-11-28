@@ -18,9 +18,8 @@ public sealed partial class FieldWorld
     /// <summary>
     /// var[12] is the number of the field the leader is in: a field load sets it. Established from the data: no script
     /// writes var[12], and every one of the 102 comparisons of var[12] with a constant in the retail scripts (34 slots, for example
-    /// slot 23's init script, which starts entry 8 when var[12] is 12 and flag 966 is set) is a field that slot's own
-    /// 0x0D instructions enter. Slot 23 is only ever entered at field 7, so its test of 12 also shows that the init
-    /// script runs again when the slot enters another field.
+    /// slot 23's init script, which starts entry 8 when var[12] is 12 and flag 966 is set: the fall's restart in field
+    /// 12) is a field that slot's own 0x0D instructions enter.
     /// </summary>
     public const int FieldVariable = 12;
 

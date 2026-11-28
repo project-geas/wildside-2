@@ -256,14 +256,14 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         if (field is int start)
         {
             LoadField(new FieldEntry(null, start, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorCoordinate.Keep, ActorFacing.Keep), fresh: true);
-            _roomInit = false;  // Begin runs the init script itself
+            _roomInit = false;  // a slot taking over runs no init script (see InitIdle)
         }
         Begin(slot);
     }
 
     /// <summary>
     /// <paramref name="slot"/>'s programs take over: it is compiled, the overlay state starts afresh, held waits and
-    /// step lists end, and its init script runs, then entry 0. The actor table, the room and the camera stay as they
+    /// step lists end, and entry 0 runs (the init script is the slot's restart handler and does not run here: <see cref="InitIdle"/>). The actor table, the room and the camera stay as they
     /// are (a field entry changes those).
     /// </summary>
     private void Begin(EventSlot slot)
@@ -282,13 +282,23 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _waits.Clear(); _stepRuns.Clear(); _systemScreen = null;
         _initProgram = Script.Programs.Length - 1;
         PlaceRecordActors(); PlaceMarkerSprites();
-        Runtime.Start(_initProgram); Runtime.Drain(); StartField();
+        StartField();
     }
+
+    /// <summary>
+    /// Whether the slot's init script (its P3 program) is not running: never started, done or cancelled. The init script
+    /// is the slot's restart handler: the executable runs it only through its restart programs (table 0x800245F4, whose
+    /// programs 0 and 1 begin with a call of 0xFFFE, the P3 program; started by the restart start 0x80078C54, which
+    /// first clears flags 962, 963, 966, 967, 970, 975 and 979), never when a slot loads or a room is entered. Every
+    /// prologue slot's init tests only those restart flags (slots 23, 24 and 25: the gem lesson on 967, an item used from
+    /// the menu on 962, the fall on 966; slots 1, 2, 70 and 93 end at once). Read as the user's allowed last resort.
+    /// </summary>
+    private bool InitIdle => Runtime.Status(_initProgram) is FlowStatus.Idle or FlowStatus.Complete or FlowStatus.Cancelled;
 
     /// <summary>Starts entry 0 once the init script has ended.</summary>
     private void StartField()
     {
-        if (_fieldStarted || Runtime.Status(_initProgram) is not (FlowStatus.Complete or FlowStatus.Cancelled)) return;
+        if (_fieldStarted || !InitIdle) return;
         _fieldStarted = true;
         if (Script.Programs.Length > 1) { _event = 0; Runtime.Start(0); Runtime.Drain(); }
     }
@@ -371,6 +381,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 UpdateSolids();
                 ControlFrame();
                 GemFrame();
+                SparkleFrame();
                 ToolFrame();
                 EncounterFrame();
                 // The "!" stays up once its battle has begun, until the battle takes the screen (footage 528.9 s).
@@ -393,10 +404,10 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         try
         {
             step();
-            // A new field of the running slot: its init script runs again once the running step is over.
+            // A fall's restart (LoadField): the init script runs once the running step is over.
             // (Deferred while the init script itself still runs: slot 23's entry 8, which its init calls, enters field 13
             // and goes on there.)
-            if (_roomInit && _handOver == null && Runtime.Status(_initProgram) is FlowStatus.Complete or FlowStatus.Cancelled)
+            if (_roomInit && _handOver == null && InitIdle)
             {
                 _roomInit = false;
                 Runtime.Start(_initProgram); Runtime.Drain();
@@ -464,16 +475,13 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// (<see cref="IFieldSound.EnterRoom"/>). The leader is placed at the entry's position (a remembered axis
     /// takes the last entry's, which then remembers 0) and facing. A slot number other than the running one hands the
     /// field over to that slot once the running step is over (see <see cref="Begin"/>); a new field of the running slot
-    /// runs the slot's init script again (see <see cref="FieldWorld.FieldVariable"/>). When and how the screen changes
+    /// runs no init script unless it restarts the room after a fall (<paramref name="fellOut"/>). When and how the screen changes
     /// around it is the field transition's (FieldHost.Transition.cs).
     /// </summary>
-    /// <param name="fellOut">The room restarts after a fall (<see cref="FallOutFrame"/>): it starts with flag 966
-    /// (<see cref="FieldWorld.StartWithFlag"/>). Any other room entered clears 966: slot 23's init drops Ashley into
-    /// field 13 whenever field 12 is entered with 966 set, and the footage has her back in field 12 after the knife
-    /// without a second drop. In the executable only the restart start 0x80078C54 clears 966 (no script writes it); of
-    /// its callers, the one a prologue meets on that way is the field gem's pickup (0x80066054, which runs it with flag
-    /// 967 while flags 1002–1004 are not all set: the footage's "Pick up the Gems" lesson). Field gems are not built, so
-    /// a room entered clears 966 in its stead (not established).</param>
+    /// <param name="fellOut">The room restarts after a fall (<see cref="FallOutFrame"/>): the restart start with flag 966
+    /// (<see cref="FieldWorld.StartWithFlag"/>) and the init script (the executable's restart program 1, 0x800566EC:
+    /// slot 23's init drops Ashley into field 13 when field 12 restarts with 966). Any other entry runs no init script
+    /// (<see cref="InitIdle"/>), so 966 stays set until the next restart clears it, as in the executable.</param>
     private void LoadField(in FieldEntry entry, bool fresh = false, bool fellOut = false)
     {
         _room.Enter(entry);
@@ -537,9 +545,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
         else if (entry.Field != null)
         {
-            if (fellOut) World.StartWithFlag(FieldWorld.FellOutFlag);
-            else World.Flags[FieldWorld.FellOutFlag] = 0;
-            PlaceRecordActors(); PlaceMarkerSprites(); _roomInit = true;
+            PlaceRecordActors(); PlaceMarkerSprites();
+            // A fall's restart: the restart start with flag 966, then its program 1, which calls the init script.
+            if (fellOut) { World.StartWithFlag(FieldWorld.FellOutFlag); _roomInit = true; }
         }
     }
 

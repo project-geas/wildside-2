@@ -28,6 +28,8 @@ public interface IFieldActors
     /// units, in place of those placed before, until the next <see cref="EnterRoom"/>.
     /// </summary>
     void PlaceMarkerSprites(System.Collections.Generic.IEnumerable<(int Motion, int X, int Y, int Z)> sprites);
+    /// <summary>Effect sprites playing <paramref name="motion"/> at the points this frame (the gems' sparkles).</summary>
+    void ShowEffectSprites(int motion, System.Collections.Generic.IReadOnlyList<(int X, int Y, int Z)> points);
 
     /// <summary>
     /// <paramref name="actor"/> joined the table (opcode 0x17 of an id no actor had). <paramref name="record"/> is the
