@@ -49,7 +49,7 @@ public sealed class FieldMenuText
     /// The System items that choose between two words (MENU.OVR 0x80189B00 …): the setting's place in
     /// <c>FieldWorld.Settings</c>, its first word in <see cref="OptionWords"/> and whether the byte is stored inverted.
     /// Sound (Stereo, Monaural), Compass and MotionView (Yes, No), CursorLocation (Return, Remember), BattleCommand
-    /// (Neutral, Fixed).
+    /// (Neutral, Fixed), BattleEncounter (cancels battle, starts battle).
     /// </summary>
     public static (int Setting, int FirstWord, bool Inverted)? Toggle(int item) => item switch
     {
@@ -58,6 +58,7 @@ public sealed class FieldMenuText
         3 => (1, 21, true),
         4 => (2, 29, false),
         5 => (7, 31, false),
+        10 => (0x23, 41, false),
         _ => null,
     };
 

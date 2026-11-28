@@ -518,6 +518,8 @@ public sealed partial class FieldWorld
     public const int SoundSetting = 0, MotionViewSetting = 1, CursorSetting = 2, CompassSetting = 3, BattleCommandSetting = 7;
     /// <summary>G+0x9B6: Auto Battle, 1 on (the field menu's Auto, 0x8008600C; battle reads it at 0x800A17F8).</summary>
     public const int AutoSetting = 0x26;
+    /// <summary>G+0x9B3: BattleEncounter, 0 a press cancels the "!", 1 a press starts the battle (0x80075664).</summary>
+    public const int EncounterSetting = 0x23;
 
     /// <summary>The flag that keeps the taken gems when a slot loads.</summary>
     public const int KeepGemsFlag = 1017;
