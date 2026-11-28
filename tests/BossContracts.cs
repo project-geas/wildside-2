@@ -482,6 +482,24 @@ public partial class BossContracts : Node
                     else { if (shop.At == Wol.Games.Wild2.Scenes.Field.ArmShopScreen.Stage.Confirm) armBought = true; shop.Confirm(); }
                     continue;
                 }
+                // The Personal Skill Shop: buy the first skill's first level, then leave.
+                if (scene.SkillShop.At != Wol.Games.Wild2.Scenes.Field.SkillShopScreen.Stage.Closed)
+                {
+                    var shop = scene.SkillShop;
+                    if (host.Frames % 10 != 0) continue;
+                    if (capture != null && !armCaptured && shop.At == Wol.Games.Wild2.Scenes.Field.SkillShopScreen.Stage.Confirm)
+                    {
+                        armCaptured = true;
+                        for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        System.IO.Directory.CreateDirectory(capture);
+                        host.Picture().SavePng(System.IO.Path.Combine(capture, "skill_shop.png"));
+                    }
+                    var record = host.World.Characters[shop.At == Wol.Games.Wild2.Scenes.Field.SkillShopScreen.Stage.Member ? 0 : shop.Member];
+                    GD.Print($"BOSS_SKILL_SHOP: frame {host.Frames}: {shop.At}, says \"{shop.Message}\", PS points {record.SkillPoints}, skill 0 level {record.SkillLevel(0)}");
+                    if (armBought && shop.At is not Wol.Games.Wild2.Scenes.Field.SkillShopScreen.Stage.Notice) shop.Back();
+                    else { if (shop.At is Wol.Games.Wild2.Scenes.Field.SkillShopScreen.Stage.Confirm or Wol.Games.Wild2.Scenes.Field.SkillShopScreen.Stage.Notice) armBought = true; shop.Confirm(); }
+                    continue;
+                }
                 // --talk-record=n: at the first control after any warp, record n's talk program starts as if the player
                 // talked to it (a check of what it opens).
                 if (host.HasControl && warp == null && talkRecord >= 0 && host.Frames > enteredAt + 60)
@@ -495,6 +513,8 @@ public partial class BossContracts : Node
                     // --talk-join=a,b: those characters join the party just before; --talk-gella=n: the Gella is n.
                     if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-join=", StringComparison.Ordinal)) is { } join)
                         foreach (var joining in join["--talk-join=".Length..].Split(",")) host.World.JoinParty(int.Parse(joining));
+                    if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-ps=", StringComparison.Ordinal)) is { } points)
+                        foreach (var record in host.World.Characters) record.SkillPoints = int.Parse(points["--talk-ps=".Length..]);
                     if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-gella=", StringComparison.Ordinal)) is { } gella)
                         host.World.Gella = int.Parse(gella["--talk-gella=".Length..]);
                     GD.Print($"BOSS_TALK_RECORD: {talkRecord} in field {scene.Room.Room?.Index}: {host.Talk(talkRecord)}");
