@@ -711,6 +711,26 @@ public partial class BossContracts : Node
                     System.IO.Directory.CreateDirectory(capture);
                     for (int skin = 0; skin < Wol.Games.Wild2.Title.WindowSkin.Count; skin++)
                         Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.Skin(skin).Picture).SavePng(System.IO.Path.Combine(capture, $"skin_{skin}.png"));
+                    // And SY0.BIN's five pictures whole, with palette 0.
+                    for (int picture = 0; picture < Wol.Games.Wild2.Field.SystemPictures.Pictures; picture++)
+                        Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.SystemPictures.Cut(picture, 0, 0, 256, 256, 0)).SavePng(System.IO.Path.Combine(capture, $"sy0_{picture}.png"));
+                    // The four cursors (picture 1, x 0-63, y 192) under every palette, a row of 13 a line.
+                    var sheet = Image.CreateEmpty(13 * 70, 16 * 18, false, Image.Format.Rgba8);
+                    sheet.Fill(new Color(1, 0, 1));
+                    for (int palette = 0; palette < 208; palette++)
+                    {
+                        var cursors = Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.SystemPictures.Cut(1, 0, 192, 64, 16, palette));
+                        sheet.BlendRect(cursors, new Rect2I(0, 0, 64, 16), new Vector2I(palette % 13 * 70, palette / 13 * 18));
+                    }
+                    sheet.SavePng(System.IO.Path.Combine(capture, "cursors.png"));
+                    var types = Image.CreateEmpty(4 * 20, 2 * 20, false, Image.Format.Rgba8);
+                    types.Fill(new Color(1, 0, 1));
+                    for (int type = 0; type < 4; type++)
+                    {
+                        types.BlendRect(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.SystemPictures.Cut(0, type * 16, 240, 16, 16, 16 + type)), new Rect2I(0, 0, 16, 16), new Vector2I(type * 20, 0));
+                        types.BlendRect(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.SystemPictures.Cut(1, type * 16, 192, 16, 16, 16 + type)), new Rect2I(0, 0, 16, 16), new Vector2I(type * 20, 20));
+                    }
+                    types.SavePng(System.IO.Path.Combine(capture, "cursor_types.png"));
                     GD.Print("BOSS_SKINS: dumped");
                 }
                 if (menuTour && !toured && host.HasControl && capture != null)
@@ -784,6 +804,13 @@ public partial class BossContracts : Node
                     await Shot("field_menu_design_custom.png");
                     GD.Print($"BOSS_MENU_TOUR: WindowDesign {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.WindowDesignSetting]} upper left red {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.CornerSetting]}");
                     menu.Back(); menu.Back(); menu.Move(1); menu.Back();
+                    // IconDesign: Type B.
+                    for (int step = 0; step < 12 && menu.SystemAt != Wol.Games.Wild2.Field.FieldMenuText.IconDesignItem; step++) menu.Move(1);
+                    menu.Confirm(); menu.Move(1);
+                    for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    await Shot("field_menu_icon_b.png");
+                    GD.Print($"BOSS_MENU_TOUR: IconDesign {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.IconDesignSetting]}");
+                    menu.Confirm();
                     GD.Print($"BOSS_MENU_TOUR: System {menu.At}, Sound shows word {menu.SettingShown(1)}, setting byte {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.SoundSetting]}, monaural {GetNodeOrNull<Wol.Games.Wild2.Runtime.AudioSettings>("/root/AudioSettings")?.Monaural} (Master effects {AudioServer.GetBusEffectCount(0)})");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     continue;

@@ -536,6 +536,8 @@ public sealed partial class FieldWorld
     /// <summary>G+0x9B4: WindowDesign (0 Custom, 1–4 Type A–D); G+0x9A0 + 4k: Custom's corner k (upper left, upper right,
     /// lower left, lower right) as red, green, blue bytes.</summary>
     public const int WindowDesignSetting = 0x24, CornerSetting = 0x10;
+    /// <summary>G+0x9B5: IconDesign, the menu cursor's type (0–3: Type A–D).</summary>
+    public const int IconDesignSetting = 0x25;
     /// <summary>G+0x998 and G+0x99A: ScreenLocation's X and Y (signed halfwords, −8..8).</summary>
     public const int ScreenXSetting = 8, ScreenYSetting = 0xA, ScreenLimit = 8;
 

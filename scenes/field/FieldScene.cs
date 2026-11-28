@@ -71,6 +71,7 @@ public partial class FieldScene : Control
         Menu = new FieldMenu { Visible = false, Name = "Menu" };
         Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.Growth);
         Menu.ControllerDefaults = _content.ControllerDefaults;
+        Menu.Pictures = _content.SystemPictures;
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
         LoadScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, Name = "Load" };
