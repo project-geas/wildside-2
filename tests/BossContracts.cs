@@ -204,6 +204,8 @@ public partial class BossContracts : Node
             int mapWalkAt = 0, mapPressed = 0;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             bool defeatCaptured = false;
+            int menuUses = 0;
+            bool menuCaptured = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
@@ -586,8 +588,54 @@ public partial class BossContracts : Node
                         if (routeAt == route.Count) { battlesAtRouteEnd = battles; GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}"); }
                     }
                 }
+                // Between fights, as a player would: a leader under 60 % HP with an item that restores HP in the field
+                // opens the field menu (FieldMenu) and uses it on the leader.
+                if (scene.Menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed)
+                {
+                    var menu = scene.Menu;
+                    if (host.Frames % 6 != 0) continue;
+                    // --capture: the item list as it first shows.
+                    if (capture != null && !menuCaptured && menu.At == Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Items)
+                    {
+                        menuCaptured = true;
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        var picture = GetViewport().GetTexture().GetImage();
+                        if (GetViewport().UseHdr2D)
+                        {
+                            picture.Convert(Image.Format.Rgbaf);
+                            for (int y = 0; y < picture.GetHeight(); y++)
+                                for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+                        }
+                        picture.Convert(Image.Format.Rgba8);
+                        System.IO.Directory.CreateDirectory(capture);
+                        picture.SavePng(System.IO.Path.Combine(capture, "field_menu_items.png"));
+                    }
+                    var leaderRecord = host.World.Characters[host.World.PartyLeaders[host.World.Scenario]];
+                    int healing = menu.Carried.Count == 0 ? -1 : menu.Carried.ToList().FindIndex(item => content.ItemStats.FieldUsable(item) && content.ItemStats.HpEffect(item) != 0);
+                    switch (menu.At)
+                    {
+                        case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands when leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6 && menuUses < 8: menu.Confirm(); break;
+                        case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Items when healing >= 0 && leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6:
+                            if (menu.ItemAt != healing) menu.Move(healing > menu.ItemAt ? 1 : -1); else menu.Confirm();
+                            break;
+                        case Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Members when leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6:
+                            int hpBefore = leaderRecord.Hp;
+                            menu.Confirm(); menuUses++;
+                            GD.Print($"BOSS_MENU: frame {host.Frames}: used {content.ItemNames[menu.Carried.ElementAtOrDefault(menu.ItemAt)]} in the field menu, HP {hpBefore} -> {leaderRecord.Hp}/{leaderRecord.MaxHp}");
+                            break;
+                        default: menu.Back(); break;
+                    }
+                    continue;
+                }
+                if (host.HasControl && route != null && routeAt < route.Count && menuUses < 8)
+                {
+                    var leaderRecord = host.World.Characters[host.World.PartyLeaders[host.World.Scenario]];
+                    bool healable = Enumerable.Range(0, Wol.Games.Wild2.Field.ItemNames.Count).Any(item => host.World.ItemCounts[item] > 0 && content.ItemStats.FieldUsable(item) && content.ItemStats.HpEffect(item) != 0);
+                    if (leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6 && healable && scene.OpenMenu()) { host.PadOverride = FieldPad.None; continue; }
+                }
                 if (host.HasControl && route != null && routeAt < route.Count)
                 {
+                    menuUses = 0;
                     var (kind, record) = route[routeAt];
                     if (kind == 'Z') { host.PadOverride = FieldPad.None; continue; }
                     int tx, ty, tz;
