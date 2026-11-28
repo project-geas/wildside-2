@@ -56,6 +56,8 @@ public partial class FieldHost
     /// <see cref="FieldPad.Confirm"/> counts as a press on each game frame it is set.
     /// </summary>
     public FieldPad? PadOverride { get; set; }
+    /// <summary>Frames the player has left the pad alone under control (the Screensaver's count).</summary>
+    public int IdleFrames { get; set; }
 
     /// <summary>True on the game frames the player has control (see the remarks).</summary>
     public bool HasControl { get; private set; }
@@ -135,6 +137,11 @@ public partial class FieldHost
         // A leap or a fall runs on its own, with or without control.
         bool flying = Movement.InAir;
         HasControl = !scripted && ControlAllowed();
+        // The Screensaver's idle count (gp+0x29C, 0x8002A390): frames under control with no button held while a saver is
+        // chosen; any button, or no control, starts it again (0x8002BB54).
+        bool idle = HasControl && World.Settings[FieldWorld.ScreensaverSetting] != 0
+            && (PadOverride is { } overridden ? overridden == FieldPad.None : !Input.IsAnythingPressed());
+        IdleFrames = idle ? IdleFrames + 1 : 0;
         if (!HasControl && !scripted && !flying)
         {
             if (_hadControl) Movement.Stop();

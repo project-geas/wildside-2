@@ -127,6 +127,8 @@ public partial class BattleScreen : Control
     /// <summary>The rules this screen plays.</summary>
     public BattleState State { get; private set; } = null!;
     /// <summary>Whether the screen waits for the player's choice (a command, a target, an item or an ally).</summary>
+    /// <summary>The command cross is up (Fight, Flee …), before Fight's choices.</summary>
+    public bool ChoosingCommand => _phase == Phase.Command;
     public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells;
     /// <summary>Whether the spell window is open, and the spell under the cursor.</summary>
     public bool ChoosingSpell => _phase == Phase.Spells;
@@ -219,11 +221,19 @@ public partial class BattleScreen : Control
         }
     }
 
+    /// <summary>
+    /// System's BattleCommand (G+0x997, 0x80091E38): Neutral (false), the command cross's cursor is on a side's icon only
+    /// while that direction is held and returns to the centre (Fight) when it is let go; Fixed (true), a direction moves
+    /// it there and it stays until the opposite direction brings it back. Of the sides only Flee (right) is built.
+    /// </summary>
+    public bool FixedCommand { get; set; }
+
     public override void _UnhandledInput(InputEvent input)
     {
         if (input is InputEventKey { Echo: true }) return;
         bool handled = true;
-        if (input.IsActionPressed("ps_left")) Move(-1);
+        if (_phase == Phase.Command && !FixedCommand && input.IsActionReleased("ps_right")) Window.Selected = BattleWindow.FightIcon;
+        else if (input.IsActionPressed("ps_left")) Move(-1);
         else if (input.IsActionPressed("ps_right")) Move(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
         else if (input.IsActionPressed("ps_circle")) Back();
@@ -237,7 +247,7 @@ public partial class BattleScreen : Control
     {
         if (_phase == Phase.Defeated) { Continue?.Choose(step < 0 ? 0 : 1); return; }
         if (_phase == Phase.Command)
-            Window.Selected = Window.Selected == BattleWindow.FightIcon ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
+            Window.Selected = step > 0 ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
         else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, HasPowers(_member!) ? 3 : 2); ShowFight(); }
         else if (_phase == Phase.Spells) { int count = PowerCount(_member!); _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
         else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
