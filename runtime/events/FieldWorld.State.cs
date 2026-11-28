@@ -508,6 +508,15 @@ public sealed partial class FieldWorld
     /// </summary>
     public readonly uint[] GemsTaken = new uint[4];
 
+    /// <summary>
+    /// The System settings, G+0x990 to G+0x9B5 (MENU.OVR's System screen reads and writes them through 0x80188E14 and
+    /// 0x80188E5C): a byte per choice, 0 the first of its two words unless the item stores it inverted.
+    /// </summary>
+    public readonly byte[] Settings = new byte[0x26];
+    /// <summary>The settings' places: Sound (0 Stereo), MotionView (inverted: 1 Yes), CursorLocation (0 Return),
+    /// Compass (0 Yes), BattleCommand (0 Neutral).</summary>
+    public const int SoundSetting = 0, MotionViewSetting = 1, CursorSetting = 2, CompassSetting = 3, BattleCommandSetting = 7;
+
     /// <summary>The flag that keeps the taken gems when a slot loads.</summary>
     public const int KeepGemsFlag = 1017;
 

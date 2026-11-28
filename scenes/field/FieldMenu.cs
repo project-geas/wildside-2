@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -55,6 +55,13 @@ public partial class FieldMenu : Node2D
     public int SlotAt { get; private set; }
     public int WearAt { get; private set; }
     public int SystemAt { get; private set; }
+    /// <summary>The word under the cursor while a System setting is chosen (0 or 1).</summary>
+    public int SettingChoice { get; private set; }
+
+    /// <summary>The word a two-word System item shows now (0 or 1).</summary>
+    public int SettingShown(int item) => FieldMenuText.Toggle(item) is { } toggle
+        ? (_world.Settings[toggle.Setting] != 0) ^ toggle.Inverted ? 1 : 0
+        : throw new ArgumentOutOfRangeException(nameof(item));
 
     /// <summary>System's Load was chosen: the field shows the card's saved games over the menu.</summary>
     public event Action? LoadChosen;
@@ -77,7 +84,9 @@ public partial class FieldMenu : Node2D
     public void Open(FieldWorld world)
     {
         _world = world;
-        At = Stage.Commands; Command = FieldMenuText.ItemsCommand; _notice = null;
+        // CursorLocation: Return puts the cursor back on Items, Remember keeps it where it was.
+        if (world.Settings[FieldWorld.CursorSetting] == 0) Command = FieldMenuText.ItemsCommand;
+        At = Stage.Commands; _notice = null;
         Visible = true;
         QueueRedraw();
     }
@@ -115,6 +124,7 @@ public partial class FieldMenu : Node2D
             case Stage.EquipSlot: SlotAt = Wrap(SlotAt, step, FieldMenuText.Slots); break;
             case Stage.EquipItem: WearAt = Wrap(WearAt, step, _wearable.Count); break;
             case Stage.System: SystemAt = Wrap(SystemAt, step, FieldMenuText.SystemItemCount); break;
+            case Stage.Setting: SettingChoice ^= 1; break;
         }
         QueueRedraw();
     }
@@ -132,6 +142,13 @@ public partial class FieldMenu : Node2D
                 ListMembers(); At = Stage.StatusMember;
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
+                At = Stage.System;
+                break;
+            case Stage.System when FieldMenuText.Toggle(SystemAt) is not null:
+                SettingChoice = SettingShown(SystemAt); At = Stage.Setting;
+                break;
+            case Stage.Setting when FieldMenuText.Toggle(SystemAt) is { } toggle:
+                _world.Settings[toggle.Setting] = (byte)(SettingChoice ^ (toggle.Inverted ? 1 : 0));
                 At = Stage.System;
                 break;
             case Stage.System when SystemAt == FieldMenuText.LoadItem:
@@ -191,6 +208,7 @@ public partial class FieldMenu : Node2D
             Stage.ItemMember => Stage.Items,
             Stage.Items or Stage.StatusMember or Stage.EquipMember or Stage.System => Stage.Commands,
             Stage.Status => Stage.StatusMember,
+            Stage.Setting => Stage.System,
             Stage.EquipSlot => Stage.EquipMember,
             Stage.EquipItem => Stage.EquipSlot,
             _ => Stage.Closed,
@@ -240,8 +258,12 @@ public partial class FieldMenu : Node2D
             case Stage.StatusMember or Stage.EquipMember:
                 DrawMembers();
                 break;
-            case Stage.System:
-                DrawList(ListArea, _text.SystemItems.Select((name, i) => (name, "", i == FieldMenuText.LoadItem)).ToList(), SystemAt);
+            case Stage.System or Stage.Setting:
+                DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,
+                    FieldMenuText.Toggle(i) is { } toggle ? _text.OptionWords[toggle.FirstWord + SettingShown(i)] : "",
+                    i == FieldMenuText.LoadItem || FieldMenuText.Toggle(i) is not null)).ToList(), SystemAt);
+                if (At == Stage.Setting && FieldMenuText.Toggle(SystemAt) is { } chosen)
+                    DrawList(MemberArea, [(_text.OptionWords[chosen.FirstWord], "", true), (_text.OptionWords[chosen.FirstWord + 1], "", true)], SettingChoice);
                 break;
             case Stage.Status:
                 DrawStatus(_members[MemberAt]);
