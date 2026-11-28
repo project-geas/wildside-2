@@ -281,6 +281,23 @@ public partial class BattleContracts : Node
             Expect(guard.SkillChance(skilled, BattleState.AdvancedGuardSkill) == Math.Min(100, 12 * factor / 4) && guard.SkillChance(skilled, BattleState.CounterSkill) == 0,
                 $"Advanced Guard at level 1 is 12 × the luck factor / 4 ({guard.SkillChance(skilled, BattleState.AdvancedGuardSkill)} at luck {luck})");
         }
+        // Statuses: poison takes 7 % of the max HP at the round's end, the Antidote cures the poisons (item +0x18).
+        {
+            var poisoned = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
+            var sick = new BattleState([poisoned], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, counts, items);
+            var happened = new System.Collections.Generic.List<BattleEvent>();
+            sick.Inflict(poisoned, BattleStatus.Poison, Random, happened);
+            int hp = poisoned.Record.Hp;
+            sick.Command(poisoned, new BattleCommand(BattleCommandKind.Defend));
+            var round = sick.PlayRound(Random);
+            bool ticked = round.Any(e => e.Kind == BattleEventKind.Tick && e.Actor == poisoned && e.Damage == -(poisoned.Record.MaxHp * 7 / 100));
+            Expect(BattleState.StatusOf(poisoned).HasFlag(BattleStatus.Poison) && ticked && items.Cures(7) == 0x6,
+                $"poison takes 7 % of the max HP each round and the Antidote cures 0x6 ({string.Join(", ", round.Select(e => $"{e.Kind} {e.Damage}"))}; {items.Cures(7):X})");
+            poisoned.Record.UseItem(items, 7);
+            Expect(BattleState.StatusOf(poisoned) == BattleStatus.None, "the Antidote takes the poison away");
+            poisoned.Record.Status = (int)BattleStatus.Asleep;
+            Expect(BattleState.Held(poisoned), "a sleeper is held");
+        }
         GD.Print($"BATTLE_COUNTER_RATES: {string.Join(", ", new[] { 1, 84, 220 }.Select(u => $"unit {u} {BattleUnit.Decode(content.Battle, u).Name} {BattleUnit.Decode(content.Battle, u).CounterRate}"))}");
         var gohmUnit = BattleUnit.Decode(content.Battle, 220);
         int flameLow = int.MaxValue, flameHigh = 0, healLow = int.MaxValue, healHigh = 0;

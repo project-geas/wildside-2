@@ -31,6 +31,10 @@ public sealed class ItemStats
     public int HpEffect(int item) => BitConverter.ToInt16(Record(item)[0x12..]);
     /// <summary>Item <paramref name="item"/>'s FP effect (+0x14, s16): that many tenths, or for -1..-100 that many whole FP.</summary>
     public int FpEffect(int item) => BitConverter.ToInt16(Record(item)[0x14..]);
+
+    /// <summary>Record +0x18: the statuses the item takes away (Antidote the poisons 0x6, Medicine disease 0x8, …; the
+    /// cure items' descriptions name them in this order).</summary>
+    public int Cures(int item) => BitConverter.ToInt32(Record(item)[0x18..]);
     /// <summary>Item <paramref name="item"/>'s price in Gella (+0x10, u16; the Heal Berry's 20).</summary>
     public int Price(int item) => BitConverter.ToUInt16(Record(item)[0x10..]);
 

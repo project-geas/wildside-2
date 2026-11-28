@@ -324,6 +324,8 @@ public sealed class FieldCharacter
     public int UseItem(ItemStats items, int item)
     {
         int before = Hp;
+        // The statuses the item cures go first (a cure item heals nothing else).
+        Status &= ~items.Cures(item);
         int heal = items.HpEffect(item);
         if (heal != 0 && (Status & 0x809) == 0)
         {
