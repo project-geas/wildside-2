@@ -262,6 +262,7 @@ public partial class BossContracts : Node
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
             bool commandChecked = false;
+            int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
             int pathAt = 0;
@@ -312,7 +313,13 @@ public partial class BossContracts : Node
                             var armWanted = !hurt && member != null && shown.State.Enemies.Any(e => e.Alive && e.Record.MaxHp >= 200)
                                 ? member.Arms.FirstOrDefault(arm => arm.Bullets > 0) : null;
                             if (trace && frame % 30 == 0) GD.Print($"BOSS_BOT: frame {frame} member {member?.Name} spells {member?.Spells.Count} fp {member?.Record.Fp} wanted {wanted?.Name} cursor {shown.FightCursor} spell {shown.SpellCursor?.Name} choosing {shown.ChoosingSpell}");
-                            if (shown.ChoosingSpell && member?.Arms.Count > 0)
+                            // Brad's Lock On before an ARM shot when his FP allows (Fight, up to Custom Command, the first ability).
+                            bool lockOn = armWanted != null && member?.Character == 1 && shown.State.CanForce(member, 0);
+                            if (shown.ChoosingForce) { forces++; shown.Confirm(); }
+                            else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack)
+                                shown._UnhandledInput(new InputEventAction { Action = "ps_up", Pressed = true });
+                            else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Force) shown.Confirm();
+                            else if (shown.ChoosingSpell && member?.Arms.Count > 0)
                             {
                                 if (armWanted == null) shown.Back();
                                 else if (!ReferenceEquals(shown.ArmCursor, armWanted)) shown.Move(1);
@@ -414,7 +421,7 @@ public partial class BossContracts : Node
                         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     }
                     battles++;
-                    if (state.UnbuiltFormulas.Count > 0) GD.Print($"BOSS_UNBUILT_FORMULAS: {string.Join(",", state.UnbuiltFormulas)}"); GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} (unit {e.Unit}, {e.Record.MaxHp} HP, elements {e.Elements})"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks, {casts} spells and {heals} heals; "
+                    if (state.UnbuiltFormulas.Count > 0) GD.Print($"BOSS_UNBUILT_FORMULAS: {string.Join(",", state.UnbuiltFormulas)}"); GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} (unit {e.Unit}, {e.Record.MaxHp} HP, elements {e.Elements})"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks, {casts} spells, {forces} force abilities and {heals} heals; "
                         + string.Join(", ", state.Party.Select(m => $"{m.Name} {m.Record.Hp}/{m.Record.MaxHp} HP, level {m.Record.Level + 1}")));
                     if (outcome == BattleOutcome.Continued)
                     {

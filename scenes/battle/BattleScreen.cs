@@ -42,13 +42,13 @@ public partial class BattleScreen : Control
     /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
     public const int MarkHeight = 170;
 
-    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Playing, Result, Defeated, Done }
+    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Force, Playing, Result, Defeated, Done }
 
     /// <summary>The second cross under Fight, as the footage shows it: Items left, Attack in the middle, Defend right
     /// (Force above and the star below are not built).</summary>
     /// <summary>The Fight cross: Items, Attack, Defend and, for a member with spells, Original Powers (the spell window;
     /// the battle line at 0x8001E2E2 names it).</summary>
-    public enum FightChoice { Items, Attack, Defend, Powers }
+    public enum FightChoice { Items, Attack, Defend, Powers, Force }
 
     /// <summary>The picture as shown (the screen's texture over the whole host).</summary>
     private TextureRect _shown = null!;
@@ -85,6 +85,11 @@ public partial class BattleScreen : Control
     private FightChoice _fight = FightChoice.Attack;
     private int _spellAt;
     private BattleArm? _arm;
+    /// <summary>The force ability chosen for the command being built (−1 for none) and the force list's cursor.</summary>
+    private int _force = -1, _forceAt;
+    /// <summary>The force list is up, and the ability under its cursor.</summary>
+    public bool ChoosingForce => _phase == Phase.Force;
+    public int ForceCursor => _forceAt;
 
     /// <summary>Whether the member has original powers: Lilka's spells or Ashley's and Brad's ARMs.</summary>
     /// <summary>Whether the member's original powers are offered: it has some and no ability block (0x8008FC7C).</summary>
@@ -129,7 +134,7 @@ public partial class BattleScreen : Control
     /// <summary>Whether the screen waits for the player's choice (a command, a target, an item or an ally).</summary>
     /// <summary>The command cross is up (Fight, Flee …), before Fight's choices.</summary>
     public bool ChoosingCommand => _phase == Phase.Command;
-    public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells;
+    public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells or Phase.Force;
     /// <summary>Whether the spell window is open, and the spell under the cursor.</summary>
     public bool ChoosingSpell => _phase == Phase.Spells;
     public BattleSpell? SpellCursor => _phase == Phase.Spells && _member!.Arms.Count == 0 ? _member.Spells[_spellAt] : null;
@@ -233,6 +238,10 @@ public partial class BattleScreen : Control
         if (input is InputEventKey { Echo: true }) return;
         bool handled = true;
         if (_phase == Phase.Command && !FixedCommand && input.IsActionReleased("ps_right")) Window.Selected = BattleWindow.FightIcon;
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_up")) { _fight = FightChoice.Force; ShowFight(); }
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_down") && _fight == FightChoice.Force) { _fight = FightChoice.Attack; ShowFight(); }
+        else if (_phase == Phase.Force && input.IsActionPressed("ps_up")) Move(-1);
+        else if (_phase == Phase.Force && input.IsActionPressed("ps_down")) Move(1);
         else if (input.IsActionPressed("ps_left")) Move(-1);
         else if (input.IsActionPressed("ps_right")) Move(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
@@ -249,6 +258,7 @@ public partial class BattleScreen : Control
         if (_phase == Phase.Command)
             Window.Selected = step > 0 ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
         else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, HasPowers(_member!) ? 3 : 2); ShowFight(); }
+        else if (_phase == Phase.Force) { _forceAt = (_forceAt + step + BattleState.ForceAbilities) % BattleState.ForceAbilities; ShowForce(); }
         else if (_phase == Phase.Spells) { int count = PowerCount(_member!); _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
         else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
         else if (_phase == Phase.Ally)
@@ -286,6 +296,22 @@ public partial class BattleScreen : Control
                 _fight = FightChoice.Attack;
                 ShowFight();
                 break;
+            case Phase.Fight when _fight == FightChoice.Force:
+                _phase = Phase.Force;
+                _forceAt = 0;
+                ShowForce();
+                break;
+            case Phase.Force:
+            {
+                // Built: the ARM-shot abilities (Lock On, Boost, Full Clip), whose command goes on to the ARM list.
+                int skill = State.ForceSkills(_member!.Character)[_forceAt];
+                if (!State.CanForce(_member, _forceAt) || !BattleState.ForceBuilt(skill) || !_member.Arms.Any(arm => arm.Bullets > 0)) return;
+                _force = skill;
+                _phase = Phase.Spells;
+                _spellAt = 0;
+                ShowSpell();
+                break;
+            }
             case Phase.Fight when _fight == FightChoice.Powers:
                 _phase = Phase.Spells;
                 _spellAt = 0;
@@ -343,7 +369,7 @@ public partial class BattleScreen : Control
             case Phase.Target:
                 Overlay.ShowTarget(null, null);
                 State.Command(_member!, _spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast)
-                    : _arm is { } shot ? new BattleCommand(BattleCommandKind.Shoot, State.Enemies[_target], Arm: shot)
+                    : _arm is { } shot ? new BattleCommand(BattleCommandKind.Shoot, State.Enemies[_target], Arm: shot, Force: _force)
                     : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target]));
                 NextCommand();
                 break;
@@ -360,16 +386,27 @@ public partial class BattleScreen : Control
         switch (_phase)
         {
             case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
-            case Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
+            case Phase.Spells when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
             case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
             case Phase.Fight: Overlay.ShowTarget(null, null); _phase = Phase.Command; break;
         }
     }
 
+    /// <summary>The member's four force abilities with their FP, those it may use now (and built here) bright.</summary>
+    private void ShowForce()
+    {
+        Overlay.ShowTarget(null, null);
+        var skills = State.ForceSkills(_member!.Character);
+        Overlay.ShowSpells(Enumerable.Range(0, BattleState.ForceAbilities).Select(k => (skills[k] < 0 ? "" : _content.BattleActions.SkillName(skills[k]),
+            BattleState.ForceCost(k), skills[k] >= 0 && State.CanForce(_member, k) && BattleState.ForceBuilt(skills[k]))).ToList(), _forceAt);
+    }
+
     private void ShowFight()
     {
+        _force = -1;
         Overlay.ShowSpells(null);
-        uint line = _fight switch { FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, FightChoice.Powers => BattleText.OriginalPowers, _ => BattleText.Attack };
+        uint line = _fight switch { FightChoice.Force => BattleText.CustomCommand, FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, FightChoice.Powers => BattleText.OriginalPowers, _ => BattleText.Attack };
         Overlay.ShowTarget(_text.Raw(line), null);
     }
 
