@@ -32,6 +32,27 @@ public sealed class FieldMenuText
     public string[] SystemItems { get; private init; } = [];
     public const uint SystemTable = 0x80018C28;
     public const int SystemItemCount = 12, LoadItem = 11;
+    /// <summary>The System items' words through the pointer table at <see cref="OptionTable"/> (whose first word points
+    /// at itself): Assignment, the buttons' actions, Stereo, Monaural, Yes, No, Return, Remember, Neutral, Fixed, ….</summary>
+    public string[] OptionWords { get; private init; } = [];
+    public const uint OptionTable = 0x80018CE4;
+    public const int OptionWordCount = 54;
+
+    /// <summary>
+    /// The System items that choose between two words (MENU.OVR 0x80189B00 …): the setting's place in
+    /// <c>FieldWorld.Settings</c>, its first word in <see cref="OptionWords"/> and whether the byte is stored inverted.
+    /// Sound (Stereo, Monaural), Compass and MotionView (Yes, No), CursorLocation (Return, Remember), BattleCommand
+    /// (Neutral, Fixed).
+    /// </summary>
+    public static (int Setting, int FirstWord, bool Inverted)? Toggle(int item) => item switch
+    {
+        1 => (0, 19, false),
+        2 => (3, 21, false),
+        3 => (1, 21, true),
+        4 => (2, 29, false),
+        5 => (7, 31, false),
+        _ => null,
+    };
 
     public string[] CommandNames { get; }
     public string[] SlotNames { get; private init; } = [];
@@ -88,7 +109,7 @@ public sealed class FieldMenuText
         return new FieldMenuText(names)
         {
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
-            ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount),
+            ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
         };
     }

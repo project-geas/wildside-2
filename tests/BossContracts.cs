@@ -723,6 +723,12 @@ public partial class BossContracts : Node
                     menu.Confirm(); menu.Confirm(); menu.Move(2); menu.Confirm();
                     await Shot("field_menu_equip.png");
                     GD.Print($"BOSS_MENU_TOUR: equip list for slot {menu.SlotAt}: {string.Join(", ", menu.Wearable)}");
+                    while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands) menu.Back();
+                    menu.Move(Wol.Games.Wild2.Field.FieldMenuText.SystemCommand - menu.Command); menu.Confirm();
+                    menu.Move(1); menu.Confirm(); menu.Move(1);
+                    await Shot("field_menu_system.png");
+                    menu.Confirm();
+                    GD.Print($"BOSS_MENU_TOUR: System {menu.At}, Sound shows word {menu.SettingShown(1)}, setting byte {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.SoundSetting]}");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     continue;
                 }
