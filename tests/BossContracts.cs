@@ -214,6 +214,7 @@ public partial class BossContracts : Node
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
             bool menuLoad = OS.GetCmdlineUserArgs().Contains("--menu-load");
             int loadStep = 0; long loadedAt = 0;
+            bool skinsDumped = false;
             // --auto=n: Auto Battle on with style n (1 attack, 2 original powers) for every character.
             int autoStyle = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--auto=", StringComparison.Ordinal)) is { } autoArg ? int.Parse(autoArg["--auto=".Length..]) : 0;
             bool autoSet = false;
@@ -703,6 +704,15 @@ public partial class BossContracts : Node
                 }
                 // --menu-tour (with --capture): at the first control, the field menu's Status and Equip screens are
                 // opened and captured (a reading aid), then the check goes on.
+                // --dump-skins (with --capture): the five window skins of WICON.BIN as pictures (a reading aid).
+                if (OS.GetCmdlineUserArgs().Contains("--dump-skins") && capture != null && !skinsDumped)
+                {
+                    skinsDumped = true;
+                    System.IO.Directory.CreateDirectory(capture);
+                    for (int skin = 0; skin < Wol.Games.Wild2.Title.WindowSkin.Count; skin++)
+                        Wol.Games.Wild2.Runtime.RetailContent.ImageOf(content.Skin(skin).Picture).SavePng(System.IO.Path.Combine(capture, $"skin_{skin}.png"));
+                    GD.Print("BOSS_SKINS: dumped");
+                }
                 if (menuTour && !toured && host.HasControl && capture != null)
                 {
                     toured = true;
@@ -763,6 +773,17 @@ public partial class BossContracts : Node
                     var circleKeys = string.Join("|", InputMap.ActionGetEvents("ps_cross").Select(e => e.AsText()));
                     GD.Print($"BOSS_MENU_TOUR: Controller Decide {string.Join(",", host.World.Controller)}; ps_cross now {circleKeys}; wa2_dash {string.Join("|", InputMap.ActionGetEvents("wa2_dash").Select(e => e.AsText()))}");
                     host.World.Controller[Wol.Games.Wild2.Field.ControllerAssignment.Decide * 2] = 7;
+                    // WindowDesign: Type B, then Custom with the upper left corner red.
+                    for (int step = 0; step < 12 && menu.SystemAt != Wol.Games.Wild2.Field.FieldMenuText.WindowDesignItem; step++) menu.Move(1);
+                    menu.Confirm(); menu.Move(1);
+                    for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    await Shot("field_menu_design_b.png");
+                    menu.Move(-2); menu.Confirm(); menu.Confirm();
+                    for (int press = 0; press < 20; press++) menu.Press(new InputEventAction { Action = "ps_right", Pressed = true });
+                    for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    await Shot("field_menu_design_custom.png");
+                    GD.Print($"BOSS_MENU_TOUR: WindowDesign {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.WindowDesignSetting]} upper left red {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.CornerSetting]}");
+                    menu.Back(); menu.Back(); menu.Move(1); menu.Back();
                     GD.Print($"BOSS_MENU_TOUR: System {menu.At}, Sound shows word {menu.SettingShown(1)}, setting byte {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.SoundSetting]}, monaural {GetNodeOrNull<Wol.Games.Wild2.Runtime.AudioSettings>("/root/AudioSettings")?.Monaural} (Master effects {AudioServer.GetBusEffectCount(0)})");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     continue;

@@ -286,6 +286,14 @@ public partial class FieldScene : Control
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
     }
 
+    private string _design = "";
+
+    private static void RedrawWindows(Node node)
+    {
+        if (node is CanvasItem canvas) canvas.QueueRedraw();
+        foreach (var child in node.GetChildren()) RedrawWindows(child);
+    }
+
     /// <summary>System's Sound: Monaural folds the game's output to one channel (checked each frame, menus open or not).</summary>
     public override void _Process(double delta)
     {
@@ -293,6 +301,22 @@ public partial class FieldScene : Control
         // System's Controller: a world without an assignment takes the defaults; the input map follows it.
         if (world.Controller.All(b => b == 0)) _content.ControllerDefaults.Restore(world.Controller);
         Wol.Games.Wild2.Runtime.PadMap.Apply(world.Controller);
+        // System's WindowDesign: every window takes the chosen skin (Custom: the corners' shading).
+        Wol.Games.Wild2.Scenes.WindowArt.Skins ??= _content.Skin;
+        string design = $"{world.Settings[FieldWorld.WindowDesignSetting]}:{Convert.ToHexString(world.Settings, FieldWorld.CornerSetting, 16)}";
+        if (design != _design)
+        {
+            _design = design;
+            Wol.Games.Wild2.Scenes.WindowArt.DesignSkin = world.Settings[FieldWorld.WindowDesignSetting];
+            for (int k = 0; k < 4; k++)
+            {
+                int at = FieldWorld.CornerSetting + 4 * k;
+                Wol.Games.Wild2.Scenes.WindowArt.DesignCorners[k] = Color.Color8(world.Settings[at], world.Settings[at + 1], world.Settings[at + 2]);
+            }
+            // Every window is drawn again in the new design.
+            RedrawWindows(Host.Windows);
+            if (Battle != null) RedrawWindows(Battle);
+        }
         if (GetNodeOrNull<AudioSettings>("/root/AudioSettings") is { } audio) audio.Monaural = world.Settings[FieldWorld.SoundSetting] != 0;
         // System's ScreenLocation moves the picture, the field's and the battle's.
         var offset = world.ScreenLocation;

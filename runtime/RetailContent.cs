@@ -69,7 +69,12 @@ public partial class RetailContent : Node
     private MenuText? _menuText;
 
     /// <summary>The start menu's window skin, decoded from the installed WICON.BIN on first use.</summary>
-    public WindowSkin MenuSkin => _menuSkin ??= WindowSkin.Decode(System.IO.File.ReadAllBytes(DiscFile(WindowSkin.File)), WindowSkin.StartMenu);
+    public WindowSkin MenuSkin => _menuSkin ??= Skin(WindowSkin.StartMenu);
+
+    /// <summary>Window skin <paramref name="skin"/> (0–4) of the installed WICON.BIN, decoded on first use.</summary>
+    public WindowSkin Skin(int skin) => _skins[skin] ??= WindowSkin.Decode(_wicon ??= System.IO.File.ReadAllBytes(DiscFile(WindowSkin.File)), skin);
+    private readonly WindowSkin?[] _skins = new WindowSkin?[WindowSkin.Count];
+    private byte[]? _wicon;
 
     /// <summary>The start menu's words, read from the installed WILDARM2.EXE on first use.</summary>
     public MenuText MenuText => _menuText ??= MenuText.Decode(System.IO.File.ReadAllBytes(DiscFile(MenuText.File)));

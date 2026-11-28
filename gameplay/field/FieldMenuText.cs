@@ -50,6 +50,10 @@ public sealed class FieldMenuText
     /// <summary>Controller: its place among the System items; the actions' words (Menu … Dash) from
     /// <see cref="ActionWord"/>, then Restore defaults, Start over, Save and quit, Cancel.</summary>
     public const int ControllerItem = 0, ActionWord = 3, RestoreWord = 12, SaveQuitWord = 14, CancelWord = 15;
+    /// <summary>WindowDesign: its place among the System items; its choices' words (Custom, Type A–D) from
+    /// <see cref="DesignWord"/>, the corners' (UL, UR, LL, LR) from <see cref="CornerWord"/>, the colours' (R, G, B) from
+    /// <see cref="ColourWord"/>.</summary>
+    public const int WindowDesignItem = 8, DesignWord = 35, CornerWord = 47, ColourWord = 51;
 
     /// <summary>
     /// The System items that choose between two words (MENU.OVR 0x80189B00 …): the setting's place in
