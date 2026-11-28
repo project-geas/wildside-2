@@ -79,8 +79,8 @@ public sealed class FieldCharacter
     /// <summary>Writes every field of the record (a saved game, <c>FieldWorld.WriteSaved</c>).</summary>
     public void Write(System.IO.BinaryWriter writer)
     {
-        foreach (int value in (ReadOnlySpan<int>)[Status, Hp, MaxHp, GrownMaxHp, Level, Kind, Fp, FpFloor, LevelsGained, StatScale, Exp]) writer.Write(value);
-        writer.Write(Mark);
+        foreach (int value in (ReadOnlySpan<int>)[Status, Hp, MaxHp, GrownMaxHp, Level, Kind, Fp, FpFloor, SkillPoints, StatScale, Exp]) writer.Write(value);
+        writer.Write(Mark); writer.Write(Skills);
         foreach (var stat in Stats) { writer.Write(stat.Base); writer.Write(stat.Middle); writer.Write(stat.Bonus); writer.Write(stat.Current); }
         foreach (short word in Words) writer.Write(word);
     }
@@ -90,8 +90,8 @@ public sealed class FieldCharacter
     {
         Status = reader.ReadInt32(); Hp = reader.ReadInt32(); MaxHp = reader.ReadInt32(); GrownMaxHp = reader.ReadInt32();
         Level = reader.ReadInt32(); Kind = reader.ReadInt32(); Fp = reader.ReadInt32(); FpFloor = reader.ReadInt32();
-        LevelsGained = reader.ReadInt32(); StatScale = reader.ReadInt32(); Exp = reader.ReadInt32();
-        Mark = reader.ReadUInt32();
+        SkillPoints = reader.ReadInt32(); StatScale = reader.ReadInt32(); Exp = reader.ReadInt32();
+        Mark = reader.ReadUInt32(); Skills = reader.ReadUInt32();
         for (int i = 0; i < Stats.Length; i++) Stats[i] = new CharacterStat { Base = reader.ReadInt32(), Middle = reader.ReadInt32(), Bonus = reader.ReadInt32(), Current = reader.ReadInt32() };
         for (int i = 0; i < Words.Length; i++) Words[i] = reader.ReadInt16();
     }
@@ -149,14 +149,31 @@ public sealed class FieldCharacter
     /// <c>record[+0x6A + ByteA1]</c> when the tool button is pressed).</summary>
     public int CurrentTool => Tool(Math.Clamp((int)ByteA1, 0, 2));
 
-    /// <summary>+0x6D (byte): how many levels the record has gained.</summary>
-    public int LevelsGained;
+    /// <summary>+0x6D (byte): the PS points: one comes with each level gained (0x80036A38) and the Personal Skill
+    /// Shop spends them (<see cref="PersonalSkills"/>).</summary>
+    public int SkillPoints;
+    /// <summary>+0x70 (32 bits): the levels of personal skills 0–15, two bits each (skill s at bit 2s); skills
+    /// 16–31's are <see cref="Mark"/>'s (0x80073DC4).</summary>
+    public uint Skills;
     /// <summary>+0x6E (byte): the tenths the equipped stats are taken at (10, all of them, on a new game; 0 reads as 10).</summary>
     public int StatScale = 10;
-    /// <summary>+0x74 (32 bits): character_mark (C0116) sets bit 28 + b of it. Its meaning is not established.</summary>
+    /// <summary>+0x74 (32 bits): the levels of personal skills 16–31, two bits each (see <see cref="Skills"/>);
+    /// character_mark (C0116) sets bit 28 + b of it (a level bit of skill 30 or 31, which have no names).</summary>
     public uint Mark;
     /// <summary>+0x78: the EXP gained in all.</summary>
     public int Exp;
+
+    /// <summary>Personal skill <paramref name="skill"/>'s level, 0–3 (0x80073DC4).</summary>
+    public int SkillLevel(int skill) =>
+        (uint)skill < 32 ? (int)((skill < 16 ? Skills : Mark) >> (2 * (skill % 16)) & 3) : throw new ArgumentOutOfRangeException(nameof(skill));
+
+    /// <summary>Personal skill <paramref name="skill"/> rises one level, to at most <paramref name="maximum"/> (0x80073DEC).</summary>
+    public void RaiseSkill(int skill, int maximum)
+    {
+        int level = Math.Min(SkillLevel(skill) + 1, maximum), shift = 2 * (skill % 16);
+        if (skill < 16) Skills = Skills & ~(3u << shift) | (uint)level << shift;
+        else Mark = Mark & ~(3u << shift) | (uint)level << shift;
+    }
 
     /// <summary>The <see cref="Keeper"/> value that keeps <see cref="RestLevel"/> from falling.</summary>
     public const int RestKeeper = 98;
@@ -233,7 +250,7 @@ public sealed class FieldCharacter
     /// </summary>
     public void LevelUp(CharacterGrowth growth, int character, int step, Func<int> random)
     {
-        LevelsGained++;
+        SkillPoints++;
         var entry = growth.Step(character, step);
         MaxHp += entry.Hp;
         GrownMaxHp += entry.Hp;

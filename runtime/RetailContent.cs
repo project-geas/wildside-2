@@ -150,6 +150,9 @@ public partial class RetailContent : Node
     /// <summary>The field menu's and shops' words (<see cref="FieldMenuText"/>), read from the installed WILDARM2.EXE on first use.</summary>
     public FieldMenuText MenuWords => _menuWords ??= FieldMenuText.Read(Executable);
     private FieldMenuText? _menuWords;
+    /// <summary>The personal skills (<see cref="PersonalSkills"/>), read from the installed WILDARM2.EXE on first use.</summary>
+    public PersonalSkills PersonalSkills => _personalSkills ??= PersonalSkills.Read(Executable);
+    private PersonalSkills? _personalSkills;
 
     /// <summary>The defeat screen's pictures (BATL entry 2), decoded on first use.</summary>
     public BattleDefeatArt BattleDefeat => _battleDefeat ??= BattleDefeatArt.Decode(Battle);

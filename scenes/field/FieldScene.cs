@@ -80,6 +80,10 @@ public partial class FieldScene : Control
         ArmShop.Setup(_art, _content.MenuWords, _content.MenuText, _content.Arms);
         Host.Windows.AddChild(ArmShop);
         ArmShop.Closed += Host.CloseSystemScreen;
+        SkillShop = new SkillShopScreen { Visible = false, Name = "SkillShop" };
+        SkillShop.Setup(_art, _content.MenuWords, _content.MenuText, _content.PersonalSkills);
+        Host.Windows.AddChild(SkillShop);
+        SkillShop.Closed += Host.CloseSystemScreen;
         Host.Framed += () => { SaveScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
@@ -261,7 +265,7 @@ public partial class FieldScene : Control
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || Menu.Press(input))
+        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || SkillShop.Press(input) || Menu.Press(input))
             GetViewport().SetInputAsHandled();
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
     }
@@ -270,6 +274,8 @@ public partial class FieldScene : Control
     public ShopScreen Shop { get; private set; } = null!;
     /// <summary>The ARM Upgrade Shop screen (<see cref="ArmShopScreen"/>).</summary>
     public ArmShopScreen ArmShop { get; private set; } = null!;
+    /// <summary>The Personal Skill Shop screen (<see cref="SkillShopScreen"/>).</summary>
+    public SkillShopScreen SkillShop { get; private set; } = null!;
 
     /// <summary>The field menu (<see cref="FieldMenu"/>).</summary>
     public FieldMenu Menu { get; private set; } = null!;
@@ -343,6 +349,12 @@ public partial class FieldScene : Control
         {
             ArmShop.Open(Host.World, Wol.Games.Wild2.Field.ArmShop.Read(Host.Slot.Image.Span, EventSlot.Base,
                 EventSlot.OffsetOf((ushort)screen.First), _content.ArmUpgradeCosts));
+            return;
+        }
+        if (screen.Kind == SystemScreen.PersonalSkillShop)
+        {
+            SkillShop.Open(Host.World, Wol.Games.Wild2.Field.ShopLines.Read(Host.Slot.Image.Span, EventSlot.Base,
+                EventSlot.OffsetOf((ushort)screen.First), SkillShopScreen.LineCount));
             return;
         }
         GD.PrintErr($"FIELD_SCREEN: game screen {screen} is not built yet; the field waits for it.");

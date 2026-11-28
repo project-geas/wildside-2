@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace Wol.Games.Wild2.Field;
 
@@ -23,28 +22,19 @@ namespace Wol.Games.Wild2.Field;
 /// </remarks>
 public sealed class ItemShop
 {
-    public const int Lines = 16, MaximumGella = 9_999_999, MaximumCount = 99;
+    public const int LineCount = 16, MaximumGella = 9_999_999, MaximumCount = 99;
     public const int Title = 0, Welcome = 1, Browse = 2, HowMany = 3, Total = 4, AlreadyHave = 5, AlreadyEquipped = 6,
         NotEnough = 7, CannotCarry = 8, EquipNow = 9, EquipWho = 10, Farewell = 11, SellWhat = 12, SellHowMany = 13, SellTotal = 14, SellFarewell = 15;
 
-    public string[] Text { get; }
+    public ShopLines Lines { get; }
     public IReadOnlyList<int> Goods { get; }
 
-    private ItemShop(string[] text, IReadOnlyList<int> goods) { Text = text; Goods = goods; }
+    private ItemShop(ShopLines lines, IReadOnlyList<int> goods) { Lines = lines; Goods = goods; }
 
     /// <summary>Reads the shop from <paramref name="slot"/>'s image (loaded at <paramref name="slotBase"/>) by the
     /// script addresses of its lines and goods.</summary>
     public static ItemShop Read(ReadOnlySpan<byte> slot, uint slotBase, int linesOffset, int goodsOffset)
     {
-        var text = new string[Lines];
-        for (int i = 0; i < Lines; i++)
-        {
-            uint pointer = BitConverter.ToUInt32(slot[(linesOffset + 4 * i)..]);
-            int at = (int)(pointer - slotBase);
-            if (at < 0 || at >= slot.Length) throw new System.IO.InvalidDataException($"Shop line {i} points outside the slot.");
-            int end = slot[at..].IndexOf((byte)0);
-            text[i] = Encoding.Latin1.GetString(slot.Slice(at, end < 0 ? 0 : end));
-        }
         var goods = new List<int>();
         for (int at = goodsOffset; at + 2 <= slot.Length; at += 2)
         {
@@ -52,7 +42,7 @@ public sealed class ItemShop
             if (item == 0xFFFF) break;
             goods.Add(item);
         }
-        return new ItemShop(text, goods);
+        return new ItemShop(ShopLines.Read(slot, slotBase, linesOffset, LineCount), goods);
     }
 
     /// <summary>What <paramref name="count"/> of <paramref name="item"/> cost.</summary>
@@ -70,15 +60,6 @@ public sealed class ItemShop
         return Math.Max(0, price <= 0 ? room : Math.Min(room, gella / price));
     }
 
-    /// <summary>A line with its number code (0x02) filled and the window's leading code removed.</summary>
-    public string Line(int line, int number = 0)
-    {
-        var text = new StringBuilder();
-        foreach (char c in Text[line])
-        {
-            if (c == '\x02') text.Append(number.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            else if (c >= ' ' && !(text.Length == 0 && c == '@')) text.Append(c);
-        }
-        return text.ToString();
-    }
+    /// <summary>A line with its number filled (<see cref="ShopLines.Line"/>).</summary>
+    public string Line(int line, int number = 0) => Lines.Line(line, number);
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Buffers.Binary;
-using System.Text;
 
 namespace Wol.Games.Wild2.Field;
 
@@ -22,13 +21,14 @@ public sealed class ArmShop
 {
     public const string File = "SYS/UTIL.OVR";
     public const uint ModuleBase = 0x80173800, CostTable = 0x8017C474, CostRoutine = 0x80179840;
-    public const int Arms = 16, Levels = 9, Attributes = 3, MaximumUpgrades = 9, Lines = 9;
+    public const int Arms = 16, Levels = 9, Attributes = 3, MaximumUpgrades = 9, LineCount = 9;
     public const int Title = 0, Whose = 1, What = 2, Costs = 3, Farewell = 4, NotEnough = 5, Maxed = 6, NoArm = 7, NoUsers = 8;
 
-    private readonly string[] _text;
     private readonly ushort[] _costs;
 
-    private ArmShop(string[] text, ushort[] costs) { _text = text; _costs = costs; }
+    public ShopLines Lines { get; }
+
+    private ArmShop(ShopLines lines, ushort[] costs) { Lines = lines; _costs = costs; }
 
     /// <summary>The cost table from the installed UTIL.OVR, checked against the routine that reads it.</summary>
     public static ushort[] ReadCosts(ReadOnlySpan<byte> util)
@@ -46,18 +46,8 @@ public sealed class ArmShop
     }
 
     /// <summary>Reads the shop's lines from <paramref name="slot"/>'s image (loaded at <paramref name="slotBase"/>).</summary>
-    public static ArmShop Read(ReadOnlySpan<byte> slot, uint slotBase, int linesOffset, ushort[] costs)
-    {
-        var text = new string[Lines];
-        for (int i = 0; i < Lines; i++)
-        {
-            int at = (int)(BinaryPrimitives.ReadUInt32LittleEndian(slot[(linesOffset + 4 * i)..]) - slotBase);
-            if (at < 0 || at >= slot.Length) throw new System.IO.InvalidDataException($"ARM shop line {i} points outside the slot.");
-            int end = slot[at..].IndexOf((byte)0);
-            text[i] = Encoding.Latin1.GetString(slot.Slice(at, end < 0 ? 0 : end));
-        }
-        return new ArmShop(text, costs);
-    }
+    public static ArmShop Read(ReadOnlySpan<byte> slot, uint slotBase, int linesOffset, ushort[] costs) =>
+        new(ShopLines.Read(slot, slotBase, linesOffset, LineCount), costs);
 
     /// <summary>What raising <paramref name="attribute"/> (1–3) of ARM <paramref name="record"/> from
     /// <paramref name="level"/> costs; -1 past the last level.</summary>
@@ -67,15 +57,6 @@ public sealed class ArmShop
         return (uint)level < Levels ? 10 * _costs[(record * Levels + level) * Attributes + attribute - 1] : -1;
     }
 
-    /// <summary>A line with its number code (0x02) filled and the window's leading code removed.</summary>
-    public string Line(int line, int number = 0)
-    {
-        var text = new StringBuilder();
-        foreach (char c in _text[line])
-        {
-            if (c == '\x02') text.Append(number.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            else if (c >= ' ' && !(text.Length == 0 && c == '@')) text.Append(c);
-        }
-        return text.ToString();
-    }
+    /// <summary>A line with its number filled (<see cref="ShopLines.Line"/>).</summary>
+    public string Line(int line, int number = 0) => Lines.Line(line, number);
 }
