@@ -214,6 +214,9 @@ public partial class BossContracts : Node
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
             bool menuLoad = OS.GetCmdlineUserArgs().Contains("--menu-load");
             int loadStep = 0; long loadedAt = 0;
+            // --auto=n: Auto Battle on with style n (1 attack, 2 original powers) for every character.
+            int autoStyle = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--auto=", StringComparison.Ordinal)) is { } autoArg ? int.Parse(autoArg["--auto=".Length..]) : 0;
+            bool autoSet = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
@@ -268,8 +271,10 @@ public partial class BossContracts : Node
                     // --hp=n: every party member starts the battle with n HP (a check of the defeat screen and Continue).
                     if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--hp=", StringComparison.Ordinal)) is { } hpArg)
                         foreach (var member in state.Party) member.Record.Hp = int.Parse(hpArg["--hp=".Length..]);
+                    if (autoStyle > 0) GD.Print($"BOSS_AUTO: battle {battles + 1} begins with Auto {(state.Auto ? "on" : "off")}; party {string.Join(", ", state.Party.Select(m => $"{m.Name} spells [{string.Join("/", m.Spells.Select(s => s.Name + ":" + s.Action))}] arms [{string.Join("/", m.Arms.Select(a => a.Name + ":" + a.Bullets))}]"))}");
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
+                        if (autoStyle > 0 && shown.AwaitingCommand) { GD.Print($"BOSS_AUTO_FAILED: {shown.Commander?.Name} was asked for a command"); autoStyle = 0; }
                         if (shown.AwaitingCommand)
                         {
                             // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
@@ -717,14 +722,15 @@ public partial class BossContracts : Node
                         picture.SavePng(System.IO.Path.Combine(capture, name));
                     }
                     scene.OpenMenu();
-                    menu.Move(Wol.Games.Wild2.Field.FieldMenuText.StatusCommand); menu.Confirm(); menu.Confirm();
+                    static void To(Wol.Games.Wild2.Scenes.Field.FieldMenu menu, int command) { for (int i = 0; i < 8 && menu.Command != command; i++) menu.Move(1); }
+                    To(menu, Wol.Games.Wild2.Field.FieldMenuText.StatusCommand); menu.Confirm(); menu.Confirm();
                     await Shot("field_menu_status.png");
-                    menu.Back(); menu.Back(); menu.Move(Wol.Games.Wild2.Field.FieldMenuText.EquipCommand - Wol.Games.Wild2.Field.FieldMenuText.StatusCommand);
+                    menu.Back(); menu.Back(); To(menu, Wol.Games.Wild2.Field.FieldMenuText.EquipCommand);
                     menu.Confirm(); menu.Confirm(); menu.Move(2); menu.Confirm();
                     await Shot("field_menu_equip.png");
                     GD.Print($"BOSS_MENU_TOUR: equip list for slot {menu.SlotAt}: {string.Join(", ", menu.Wearable)}");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands) menu.Back();
-                    menu.Move(Wol.Games.Wild2.Field.FieldMenuText.SystemCommand - menu.Command); menu.Confirm();
+                    To(menu, Wol.Games.Wild2.Field.FieldMenuText.SystemCommand); menu.Confirm();
                     menu.Move(1); menu.Confirm(); menu.Move(1);
                     await Shot("field_menu_system.png");
                     menu.Confirm();
@@ -732,13 +738,20 @@ public partial class BossContracts : Node
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     continue;
                 }
+                if (autoStyle > 0 && !autoSet && host.HasControl)
+                {
+                    autoSet = true;
+                    host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.AutoSetting] = 1;
+                    foreach (var record in host.World.Characters) record.AutoStyle = autoStyle;
+                }
                 // --menu-load (with --memory-card=DIR): at the first control the game is written to block 1, then the
                 // field menu's System > Load reads it back and the field resumes from it.
                 if (menuLoad && loadStep == 0 && host.HasControl)
                 {
                     card.Write(0, Wol.Games.Wild2.Runtime.SavedGame.Of(host.World, host.Slot!.Index, scene.Room.Room?.Index ?? 0));
                     scene.OpenMenu();
-                    scene.Menu.Move(Wol.Games.Wild2.Field.FieldMenuText.SystemCommand); scene.Menu.Confirm();
+                    for (int step = 0; step < 8 && scene.Menu.Command != Wol.Games.Wild2.Field.FieldMenuText.SystemCommand; step++) scene.Menu.Move(1);
+                    scene.Menu.Confirm();
                     scene.Menu.Move(-1); scene.Menu.Confirm();
                     GD.Print($"BOSS_MENU_LOAD: saved slot {host.Slot?.Index} field {scene.Room.Room?.Index} at frame {host.Frames}; System item {scene.Menu.SystemAt} ({scene.Menu.At}), load screen {scene.LoadScreen.Visible}");
                     loadStep = 1;

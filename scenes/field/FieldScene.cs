@@ -175,7 +175,8 @@ public partial class FieldScene : Control
         else for (int i = 0; i < _continues; i++) world.RemoveItem(BattleState.GimelCoin);
         _battleRequest = battle;
         var members = new List<int>();
-        for (int i = 0; i < FieldWorld.PartySize; i++)
+        // The forward rank fights (Form's ranks; the battle's loader copies three records, 0x800B5424).
+        for (int i = 0; i < FieldWorld.RankSize; i++)
             if (world.PartyMembers[world.Scenario * FieldWorld.PartySize + i] is var member and >= 0) members.Add(member);
         if (members.Count == 0) members.Add(world.PartyLeaders[world.Scenario]);
         var party = members.Select(member => new Combatant
@@ -188,7 +189,10 @@ public partial class FieldScene : Control
         var enemies = new List<BattleUnit>();
         foreach (var (unit, count) in battle.Formation.Enemies)
             for (int i = 0; i < count; i++) enemies.Add(BattleUnit.Decode(_content.Battle, unit));
-        var state = new BattleState(party, enemies, _content.BattleActions, _content.Executable, canFlee: battle.Random != null, world.ItemCounts, _content.ItemStats);
+        var state = new BattleState(party, enemies, _content.BattleActions, _content.Executable, canFlee: battle.Random != null, world.ItemCounts, _content.ItemStats)
+        {
+            Auto = world.Settings[FieldWorld.AutoSetting] != 0,
+        };
         Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle" };
         AddChild(Battle);
         Battle.Finished += EndBattle;
