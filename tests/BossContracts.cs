@@ -744,6 +744,12 @@ public partial class BossContracts : Node
                     await Shot("field_menu_form.png");
                     menu.Back(); menu.Move(1); menu.Confirm();
                     GD.Print($"BOSS_MENU_TOUR: Form Change Party: party {Party()}");
+                    while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands) menu.Back();
+                    To(menu, Wol.Games.Wild2.Field.FieldMenuText.SystemCommand); menu.Confirm();
+                    while (menu.SystemAt != Wol.Games.Wild2.Field.FieldMenuText.ScreenLocationItem) menu.Move(1);
+                    menu.Confirm();
+                    foreach (var action in new[] { "ps_right", "ps_right", "ps_up", "ps_cross" }) menu.Press(new InputEventAction { Action = action, Pressed = true });
+                    GD.Print($"BOSS_MENU_TOUR: ScreenLocation after right, right, up and the cross: {host.World.ScreenLocation} ({menu.At})");
                     GD.Print($"BOSS_MENU_TOUR: System {menu.At}, Sound shows word {menu.SettingShown(1)}, setting byte {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.SoundSetting]}, monaural {GetNodeOrNull<Wol.Games.Wild2.Runtime.AudioSettings>("/root/AudioSettings")?.Monaural} (Master effects {AudioServer.GetBusEffectCount(0)})");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     continue;

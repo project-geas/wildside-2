@@ -520,6 +520,20 @@ public sealed partial class FieldWorld
     public const int AutoSetting = 0x26;
     /// <summary>G+0x9B3: BattleEncounter, 0 a press cancels the "!", 1 a press starts the battle (0x80075664).</summary>
     public const int EncounterSetting = 0x23;
+    /// <summary>G+0x998 and G+0x99A: ScreenLocation's X and Y (signed halfwords, −8..8).</summary>
+    public const int ScreenXSetting = 8, ScreenYSetting = 0xA, ScreenLimit = 8;
+
+    /// <summary>ScreenLocation as an offset in the screen's pixels.</summary>
+    public Godot.Vector2I ScreenLocation
+    {
+        get => new((short)(Settings[ScreenXSetting] | Settings[ScreenXSetting + 1] << 8), (short)(Settings[ScreenYSetting] | Settings[ScreenYSetting + 1] << 8));
+        set
+        {
+            short x = (short)Math.Clamp(value.X, -ScreenLimit, ScreenLimit), y = (short)Math.Clamp(value.Y, -ScreenLimit, ScreenLimit);
+            Settings[ScreenXSetting] = (byte)x; Settings[ScreenXSetting + 1] = (byte)(x >> 8);
+            Settings[ScreenYSetting] = (byte)y; Settings[ScreenYSetting + 1] = (byte)(y >> 8);
+        }
+    }
 
     /// <summary>The flag that keeps the taken gems when a slot loads.</summary>
     public const int KeepGemsFlag = 1017;
