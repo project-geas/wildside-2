@@ -502,6 +502,35 @@ public sealed partial class FieldWorld
     /// one, its value (+0x0C) is var[10], where the chests' routine reads the item it gives (see <see cref="EventRecord"/>).
     /// </summary>
     /// <summary>
+    /// The taken gems (<see cref="Wol.Games.Wild2.Field.FieldGem"/>): bit <c>g</c> of word <c>g / 32</c> is set once the
+    /// gem with flag <c>g</c> (RoomMarker.GemFlag) has been picked up; such a gem is not placed again. The executable
+    /// keeps them at 0x800F6550 and clears those 16 bytes as an event slot's data is loaded, unless flag
+    /// <see cref="KeepGemsFlag"/> is set (<see cref="SlotLoaded"/>).
+    /// </summary>
+    public readonly uint[] GemsTaken = new uint[4];
+
+    /// <summary>The flag that keeps the taken gems when a slot loads.</summary>
+    public const int KeepGemsFlag = 1017;
+
+    public bool GemTaken(int gem) => (GemsTaken[gem >> 5] >> (gem & 31) & 1) != 0;
+
+    public void TakeGem(int gem) => GemsTaken[gem >> 5] |= 1u << (gem & 31);
+
+    /// <summary>An event slot's data has been loaded: the taken gems are forgotten unless <see cref="KeepGemsFlag"/> is set.</summary>
+    public void SlotLoaded()
+    {
+        if (Flags[KeepGemsFlag] == 0) Array.Clear(GemsTaken);
+    }
+
+    /// <summary>A gem's heal: every member of the running scenario's party heals <paramref name="percent"/> percent
+    /// (<see cref="FieldCharacter.HealPercent"/>), in party order.</summary>
+    public void HealParty(int percent)
+    {
+        for (int i = 0; i < PartySize; i++)
+            if (PartyMembers[Scenario * PartySize + i] is var member and >= 0 && member < Characters.Length) Characters[member].HealPercent(percent);
+    }
+
+    /// <summary>
     /// The executable's restart start (0x80078C54, read as the user's allowed last resort): flags 962, 963, 966, 967, 970,
     /// 975 and 979 are cleared and <paramref name="flag"/> is set. A room restarted after a fall starts with
     /// <see cref="FellOutFlag"/> (0x800565F4); the other callers are the countdown running out (970, 0x8003E2F0), a gem

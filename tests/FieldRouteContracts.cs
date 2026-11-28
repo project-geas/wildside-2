@@ -610,7 +610,7 @@ public partial class FieldRouteContracts : Node
         Expect(world.ItemCounts[item] == before + 1 && world.Flags[record.StateFlag] != 0 && shown.Any(s => FieldControlContracts.Plain(s.Message).Contains("acquired.")),
             $"field 14's chest gives its item (0x{item:x2}, the footage's Heal Berry) and sets its flag {record.StateFlag}");
         // Back to field 13 and up to its upper way out.
-        var exits = room.Markers.Where(m => m.Record < host.Slot.Records.Length && host.Slot.Records[m.Record].Trigger == EventTrigger.Touch).ToList();
+        var exits = room.Markers.Where(m => m.Record < host.Slot.Records.Length && host.Slot.Records[m.Record] is { Trigger: EventTrigger.Touch, GemSize: 0 }).ToList();
         GD.Print($"ROUTE_EXITS 14: {string.Join(", ", exits)}");
         var back = exits.First();
         // The footage meets no encounter on the way back through field 13 (517.7–523.6 s); the route does not rest on
@@ -813,7 +813,8 @@ public partial class FieldRouteContracts : Node
         var collision = room.Collision!;
         var at = host.World.Leader.Position;
         var start = ((int)Math.Round((at.X >> 8) / 16.0) * 16, at.Y >> 8, (int)Math.Round((at.Z >> 8) / 16.0) * 16);
-        var avoid = room.Markers.Where(marker => marker.Record != record && marker.Record < host.Slot.Records.Length && host.Slot.Records[marker.Record].Trigger == EventTrigger.Touch).ToList();
+        // The other touch areas, gems aside (a gem is picked up, not a way out).
+        var avoid = room.Markers.Where(marker => marker.Record != record && marker.Record < host.Slot.Records.Length && host.Slot.Records[marker.Record] is { Trigger: EventTrigger.Touch, GemSize: 0 }).ToList();
         var cost = new Dictionary<(int, int), int> { [(start.Item1, start.Item3)] = 0 };
         var from = new Dictionary<(int, int), (int, int)>();
         var queue = new PriorityQueue<(int X, int Y, int Z), int>();
