@@ -23,7 +23,7 @@ public enum BattleAbilityResult { Used, Raised, Lowered, Fled, Joined, Drained }
 /// <para><b>Conditions</b> (0x800ED410): 0 and 6 never, 1 hurt, 2 under half HP, 3 under a quarter, 4 an ally under
 /// half, 5 no fighter has acted before it this battle, 7 the fighter that acted just before is an ally, 8 it is the last
 /// of its side standing, 9 it is not, 10 / 11 / 12 its first / second / both linked parts are down (the game counts a
-/// missing part as down; the parts are not created here, so they count as standing), 13 always, 14 Hunting Time's mark, 15 battle flag 0x20 (not modelled: false). Others are not established
+/// missing part as down), 13 always, 14 Hunting Time's mark, 15 battle flag 0x20 (not modelled: false). Others are not established
 /// and count as false.</para>
 /// <para><b>Targets.</b> The ability's action (its record +0x12, low nibble) chooses the side: 1 one fighter of the
 /// other side by the slot's mode (0x800ED498: 0 a random living one, 1 the living one with the fewest HP; others as 0),
@@ -85,13 +85,36 @@ public sealed partial class BattleState
             7 => _previousActor is { } before && before.Side == enemy.Side,
             8 => side.Count(ally => ally.Alive) == 1,
             9 => side.Count(ally => ally.Alive) != 1,
-            // Linked parts (battle unit +0x34, +0x38: a boss's arms) are not created here; the routine counts a missing one
-            // as down, which would leave e.g. Kalivos's arm rules unreachable, so a missing part counts as standing (inferred).
-            10 or 11 or 12 => false,
+            10 => PartDown(enemy, 0),
+            11 => PartDown(enemy, 1),
+            12 => PartDown(enemy, 0) && PartDown(enemy, 1),
             13 => true,
             14 => enemy.Hunting,
             _ => false,
         };
+    }
+
+    /// <summary>A linked part gone or without HP (0x800CFA5C; a unit without the part counts it as down).</summary>
+    private static bool PartDown(Combatant body, int part) => body.Parts[part] is not { } linked || linked.Record.Hp < 1;
+
+    /// <summary>An enemy and its linked parts (<see cref="BattleUnit.Parts"/>) brought into the battle (0x800AB9B0).</summary>
+    private Combatant AddEnemy(BattleUnit unit)
+    {
+        Combatant Make(BattleUnit record, Combatant? body) => new()
+        {
+            Side = BattleSide.Enemies, Record = FieldCharacter.FromUnit(record), Name = record.Name, Unit = unit.Index,
+            Exp = record.Exp, Gella = record.Gella, Letter = (char)('A' + _enemies.Count), Elements = record.Elements,
+            CounterRate = record.CounterRate, Source = record, Body = body,
+        };
+        var enemy = Make(unit, null);
+        _enemies.Add(enemy);
+        for (int k = 0; k < unit.Parts.Count; k++)
+        {
+            var part = Make(unit.Parts[k], enemy);
+            enemy.Parts[k] = part;
+            _enemies.Add(part);
+        }
+        return enemy;
     }
 
     /// <summary>Living for the picks: HP left and neither status 0x800 nor 0x800000 (0x800CFDB4).</summary>
@@ -188,12 +211,7 @@ public sealed partial class BattleState
             case 94:
             {
                 if (user.Source is not { } unit || _enemies.Count >= MaximumEnemies) { events.Add(new BattleEvent(BattleEventKind.Ability, user, user, 0, (int)BattleAbilityResult.Used, ability)); return; }
-                var joined = new Combatant
-                {
-                    Side = BattleSide.Enemies, Record = FieldCharacter.FromUnit(unit), Name = unit.Name, Unit = unit.Index,
-                    Exp = unit.Exp, Gella = unit.Gella, Letter = (char)('A' + _enemies.Count), Elements = unit.Elements, CounterRate = unit.CounterRate, Source = unit,
-                };
-                _enemies.Add(joined);
+                var joined = AddEnemy(unit);
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, joined, 0, (int)BattleAbilityResult.Joined, ability));
                 return;
             }
@@ -240,10 +258,18 @@ public sealed partial class BattleState
         if (!target.Alive) Fall(target, events);
     }
 
+    /// <summary>A fighter falls; a body's standing parts fall with it, without rewards (0x800A0504, 0x800A8FB8).</summary>
     private static void Fall(Combatant fighter, List<BattleEvent> events)
     {
         if (fighter.Side == BattleSide.Party) fighter.Record.Status = 0;
         events.Add(new BattleEvent(BattleEventKind.Defeated, fighter));
+        foreach (var part in fighter.Parts)
+        {
+            if (part is not { Alive: true }) continue;
+            part.Record.Hp = 0;
+            part.Swept = true;
+            events.Add(new BattleEvent(BattleEventKind.Defeated, part));
+        }
     }
 
     /// <summary>A stat's bonus moved for the battle (undone at its end).</summary>

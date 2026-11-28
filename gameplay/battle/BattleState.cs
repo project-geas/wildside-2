@@ -74,6 +74,13 @@ public sealed class Combatant
     public bool Hunting { get; internal set; }
     /// <summary>Gone from the battle without falling (an enemy's Flee, formula 92).</summary>
     public bool Fled { get; internal set; }
+    /// <summary>A linked part's body (battle unit +0x30), null for a body or a party member.</summary>
+    public Combatant? Body { get; init; }
+    /// <summary>A body's linked parts (battle unit +0x34, +0x38; <see cref="BattleUnit.Parts"/>), each cleared when the
+    /// part falls (0x800A9018).</summary>
+    public Combatant?[] Parts { get; } = new Combatant?[BattleUnit.LinkedParts];
+    /// <summary>Fallen with its body: beaten without rewards (0x800A8FB8 beats a fallen body's parts with no reward).</summary>
+    public bool Swept { get; internal set; }
     /// <summary>The stat bonuses the battle added, undone when it ends (<see cref="BattleState.EndBattle"/>).</summary>
     internal readonly int[] StatShifts = new int[FieldCharacter.StatCount];
     /// <summary>A party member's command for this round, null until it is given.</summary>
@@ -164,13 +171,7 @@ public sealed partial class BattleState
     {
         _itemCounts = itemCounts; _items = items;
         _party.AddRange(party);
-        char letter = 'A';
-        foreach (var unit in enemies)
-            _enemies.Add(new Combatant
-            {
-                Side = BattleSide.Enemies, Record = FieldCharacter.FromUnit(unit), Name = unit.Name, Unit = unit.Index,
-                Exp = unit.Exp, Gella = unit.Gella, Letter = letter++, Elements = unit.Elements, CounterRate = unit.CounterRate, Source = unit,
-            });
+        foreach (var unit in enemies) AddEnemy(unit);
         _attack = actions[BattleActions.Attack];
         _actions = actions;
         _escapeLuck = GameExecutable.At(executable, EscapeLuckAddress, 5).ToArray();
@@ -604,8 +605,9 @@ public sealed partial class BattleState
     }
 
     /// <summary>The beaten enemies' EXP and Gella.</summary>
-    public BattleRewards Rewards => new(_enemies.Where(enemy => !enemy.Alive && !enemy.Fled).Sum(enemy => enemy.Exp),
-        _enemies.Where(enemy => !enemy.Alive && !enemy.Fled).Sum(enemy => enemy.Gella));
+    public BattleRewards Rewards => new(_enemies.Where(Beaten).Sum(enemy => enemy.Exp), _enemies.Where(Beaten).Sum(enemy => enemy.Gella));
+
+    private static bool Beaten(Combatant enemy) => !enemy.Alive && !enemy.Fled && !enemy.Swept;
 
     /// <summary>
     /// Gives the living members the <see cref="Rewards"/>' EXP and the levels it reaches: each level's entry
@@ -637,6 +639,16 @@ public sealed partial class BattleState
             }
             if (levelled) record.Derive(items);
         }
+        // The victory's end (0x800A2900): a fallen member gets up with 1 HP, and the statuses that last only the battle
+        // lift (confusion, sleep, the nightmare, paralysis, petrification and the battle bits 0x1000–0x2000000); the
+        // poisons, disease, forgetfulness, ability block and downheartedness stay.
+        foreach (var member in _party)
+        {
+            if (member.Record.Hp == 0) { member.Record.Hp = 1; member.Record.Status &= ~(int)BattleStatus.Down; }
+            member.Record.Status &= ~BattleOnlyStatuses;
+        }
         return gains;
     }
+
+    private const int BattleOnlyStatuses = 0x3FFFF80;
 }
