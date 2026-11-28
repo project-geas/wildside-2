@@ -144,6 +144,12 @@ public partial class RetailContent : Node
     /// <summary>The ARMs (<see cref="BattleArms"/>), read on first use.</summary>
     public BattleArms Arms => _arms ??= BattleArms.Read(Executable);
     private BattleArms? _arms;
+    /// <summary>The ARM upgrade costs (<see cref="ArmShop.ReadCosts"/>), read from the installed UTIL.OVR on first use.</summary>
+    public ushort[] ArmUpgradeCosts => _armUpgradeCosts ??= ArmShop.ReadCosts(System.IO.File.ReadAllBytes(DiscFile(ArmShop.File)));
+    private ushort[]? _armUpgradeCosts;
+    /// <summary>The field menu's and shops' words (<see cref="FieldMenuText"/>), read from the installed WILDARM2.EXE on first use.</summary>
+    public FieldMenuText MenuWords => _menuWords ??= FieldMenuText.Read(Executable);
+    private FieldMenuText? _menuWords;
 
     /// <summary>The defeat screen's pictures (BATL entry 2), decoded on first use.</summary>
     public BattleDefeatArt BattleDefeat => _battleDefeat ??= BattleDefeatArt.Decode(Battle);
