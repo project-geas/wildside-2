@@ -283,6 +283,13 @@ public partial class FieldScene : Control
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
     }
 
+    /// <summary>System's Sound: Monaural folds the game's output to one channel (checked each frame, menus open or not).</summary>
+    public override void _Process(double delta)
+    {
+        if (Host.World is { } world && GetNodeOrNull<AudioSettings>("/root/AudioSettings") is { } audio)
+            audio.Monaural = world.Settings[FieldWorld.SoundSetting] != 0;
+    }
+
     /// <summary>The item shop screen (<see cref="ShopScreen"/>).</summary>
     public ShopScreen Shop { get; private set; } = null!;
     /// <summary>The ARM Upgrade Shop screen (<see cref="ArmShopScreen"/>).</summary>
