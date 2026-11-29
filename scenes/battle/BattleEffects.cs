@@ -472,7 +472,7 @@ public partial class BattleEffects : Node2D
     /// (× the target's radius: the end by (rand % r − r / 2) × <c>EndSpread</c>; the start by a quarter of the user's
     /// radius and an eighth of its height when <c>StartSpread</c>).</summary>
     public readonly record struct StreamStyle(int Count, int Delay, int Pace, bool Bow, bool Grows, bool Fitful, int Fade,
-        (int R, int G, int B)? Tint, int EndSpread, bool StartSpread, int BaseScale = 0x1000);
+        (int R, int G, int B)? Tint, int EndSpread, bool StartSpread, int BaseScale = 0x1000, int Growth = 0);
 
     /// <summary>Gremalkin's 4100 (group 41, BATLOVR record 96, per target 0x801CB8CC/0x801CB1B0): sixty particles from
     /// the user to the target, sprite set 0 sequence 1, tinted (96, 96, 48).</summary>
@@ -482,6 +482,11 @@ public partial class BattleEffects : Node2D
     /// from the user to the target, sprite set 0 sequence 1, tinted (64, 64, 128) (the overlay's colour table, entry 0),
     /// growing from half scale to full.</summary>
     public static readonly StreamStyle Wisps = new(96, 20, 20, false, true, true, 4, (0x40, 0x40, 0x80), 3, false, 0x800);
+
+    /// <summary>Olivier's 5400 (group 54, BATLOVR record 109, per target 0x801CBFF8/0x801CB95C): twenty particles from
+    /// the user's point 6 (Olivier's; another user's point 1) to the target, sprite set 0 sequence 1, tinted (48, 48,
+    /// 96), growing from 0x2AA by 0x555.</summary>
+    public static readonly StreamStyle Motes = new(20, 20, 20, false, true, true, 5, (0x30, 0x30, 0x60), 2, false, 0x2AA, 0x555);
 
     /// <summary>Stirge's 4600 (group 46, BATLOVR record 101, per target 0x801CBE7C/0x801CB92C): ninety-six particles
     /// from the target back to the user along bowed paths, sprite set 0 sequence 0.</summary>
@@ -527,7 +532,7 @@ public partial class BattleEffects : Node2D
                     if (t < 0) return true;
                     double f = Math.Min(t, duration) / (double)duration, arc = Math.Sin(Math.Min(t, duration) * 2048.0 / duration * Math.Tau / 4096);
                     s.At = (start.X + (end.X - start.X) * f - arc * bow.X, start.Y + (end.Y - start.Y) * f - arc * bow.Y, start.Z + (end.Z - start.Z) * f - arc * bow.Z);
-                    if (style.Grows) s.Scale = style.BaseScale + t * style.BaseScale / duration;
+                    if (style.Grows) s.Scale = style.BaseScale + t * (style.Growth > 0 ? style.Growth : style.BaseScale) / duration;
                     if (t > duration && tint is { } c)
                     {
                         int over = t - duration;
@@ -688,9 +693,11 @@ public partial class BattleEffects : Node2D
     /// lower once its animation has run and it is 20 frames old; at frame 44 a beam goes to the target (a chain of
     /// eight nodes drawn as a ribbon, 0x801CBA38/0x801CBC70: here a straight camera-facing ribbon of the effect's page in
     /// palette 6, 20 wide, for 20 frames, inferred from its drawer's sizes) and for 16 frames a puff a frame bursts at
-    /// the target within 80 (0x801CC328: set 1, sequence 0 or 1, played once, a scale of 1 to 2).
+    /// the target within 80 (0x801CC328: set 1, sequence 0 or 1, played once, a scale of 1 to 2). Gagison's 2800 (group 28,
+    /// record 83) is the same program anchored at the user's point 6: its particles start at that height less up to half
+    /// the user's height (<paramref name="baseY"/>), and its beam leaves from there.
     /// </summary>
-    public void Charge(BattleEffectData data, (int X, int Y, int Z) user, int radius, int height, (int X, int Y, int Z) from, (int X, int Y, int Z) to)
+    public void Charge(BattleEffectData data, (int X, int Y, int Z) user, int radius, int height, (int X, int Y, int Z) from, (int X, int Y, int Z) to, int baseY = 0)
     {
         var rise = data.Sequence(1, 0);
         var puffs = new[] { data.Sequence(1, 0), data.Sequence(1, 1) };
@@ -719,7 +726,7 @@ public partial class BattleEffects : Node2D
         {
             int Within(int r) => r > 0 ? _random.Next() % (2 * r + 1) - r : 0;
             int age = -(_random.Next() % 15) - 1;
-            var at = ((double)user.X + Within(radius), (double)-(height > 0 ? _random.Next() % height : 0), (double)user.Z + Within(radius));
+            var at = ((double)user.X + Within(radius), (double)baseY - (height > 0 ? _random.Next() % height : 0), (double)user.Z + Within(radius));
             _tasks.Add(new Sprite
             {
                 Point = () => to, Data = data, Frames = rise, Left = rise.Count > 0 ? rise[0].Duration : 1, Hidden = true, At = at,
@@ -732,7 +739,7 @@ public partial class BattleEffects : Node2D
                     if (s.Frame == s.Frames.Count - 1 && s.Left <= 1)
                     {
                         if (clock >= 44) return false;
-                        if (age >= 20) { age = 0; s.Frame = 0; s.At = (s.At.X, -(height > 1 ? _random.Next() % (height / 2) : 0), s.At.Z); }
+                        if (age >= 20) { age = 0; s.Frame = 0; s.At = (s.At.X, baseY - (height > 1 ? _random.Next() % (height / 2) : 0), s.At.Z); }
                     }
                     return true;
                 },
