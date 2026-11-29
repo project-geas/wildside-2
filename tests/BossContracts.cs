@@ -263,7 +263,7 @@ public partial class BossContracts : Node
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
-            bool commandChecked = false, runCaptured = false, hitCaptured = false, shotCaptured = false, flameCaptured = false;
+            bool commandChecked = false, runCaptured = false, hitCaptured = false, shotCaptured = false, flameCaptured = false, healCaptured = false;
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
@@ -401,10 +401,10 @@ public partial class BossContracts : Node
                             opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
                         }
                         // --capture: an attack's hit (effect 0) as it bursts, and an ARM's shot (effect 100).
-                        if (capture != null && (!hitCaptured && shown.Effects.Running > 0 && !shown.Effects.Burning || !shotCaptured && shown.Effects.Shooting || !flameCaptured && shown.Effects.Burning))
+                        if (capture != null && (!hitCaptured && shown.Effects.Running > 0 && !shown.Effects.Burning && !shown.Effects.Healing || !shotCaptured && shown.Effects.Shooting || !flameCaptured && shown.Effects.Burning || !healCaptured && shown.Effects.Healing))
                         {
-                            string hitName = shown.Effects.Burning ? "battle_flame.png" : shown.Effects.Shooting ? "battle_shot.png" : "battle_hit.png";
-                            if (shown.Effects.Burning) flameCaptured = true; else if (shown.Effects.Shooting) shotCaptured = true; else hitCaptured = true;
+                            string hitName = shown.Effects.Healing ? "battle_heal.png" : shown.Effects.Burning ? "battle_flame.png" : shown.Effects.Shooting ? "battle_shot.png" : "battle_hit.png";
+                            if (shown.Effects.Healing) healCaptured = true; else if (shown.Effects.Burning) flameCaptured = true; else if (shown.Effects.Shooting) shotCaptured = true; else hitCaptured = true;
                             for (int settle = 0; settle < (hitName == "battle_hit.png" ? 3 : hitName == "battle_flame.png" ? 40 : 10); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                             var hit = shown.GetViewport().GetTexture().GetImage();
                             if (shown.GetViewport().UseHdr2D)
