@@ -188,6 +188,9 @@ public sealed partial class BattleState
     /// command and act by it when the round plays (0x800A17F8).</summary>
     public bool Auto { get; init; }
 
+    /// <summary>The formation's arrangement (<see cref="EnemyFormation.Layout"/>), which places the fighters.</summary>
+    public int Layout { get; init; }
+
     /// <summary>The personal skills' values (Up HP's percent); without them a level gains no Up HP bonus.</summary>
     public Wol.Games.Wild2.Field.PersonalSkills? Skills { get; init; }
 

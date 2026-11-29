@@ -20,9 +20,9 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// </summary>
 /// <remarks>
 /// <para><b>Camera and places.</b> Stage 60 matches the footage (longplay 536.5 s) from pitch 128, yaw 1536 and distance
-/// 2000 about (0, 0, 0) (<see cref="BattleStage"/>); its Kobold stands on the floor at (−30, 0, −290) and Ashley at
-/// (80, 0, 500), facing each other (enemies yaw 0, the party yaw 2048, chosen against the footage). Further enemies stand
-/// <see cref="EnemySpacing"/> apart along x: the formations' arrangement byte is not established.</para>
+/// 2000 about (0, 0, 0) (<see cref="BattleStage"/>); everyone stands at its place of the formation's arrangement
+/// (<see cref="EnemyFormation.PlacesOf"/>: the Kobold's formation 50 puts it at (0, −270) and Ashley at (0, 450), within
+/// a few dozen units of where the footage was first fitted), facing each other (enemies yaw 0, the party yaw 2048).</para>
 /// <para><b>Input.</b> Left and right move the cursor between Fight and Flee (Auto, Equip and Form are not built), along
 /// the Fight cross (Items, Attack, Defend, named by the executable's command words), through the usable items, the
 /// allies and the living enemies; the cross confirms and the circle goes back. The Fight cross and the item list are
@@ -35,8 +35,11 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// </remarks>
 public partial class BattleScreen : Control
 {
-    public const int Pitch = 128, Yaw = 1536, Distance = 2000, EnemySpacing = 250;
-    public static readonly (int X, int Z) EnemyPlace = (-30, -290), PartyPlace = (80, 500);
+    public const int Pitch = 128, Yaw = 1536, Distance = 2000;
+    private (int X, int Z)[] _places = new (int, int)[EnemyFormation.Places];
+
+    /// <summary>Enemy <paramref name="i"/>'s place (place 6 + i; past the arrangement's last, the last place again).</summary>
+    private (int X, int Z) EnemyAt(int i) => _places[Math.Min(EnemyFormation.FirstEnemyPlace + i, EnemyFormation.Places - 1)];
     public const int EnemyYaw = 0, PartyYaw = 2048, MotionPart = 1;
     public const double KeyRate = 30, EventSeconds = 1.0;
     /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
@@ -205,10 +208,14 @@ public partial class BattleScreen : Control
             _stance.Add(stance);
             _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
         }
-        for (int i = 0; i < state.Party.Count; i++) Add(state.Party[i], PartyPlace.X + EnemySpacing * i, PartyPlace.Z, PartyYaw);
+        // The formation's arrangement places everyone (EnemyFormation.PlacesOf): the party by its size, the enemies from
+        // place 6 on.
+        _places = EnemyFormation.PlacesOf(content.Executable, state.Layout);
+        var partyPlaces = EnemyFormation.PartyPlaces(state.Party.Count);
+        for (int i = 0; i < state.Party.Count; i++) Add(state.Party[i], _places[partyPlaces[Math.Min(i, partyPlaces.Length - 1)]].X, _places[partyPlaces[Math.Min(i, partyPlaces.Length - 1)]].Z, PartyYaw);
         // A linked part has no model of its own: it is drawn with its body (0x800A0E00) and marked there.
         var bodies = state.Enemies.Where(enemy => enemy.Body == null).ToList();
-        for (int i = 0; i < bodies.Count; i++) Add(bodies[i], EnemyPlace.X + EnemySpacing * i, EnemyPlace.Z, EnemyYaw);
+        for (int i = 0; i < bodies.Count; i++) { var at = EnemyAt(i); Add(bodies[i], at.X, at.Z, EnemyYaw); }
         _view.Show(vram, _stage.Vertices, _stage.Primitives);
         Pose();
         Window = new BattleWindow { Name = "Window" };
@@ -544,8 +551,8 @@ public partial class BattleScreen : Control
                     if (result == BattleAbilityResult.Joined && _units.FindIndex(u => u.Fighter.Unit == happened.Target!.Unit) is var kin and >= 0)
                     {
                         var (_, unit, stance, _, z, yaw) = _units[kin];
-                        int place = State.Enemies.Where(enemy => enemy.Body == null).ToList().IndexOf(happened.Target!);
-                        _units.Add((happened.Target!, unit, stance, EnemyPlace.X + EnemySpacing * place, z, yaw));
+                        var joinedAt = EnemyAt(State.Enemies.Where(enemy => enemy.Body == null).ToList().IndexOf(happened.Target!));
+                        _units.Add((happened.Target!, unit, stance, joinedAt.X, joinedAt.Z, yaw));
                         _stance.Add(stance);
                         _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
                     }

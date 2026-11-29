@@ -53,6 +53,25 @@ public readonly record struct EnemyFormation(int Number, int Level, int First, i
         record[4],
         record[3] & 0x0F,
         record[5] >> 6);
+
+    /// <summary>The arrangements' table (0x8002787C): 24 bytes an arrangement, twelve places as (x, z) signed bytes × 10.
+    /// The battle's setup copies the arrangement <see cref="Layout"/> names (0x800ADFD0, variant 0) and stands each
+    /// fighter at its place (0x800AE050). Places 0–5 are the party's (a lone member at 0, two at 1 and 2, three at 3–5,
+    /// 0x800AE178), places 6 on the enemies', in order (0x800AE23C).</summary>
+    public const uint PlacesTable = 0x8002787C;
+    public const int Places = 12, FirstEnemyPlace = 6;
+
+    /// <summary>The places of arrangement <paramref name="layout"/>, from the installed executable.</summary>
+    public static (int X, int Z)[] PlacesOf(System.ReadOnlySpan<byte> executable, int layout)
+    {
+        var bytes = Wol.Games.Wild2.Installation.GameExecutable.At(executable, PlacesTable + 24u * (uint)layout, 24);
+        var places = new (int X, int Z)[Places];
+        for (int i = 0; i < Places; i++) places[i] = ((sbyte)bytes[2 * i] * 10, (sbyte)bytes[2 * i + 1] * 10);
+        return places;
+    }
+
+    /// <summary>The party's places for <paramref name="members"/> members.</summary>
+    public static int[] PartyPlaces(int members) => members switch { 1 => [0], 2 => [1, 2], _ => [3, 4, 5] };
 }
 
 /// <summary>
