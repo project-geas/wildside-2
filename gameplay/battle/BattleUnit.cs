@@ -87,6 +87,9 @@ public sealed class BattleUnit
     public int Height { get; private init; }
     public IReadOnlyList<byte> Points { get; private init; } = [];
     public int CameraRow { get; private init; }
+    /// <summary>Record +0x73: how far the unit runs a frame; +0x62: how near it runs to strike (its first reach).</summary>
+    public int Speed { get; private init; }
+    public int Reach { get; private init; }
     public const int FirstLinkedPart = 35, LinkedParts = 2;
 
     private BattleUnit(int index, List<(int, int, int, int, byte[])> uploads, List<BattleUnitPiece> pieces) { Index = index; Uploads = uploads; Pieces = pieces; }
@@ -109,7 +112,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>
@@ -125,7 +128,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -189,6 +192,7 @@ public sealed class BattleUnit
             Parts = parts,
             Scale = BitConverter.ToUInt16(record[0x02..]), Radius = BitConverter.ToUInt16(record[0x60..]),
             Height = BitConverter.ToUInt16(record[0x76..]), Points = record.Slice(0x78, 8).ToArray(), CameraRow = record[0xB6],
+            Speed = record[0x73], Reach = BitConverter.ToUInt16(record[0x62..]),
         };
     }
 

@@ -261,7 +261,7 @@ public partial class BossContracts : Node
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
-            bool commandChecked = false;
+            bool commandChecked = false, runCaptured = false;
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
@@ -397,6 +397,15 @@ public partial class BossContracts : Node
                             opening.Convert(Image.Format.Rgba8);
                             System.IO.Directory.CreateDirectory(capture!);
                             opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
+                        }
+                        // --capture: a fighter's run to its target, mid-way.
+                        if (capture != null && !runCaptured && shown.Running)
+                        {
+                            runCaptured = true;
+                            for (int settle = 0; settle < 8; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            var run = shown.GetViewport().GetTexture().GetImage();
+                            run.Convert(Image.Format.Rgba8);
+                            run.SavePng(System.IO.Path.Combine(capture, "battle_run.png"));
                         }
                         // --capture: the spell window as it opens, and a spell's line and number as they show.
                         if (capture != null && (shown.ChoosingSpell && !spellWindowCaptured || shown.Overlay.MessageText is { } line && member0Spells.Contains(line) && !spellCastCaptured))
