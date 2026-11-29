@@ -340,6 +340,22 @@ public partial class BattleScreen : Control
         {
             case 0: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Strike); break;
             case 3300: Effects.Bite(_content.EffectData(33), PointOf(t, 1)); break;
+            case 3700 or 5900: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Claw); break;
+            case 4000:
+            {
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a >= 0) Effects.Swarm(_content.EffectData(40), PointOf(a, 0), PointOf(t, 1));
+                break;
+            }
+            case 3500:
+            {
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a < 0) break;
+                var user = _units[a].Unit;
+                int scale = user.Scale == 0 ? 4096 : user.Scale;
+                Effects.Charge(_content.EffectData(35), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096, PointOf(a, 1), PointOf(t, 1));
+                break;
+            }
             case 3900: Effects.Bite(_content.EffectData(39), PointOf(t, 1), 2, 0x3D - 0x32); break;
             case 400:
             {
@@ -374,7 +390,7 @@ public partial class BattleScreen : Control
                 _spins.Add((t, 0x66, frames));
                 break;
             }
-            case 4100 or 4600:
+            case 4100 or 4200 or 4600:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
                 if (a < 0) break;
@@ -385,6 +401,8 @@ public partial class BattleScreen : Control
                 (int, int, int) Home(int i, int n) { var p = PointOf(i, n); return ((int)_at[i].X, p.Y, (int)_at[i].Z); }
                 if (effect == 4100)
                     Effects.Stream(_content.EffectData(41), 0, 1, Home(a, 6), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Spores);
+                else if (effect == 4200)
+                    Effects.Stream(_content.EffectData(42), 0, 1, Home(a, 1), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Wisps);
                 else
                     Effects.Stream(_content.EffectData(46), 0, 0, Home(t, 1), Home(a, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Drain);
                 break;

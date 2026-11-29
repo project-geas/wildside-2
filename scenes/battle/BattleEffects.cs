@@ -65,13 +65,17 @@ public partial class BattleEffects : Node2D
 
     /// <summary>A hit's sizes: the shock ring's growth a frame, the burst's size, segments and shrinking a frame, the
     /// sparks' width and height and their change a frame.</summary>
-    public readonly record struct HitStyle(int RingGrowth, int BurstSize, int BurstSegments, int BurstShrink, int SparkWidth, int SparkHeight, int SparkChange);
+    public readonly record struct HitStyle(int RingGrowth, int BurstSize, int BurstSegments, int BurstShrink, int SparkWidth, int SparkHeight, int SparkChange, int Sparks = 12);
 
     /// <summary>Effect 0's (0x800C9344, 0x800C942C, 0x800C9234).</summary>
     public static readonly HitStyle Strike = new(3, 32, 32, 2, 80, 64, 4);
 
     /// <summary>Barghest's 3300 (group 33, BATLOVR record 88: 0x801CB2DC/0x801CB348, 0x801CB3F0/0x801CB458, 0x801CB500/0x801CB59C).</summary>
     public static readonly HitStyle Maul = new(6, 64, 100, 4, 160, 128, 8);
+
+    /// <summary>Kalivos's 3700 and 5900 (groups 37 and 59: one program, its act key 14 or 19; at the target's point 1
+    /// 0x801CBB7C, 0x801CBC64 and sixteen sparks from 0x801CC3D4).</summary>
+    public static readonly HitStyle Claw = new(6, 64, 16, 4, 80, 64, 4, 16);
 
     /// <summary>
     /// An effect object showing an animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8): the object's
@@ -164,6 +168,10 @@ public partial class BattleEffects : Node2D
         public (double X, double Y, double Z) At;
         public (int X, int Y, int Z) Turn;
         public int Scale = 0x1000;
+        /// <summary>A motion the model plays, looping (0x800BB108), its key now, and whether it is shown.</summary>
+        public BattleMotion? Motion;
+        public int Key;
+        public bool Hidden;
         public Func<Model, bool> Steps = _ => true;
         public override bool Step() => Steps(this);
     }
@@ -174,6 +182,15 @@ public partial class BattleEffects : Node2D
         public BattleEffectData Data = null!;
         public int Clock;
         public override bool Step() => ++Clock < 60;
+    }
+
+    /// <summary>A textured ribbon facing the camera along a line (see <see cref="Charge"/>).</summary>
+    private sealed class Ribbon : Task
+    {
+        public BattleEffectData Data = null!;
+        public (int X, int Y, int Z) From, To;
+        public int Width, Clut, Age, Life;
+        public override bool Step() => ++Age < Life;
     }
 
     /// <summary>Starts something over several frames: <see cref="Each"/> runs once a frame while <see cref="Frames"/> last.</summary>
@@ -215,7 +232,12 @@ public partial class BattleEffects : Node2D
     {
         foreach (var task in _tasks)
         {
-            if (task is not Model model) continue;
+            if (task is not Model model || model.Hidden) continue;
+            if (model.Motion is { } motion)
+            {
+                motion.Pose(model.Pieces, (int)model.At.X, (int)model.At.Y, (int)model.At.Z, model.Turn.Y, vertices, primitives, model.Scale / 4096.0 * modelScale, model.Key % motion.Keys);
+                continue;
+            }
             var turn = Basis.FromEuler(new Vector3(model.Turn.X, model.Turn.Y, model.Turn.Z) * (MathF.Tau / 4096));
             float scale = (float)(model.Scale / 4096.0 * modelScale);
             foreach (var piece in model.Pieces)
@@ -249,7 +271,7 @@ public partial class BattleEffects : Node2D
         var black = new Color(0, 0, 0);
         _tasks.Add(new Ring { Point = point, Segments = 16, Size = 0, Grow = style.RingGrowth, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
         _tasks.Add(new Ring { Point = point, Segments = style.BurstSegments, Size = style.BurstSize, Grow = -style.BurstShrink, Inner = Byte(255, 255, 0), Middle = Byte(255, 0, 0), Outer = Byte(255, 0, 0), Rim = black });
-        for (int i = 0; i < 12; i++)
+        for (int i = 0; i < style.Sparks; i++)
             _tasks.Add(new Spark { Point = point, Width = style.SparkWidth, Height = style.SparkHeight, Change = style.SparkChange, A = _random.Next() & 0xFFF, B = _random.Next() & 0xFFF, C = _random.Next() & 0xFFF });
     }
 
@@ -450,11 +472,16 @@ public partial class BattleEffects : Node2D
     /// (× the target's radius: the end by (rand % r − r / 2) × <c>EndSpread</c>; the start by a quarter of the user's
     /// radius and an eighth of its height when <c>StartSpread</c>).</summary>
     public readonly record struct StreamStyle(int Count, int Delay, int Pace, bool Bow, bool Grows, bool Fitful, int Fade,
-        (int R, int G, int B)? Tint, int EndSpread, bool StartSpread);
+        (int R, int G, int B)? Tint, int EndSpread, bool StartSpread, int BaseScale = 0x1000);
 
     /// <summary>Gremalkin's 4100 (group 41, BATLOVR record 96, per target 0x801CB8CC/0x801CB1B0): sixty particles from
     /// the user to the target, sprite set 0 sequence 1, tinted (96, 96, 48).</summary>
     public static readonly StreamStyle Spores = new(60, 15, 40, false, true, true, 5, (0x60, 0x60, 0x30), 5, false);
+
+    /// <summary>The 4200 action (group 42, BATLOVR record 97, per target 0x801CB9C0/0x801CB29C): ninety-six particles
+    /// from the user to the target, sprite set 0 sequence 1, tinted (64, 64, 128) (the overlay's colour table, entry 0),
+    /// growing from half scale to full.</summary>
+    public static readonly StreamStyle Wisps = new(96, 20, 20, false, true, true, 4, (0x40, 0x40, 0x80), 3, false, 0x800);
 
     /// <summary>Stirge's 4600 (group 46, BATLOVR record 101, per target 0x801CBE7C/0x801CB92C): ninety-six particles
     /// from the target back to the user along bowed paths, sprite set 0 sequence 0.</summary>
@@ -492,7 +519,7 @@ public partial class BattleEffects : Node2D
             {
                 Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Hidden = true,
                 At = start, Tint = tint, Fitful = style.Fitful, Dice = _random,
-                Scale = style.Grows ? 0x1000 : 0x800 + (_random.Next() & 0x7FF),
+                Scale = style.Grows ? style.BaseScale : 0x800 + (_random.Next() & 0x7FF),
                 Path = s =>
                 {
                     t++;
@@ -500,7 +527,7 @@ public partial class BattleEffects : Node2D
                     if (t < 0) return true;
                     double f = Math.Min(t, duration) / (double)duration, arc = Math.Sin(Math.Min(t, duration) * 2048.0 / duration * Math.Tau / 4096);
                     s.At = (start.X + (end.X - start.X) * f - arc * bow.X, start.Y + (end.Y - start.Y) * f - arc * bow.Y, start.Z + (end.Z - start.Z) * f - arc * bow.Z);
-                    if (style.Grows) s.Scale = 0x1000 + t * 4096 / duration;
+                    if (style.Grows) s.Scale = style.BaseScale + t * style.BaseScale / duration;
                     if (t > duration && tint is { } c)
                     {
                         int over = t - duration;
@@ -604,6 +631,129 @@ public partial class BattleEffects : Node2D
         }
     }
 
+    /// <summary>
+    /// Gremalkin's 4000 (group 40, BATLOVR record 95, 0x801CB628 at the act's key; each 0x801CB310 then 0x801CB0D0):
+    /// eight of the effect's creatures (model section 16 playing motion section 3) each wait up to 31 frames, then fly
+    /// three times from the user's point 0 to the target's point 1 along a quadratic curve through a point up to 300 to
+    /// either side and up to 300 above the target (0x801CB000), taking 17 to 32 frames and facing their way; each landing
+    /// leaves a puff (sprite set 1, sequence 0, played once, within 50 of the target), and every third creature's shakes
+    /// the target (not built).
+    /// </summary>
+    public void Swarm(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to)
+    {
+        Uses(data);
+        var pieces = data.Model(16);
+        var motion = BattleMotion.Decode(data.Section(3));
+        var puff = data.Sequence(1, 0);
+        for (int i = 0; i < 8; i++)
+        {
+            int t = -(_random.Next() % 32), duration = 32 - _random.Next() % 16, passes = 3;
+            var bend = (X: to.X + _random.Next() % 601 - 300, Y: to.Y - _random.Next() % 300, Z: to.Z + _random.Next() % 601 - 300);
+            (double X, double Y, double Z) Along(int s)
+            {
+                double u = (double)s / duration, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+                return (from.X * a + bend.X * b + to.X * c, from.Y * a + bend.Y * b + to.Y * c, from.Z * a + bend.Z * b + to.Z * c);
+            }
+            _tasks.Add(new Model
+            {
+                Point = () => to, Pieces = pieces, Motion = motion, At = from, Hidden = true,
+                Steps = m =>
+                {
+                    t++;
+                    m.Key++;
+                    m.Hidden = t < 0;
+                    if (t < 0) return true;
+                    var now = Along(t);
+                    var next = Along(Math.Min(duration, t + 1));
+                    m.Turn = (0, (int)Math.Round(Math.Atan2(next.X - now.X, next.Z - now.Z) * 4096 / Math.Tau) & 0xFFF, 0);
+                    m.At = now;
+                    if (t < duration) return true;
+                    var o = RandomOffset(50, 99);
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => to, Data = data, Frames = puff, Left = puff.Count > 0 ? puff[0].Duration : 1, Once = true,
+                        At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z),
+                    });
+                    t = 0;
+                    return --passes > 0;
+                },
+            });
+        }
+    }
+
+    /// <summary>
+    /// The 3500 action (group 35, BATLOVR record 90, 0x801CC91C at the act's key, then 0x801CC43C each frame for 64
+    /// frames): for 44 frames a hundred particles (sprite set 1, sequence 0, tinted (32, 32, 128)) rise about the user
+    /// within its radius, each waiting up to 15 frames, climbing by a quarter of its age a frame and starting again
+    /// lower once its animation has run and it is 20 frames old; at frame 44 a beam goes to the target (a chain of
+    /// eight nodes drawn as a ribbon, 0x801CBA38/0x801CBC70: here a straight camera-facing ribbon of the effect's page in
+    /// palette 6, 20 wide, for 20 frames, inferred from its drawer's sizes) and for 16 frames a puff a frame bursts at
+    /// the target within 80 (0x801CC328: set 1, sequence 0 or 1, played once, a scale of 1 to 2).
+    /// </summary>
+    public void Charge(BattleEffectData data, (int X, int Y, int Z) user, int radius, int height, (int X, int Y, int Z) from, (int X, int Y, int Z) to)
+    {
+        var rise = data.Sequence(1, 0);
+        var puffs = new[] { data.Sequence(1, 0), data.Sequence(1, 1) };
+        int clock = 0;
+        _tasks.Add(new Spawner
+        {
+            Point = () => to, Frames = 64,
+            Each = () =>
+            {
+                if (clock == 44)
+                    _tasks.Add(new Ribbon { Point = () => to, Data = data, From = from, To = to, Width = 20, Clut = 0x7A06, Life = 20 });
+                if (clock >= 44 && clock < 60)
+                {
+                    var o = RandomOffset(80, 50);
+                    var frames = puffs[_random.Next() % 2];
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true,
+                        At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random.Next() & 0xFFF),
+                    });
+                }
+                clock++;
+            },
+        });
+        for (int i = 0; i < 100; i++)
+        {
+            int Within(int r) => r > 0 ? _random.Next() % (2 * r + 1) - r : 0;
+            int age = -(_random.Next() % 15) - 1;
+            var at = ((double)user.X + Within(radius), (double)-(height > 0 ? _random.Next() % height : 0), (double)user.Z + Within(radius));
+            _tasks.Add(new Sprite
+            {
+                Point = () => to, Data = data, Frames = rise, Left = rise.Count > 0 ? rise[0].Duration : 1, Hidden = true, At = at,
+                Tint = (0x20, 0x20, 0x80), Dice = _random,
+                Path = s =>
+                {
+                    if (age++ < 0) return true;
+                    s.Hidden = false;
+                    s.At = (s.At.X, s.At.Y - (age >> 2), s.At.Z);
+                    if (s.Frame == s.Frames.Count - 1 && s.Left <= 1)
+                    {
+                        if (clock >= 44) return false;
+                        if (age >= 20) { age = 0; s.Frame = 0; s.At = (s.At.X, -(height > 1 ? _random.Next() % (height / 2) : 0), s.At.Z); }
+                    }
+                    return true;
+                },
+            });
+        }
+    }
+
+    private void DrawRibbon(Ribbon ribbon)
+    {
+        int Px(double v) => (int)(v * 256);
+        if (_project(Px(ribbon.From.X), Px(ribbon.From.Y), Px(ribbon.From.Z)) is not { } a || _project(Px(ribbon.To.X), Px(ribbon.To.Y), Px(ribbon.To.Z)) is not { } b) return;
+        var along = b - a;
+        if (along.LengthSquared() < 1) return;
+        var across = new Vector2(-along.Y, along.X).Normalized();
+        float wa = ribbon.Width * _scale(Px(ribbon.From.X), Px(ribbon.From.Y), Px(ribbon.From.Z)) / 2, wb = ribbon.Width * _scale(Px(ribbon.To.X), Px(ribbon.To.Y), Px(ribbon.To.Z)) / 2;
+        float fade = 1f - ribbon.Age / (float)ribbon.Life;
+        var c = new Color(fade, fade, fade);
+        DrawPolygon([a - across * wa, a + across * wa, b + across * wb, b - across * wb], [c, c, c, c],
+            [new(0, 0), new(0, 32 / 256f), new(32 / 256f, 32 / 256f), new(32 / 256f, 0)], PageOf(ribbon.Data, ribbon.Clut));
+    }
+
     /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
     private (int X, int Y, int Z) RandomOffset(int reach, int least = 0)
     {
@@ -644,6 +794,7 @@ public partial class BattleEffects : Node2D
             if (task is Sprite sprite) { DrawSprite(sprite); continue; }
             if (task is Disc disc) { DrawDisc(disc); continue; }
             if (task is Whirlwind whirl) { DrawWhirl(whirl); continue; }
+            if (task is Ribbon ribbon) { DrawRibbon(ribbon); continue; }
             if (task is Spawner or Fireball or Model) continue;
             var (x, y, z) = task.Point();
             if (_project(x << 8, y << 8, z << 8) is not { } centre) continue;
