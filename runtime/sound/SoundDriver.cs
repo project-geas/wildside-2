@@ -29,8 +29,10 @@ namespace Wol.Games.Wild2.Runtime;
 /// to SPU memory and returns the bank's number; 0x800E9674 frees it; 0x800EA0E8 (bank, volume) sets a bank's volume.</item>
 /// <item>0x800E9758 (bank, sequence) checks the sequence's <c>SSsq</c> and opens one of 24 sequence records, returning its
 /// handle; 0x800EA58C starts it, 0x800EA63C (handle, 1) stops it at once and 0x800E996C closes it; 0x800E9EC8 (handle,
-/// volume) sets its volume, 0x800EAA20 (handle, volume, frames) moves it; 0x800EAB84 (handle) answers its state, bit 0
-/// set while it plays.</item>
+/// volume) sets its volume, 0x800EAA20 (handle, frames, volume) moves it; 0x800EAB84 (handle) answers its state, bit 0
+/// set while it plays. A record keeps the fade of a stopped sequence (the note-off check, 0x800E84CC, ramps the volume
+/// and stops the sequence when it ends), and neither the stop nor the close nor the open clears it, so
+/// <see cref="StopSequence"/> ends it.</item>
 /// <item>0x800EACF0 (bank, 0, effect, 0x1000, 0x1000, 0x1000; the last two on the stack) plays a sound effect of a bank
 /// and returns its handle; 0x800EADD4 (handle) stops it.</item>
 /// <item>0x800E31B8 is the tick: the game's VSync callback (0x8002A2AC, installed by 0x8002A3D4 through VSyncCallback
@@ -224,7 +226,15 @@ public sealed partial class SoundDriver : Node
         return handle;
     }
 
-    /// <summary>Stops a sequence at once and closes it (0x800EA63C with 1, then 0x800E996C), as the game's 0x8003481C does.</summary>
+    /// <summary>
+    /// Stops a sequence at once and closes it (0x800EA63C with 1, then 0x800E996C), as the game's 0x8003481C does, and
+    /// ends the volume fade the record may still carry: the driver keeps the fade in the record (the pending flag +0x8E,
+    /// the target volume +0x9E, the steps left +0xAE, the steps +0xBE, the old volume +0xCE, the pending stop +0x3A and
+    /// the note-on flag +0x3C) and neither the stop nor the close clears it, so a record that is opened again would
+    /// carry the old fade into the new sequence and fade it out (the Withered Ruins' theme died two seconds after the
+    /// truck scene's fade-out, 0x1D 0x010000, had been cut short by the room change). The fade ends with the music it
+    /// fades, so the record is cleared here.
+    /// </summary>
     public void StopSequence(int handle)
     {
         if (!Running || handle < 0) return;
@@ -232,13 +242,25 @@ public sealed partial class SoundDriver : Node
         {
             Call(StopSequenceRoutine, handle, 1);
             Call(CloseSequenceRoutine, handle);
+            EndFade(handle);
         });
     }
 
-    /// <summary>Moves a sequence's volume (0 to 255; 0x80 is its full volume) over the frames given (0x800EAA20).</summary>
-    public void MoveVolume(int handle, int volume, int frames)
+    /// <summary>Clears the volume fade a record carries (see <see cref="StopSequence"/>).</summary>
+    private void EndFade(int handle)
     {
-        if (Running && handle >= 0) Run(() => Call(MoveSequenceVolume, handle, volume, frames));
+        long record = Sequences + handle * SequenceRecord;
+        foreach (int at in new[] { 0x3A, 0x3C, 0x8E, 0x9E, 0xAE, 0xBE, 0xCE })
+            _sandbox!.Call(WriteMemoryMethod, record + at, new byte[] { 0 });
+    }
+
+    /// <summary>
+    /// Moves a sequence's volume to <paramref name="target"/> (0 to 127) over <paramref name="steps"/> frames
+    /// (0x800EAA20). A target of 0 also marks the sequence to stop when the fade ends (+0x3A).
+    /// </summary>
+    public void MoveVolume(int handle, int steps, int target)
+    {
+        if (Running && handle >= 0) Run(() => Call(MoveSequenceVolume, handle, steps, target));
     }
 
     /// <summary>Whether a sequence plays (bit 0 of 0x800EAB84's answer).</summary>
