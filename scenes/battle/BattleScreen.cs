@@ -343,6 +343,10 @@ public partial class BattleScreen : Control
                 Effects.Heal(_content.EffectData(10), ((int)_at[t].X, (int)_at[t].Z), unit.Height * scale / 4096, unit.Radius * scale / 4096);
                 break;
             }
+            case var effect:
+                // Effects not built yet show nothing; named here for the work still to do.
+                GD.Print($"BATTLE_EFFECT_MISSING: {effect} (action {action}, {actor.Name})");
+                break;
         }
     }
 
@@ -683,6 +687,7 @@ public partial class BattleScreen : Control
                     if (result is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && happened.Damage > 0
                         && Mark(happened.Target!) is { } over) Overlay.AddNumber(happened.Damage, over);
                     PlayMotion(happened.Actor, ActMotion, 1);
+                    if (happened.Target != null && result != BattleAbilityResult.Joined) Effect(happened.Actor, happened.Target, _content.BattleActions.SkillAction(happened.Ability));
                     Pose();
                     break;
                 }
