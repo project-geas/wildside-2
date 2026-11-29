@@ -252,6 +252,15 @@ public partial class BattleScreen : Control
         Resize();
         bool stepped = false;
         for (_time += delta; _time >= 1 / KeyRate; _time -= 1 / KeyRate) { _key++; stepped = true; }
+        if (stepped)
+        {
+            for (int s = _spins.Count - 1; s >= 0; s--)
+            {
+                var (u, step, left) = _spins[s];
+                if (u < _facingGoal.Count) _facingGoal[u] = (_facingGoal[u] + step) & 0xFFF;
+                if (left <= 1) _spins.RemoveAt(s); else _spins[s] = (u, step, left - 1);
+            }
+        }
         if (stepped) { Run(); Turn(); Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
@@ -286,6 +295,10 @@ public partial class BattleScreen : Control
     }
 
     /// <summary>What the camera knows of a fighter (its unit, place, facing and model point 6, scaled by the unit's scale).</summary>
+    /// <summary>The last effect number an action started, and how many have started (for checks and captures).</summary>
+    public int LastEffect { get; private set; } = -1;
+    public int EffectsStarted { get; private set; }
+
     /// <summary>The battle's effects (<see cref="BattleEffects"/>).</summary>
     public BattleEffects Effects { get; } = new() { Name = "Effects" };
 
@@ -320,9 +333,14 @@ public partial class BattleScreen : Control
     {
         int t = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
         if (t < 0) return;
-        switch (_content.BattleActions[action].Effect)
+        int effect = _content.BattleActions[action].Effect;
+        LastEffect = effect;
+        EffectsStarted++;
+        switch (effect)
         {
-            case 0: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0)); break;
+            case 0: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Strike); break;
+            case 3300: Effects.Bite(_content.EffectData(33), PointOf(t, 1)); break;
+            case 3900: Effects.Bite(_content.EffectData(39), PointOf(t, 1), 2, 0x3D - 0x32); break;
             case 400:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
@@ -341,6 +359,36 @@ public partial class BattleScreen : Control
                 Effects.Bazooka(_content.EffectData(2), ((int)(mx + Math.Sin(face) * 30), my - 40, (int)(mz + Math.Cos(face) * 30)), PointOf(t, 1));
                 break;
             }
+            case 3000:
+            {
+                var unit = _units[t].Unit;
+                int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+                Effects.Whirl(_content.EffectData(30), ((int)_at[t].X, -unit.Height * scale / 4096 / 2, (int)_at[t].Z));
+                break;
+            }
+            case 4800:
+            {
+                var unit = _units[t].Unit;
+                int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+                int frames = Effects.Column(_content.EffectData(48), ((int)_at[t].X, (int)_at[t].Z), unit.Radius * scale / 4096, unit.Height * scale / 4096);
+                _spins.Add((t, 0x66, frames));
+                break;
+            }
+            case 4100 or 4600:
+            {
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a < 0) break;
+                // The fighters' points at their homes (the setups put their +0x80 and +0x88 in): Gremalkin's spores go
+                // from its point 6 to the target's point 1, Stirge's drain from the target's point 1 to its own.
+                var user = _units[a].Unit;
+                var unit = _units[t].Unit;
+                (int, int, int) Home(int i, int n) { var p = PointOf(i, n); return ((int)_at[i].X, p.Y, (int)_at[i].Z); }
+                if (effect == 4100)
+                    Effects.Stream(_content.EffectData(41), 0, 1, Home(a, 6), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Spores);
+                else
+                    Effects.Stream(_content.EffectData(46), 0, 0, Home(t, 1), Home(a, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Drain);
+                break;
+            }
             case 100:
                 Effects.Shot(_content.EffectData(1), PointOf(t, 1));
                 if (MotionView) _shots.Fire(() => Subject(actor), () => [Subject(target)], _cameraRandom);
@@ -352,7 +400,7 @@ public partial class BattleScreen : Control
                 Effects.Heal(_content.EffectData(10), ((int)_at[t].X, (int)_at[t].Z), unit.Height * scale / 4096, unit.Radius * scale / 4096);
                 break;
             }
-            case var effect:
+            default:
                 // Effects not built yet show nothing; named here for the work still to do.
                 GD.Print($"BATTLE_EFFECT_MISSING: {effect} (action {action}, {actor.Name})");
                 break;
@@ -913,6 +961,9 @@ public partial class BattleScreen : Control
     private readonly List<(double X, double Z)?> _runTo = new();
     private readonly List<bool> _runHome = new();
     private readonly List<int> _hold = new();
+    /// <summary>Units an effect is turning: by a step a frame (to their facing's goal) for some frames.</summary>
+    private readonly List<(int Unit, int Step, int Frames)> _spins = new();
+
     /// <summary>What a run does when it reaches its target (<see cref="Land"/>).</summary>
     private readonly List<Action?> _onStrike = new();
     public const int StrikeHold = 8;
