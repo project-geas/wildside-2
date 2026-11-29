@@ -366,6 +366,7 @@ public partial class FieldScene : Control
         {
             Battle.ScreenOffset = offset;
             Battle.FixedCommand = world.Settings[FieldWorld.BattleCommandSetting] != 0;
+            Battle.MotionView = world.Settings[FieldWorld.MotionViewSetting] != 0;
         }
     }
 

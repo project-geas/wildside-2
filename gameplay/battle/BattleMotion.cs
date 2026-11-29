@@ -133,6 +133,31 @@ public sealed class BattleMotion
         }
     }
 
+    /// <summary>
+    /// Where model object <paramref name="node"/> (the setup's node of that number in order) stands at key
+    /// <paramref name="key"/> for a unit placed as <see cref="Pose"/> places it: its transform's translation, the way the
+    /// camera's model points are found (0x800A2358 takes the object's world matrix). Null when there is no such node.
+    /// </summary>
+    public (double X, double Y, double Z)? PointOf(int node, int x, int y, int z, int yaw, double scale = 1, int key = 0)
+    {
+        var posed = NodesAt(key);
+        if ((uint)node >= (uint)posed.Count) return null;
+        var byId = new Dictionary<int, BattleNode>();
+        foreach (var n in posed) byId[n.Id] = n;
+        double[] t = [0, 0, 0];
+        var current = posed[node];
+        for (int depth = 0; depth < 64; depth++)
+        {
+            var m = Multiply(Multiply(Rotate(0, current.Rotation.X), Rotate(1, current.Rotation.Y)), Rotate(2, current.Rotation.Z));
+            m = Multiply(m, Scale(current.Scale.X / 4096.0, current.Scale.Y / 4096.0, current.Scale.Z / 4096.0));
+            t = Add(Apply(m, t), [current.Translation.X, current.Translation.Y, current.Translation.Z]);
+            if (current.Parent == 0 || current.Parent == current.Id || !byId.TryGetValue(current.Parent, out var parent)) break;
+            current = parent;
+        }
+        var p = Apply(Rotate(1, yaw), t);
+        return (p[0] * scale + x, p[1] * scale + y, p[2] * scale + z);
+    }
+
     private static double[] Rotate(int axis, int angle)
     {
         double a = angle * Math.Tau / 4096, c = Math.Cos(a), s = Math.Sin(a);

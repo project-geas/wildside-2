@@ -79,6 +79,14 @@ public sealed class BattleUnit
     /// its body (0x800A0E00). Kalivos's are its Right Claw and Left Claw.
     /// </summary>
     public IReadOnlyList<BattleUnit> Parts { get; private init; } = [];
+    /// <summary>The camera's measures of the unit: +0x02 its scale (4096ths), +0x60 its radius, +0x76 its height (each
+    /// taken × the scale, 0x8009E0F8), +0x78 eight model points (object numbers, 255 none; point 6 is what the close-up
+    /// camera looks at, 0x800A2358) and +0xB6 an enemy's action camera row (0x800B388C).</summary>
+    public int Scale { get; private init; } = 4096;
+    public int Radius { get; private init; }
+    public int Height { get; private init; }
+    public IReadOnlyList<byte> Points { get; private init; } = [];
+    public int CameraRow { get; private init; }
     public const int FirstLinkedPart = 35, LinkedParts = 2;
 
     private BattleUnit(int index, List<(int, int, int, int, byte[])> uploads, List<BattleUnitPiece> pieces) { Index = index; Uploads = uploads; Pieces = pieces; }
@@ -101,7 +109,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow };
     }
 
     /// <summary>
@@ -117,7 +125,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -179,6 +187,8 @@ public sealed class BattleUnit
             Rules = record.Slice(0xC4, AbilitySlots * RuleSize).ToArray(),
             Kind = record[0x09],
             Parts = parts,
+            Scale = BitConverter.ToUInt16(record[0x02..]), Radius = BitConverter.ToUInt16(record[0x60..]),
+            Height = BitConverter.ToUInt16(record[0x76..]), Points = record.Slice(0x78, 8).ToArray(), CameraRow = record[0xB6],
         };
     }
 

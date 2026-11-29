@@ -13,7 +13,11 @@ namespace Wol.Games.Wild2.Battle;
 /// <paramref name="HitClass"/>: record +0x08, the hit routine's class bits (0x800AA4F0; 0x40 an instant death, which
 /// Down Guard resists).
 public readonly record struct BattleAction(int Id, int Formula, int Power, int Elements = 0, int TargetClass = 1, int Inflicts = 0, int Cures = 0, int StatusChance = 0,
-    int HitClass = 0);
+    int HitClass = 0, int Effect = 0xFFFF)
+{
+    /// <summary>The action's effect group (+0x0E, its effect number / 100; −1 for none, 0xFFFF or 0xFFFE; 0x800B02C4).</summary>
+    public int EffectGroup => Effect is 0xFFFF or 0xFFFE ? -1 : Effect / 100;
+}
 
 /// <summary>
 /// The battle actions in the installed WILDARM2.EXE: records of <see cref="RecordSize"/> bytes at
@@ -75,7 +79,7 @@ public sealed class BattleActions
             if (id < 0) throw new ArgumentOutOfRangeException(nameof(id), $"There is no battle action {id}.");
             var record = GameExecutable.At(_executable, TableAddress + (uint)(id * RecordSize), RecordSize);
             return new BattleAction(id, record[0x0B], record[0x0C], record[0x0D], record[0x12] & 0xF,
-                BitConverter.ToInt32(record[0x00..]), BitConverter.ToInt32(record[0x04..]), record[0x13], record[0x08]);
+                BitConverter.ToInt32(record[0x00..]), BitConverter.ToInt32(record[0x04..]), record[0x13], record[0x08], BitConverter.ToUInt16(record[0x0E..]));
         }
     }
 }
