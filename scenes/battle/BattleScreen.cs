@@ -262,6 +262,14 @@ public partial class BattleScreen : Control
                 if (left <= 1) _spins.RemoveAt(s); else _spins[s] = (u, step, left - 1);
             }
         }
+        if (stepped)
+            for (int c = _casts.Count - 1; c >= 0; c--)
+            {
+                var (u, key, start) = _casts[c];
+                if (u < _units.Count && KeyOf(u) < key) continue;
+                _casts.RemoveAt(c);
+                start();
+            }
         if (stepped) { StepArea(); _light?.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
@@ -331,6 +339,59 @@ public partial class BattleScreen : Control
     /// <summary>Starts action <paramref name="action"/>'s effect (its record's +0x0E; <see cref="BattleEffects"/>) on
     /// <paramref name="target"/>. Effects not built yet show nothing.</summary>
     private void Effect(Combatant actor, Combatant target, int action)
+    {
+        int effect = _content.BattleActions[action].Effect;
+        int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+        if (a >= 0 && CastOf(effect / 100, actor) is { } cast)
+        {
+            // The effect's start plays its own motion (section 2 + index) on the caster (0x800B153C) and waits for the
+            // caster's key to reach the cast's signal key (+0x7E) before it goes on.
+            PlayEffectMotion(a, _content.EffectData(effect / 100), cast.Index);
+            _casts.Add((a, cast.Key, () => StartEffect(actor, target, action)));
+            return;
+        }
+        if (a >= 0 && effect / 100 == 10 && actor.Side == BattleSide.Party) PlayMotion(actor, HealPart, 1);
+        StartEffect(actor, target, action);
+    }
+
+    /// <summary>Effect starts waiting for their caster's signal key (see <see cref="CastOf"/>).</summary>
+    private readonly List<(int Unit, int Key, Action Start)> _casts = new();
+
+    /// <summary>Heal's act motion for a party member not in its table (0x801CC690: 0x800B12D4 with 13).</summary>
+    public const int HealPart = 13;
+
+    /// <summary>
+    /// A spell's cast (read as the user's allowed last resort): the effect's start routine looks the caster's unit (+0x70)
+    /// up in its own table, unless battle flag 14 is set, and on a match plays the effect's motion section 2 + the entry's
+    /// index (0x800B153C) and sets the caster's signal key (+0x7E) to the entry's; otherwise the act motion stands (a party
+    /// member's, or 0x8009E124's for an enemy). Tables: Flame (group 4, 0x801CB9DC/9EC/9FC) units 2, 77, 413 index 0, units
+    /// 3, 86, 415 index 2, unit 281 index 1; Vortex (5, 0x801CC274/27C) unit 2 index 0, 281 index 1; Freeze (8,
+    /// 0x801CC2B8/2C4/2D0) units 2, 77, 413 index 0, 281 index 1; Heal (10, 0x801CC7D8) units 2, 77, 413 index 0, 414
+    /// index 1; every key 20.
+    /// </summary>
+    private static (int Index, int Key)? CastOf(int group, Combatant caster)
+    {
+        int unit = caster.Unit;
+        (int Unit, int Index)[] table = group switch
+        {
+            4 => [(2, 0), (77, 0), (413, 0), (3, 2), (86, 2), (415, 2), (281, 1)],
+            5 => [(2, 0), (281, 1)],
+            8 => [(2, 0), (77, 0), (413, 0), (281, 1)],
+            10 => [(2, 0), (77, 0), (413, 0), (414, 1)],
+            _ => [],
+        };
+        foreach (var (u, index) in table) if (u == unit) return (index, 20);
+        return null;
+    }
+
+    private void PlayEffectMotion(int i, BattleEffectData data, int index)
+    {
+        var section = data.Section(2 + index);
+        if (section.Length <= BattleMotion.HeaderSize) return;
+        _playing[i] = new UnitMotion(BattleMotion.Decode(section), _key, 1, -1);
+    }
+
+    private void StartEffect(Combatant actor, Combatant target, int action)
     {
         int t = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
         if (t < 0) return;
@@ -1032,7 +1093,7 @@ public partial class BattleScreen : Control
         Window.Scale = new Vector2(scale, scale);
         Overlay.Scale = new Vector2(scale, scale);
         Effects.Scale = Overlay.Scale;
-        Effects.Position = Overlay.Position;
+        Effects.Position = Overlay.Position + _areaShift * Overlay.Scale;
         if (Continue != null) Continue.Scale = new Vector2(scale, scale);
     }
 
@@ -1096,7 +1157,10 @@ public partial class BattleScreen : Control
     /// <summary>
     /// The drawn area (0x800CF6A4(frames, from, to), stepped each frame by 0x800CF54C): the screen rectangle (x, y, width,
     /// height, on the original 320 by 224 screen) the 3D picture is drawn into, eased from one to the other over the
-    /// frames; outside it the picture already on the screen stays (flags 0x300000 at 0x800F5F1C, inferred as keeping it).
+    /// frames. 0x800CF6A4 sets flags 0x300000 at 0x800F5F1C: 0x200000 makes the area the drawing's and centres the
+    /// projection on it (0x8002E0E4: the geometry offset at x + w ÷ 2, y + h ÷ 2), and 0x100000 has the display step
+    /// (0x80033000) copy the area's picture to the other display buffer once (0x800D8208), so outside the area the last
+    /// picture stays on both buffers.
     /// Here the live picture is shown inside the area and a held copy outside, the held copy taking the old area's part
     /// of the picture whenever the area is set anew.
     /// </summary>
@@ -1120,6 +1184,7 @@ public partial class BattleScreen : Control
     }
 
     private (int X, int Y, int W, int H)? _area;
+    private Vector2 _areaShift;
     private (int X, int Y, int W, int H) _areaFrom, _areaTo;
     private int _areaFrames, _areaFrame;
     private Image? _held;
@@ -1128,9 +1193,10 @@ public partial class BattleScreen : Control
     private const string AreaShader = @"shader_type canvas_item;
 uniform sampler2D held;
 uniform vec4 area;
+uniform vec2 shift;
 void fragment() {
     bool inside = UV.x >= area.x && UV.y >= area.y && UV.x < area.z && UV.y < area.w;
-    COLOR = inside ? texture(TEXTURE, UV) : texture(held, UV);
+    COLOR = inside ? texture(TEXTURE, UV - shift) : texture(held, UV);
 }";
 
     /// <summary>The area's place in the picture's UV: the original screen is the picture's centred 4:3 part.</summary>
@@ -1162,10 +1228,19 @@ void fragment() {
         {
             _area = null; _held = null; _shown.Material = null;
             Effects.Clip(null);
+            _areaShift = Vector2.Zero;
+            Resize();
             return;
         }
         Effects.Clip(a);
         _areaShader.SetShaderParameter("area", AreaUv(a));
+        // The area's centre becomes the projection's (0x8002E0E4: the geometry offset at x + w ÷ 2, y + h ÷ 2 instead of
+        // (160, 112)): the picture and the effects move by the difference.
+        _areaShift = new Vector2(a.Item1 + a.Item3 / 2 - 160, a.Item2 + a.Item4 / 2 - 112);
+        float aspect = _shown.Size.Y > 0 ? _shown.Size.X / _shown.Size.Y : 4f / 3f;
+        var uvPer = new Vector2(4f / 3f / aspect / 320f, 1f / 224f);
+        _areaShader.SetShaderParameter("shift", _areaShift * uvPer);
+        Resize();
     }
 
     /// <summary>
@@ -1454,7 +1529,8 @@ void fragment() {
     /// Each unit's place now (the model's +0x44, +0x4C), its home (the fighter's +0x80, +0x88) and a run under way: an
     /// attack's step 3 (0x800B77F0) sends an actor standing at home toward its target (0x800B72AC), unit record +0x73 a
     /// frame toward the target's place, facing the way it runs, until within that step plus its reach (unit record +0x62,
-    /// scaled; 0x800B1358); it then strikes and runs home the same way. The hold before the run home (8 frames) is inferred.
+    /// scaled; 0x800B1358); it then strikes and, once the strike's effect has ended, three frames have passed and the camera
+    /// has arrived (the attack's steps 20, 26 and 22: see <see cref="Run"/>), runs home the same way (step 6).
     /// </summary>
     private readonly List<(double X, double Z)> _at = new();
     private readonly List<(double X, double Z)?> _runTo = new();
@@ -1465,7 +1541,7 @@ void fragment() {
 
     /// <summary>What a run does when it reaches its target (<see cref="Land"/>).</summary>
     private readonly List<Action?> _onStrike = new();
-    public const int StrikeHold = 8;
+    private const int AwaitEffect = -1, AwaitCamera = -2, EffectEndFrames = 3;
     public const int TurnStep = 0x80;
 
     private static int Toward(int x, int z, int tx, int tz) => (int)Math.Round(Math.Atan2(tx - x, tz - z) * 4096 / Math.Tau) & 0xFFF;
@@ -1513,7 +1589,16 @@ void fragment() {
         for (int i = 0; i < _units.Count; i++)
         {
             if (_runTo[i] is not { } goal) continue;
-            if (_hold[i] > 0) { if (--_hold[i] == 0) { _runTo[i] = (_units[i].X, _units[i].Z); _runHome[i] = true; } continue; }
+            if (_hold[i] != 0)
+            {
+                // After the strike: step 20 waits for its effect to end (0x800B8038: the actor's +0x7D4 bit 0x200), counts
+                // 3 frames (0x800B7F78), step 26 waits for the camera to arrive (0x800B2FA8: flag 0x23), step 22 sets the
+                // closing camera and step 6 runs home.
+                if (_hold[i] == AwaitEffect) { if (Effects.Running == 0) _hold[i] = EffectEndFrames; }
+                else if (_hold[i] == AwaitCamera) { if (_shots.Arrived) { _hold[i] = 0; _runTo[i] = (_units[i].X, _units[i].Z); _runHome[i] = true; } }
+                else if (--_hold[i] == 0) _hold[i] = AwaitCamera;
+                continue;
+            }
             var unit = _units[i].Unit;
             int scale = unit.Scale == 0 ? 4096 : unit.Scale;
             double speed = Math.Max(1, unit.Speed), stop = _runHome[i] ? speed : speed + unit.Reach * scale / 4096.0;
@@ -1523,7 +1608,7 @@ void fragment() {
                 if (_runHome[i]) { _at[i] = goal; _runTo[i] = null; _runHome[i] = false; }
                 else
                 {
-                    _hold[i] = StrikeHold;
+                    _hold[i] = AwaitEffect;
                     var strike = _onStrike[i];
                     _onStrike[i] = null;
                     strike?.Invoke();
