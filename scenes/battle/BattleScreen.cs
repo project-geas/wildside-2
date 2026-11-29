@@ -299,7 +299,7 @@ public partial class BattleScreen : Control
         int row = actor.Side == BattleSide.Party
             ? (action >= 0 ? _shots.RowOf(_content.BattleActions[action].EffectGroup) : 0)
             : actor.Source?.CameraRow ?? 0;
-        _shots.Action(_shots.Choice(row, _cameraRandom), Subject(actor), Subject(target));
+        _shots.Action(_shots.Choice(row, _cameraRandom), () => Subject(actor), () => [Subject(target)], _cameraRandom);
     }
 
     public override void _UnhandledInput(InputEvent input)

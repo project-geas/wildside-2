@@ -27,26 +27,43 @@ public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, i
 /// 1.5 times their distance away but at least twice the larger radius, and that distance's quarter high.</para>
 /// <para>Inferred here: a unit's model object n is the motion setup's n-th node; routine 2's side is taken from which of
 /// the two stands nearer the camera's side of the stage (the game compares battle unit +0x90); its focus height is the
-/// mean of their half heights. Routines 22–27 (choices 9–14, the effect groups' special shots) are not built: those
-/// choices keep the camera where it is. The clamp to the stage (0x800C1DB0) is not built either.</para>
+/// mean of their half heights. Routine 22 (the sweep, choice 13) is built and runs each frame. Routines 23–27 (choices
+/// 9–12 and 14) follow the actor's run to its target (routine 23 times itself by the distance over unit record +0x73),
+/// which the battle does not animate yet: those choices keep the camera where it is. The clamp to the stage (0x800C1DB0) is not built either.</para>
 /// </remarks>
 public sealed class BattleCamera
 {
     public const uint RowTable = 0x800EC974, ChoiceTable = 0x800ECA48, RoutineTable = 0x800ECCA4;
 
     private readonly byte[] _rows, _choices, _routines;
+    private readonly short[] _shots;
+    /// <summary>The special shots' variant tables (0x800ED2AC, 40 halfwords: routine 22's yaw offsets, heights, sweeps and
+    /// orbit heights, then the others').</summary>
+    public const uint ShotTables = 0x800ED2AC;
+
+    // The running routine (the record's +0x01) and its phase (+0x00), as the game's frame loop calls it each frame
+    // (0x800C57EC) with the action's actor and targets.
+    private int _routine, _phase, _variant, _frames, _angle, _baseAngle;
+    private double _reach;
+    private Func<CameraSubject> _actor = () => default;
+    private Func<System.Collections.Generic.IReadOnlyList<CameraSubject>> _targets = () => [];
+    private Func<int> _random = () => 0;
     private (double X, double Y, double Z) _eye, _focus, _eyeTarget, _focusTarget;
     private int _eyeRate = 100, _focusRate = 100;
 
     public (double X, double Y, double Z) Eye => _eye;
     public (double X, double Y, double Z) Focus => _focus;
 
-    private BattleCamera(byte[] rows, byte[] choices, byte[] routines) { _rows = rows; _choices = choices; _routines = routines; }
+    private BattleCamera(byte[] rows, byte[] choices, byte[] routines, short[] shots) { _rows = rows; _choices = choices; _routines = routines; _shots = shots; }
 
-    public static BattleCamera Read(ReadOnlySpan<byte> executable) => new(
-        GameExecutable.At(executable, RowTable, 256).ToArray(),
-        GameExecutable.At(executable, ChoiceTable, 32 * 10).ToArray(),
-        GameExecutable.At(executable, RoutineTable, 16).ToArray());
+    public static BattleCamera Read(ReadOnlySpan<byte> executable)
+    {
+        var raw = GameExecutable.At(executable, ShotTables, 80);
+        var shots = new short[40];
+        for (int i = 0; i < shots.Length; i++) shots[i] = BitConverter.ToInt16(raw[(2 * i)..]);
+        return new(GameExecutable.At(executable, RowTable, 256).ToArray(), GameExecutable.At(executable, ChoiceTable, 32 * 10).ToArray(),
+            GameExecutable.At(executable, RoutineTable, 16).ToArray(), shots);
+    }
 
     /// <summary>Sets where the camera heads and how fast (motion 3's percentages); 100 and 100 put it there next frame.</summary>
     public void Head((double X, double Y, double Z) eye, (double X, double Y, double Z) focus, int eyeRate, int focusRate)
@@ -57,9 +74,10 @@ public sealed class BattleCamera
     /// <summary>Puts the camera where it heads at once.</summary>
     public void Snap() { _eye = _eyeTarget; _focus = _focusTarget; }
 
-    /// <summary>One frame of motion 3.</summary>
+    /// <summary>One frame: the running routine (a special shot) then motion 3.</summary>
     public void Frame()
     {
+        if (_routine == 22) Sweep();
         static (double, double, double) Toward((double X, double Y, double Z) now, (double X, double Y, double Z) to, int rate) =>
             (now.X + (to.X - now.X) * rate / 100, now.Y + (to.Y - now.Y) * rate / 100, now.Z + (to.Z - now.Z) * rate / 100);
         _eye = Toward(_eye, _eyeTarget, _eyeRate);
@@ -86,8 +104,16 @@ public sealed class BattleCamera
     /// An action's camera (MotionView on): the choice's routine with the step's rates; false when the routine is not built
     /// (the camera keeps where it is).
     /// </summary>
-    public bool Action(int choice, CameraSubject actor, CameraSubject target)
+    public bool Action(int choice, CameraSubject actor, CameraSubject target) =>
+        Action(choice, () => actor, () => [target], () => 0);
+
+    /// <summary>An action's camera with live subjects (a special shot follows them each frame).</summary>
+    public bool Action(int choice, Func<CameraSubject> actorNow, Func<System.Collections.Generic.IReadOnlyList<CameraSubject>> targetsNow, Func<int> random)
     {
+        var actor = actorNow();
+        var targets = targetsNow();
+        var target = targets.Count > 0 ? targets[0] : actor;
+        _routine = 0;
         int eyeRate = 15, focusRate = 30;
         var subject = actor;
         switch (choice)
@@ -100,9 +126,75 @@ public sealed class BattleCamera
         {
             case 2: TwoShot(actor, target, eyeRate, focusRate); return true;
             case 4: CloseUp(subject, eyeRate, focusRate); return true;
+            case 22:
+                (_routine, _phase, _actor, _targets, _random) = (22, 1, actorNow, targetsNow, random);
+                Sweep();
+                return true;
             default: return false;
         }
     }
+
+    /// <summary>
+    /// Routine 22 (0x800C3A64): a close turn about the actor, then a sweep over the whole action. Phase 1 draws one of three
+    /// variants, snaps (motion 0) and for 20 frames (phase 2) keeps the eye about the actor's point 6, 3 × its radius (at
+    /// least 150) away at its facing − 2048 + the variant's 0, 512 or −512 and the variant's 0, 100 or −100 above the
+    /// point. Then (phase 3) it draws one of four, eases at 10 % and 10 %, looks at the middle of the actor and its targets'
+    /// centre from twice the larger of the targets' reach (their distance and radius, at least 200) and the actor's
+    /// distance, from beyond the targets with the variant's 992, −992, 480 or −480 added; each frame after (phase 4) the
+    /// angle moves back by a 96th of that, kept within a quarter turn of where it started, the eye the variant's −100 …
+    /// −250 high. The focus is kept within 1000 of the stage's centre (0x800C1DB0).
+    /// </summary>
+    private void Sweep()
+    {
+        var actor = _actor();
+        switch (_phase)
+        {
+            case 1:
+                _variant = _random() % 3;
+                _reach = Math.Max(actor.Radius * 3, 150);
+                _frames = 20;
+                _angle = _shots[_variant] + actor.Yaw - 0x800;
+                _focusTarget = (actor.Point.X, actor.Point.Y, actor.Point.Z);
+                (_eyeRate, _focusRate) = (100, 100);
+                _phase = 2;
+                goto case 2;
+            case 2:
+                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096, _focusTarget.Y + _shots[4 + _variant], _focusTarget.Z + Cos(_angle) * _reach / 4096);
+                if (_frames-- > 0) break;
+                _variant = _random() % 4;
+                (_eyeRate, _focusRate) = (10, 10);
+                _phase = 3;
+                goto case 3;
+            case 3:
+            {
+                var targets = _targets();
+                double cx = 0, cz = 0, cy = 0;
+                foreach (var t in targets) { cx += t.X; cz += t.Z; }
+                if (targets.Count > 0) { cx /= targets.Count; cz /= targets.Count; }
+                var middle = ((cx + actor.X) / 2, (cy + 0) / 2, (cz + actor.Z) / 2);
+                double reach = 200;
+                foreach (var t in targets) reach = Math.Max(reach, Math.Sqrt(Square(middle.Item1 - t.X) + Square(middle.Item3 - t.Z)) + t.Radius);
+                reach = Math.Max(reach, Math.Sqrt(Square(actor.X - middle.Item1) + Square(actor.Z - middle.Item3)));
+                _reach = reach * 2;
+                _focusTarget = middle;
+                _baseAngle = (int)Math.Round(Math.Atan2(middle.Item1 - cx, middle.Item3 - cz) * 4096 / Math.Tau) + 0x800;
+                _angle = _baseAngle + _shots[8 + _variant];
+                _phase = 4;
+                goto case 4;
+            }
+            case 4:
+                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096, _shots[12 + _variant], _focusTarget.Z + Cos(_angle) * _reach / 4096);
+                _angle -= _shots[8 + _variant] / 96;
+                _angle = Math.Clamp(_angle, _baseAngle - 0x400, _baseAngle + 0x400);
+                break;
+        }
+        // The stage's bound (0x800C1DB0): a focus more than 1000 from the centre is drawn back to it.
+        double away = Math.Sqrt(Square(_focusTarget.X) + Square(_focusTarget.Z));
+        if (away > 1000) _focusTarget = (_focusTarget.X * 1000 / away, _focusTarget.Y, _focusTarget.Z * 1000 / away);
+        if (_eyeRate == 100) Snap();
+    }
+
+    private static double Square(double v) => v * v;
 
     private static int Sin(int angle) => (int)Math.Round(Math.Sin(angle * Math.Tau / 4096) * 4096);
     private static int Cos(int angle) => (int)Math.Round(Math.Cos(angle * Math.Tau / 4096) * 4096);

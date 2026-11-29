@@ -320,6 +320,19 @@ public partial class BattleContracts : Node
             spread.PlayRound(Random);
             Expect(lilkaRecord.Hp > 10 && ashleyRecord.Hp > 10 && lilkaRecord.Fp <= 300 - 250 + 200, $"Mystic's Heal Berry heals both ({lilkaRecord.Hp}, {ashleyRecord.Hp}, FP {lilkaRecord.Fp})");
         }
+        // MotionView's sweep (camera routine 22, choice 13): 20 frames about the actor at max(3 × radius, 150), then the sweep
+        // over actor and target from beyond the target.
+        {
+            var camera = BattleCamera.Read(content.Executable);
+            var actorSubject = new CameraSubject(0, 450, 2048, 50, 100, (0, -80, 450));
+            var targetSubject = new CameraSubject(0, -270, 0, 50, 120, (0, -90, -270));
+            Expect(camera.RoutineOf(13) == 22 && camera.Action(13, () => actorSubject, () => [targetSubject], () => 0), "choice 13 is the sweep (routine 22)");
+            camera.Frame();
+            double close = Math.Sqrt(Math.Pow(camera.Eye.X - 0, 2) + Math.Pow(camera.Eye.Z - 450, 2));
+            Expect(Math.Abs(close - 150) < 2, $"the sweep starts 150 from the actor ({close:F0})");
+            for (int frame = 0; frame < 60; frame++) camera.Frame();
+            Expect(camera.Focus.Z < 450 && camera.Focus.Z > -270, $"then it looks between actor and target (focus z {camera.Focus.Z:F0})");
+        }
         var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
         var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
         for (int round = 0; round < 2 && won.Outcome == BattleOutcome.None; round++)
