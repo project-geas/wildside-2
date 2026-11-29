@@ -111,6 +111,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         int north = World.Flags[CompassNorthlessFlag] != 0 ? 0 : header?.North ?? 0;
         Compass.Frame(shown, north, World.Camera.YawApplied, World.ScreenLocation);
     }
+    /// <summary>System's Call on screen (<see cref="CommunicatorView"/>).</summary>
+    public CommunicatorView Communicator { get; private set; } = null!;
+
     /// <summary>System's Compass (<see cref="CompassView"/>).</summary>
     public CompassView Compass { get; private set; } = null!;
     /// <summary>The composed 640 by 480 screen.</summary>
@@ -189,6 +192,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _hud.AddChild(Gem);
         Compass = new CompassView();
         _hud.AddChild(Compass);
+        Communicator = new CommunicatorView();
+        _hud.AddChild(Communicator);
         _fade = new ColorRect { Visible = false, Material = new CanvasItemMaterial() };
         _screen.AddChild(_fade);
         _capture = new TextureRect { Visible = false, TextureFilter = TextureFilterEnum.Nearest };
@@ -344,12 +349,16 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         World.CallEnded = -1;
         bool started = false;
         Guard(() => { _event = _callProgram; started = Runtime.Start(_callProgram); Runtime.Drain(); });
+        if (started) Communicator.Open();
         return started;
     }
 
     /// <summary>A call that has ended stops its program.</summary>
     private void CallFrame()
     {
+        bool calling = _event == _callProgram && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled or FlowStatus.Idle);
+        if (calling) Communicator.Frame(Messages.PrintedThisFrame, World.ScreenLocation);
+        else if (Communicator.Visible) Communicator.Close();
         if (_event != _callProgram || World.CallEnded < 0) return;
         if (Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) Runtime.Cancel(_event);
         World.CallEnded = -1;

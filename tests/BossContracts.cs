@@ -913,8 +913,15 @@ public partial class BossContracts : Node
                     for (int step = 0; step < 10 && menu.Command != Wol.Games.Wild2.Field.FieldMenuText.CallCommand; step++) menu.Move(1);
                     menu.Confirm();
                     for (int wait = 0; wait < 600 && host.Messages.Phase != Wol.Games.Wild2.Scenes.Field.MessagePhase.Open; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
-                    for (int wait = 0; wait < 40; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    int tallest = 0;
+                    for (int wait = 0; wait < 40; wait++)
+                    {
+                        host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        foreach (var (_, h) in host.Communicator.Trace) tallest = Math.Max(tallest, h);
+                    }
                     await Shot("field_call.png");
+                    GD.Print($"BOSS_MENU_TOUR: Call scope shown {host.Communicator.Visible}, level {host.Communicator.Level}, tallest bar {tallest}");
+                    if (!host.Communicator.Visible || host.Communicator.Level < CommunicatorView.LevelTop || tallest == 0) throw new InvalidOperationException("Call's scope did not show or leap with the words");
                     GD.Print($"BOSS_MENU_TOUR: Call: menu {menu.At}, message {host.Messages.Phase}, blockers {host.ControlBlockers}, call ended {host.World.CallEnded}, var0 {host.World.Variables[0]}");
                     if (host.Messages.Phase != Wol.Games.Wild2.Scenes.Field.MessagePhase.Open) throw new InvalidOperationException("Call did not open the communicator's conversation");
                     host.PadOverride = null;
