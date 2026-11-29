@@ -94,7 +94,11 @@ public sealed class BattleMotion
     /// (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>), the unit drawn <paramref name="scale"/> times
     /// its size.
     /// </summary>
-    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0)
+    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0) =>
+        Pose(unit.Pieces, x, y, z, yaw, vertices, primitives, scale, key);
+
+    /// <summary>The same for a model's pieces of its own (an effect's model, BATLOVR.BIN).</summary>
+    public void Pose(IReadOnlyList<BattleUnitPiece> pieces, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0)
     {
         var posed = NodesAt(key);
         var byId = new Dictionary<int, BattleNode>();
@@ -119,9 +123,9 @@ public sealed class BattleMotion
         foreach (var node in posed)
         {
             if (node.Piece < 0) continue;
-            if (node.Piece >= unit.Pieces.Count) throw new InvalidDataException($"A battle motion shows piece {node.Piece} of a unit with {unit.Pieces.Count}.");
+            if (node.Piece >= pieces.Count) throw new InvalidDataException($"A battle motion shows piece {node.Piece} of a model with {pieces.Count}.");
             var (m, t) = Place(node, 0);
-            var piece = unit.Pieces[node.Piece];
+            var piece = pieces[node.Piece];
             int first = vertices.Count;
             foreach (var v in piece.Vertices)
             {
