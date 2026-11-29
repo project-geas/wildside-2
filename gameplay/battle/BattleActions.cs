@@ -57,6 +57,9 @@ public sealed class BattleActions
     public int SkillSecondAction(int skill) => BitConverter.ToInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill) + 2, 2));
 
     /// <summary>Ability <paramref name="skill"/>'s name.</summary>
+    /// <summary>A skill's FP cost in tenths (the skill table's third half-word, <see cref="BattleSpells.SkillAddress"/>).</summary>
+    public int SkillCost(int skill) => BitConverter.ToUInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill) + 4, 2));
+
     public string SkillName(int skill)
     {
         var bytes = GameExecutable.From(_executable, BitConverter.ToUInt32(GameExecutable.At(_executable, SkillNameTable + 4u * (uint)skill, 4)));

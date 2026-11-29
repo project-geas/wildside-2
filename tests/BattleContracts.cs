@@ -278,6 +278,11 @@ public partial class BattleContracts : Node
             var round = forced.PlayRound(Random);
             Expect(round.Any(e => e.Kind == BattleEventKind.Ability && e.Ability == BattleState.LockOnSkill) && bradRecord.Fp < 300 - 250 + 200,
                 $"a Lock On command shows Lock On and spends 25 FP (FP {bradRecord.Fp})");
+            var twice = new BattleState([gunner], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+            var second = Arm(100);
+            gunner.Arms[0].Bullets = 9;
+            twice.Command(gunner, new BattleCommand(BattleCommandKind.Shoot, twice.Enemies[0], Arm: Arm(100), Arm2: second, Target2: twice.Enemies[1]));
+            Expect(twice.PlayRound(Random).Count(e => e.Kind == BattleEventKind.Shot && e.Actor == gunner) == 2 && second.Bullets == 8, "ARM x 2 shoots both ARMs");
         }
         // Accelerator puts Ashley first whatever her initiative; Mystic spreads Lilka's item over every member standing.
         {
@@ -335,6 +340,29 @@ public partial class BattleContracts : Node
         var known = data.Spells.Where(n => n != 0xFF).Select(n => spells[n]).ToList();
         Expect(string.Join(" ", known.Select(spell => $"{spell.Name}:{spell.FpCost / 10}")) == "Flame:12 Freeze:12 Heal:5" && known[0].OnEnemy && !known[2].OnEnemy,
             $"a new game's spells are Flame, Freeze and Heal at 12, 12 and 5 FP ({string.Join(", ", known)})");
+        // Two-pick force abilities and Extend: ARM x 2 shoots twice; Extend spreads a spell over every enemy at 75 %;
+        // DualCast's Flame with Hi-Flame may make Caloric Nova (pair 1 of 0x800EC300), else both are cast.
+        {
+            var dual = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            dual.Stats[FieldCharacter.Luck].Middle = 0; dual.Stats[FieldCharacter.Luck].Bonus = 0; dual.Refresh();  // luck 0: a 75 % chance
+            var caster = new Combatant { Side = BattleSide.Party, Record = dual, Name = "Lilka", Unit = 2, Character = 2, Spells = [spells[1], spells[17]] };
+            int combined = 0, pairs = 0, spreads = 0;
+            for (int i = 0; i < 200; i++)
+            {
+                dual.Fp = 1000; dual.Hp = dual.MaxHp;
+                var duel = new BattleState([caster], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+                duel.Command(caster, new BattleCommand(BattleCommandKind.Cast, duel.Enemies[0], Spell: spells[1], Spell2: spells[17], Target2: duel.Enemies[1]));
+                var happened = duel.PlayRound(Random).Where(e => e.Kind == BattleEventKind.Spell && e.Actor == caster).ToList();
+                if (happened.Any(e => e.Item == BattleState.FirstCombination + 1 - BattleSpells.FirstSkill)) combined++;
+                else if (happened.Select(e => e.Item).Distinct().Count() == 2) pairs++;
+                dual.Fp = 1000;
+                var wide = new BattleState([caster], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+                wide.Command(caster, new BattleCommand(BattleCommandKind.Cast, wide.Enemies[0], Spell: spells[1], Force: BattleState.ExtendSkill));
+                if (wide.PlayRound(Random).Count(e => e.Kind == BattleEventKind.Spell && e.Actor == caster) == 2) spreads++;
+            }
+            Expect(combined > 0 && pairs > 0 && combined + pairs == 200, $"DualCast: Flame and Hi-Flame make Caloric Nova at times ({combined}) and are cast apart otherwise ({pairs}; luck {dual.Stats[FieldCharacter.Luck].Current})");
+            Expect(spreads == 200, $"Extend's Flame reaches both enemies ({spreads} of 200)");
+        }
         // Personal skills in battle: Cut FP Use takes a level's FP off a spell; near death is a tenth of the max HP; the
         // personal skill table gives Up HP its 10 %.
         var skilled = new Combatant { Side = BattleSide.Party, Record = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random),
