@@ -300,15 +300,23 @@ public partial class BattleScreen : Control
         return at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
     }
 
-    /// <summary>What an action does when it lands (effect 0's hit, the target's flinch): when the actor's run reaches
-    /// the target, or at once when there is no run.</summary>
+    /// <summary>What an action does when it lands (its effect, <see cref="BattleEffects"/>; the target's flinch): when the
+    /// actor's run reaches the target, or at once when there is no run. Effects not built yet show nothing.</summary>
     private void Land(Combatant actor, Combatant target, int action)
     {
         void Strike()
         {
             Act(actor, target);
             int t = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
-            if (t >= 0 && _content.BattleActions[action].Effect == 0) Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0));
+            if (t < 0) return;
+            switch (_content.BattleActions[action].Effect)
+            {
+                case 0: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0)); break;
+                case 100:
+                    Effects.Shot(_content.EffectData(1), PointOf(t, 1));
+                    if (MotionView) _shots.Fire(() => Subject(actor), () => [Subject(target)], _cameraRandom);
+                    break;
+            }
         }
         int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
         if (i >= 0 && _runTo[i] != null && !_runHome[i]) _onStrike[i] = Strike;
@@ -684,7 +692,7 @@ public partial class BattleScreen : Control
                     ActionCamera(happened.Actor, happened.Target, _content.Arms.Action(happened.Item));
                     Overlay.ShowMessage([new BattleTextRun(_content.Arms.Name(happened.Item), 0)]);
                     if (Mark(happened.Target!) is { } shotAt) Overlay.AddNumber(happened.Damage, shotAt);
-                    Act(happened.Actor, happened.Target!);
+                    Land(happened.Actor, happened.Target!, _content.Arms.Action(happened.Item));
                     break;
                 case BattleEventKind.Item:
                     Overlay.ShowMessage([new BattleTextRun(new string((_content.ItemNames[happened.Item] ?? "").Where(c => c >= ' ').ToArray()), 0)]);
