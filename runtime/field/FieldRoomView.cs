@@ -131,6 +131,15 @@ public partial class FieldRoomView : Node3D, IFieldRoom
 
     private bool _vramChanged;
 
+    /// <summary>An upload into the shown video memory (LoadImage), applied before the next frame is drawn: what a battle
+    /// effect brings (its texture page and colour tables).</summary>
+    public void Upload(int x, int y, int width, int height, ReadOnlySpan<byte> pixels)
+    {
+        if (_vram is not { } vram) return;
+        vram.Upload(x, y, width, height, pixels);
+        _vramChanged = true;
+    }
+
     /// <summary>Uploads video memory once a frame after edits. The same texture object stays in use everywhere (room,
     /// sprites, task draws), so it is updated in place.</summary>
     private void UploadVram()
