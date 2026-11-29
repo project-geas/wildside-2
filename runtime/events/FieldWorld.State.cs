@@ -508,6 +508,22 @@ public sealed partial class FieldWorld
     /// </summary>
     public readonly uint[] GemsTaken = new uint[4];
 
+    /// <summary>The Album's monster cards (0x800F6560: one bit a card, 0x80079994 tests one, 0x8007990C sets one).</summary>
+    public readonly uint[] Cards = new uint[16];
+    public bool HasCard(int card) => (uint)card < 32 * 16 && (Cards[card >> 5] >> (card & 31) & 1) != 0;
+
+    /// <summary>The cards linked as one (0x800A2538): holding any of a group gives all of it.</summary>
+    private static readonly int[][] CardGroups = [[0x18C, 0x18D, 0x19B, 0x19C, 0x19D, 0x19E], [0x175, 0x195, 0x196, 0x197, 0x198, 0x199, 0x19A], [0xE, 0xF, 0x14, 0x15, 0x3A]];
+
+    /// <summary>A won battle's cards collected (0x800A2798), then the linked groups completed.</summary>
+    public void CollectCards(System.Collections.Generic.IEnumerable<int> cards)
+    {
+        foreach (int card in cards) if ((uint)card < 32 * 16) Cards[card >> 5] |= 1u << (card & 31);
+        foreach (var group in CardGroups)
+            if (System.Linq.Enumerable.Any(group, HasCard))
+                foreach (int card in group) Cards[card >> 5] |= 1u << (card & 31);
+    }
+
     /// <summary>
     /// The System settings, G+0x990 to G+0x9B5 (MENU.OVR's System screen reads and writes them through 0x80188E14 and
     /// 0x80188E5C): a byte per choice, 0 the first of its two words unless the item stores it inverted.
