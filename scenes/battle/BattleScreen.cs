@@ -305,11 +305,31 @@ public partial class BattleScreen : Control
             {
                 // Built: the ARM-shot abilities (Lock On, Boost, Full Clip), whose command goes on to the ARM list.
                 int skill = State.ForceSkills(_member!.Character)[_forceAt];
-                if (!State.CanForce(_member, _forceAt) || !BattleState.ForceBuilt(skill) || !_member.Arms.Any(arm => arm.Bullets > 0)) return;
-                _force = skill;
-                _phase = Phase.Spells;
-                _spellAt = 0;
-                ShowSpell();
+                if (!State.CanForce(_member, _forceAt) || !BattleState.ForceBuilt(skill)) return;
+                if (BattleState.ForceShoots(skill))
+                {
+                    if (!_member.Arms.Any(arm => arm.Bullets > 0)) return;
+                    _force = skill;
+                    _phase = Phase.Spells;
+                    _spellAt = 0;
+                    ShowSpell();
+                }
+                else if (skill == BattleState.MysticSkill)
+                {
+                    // Mystic goes on to the item list (mode 1).
+                    if (!State.UsableItems.Any()) return;
+                    _force = skill;
+                    _fight = FightChoice.Items;
+                    Confirm();
+                }
+                else
+                {
+                    // Accelerator: back to the Fight cross for any command (mode 0).
+                    _force = skill;
+                    _phase = Phase.Fight;
+                    _fight = FightChoice.Attack;
+                    ShowFight();
+                }
                 break;
             }
             case Phase.Fight when _fight == FightChoice.Powers:
@@ -343,7 +363,7 @@ public partial class BattleScreen : Control
                 break;
             case Phase.Fight when _fight == FightChoice.Defend:
                 Overlay.ShowTarget(null, null);
-                State.Command(_member!, new BattleCommand(BattleCommandKind.Defend));
+                State.Command(_member!, new BattleCommand(BattleCommandKind.Defend, Force: _force));
                 NextCommand();
                 break;
             case Phase.Fight:
@@ -362,15 +382,15 @@ public partial class BattleScreen : Control
             case Phase.Ally:
                 Overlay.ShowTarget(null, null);
                 var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
-                State.Command(_member!, _spell is { } healing ? new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing)
-                    : new BattleCommand(BattleCommandKind.Item, ally, _usable[_itemAt]));
+                State.Command(_member!, _spell is { } healing ? new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing, Force: _force)
+                    : new BattleCommand(BattleCommandKind.Item, ally, _usable[_itemAt], Force: _force));
                 NextCommand();
                 break;
             case Phase.Target:
                 Overlay.ShowTarget(null, null);
-                State.Command(_member!, _spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast)
+                State.Command(_member!, _spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast, Force: _force)
                     : _arm is { } shot ? new BattleCommand(BattleCommandKind.Shoot, State.Enemies[_target], Arm: shot, Force: _force)
-                    : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target]));
+                    : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target], Force: _force));
                 NextCommand();
                 break;
             case Phase.Result:
@@ -386,10 +406,11 @@ public partial class BattleScreen : Control
         switch (_phase)
         {
             case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
-            case Phase.Spells when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Spells or Phase.Items when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
             case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
-            case Phase.Fight: Overlay.ShowTarget(null, null); _phase = Phase.Command; break;
+            case Phase.Fight: Overlay.ShowTarget(null, null); _force = -1; _phase = Phase.Command; break;
         }
     }
 
@@ -404,7 +425,6 @@ public partial class BattleScreen : Control
 
     private void ShowFight()
     {
-        _force = -1;
         Overlay.ShowSpells(null);
         uint line = _fight switch { FightChoice.Force => BattleText.CustomCommand, FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, FightChoice.Powers => BattleText.OriginalPowers, _ => BattleText.Attack };
         Overlay.ShowTarget(_text.Raw(line), null);
@@ -445,6 +465,7 @@ public partial class BattleScreen : Control
     /// <summary>The next member without a command takes one; when all have, the round plays.</summary>
     private void NextCommand()
     {
+        _force = -1;
         Overlay.ShowMessage(null);
         if (State.NextCommander is { } member)
         {

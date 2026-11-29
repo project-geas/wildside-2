@@ -241,7 +241,10 @@ public sealed partial class BattleState
         for (int i = 0; i < n; i++)
             for (int j = i; j < n; j++)
                 if (Initiative(fighters[j]) > Initiative(fighters[i])) (fighters[i], fighters[j]) = (fighters[j], fighters[i]);
-        return fighters;
+        // Accelerator: a fighter whose command it prefixes acts first (battle unit +0x7D4 bit 0x400000, set at the
+        // round's start for a first entry of action 131, skill 0x84, 0x800D1AE8, and moved ahead by 0x800A1CD0).
+        var first = fighters.Where(fighter => fighter.Command is { Force: AcceleratorSkill }).ToList();
+        return first.Concat(fighters.Except(first)).ToList();
     }
 
     /// <summary>A fighter's initiative: its RES, raised by RES × 25 × RES Up's level / 100 near death (personal skill 9,
@@ -299,23 +302,23 @@ public sealed partial class BattleState
             if (fighter.Side == BattleSide.Party)
             {
                 if (fighter.Command is not { } command || command.Kind == BattleCommandKind.Flee) continue;
+                // A force command's ability acts first (its own entry ahead of the command's, 0x80093D48).
+                if (command.Force >= 0) Force(fighter, command.Force, events);
                 if (command.Kind == BattleCommandKind.Defend) { events.Add(new BattleEvent(BattleEventKind.Defend, fighter)); continue; }
                 if (command.Kind == BattleCommandKind.Item)
                 {
                     if (_itemCounts[command.Item] <= 0) continue;
                     _itemCounts[command.Item]--;
                     var ally = command.Target!.Alive ? command.Target : fighter;
-                    events.Add(new BattleEvent(BattleEventKind.Item, fighter, ally, ally.Record.UseItem(_items, command.Item), command.Item));
+                    // Mystic: the item reaches every member standing (see BattleState.Force's remarks).
+                    foreach (var member in command.Force == MysticSkill ? _party.Where(member => member.Alive).ToList() : [ally])
+                        events.Add(new BattleEvent(BattleEventKind.Item, fighter, member, member.Record.UseItem(_items, command.Item), command.Item));
                     continue;
                 }
                 if (command.Kind == BattleCommandKind.Shoot && command.Arm is { Bullets: > 0 } arm)
                 {
                     var aim = command.Target is { Alive: true } aimed ? aimed : RandomLiving(_enemies, random);
-                    if (aim != null)
-                    {
-                        if (command.Force >= 0) Force(fighter, command.Force, events);
-                        Shoot(fighter, arm, aim, random, events, command.Force);
-                    }
+                    if (aim != null) Shoot(fighter, arm, aim, random, events, command.Force);
                     Settle();
                     continue;
                 }
