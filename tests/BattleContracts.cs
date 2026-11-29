@@ -283,6 +283,19 @@ public partial class BattleContracts : Node
             gunner.Arms[0].Bullets = 9;
             twice.Command(gunner, new BattleCommand(BattleCommandKind.Shoot, twice.Enemies[0], Arm: Arm(100), Arm2: second, Target2: twice.Enemies[1]));
             Expect(twice.PlayRound(Random).Count(e => e.Kind == BattleEventKind.Shot && e.Actor == gunner) == 2 && second.Bullets == 8, "ARM x 2 shoots both ARMs");
+            // Combine: with Combine learned (record +0x74 bit 29) and the Medium Grudiev (0x14E) in place 4, Brad's Combine
+            // performs Magnetron Bomb (0xC2) on every enemy; without a Medium it is not offered.
+            bradRecord.Fp = 1000;
+            Expect(!range.CanForce(gunner, 1), "Combine without a Medium is not offered");
+            bradRecord.Mark |= 1u << 29;
+            bradRecord.Words[BattleState.MediumPlace] = BattleState.FirstMedium;
+            var combo = new BattleState([gunner], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+            Expect(combo.CanForce(gunner, 1) && combo.Technique(gunner) == 0xC2, "Grudiev gives Brad's Combine Magnetron Bomb");
+            combo.Command(gunner, new BattleCommand(BattleCommandKind.Attack, combo.Enemies[0], Force: combo.ForceSkills(1)[1]));
+            combo.PlayRound(Random);
+            Expect(combo.Enemies.All(enemy => enemy.Record.Hp < enemy.Record.MaxHp), $"Magnetron Bomb strikes both enemies ({string.Join(", ", combo.Enemies.Select(enemy => enemy.Record.Hp))})");
+            bradRecord.Mark &= ~(1u << 29);
+            bradRecord.Words[BattleState.MediumPlace] = -1;
         }
         // Accelerator puts Ashley first whatever her initiative; Mystic spreads Lilka's item over every member standing.
         {

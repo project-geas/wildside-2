@@ -349,6 +349,7 @@ public sealed partial class BattleState
                     Settle();
                     continue;
                 }
+                if (IsCombine(command.Force)) { if (Technique(fighter) is var technique and >= 0) PerformTechnique(fighter, technique, command.Target, random, events); continue; }
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
                 if (target != null) Attack(fighter, target, random, events, CriticalRoll(fighter, command.Automatic, random));
             }

@@ -176,6 +176,15 @@ public sealed partial class BattleState
                 Strike(user, target, ability, Vary(value, random, target, action), events);
                 return;
             }
+            case HealFormula:
+            {
+                // As a spell's heal (Cast): SOR × power / 10, varied, up to the max HP.
+                int power = SkilledPower(action.Power * 10, user, target, magic: true, damaging: false);
+                int restored = Math.Clamp(Vary(u.Stats[FieldCharacter.Sor].Current * power / 10, random, target, action), 0, t.MaxHp - t.Hp);
+                t.Hp += restored;
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, restored, (int)BattleAbilityResult.Raised, ability));
+                return;
+            }
             case 28:
             {
                 int damage = Math.Max(0, u.Stats[FieldCharacter.Atp].Current * action.Power * 10 / 10);
