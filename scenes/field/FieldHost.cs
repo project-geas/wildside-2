@@ -544,8 +544,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// <summary>
     /// Opcode 0x0D. A field number loads that field's room (<see cref="IFieldRoom.Enter"/>): every actor but the leader
     /// leaves, the room's models become <see cref="FieldWorld.RoomModels"/> and the actors resolve motions in the new
-    /// room's banks and the leading character's record, and the sound replays the current music
-    /// (<see cref="IFieldSound.EnterRoom"/>). The leader is placed at the entry's position (a remembered axis
+    /// room's banks and the leading character's record, and the sound entries load again when the game's room bits say
+    /// so (<see cref="IFieldSound.EnterRoom"/>). The leader is placed at the entry's position (a remembered axis
     /// takes the last entry's, which then remembers 0) and facing. A slot number other than the running one hands the
     /// field over to that slot once the running step is over (see <see cref="Begin"/>); a new field of the running slot
     /// runs no init script unless it restarts the room after a fall (<paramref name="fellOut"/>). When and how the screen changes
@@ -569,7 +569,12 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
             _banks = new ActorMotionBanks(room, record, _banks);
             _actors.EnterRoom(_banks, World.Leader, fresh);
-            _sound?.EnterRoom(new SoundSets(World.MusicBank, World.EffectBank, MusicKept: false, EffectsKept: false));
+            // The game's field.enter handler (0x80076B9C) sets the main loop's room bits (0x800F5F5A): 0x04 for a change
+            // that keeps the running slot, which leaves the sound alone (the music plays on across the room), and 0x0E for
+            // one that hands over to another slot, whose bit 0x08 has the loop load both sound entries again (the music
+            // stops; the new slot's script plays its music). A field load (a new game, a fall's restart) loads them again.
+            bool reloadSound = fresh || fellOut || entry.Slot is not null;
+            _sound?.EnterRoom(new SoundSets(World.MusicBank, World.EffectBank, MusicKept: false, EffectsKept: false), reloadSound);
             // A new room is seen from the field's default angles, the cam_set_angles default (pitch 512, yaw 0, the
             // default distance 512): the camp's angles stay in force into the Withered Ruins otherwise, whose footage
             // looks straight up the entrance at exactly these (FieldCameraRig's fit). Scripts set their own after. The ruins'

@@ -26,8 +26,9 @@ namespace Wol.Games.Wild2.Runtime;
 /// 0x801FD900, its samples to the top of SPU memory (ending at 0x78800) and its sequence set to 0x80138080.</item>
 /// <item>The four bank numbers are kept at 0x80029168 (resident effects), +2 (resident music), +4 (field effects) and +6
 /// (field music).</item>
-/// <item>Room entry loads both field entries again (<see cref="EnterRoom"/>); after a battle the main loop (0x8002AD88)
-/// also replays the current music, the last 0x1D command that played a track (<see cref="LeaveBattle"/>).</item>
+/// <item>Room entry loads both field entries again when the field's entry set the room bits' bit 0x08
+/// (<see cref="EnterRoom"/>); after a battle the main loop (0x80055098) sets bit 0x10 too, which plays the current music
+/// again, the last 0x1D command that played a track (<see cref="LeaveBattle"/>).</item>
 /// </list>
 /// The sequences are decompressed when they are played (<see cref="SoundImage"/> has done so already here).
 /// </remarks>
@@ -51,9 +52,6 @@ public sealed class FieldSound : IFieldSound
     private int _track = -1, _flags, _handle = -1;
     /// <summary>The current music: the last 0x1D command that played a track, which the return from a battle replays (-1: none).</summary>
     private int _current = -1;
-    /// <summary>The second music's handle (0x8011A548), which 0x1C's option 0x08 plays; that option is not played yet, so
-    /// no handle is kept (-1).</summary>
-    private readonly int _secondMusic = -1;
     private bool _loading;
     private readonly byte[] _residentTable, _fieldTable = new byte[256];
 
@@ -86,11 +84,12 @@ public sealed class FieldSound : IFieldSound
     public bool Loaded => !_loading;
 
     /// <summary>
-    /// Whether the sequence opcode 0x0E -18 waits on runs: bit 0 of the driver's sequence state (0x800EAB84) for the
-    /// second music that 0x1C's option 0x08 starts (all ten 0x0E -18 follow 0x1C 0x20 with option 0x08). That option is
-    /// not played yet (<see cref="PlaySound"/>), so there is no such sequence and the wait does not hold.
+    /// Whether the sequence opcode 0x0E -18 waits on runs: bit 0 of the driver's sequence state (0x800EAB84) of the
+    /// current music, which the game asks for as 0x80034BBC does (the music struct's track and its handle). A music
+    /// that fades out (0x1D's 0x001000 and 0x010000) keeps playing until the driver's fade ends, so the wait holds
+    /// over the fade.
     /// </summary>
-    public bool SequenceRunning => _driver.Playing(_secondMusic);
+    public bool SequenceRunning => _track >= 0 && _driver.Playing(_handle);
 
     /// <summary>
     /// Opcode 0x22: loads the two STGMAP.BIN entries as the game's loader does (0x8002F700). A kept entry (-1) is not
@@ -121,14 +120,24 @@ public sealed class FieldSound : IFieldSound
     }
 
     /// <summary>
-    /// Room entry (opcode 0x0D with a field), as the game does it (read as the user's allowed last resort): a room change
-    /// sets the main loop's room bits (0x800F5F5A) to 0x0F, and bit 0x08 has the loop (0x8002ACF8) call the loader
-    /// (0x8002F700) with the effects entry G+0x0A and then the music entry G+0x08. The loader compares neither with the
-    /// loaded one: it skips an entry only for -1 or its keep flag (1006, 1005, which only opcode 0x22's -1 sets and the
-    /// loader clears), so both load again and the music stops; the room's script plays its music. The current music is
-    /// played again only when bit 0x10 is also set, which the return from a battle does (0x1D at 0x80055174).
+    /// Room entry (opcode 0x0D with a field), as the game does it (read as the user's allowed last resort): the handler
+    /// (0x80076B9C) sets the main loop's room bits (0x800F5F5A) and the loop (0x8002ACF8) acts on them. A change that keeps
+    /// the running slot (the slot operand -1) sets them to 0x04, which leaves the sound alone: the entries are not loaded
+    /// again and the music plays on across the room (the footage's sound level is unchanged across a change). One that
+    /// hands over to another slot sets them to 0x0E, whose bit 0x08 has the loop call the loader (0x8002F700) with the
+    /// effects entry G+0x0A and then the music entry G+0x08. The loader compares neither with the loaded one: it skips an
+    /// entry only for -1 or its keep flag (1006, 1005, which only opcode 0x22's -1 sets and the loader clears), so both
+    /// load again and the music stops; the new slot's script plays its music (slot 23's entry 0 begins with 0x1D 0x040000,
+    /// the ruins theme). The current music is played again only when bit 0x10 is also set, which the return from a battle
+    /// does (0x1D at 0x80055174).
     /// </summary>
-    public void EnterRoom(in SoundSets sets) => Load(sets);
+    /// <param name="sets">The entries the game state names (G+0x08 music, G+0x0A effects).</param>
+    /// <param name="reload">Whether the entries load again (the room bits' bit 0x08).</param>
+    public void EnterRoom(in SoundSets sets, bool reload)
+    {
+        if (!reload) return;
+        Load(sets);
+    }
 
     /// <summary>
     /// Opcode 0x1C, as the game's 0x80034EBC takes <c>sound | options &lt;&lt; 16</c>: the low byte of the sound picks an
@@ -206,11 +215,12 @@ public sealed class FieldSound : IFieldSound
     }
 
     /// <summary>
-    /// Opcode 0x1D's commands, as the game's 0x80034DB0 takes them: bit 0x001000 moves the music to half volume and bit
-    /// 0x010000 back to full, at once; bit 0x020000 stops it; any other command (except 0x040FFF) plays track (low byte)
-    /// with flags (bits 8–23): flag 0x0400 (command bit 0x040000) a sequence of the field's music entry, otherwise one of
-    /// the resident set. Flag 0x0800 (command bit 0x080000) is a CD-XA stream, not played. A new track stops the music
-    /// that plays. The game starts the sequence on its next frame (0x80034BF8); here it starts at once.
+    /// Opcode 0x1D's commands, as the game's 0x80034DB0 takes them: bit 0x001000 fades the music out over 0x40 frames
+    /// and bit 0x010000 over 0x80 (0x800EAA20 with the volume 0, which also marks the sequence to stop when the fade
+    /// ends); bit 0x020000 stops it, keeping the music to play again after a battle; any other command (except 0x040FFF)
+    /// plays track (low byte) with flags (bits 8–23): flag 0x0400 (command bit 0x040000) a sequence of the field's music
+    /// entry, otherwise one of the resident set. Flag 0x0800 (command bit 0x080000) is a CD-XA stream, not played. A new
+    /// track stops the music that plays. The game starts the sequence on its next frame (0x80034BF8); here it starts at once.
     /// </summary>
     public void ControlMusic(int command)
     {
