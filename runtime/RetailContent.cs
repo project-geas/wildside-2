@@ -58,6 +58,9 @@ public partial class RetailContent : Node
     }
 
     /// <summary>The path of <paramref name="file"/> on the installed disc 1: the one path every installed file is read through.</summary>
+    /// <summary>The XA stream file <paramref name="n"/> (IXA/E00.IXA to E15.IXA), raw 2352-byte sectors.</summary>
+    public string StreamFile(int n) => DiscFile($"IXA/E{n:00}.IXA");
+
     private string DiscFile(string file) => System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), file);
 
     private TitleArt? _title;

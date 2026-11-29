@@ -104,7 +104,8 @@ public partial class FieldHost
         if (step != EncounterStep.Battle || encounters.Pending is not { } battle) return;
         // The encounter's battle start (0x80075030..0x8007504C): the battle's sounds are image 0's effects with the
         // field's music bank, and its music command 1.
-        World.BattleEffectsImage = 0; World.BattleMusicImage = -1; World.BattleMusicCommand = 1;
+        World.BattleEffectsImage = 0; World.BattleMusicImage = -1;
+        World.Variables[FieldWorld.BattleLoadMusicVariable] = 0; World.Variables[FieldWorld.BattleMusicVariable] = 1;
         string sign = battle.Sign == EncounterSign.Forced
             ? "red \"!\" (forced), 2 game frames"
             : $"white \"!\" (cancellable), {EncounterState.CancelFrames} game frames";

@@ -9,7 +9,14 @@ using Wol.Games.Wild2.Formats;
 namespace Wol.Games.Wild2.Battle;
 
 /// <summary>One piece of a battle unit's model: its vertices and primitives in the piece's own space.</summary>
-public sealed record BattleUnitPiece(IReadOnlyList<RoomVertex> Vertices, IReadOnlyList<RoomPrimitive> Primitives);
+public sealed record BattleUnitPiece(IReadOnlyList<RoomVertex> Vertices, IReadOnlyList<RoomPrimitive> Primitives)
+{
+    /// <summary>The object's normals (4096 long).</summary>
+    public IReadOnlyList<(short X, short Y, short Z)> Normals { get; init; } = [];
+    /// <summary>Per primitive, a lit triangle's normal for each corner (kind 0: one normal three times) and whether it is
+    /// smooth (kind 1); null for a prelit one.</summary>
+    public IReadOnlyList<(int[] Normals, bool Smooth)?> Lighting { get; init; } = [];
+}
 
 /// <summary>
 /// A battle unit (a playable character or an enemy): its texture and colour table uploads and its model, a list of
@@ -30,7 +37,8 @@ public sealed record BattleUnitPiece(IReadOnlyList<RoomVertex> Vertices, IReadOn
 /// primitives read them there, so units in one battle need their own places (<see cref="InSlot"/>; the game's slot rule
 /// is not established). Some of Ashley's primitives read page x 960 and row 490, data not in her entry.
 /// Unit triangles face the other way from a room's: their corners 1 and 2 are swapped so they show from outside.</para>
-/// <para>Lighting is not established: lit primitives are drawn at the neutral colour (128, 128, 128).</para>
+/// <para>Lit primitives keep their normals (<see cref="BattleUnitPiece.Lighting"/>); <see cref="BattleLighting"/> colours
+/// them as the model is posed.</para>
 /// </remarks>
 public sealed class BattleUnit
 {
@@ -219,7 +227,14 @@ public sealed class BattleUnit
                 int at = vertexStart + 8 * i;
                 vertices[i] = new RoomVertex(BitConverter.ToInt16(model[at..]), BitConverter.ToInt16(model[(at + 2)..]), BitConverter.ToInt16(model[(at + 4)..]), 0);
             }
+            var normalList = new (short, short, short)[normals];
+            for (int i = 0; i < normals; i++)
+            {
+                int at = normalStart + 8 * i;
+                normalList[i] = (BitConverter.ToInt16(model[at..]), BitConverter.ToInt16(model[(at + 2)..]), BitConverter.ToInt16(model[(at + 4)..]));
+            }
             var primitives = new List<RoomPrimitive>();
+            var lighting = new List<(int[], bool)?>();
             int p = primitiveStart;
             for (int kind = 0; kind < KindSizes.Length; kind++)
             {
@@ -231,16 +246,23 @@ public sealed class BattleUnit
                 if (kind > 5) throw new InvalidDataException($"Battle unit {unit}'s object {obj} has primitives of kind {kind}.");
                 if (p + n * KindSizes[kind] > end) throw new InvalidDataException($"Battle unit {unit}'s object {obj} runs past its end in kind {kind}.");
                 for (int i = 0; i < n; i++, p += KindSizes[kind])
-                    primitives.Add((kind < 2 ? Lit(model.Slice(p, KindSizes[kind]), kind, obj, count, normals, unit)
-                        : BattleStage.Primitive(model.Slice(p, KindSizes[kind]), kind, obj, 0, count, unit)).Reversed());
+                {
+                    var data = model.Slice(p, KindSizes[kind]);
+                    primitives.Add((kind < 2 ? Lit(data, kind, obj, count, normals, unit) : BattleStage.Primitive(data, kind, obj, 0, count, unit)).Reversed());
+                    if (kind >= 2) { lighting.Add(null); continue; }
+                    // The corners' normals, in the reversed order (corners 1 and 2 swapped, as Reversed does).
+                    int[] corners = new int[3];
+                    for (int k = 0; k < 3; k++) corners[k] = BitConverter.ToUInt16(data[(kind == 0 ? 12 : 12 + 4 * k)..]);
+                    lighting.Add(([corners[0], corners[2], corners[1]], kind == 1));
+                }
             }
             if (p != end) throw new InvalidDataException($"Battle unit {unit}'s object {obj} ends at 0x{p:X}, not 0x{end:X}.");
-            pieces.Add(new BattleUnitPiece(vertices, primitives));
+            pieces.Add(new BattleUnitPiece(vertices, primitives) { Normals = normalList, Lighting = lighting });
         }
         return pieces;
     }
 
-    /// <summary>A lit triangle (kinds 0 and 1), drawn at the neutral colour (see the remarks).</summary>
+    /// <summary>A lit triangle (kinds 0 and 1), at the neutral colour until lit (see the remarks).</summary>
     private static RoomPrimitive Lit(ReadOnlySpan<byte> data, int kind, int obj, int count, int normals, int unit)
     {
         var texCoords = new (byte, byte)[3];

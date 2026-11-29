@@ -94,11 +94,16 @@ public sealed class BattleMotion
     /// (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>), the unit drawn <paramref name="scale"/> times
     /// its size.
     /// </summary>
-    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0) =>
-        Pose(unit.Pieces, x, y, z, yaw, vertices, primitives, scale, key);
+    public void Pose(BattleUnit unit, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0,
+        BattleLighting? light = null, Func<double, double, double, double>? depth = null) =>
+        Pose(unit.Pieces, x, y, z, yaw, vertices, primitives, scale, key, light, depth);
 
     /// <summary>The same for a model's pieces of its own (an effect's model, BATLOVR.BIN).</summary>
-    public void Pose(IReadOnlyList<BattleUnitPiece> pieces, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0)
+    /// <remarks>With <paramref name="light"/>, the lit triangles are coloured (<see cref="BattleLighting"/>): their normals
+    /// turned by the node's world rotation and the unit's turn, a smooth corner's depth cue by <paramref name="depth"/>
+    /// (the screen depth of a placed vertex; none without it).</remarks>
+    public void Pose(IReadOnlyList<BattleUnitPiece> pieces, int x, int y, int z, int yaw, List<Field.RoomVertex> vertices, List<Field.RoomPrimitive> primitives, double scale = 1, int key = 0,
+        BattleLighting? light = null, Func<double, double, double, double>? depth = null)
     {
         var posed = NodesAt(key);
         var byId = new Dictionary<int, BattleNode>();
@@ -133,7 +138,28 @@ public sealed class BattleMotion
                 p = [p[0] * scale, p[1] * scale, p[2] * scale];
                 vertices.Add(new Field.RoomVertex((short)Math.Round(p[0] + x), (short)Math.Round(p[1] + y), (short)Math.Round(p[2] + z), 0));
             }
-            foreach (var primitive in piece.Primitives) primitives.Add(primitive.Shifted(first));
+            if (light == null || piece.Lighting.Count != piece.Primitives.Count)
+            {
+                foreach (var primitive in piece.Primitives) primitives.Add(primitive.Shifted(first));
+                continue;
+            }
+            var rotate = Multiply(turn, m);
+            for (int i = 0; i < piece.Primitives.Count; i++)
+            {
+                var primitive = piece.Primitives[i].Shifted(first);
+                if (piece.Lighting[i] is not { } lit) { primitives.Add(primitive); continue; }
+                var colours = new (byte, byte, byte)[primitive.Colours.Length];
+                for (int k = 0; k < colours.Length && k < 3; k++)
+                {
+                    var (nx, ny, nz) = piece.Normals[lit.Normals[k]];
+                    var n = Apply(rotate, [nx, ny, nz]);
+                    double length = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                    var unit = length > 0 ? (n[0] / length, n[1] / length, n[2] / length) : (0.0, 0.0, 0.0);
+                    var v = vertices[primitive.Indices[k]];
+                    colours[k] = lit.Smooth ? light.Smooth(unit, depth?.Invoke(v.X, v.Y, v.Z) ?? 0) : light.Flat(unit);
+                }
+                primitives.Add(primitive.Recoloured(colours));
+            }
         }
     }
 

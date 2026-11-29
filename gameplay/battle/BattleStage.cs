@@ -58,6 +58,15 @@ public sealed class BattleStage
         return vram;
     }
 
+    /// <summary>The stage's lighting section (its scenery entry's part 0x22; 4 bytes: the default; see
+    /// <see cref="BattleLighting.ForStage"/>).</summary>
+    public static ReadOnlySpan<byte> LightingOf(BattleArchive archive, int stage)
+    {
+        if ((uint)stage >= Count) throw new InvalidDataException($"There is no battle stage {stage}.");
+        int scenery = 4 + 2 * stage;
+        return archive.Parts(scenery) > 0x22 ? archive.Part(scenery, 0x22) : [];
+    }
+
     public static BattleStage Decode(BattleArchive archive, int stage)
     {
         if ((uint)stage >= Count) throw new InvalidDataException($"There is no battle stage {stage}.");
