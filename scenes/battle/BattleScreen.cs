@@ -200,11 +200,11 @@ public partial class BattleScreen : Control
         // as far as the preset puts it. The game's own battle projection is the boot's 256 (0x8002E3A4), which would want
         // the preset's distance as it is but frames the stage wider than the footage; where the factor 2 comes from is
         // not established, so the footage's framing is kept (EyeScale).
-        var (eye, focus) = EnemyFormation.CameraOf(content.Executable, state.CameraPreset, state.Layout);
-        double dx = eye.X - focus.X, dy = eye.Y - focus.Y, dz = eye.Z - focus.Z, reach = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-        int yaw = (int)Math.Round(Math.Atan2(dx, -dz) * 4096 / Math.Tau) & 0xFFF;
-        int pitch = (int)Math.Round(Math.Asin(-dy / reach) * 4096 / Math.Tau);
-        _camera.Place(focus.X, focus.Y, focus.Z, pitch, yaw, (int)Math.Round(reach * EyeScale));
+        _shots = BattleCamera.Read(content.Executable);
+        _cameraRandom = random;
+        _shots.Overview(content.Executable, state.CameraPreset, state.Layout, 100);
+        _shots.Snap();
+        PlaceCamera();
 
         _stage = BattleStage.Decode(content.Battle, stage);
         var vram = _stage.Vram();
@@ -245,7 +245,7 @@ public partial class BattleScreen : Control
         Resize();
         bool stepped = false;
         for (_time += delta; _time >= 1 / KeyRate; _time -= 1 / KeyRate) { _key++; stepped = true; }
-        if (stepped) { Pose(); Continue?.Step1(); }
+        if (stepped) { _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -259,6 +259,48 @@ public partial class BattleScreen : Control
     /// it there and it stays until the opposite direction brings it back. Of the sides only Flee (right) is built.
     /// </summary>
     public bool FixedCommand { get; set; }
+
+    /// <summary>System's MotionView (G+0x991, 1 Yes): an action's own camera (<see cref="BattleCamera"/>); off, the
+    /// overview the whole battle.</summary>
+    public bool MotionView { get; set; }
+
+    private BattleCamera _shots = null!;
+    private Func<int> _cameraRandom = () => 0;
+
+    /// <summary>The camera as it is now, placed on the rig (the preset's distance taken × <see cref="EyeScale"/>).</summary>
+    private void PlaceCamera()
+    {
+        var (eye, focus) = (_shots.Eye, _shots.Focus);
+        double dx = eye.X - focus.X, dy = eye.Y - focus.Y, dz = eye.Z - focus.Z, reach = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        if (reach < 1) return;
+        int yaw = (int)Math.Round(Math.Atan2(dx, -dz) * 4096 / Math.Tau) & 0xFFF;
+        int pitch = (int)Math.Round(Math.Asin(-dy / reach) * 4096 / Math.Tau);
+        _camera.Place((float)focus.X, (float)focus.Y, (float)focus.Z, pitch, yaw, (int)Math.Round(reach * EyeScale));
+    }
+
+    /// <summary>What the camera knows of a fighter (its unit, place, facing and model point 6, scaled by the unit's scale).</summary>
+    private CameraSubject Subject(Combatant fighter)
+    {
+        var shown = fighter.Body ?? fighter;
+        int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, shown));
+        if (i < 0) return default;
+        var (_, unit, _, x, z, yaw) = _units[i];
+        int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+        int point = unit.Points.Count > 6 ? unit.Points[6] : 255;
+        var at = point == 255 ? null : _playing[i].Motion.PointOf(point, x, 0, z, yaw, BattleMotion.BattleScale);
+        var p = at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
+        return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p);
+    }
+
+    /// <summary>An action begins: with MotionView, its camera (step 24, 0x800B301C).</summary>
+    private void ActionCamera(Combatant actor, Combatant? target, int action)
+    {
+        if (!MotionView || target == null) return;
+        int row = actor.Side == BattleSide.Party
+            ? (action >= 0 ? _shots.RowOf(_content.BattleActions[action].EffectGroup) : 0)
+            : actor.Source?.CameraRow ?? 0;
+        _shots.Action(_shots.Choice(row, _cameraRandom), Subject(actor), Subject(target));
+    }
 
     public override void _UnhandledInput(InputEvent input)
     {
@@ -546,6 +588,7 @@ public partial class BattleScreen : Control
             switch (happened.Kind)
             {
                 case BattleEventKind.Attack:
+                    ActionCamera(happened.Actor, happened.Target, happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack);
                     Overlay.ShowMessage(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
                     if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
                     Act(happened.Actor, happened.Target!);
@@ -591,12 +634,14 @@ public partial class BattleScreen : Control
                     Overlay.ShowMessage(_text.Format(BattleText.Defend));
                     break;
                 case BattleEventKind.Spell:
+                    ActionCamera(happened.Actor, happened.Target, _content.Spells[happened.Item].Action);
                     Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
                     if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck);
                     if (happened.Target!.Side == happened.Actor.Side) PlayMotion(happened.Actor, ActMotion, 1);
                     else Act(happened.Actor, happened.Target!);
                     break;
                 case BattleEventKind.Shot:
+                    ActionCamera(happened.Actor, happened.Target, _content.Arms.Action(happened.Item));
                     Overlay.ShowMessage([new BattleTextRun(_content.Arms.Name(happened.Item), 0)]);
                     if (Mark(happened.Target!) is { } shotAt) Overlay.AddNumber(happened.Damage, shotAt);
                     Act(happened.Actor, happened.Target!);
