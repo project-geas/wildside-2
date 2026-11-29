@@ -263,7 +263,9 @@ public partial class BossContracts : Node
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
-            bool commandChecked = false, runCaptured = false, hitCaptured = false, shotCaptured = false, flameCaptured = false, healCaptured = false, rocketCaptured = false;
+            bool commandChecked = false, runCaptured = false;
+            int effectsSeen = 0;
+            var effectCaptured = new HashSet<int>();
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
@@ -400,21 +402,24 @@ public partial class BossContracts : Node
                             System.IO.Directory.CreateDirectory(capture!);
                             opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
                         }
-                        // --capture: an attack's hit (effect 0) as it bursts, and an ARM's shot (effect 100).
-                        if (capture != null && (!hitCaptured && shown.Effects.Running > 0 && !shown.Effects.Burning && !shown.Effects.Healing && !shown.Effects.Rocketing || !shotCaptured && shown.Effects.Shooting || !flameCaptured && shown.Effects.Burning || !healCaptured && shown.Effects.Healing || !rocketCaptured && shown.Effects.Rocketing))
+                        // --capture: each effect number the first time it starts (battle_effect_N.png), a few frames in.
+                        if (capture != null && shown.EffectsStarted != effectsSeen)
                         {
-                            string hitName = shown.Effects.Rocketing ? "battle_rocket.png" : shown.Effects.Healing ? "battle_heal.png" : shown.Effects.Burning ? "battle_flame.png" : shown.Effects.Shooting ? "battle_shot.png" : "battle_hit.png";
-                            if (shown.Effects.Rocketing) rocketCaptured = true; else if (shown.Effects.Healing) healCaptured = true; else if (shown.Effects.Burning) flameCaptured = true; else if (shown.Effects.Shooting) shotCaptured = true; else hitCaptured = true;
-                            for (int settle = 0; settle < (hitName == "battle_hit.png" ? 3 : hitName == "battle_flame.png" ? 40 : 10); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                            var hit = shown.GetViewport().GetTexture().GetImage();
-                            if (shown.GetViewport().UseHdr2D)
+                            effectsSeen = shown.EffectsStarted;
+                            int number = shown.LastEffect;
+                            if (effectCaptured.Add(number))
                             {
-                                hit.Convert(Image.Format.Rgbaf);
-                                for (int y = 0; y < hit.GetHeight(); y++)
-                                    for (int x = 0; x < hit.GetWidth(); x++) hit.SetPixel(x, y, hit.GetPixel(x, y).LinearToSrgb());
+                                for (int settle = 0; settle < (number == 0 ? 3 : 12); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                var hit = shown.GetViewport().GetTexture().GetImage();
+                                if (shown.GetViewport().UseHdr2D)
+                                {
+                                    hit.Convert(Image.Format.Rgbaf);
+                                    for (int y = 0; y < hit.GetHeight(); y++)
+                                        for (int x = 0; x < hit.GetWidth(); x++) hit.SetPixel(x, y, hit.GetPixel(x, y).LinearToSrgb());
+                                }
+                                hit.Convert(Image.Format.Rgba8);
+                                hit.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}.png"));
                             }
-                            hit.Convert(Image.Format.Rgba8);
-                            hit.SavePng(System.IO.Path.Combine(capture, hitName));
                         }
                         // --capture: a fighter's run to its target, mid-way.
                         if (capture != null && !runCaptured && shown.Running)

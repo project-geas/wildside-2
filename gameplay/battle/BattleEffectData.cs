@@ -14,8 +14,9 @@ public readonly record struct BattleSpriteFrame(int Duration, IReadOnlyList<Batt
 
 /// <summary>
 /// An action effect's data: a record of BTL/BATLOVR.BIN (<see cref="RecordSize"/> bytes; record <see cref="FirstEffectRecord"/>
-/// + effect number ÷ 100, the loader 0x8009F37C reads it at (n ÷ 2) × 0x18000). Its first 0x8000 bytes are the data the
-/// game loads to 0x801C3000: a table of 32 (offset, size) sections (0x8009D6E8). Found in the game's handling of effect
+/// + effect number ÷ 100, the loader 0x8009F37C reads it at (n ÷ 2) × 0x18000). Its first 0x10000 bytes are the data the
+/// game loads to 0x801C3000 (0x8009F674): a table of 32 (offset, size) sections (0x8009D6E8), the later ones running
+/// past the first 0x8000 bytes in the larger effects. Found in the game's handling of effect
 /// group 1 (ShotWeapon; read as the user's allowed last resort) and checked against its data:
 /// sections 0 and 1 are sprite sets (0x800B00A8, drawn by 0x800B91C8), 16 and 17 models in the units' format
 /// (0x800C5C2C), 30 the colour tables (two VRAM rows of 256 colours, taken to stand at line 488: the models' and sprites'
@@ -32,7 +33,7 @@ public readonly record struct BattleSpriteFrame(int Duration, IReadOnlyList<Batt
 public sealed class BattleEffectData
 {
     public const string File = "BTL/BATLOVR.BIN";
-    public const int RecordSize = 0x18000, DataSize = 0x8000, FirstEffectRecord = 55, Sections = 32;
+    public const int RecordSize = 0x18000, DataSize = 0x10000, FirstEffectRecord = 55, Sections = 32;
     public const int PaletteSection = 30, TextureSection = 31, PaletteLine = 488, TexturePageX = 832, TexturePageY = 0;
 
     private readonly byte[] _data;

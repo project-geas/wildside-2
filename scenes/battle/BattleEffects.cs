@@ -54,14 +54,24 @@ public partial class BattleEffects : Node2D
 
     private sealed class Spark : Task
     {
-        public int Width = 80, Height = 64, A, B, C;
+        public int Width = 80, Height = 64, Change = 4, A, B, C;
         public override bool Step()
         {
             A += 16; B += 16; C += 16;
-            Width -= 4; Height += 4;
+            Width -= Change; Height += Change;
             return Width >= 0;
         }
     }
+
+    /// <summary>A hit's sizes: the shock ring's growth a frame, the burst's size, segments and shrinking a frame, the
+    /// sparks' width and height and their change a frame.</summary>
+    public readonly record struct HitStyle(int RingGrowth, int BurstSize, int BurstSegments, int BurstShrink, int SparkWidth, int SparkHeight, int SparkChange);
+
+    /// <summary>Effect 0's (0x800C9344, 0x800C942C, 0x800C9234).</summary>
+    public static readonly HitStyle Strike = new(3, 32, 32, 2, 80, 64, 4);
+
+    /// <summary>Barghest's 3300 (group 33, BATLOVR record 88: 0x801CB2DC/0x801CB348, 0x801CB3F0/0x801CB458, 0x801CB500/0x801CB59C).</summary>
+    public static readonly HitStyle Maul = new(6, 64, 100, 4, 160, 128, 8);
 
     /// <summary>
     /// An effect object showing an animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8): the object's
@@ -78,10 +88,21 @@ public partial class BattleEffects : Node2D
         public bool Floor, EndsOnFloor, Once;
         /// <summary>The colour's three channels (128 each the texture as it is) when they differ.</summary>
         public (int R, int G, int B)? Tint;
+        /// <summary>An effect's own motion in place of the velocity's (false: the sprite ends); and whether the
+        /// animation steps only three frames in four (a draw of <c>rand &amp; 3</c> not 0), and whether it is hidden.</summary>
+        public Func<Sprite, bool>? Path;
+        public bool Fitful, Hidden;
+        public Random? Dice;
         public (double X, double Y, double Z) At;
         public (int X, int Y, int Z) Velocity, Acceleration;
         public override bool Step()
         {
+            if (Path != null)
+            {
+                if (!Path(this)) return false;
+                if (!Hidden && (!Fitful || (Dice!.Next() & 3) != 0) && --Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
+                return true;
+            }
             Velocity = (Velocity.X + Acceleration.X, Velocity.Y + Acceleration.Y, Velocity.Z + Acceleration.Z);
             At = (At.X + (Velocity.X >> 5), At.Y + (Velocity.Y >> 5), At.Z + (Velocity.Z >> 5));
             if (Floor && At.Y > 0) At = (At.X, 0, At.Z);
@@ -147,6 +168,14 @@ public partial class BattleEffects : Node2D
         public override bool Step() => Steps(this);
     }
 
+    /// <summary>Barghest's 3000 (see <see cref="Whirl"/>): its clock.</summary>
+    private sealed class Whirlwind : Task
+    {
+        public BattleEffectData Data = null!;
+        public int Clock;
+        public override bool Step() => ++Clock < 60;
+    }
+
     /// <summary>Starts something over several frames: <see cref="Each"/> runs once a frame while <see cref="Frames"/> last.</summary>
     private sealed class Spawner : Task
     {
@@ -165,12 +194,8 @@ public partial class BattleEffects : Node2D
     private Func<int, int, int, Vector2?> _project = null!;
     private Func<int, int, int, float> _scale = null!;
 
-    /// <summary>Effects running, and whether a shot's rings are among them.</summary>
+    /// <summary>Effects running.</summary>
     public int Running => _tasks.Count;
-    public bool Shooting => _tasks.Exists(t => t is Disc);
-    public bool Burning => _tasks.Exists(t => t is Fireball);
-    public bool Healing => _tasks.Exists(t => t is Sprite { Tint: not null });
-    public bool Rocketing => _tasks.Exists(t => t is Model);
 
     public override void _Ready() => Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
 
@@ -219,13 +244,29 @@ public partial class BattleEffects : Node2D
     /// burst (0x800C942C: 32 segments, (255, 255, 0) to (255, 0, 0), size 32 shrinking 2 a frame) and twelve sparks
     /// (0x800C9234: (32, 32, 0) to (32, 0, 0) to black, their angles drawn at random); each ring fades by 15 a frame.
     /// </summary>
-    public void Hit(Func<(int X, int Y, int Z)> point)
+    public void Hit(Func<(int X, int Y, int Z)> point, HitStyle style)
     {
         var black = new Color(0, 0, 0);
-        _tasks.Add(new Ring { Point = point, Segments = 16, Size = 0, Grow = 3, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
-        _tasks.Add(new Ring { Point = point, Segments = 32, Size = 32, Grow = -2, Inner = Byte(255, 255, 0), Middle = Byte(255, 0, 0), Outer = Byte(255, 0, 0), Rim = black });
+        _tasks.Add(new Ring { Point = point, Segments = 16, Size = 0, Grow = style.RingGrowth, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
+        _tasks.Add(new Ring { Point = point, Segments = style.BurstSegments, Size = style.BurstSize, Grow = -style.BurstShrink, Inner = Byte(255, 255, 0), Middle = Byte(255, 0, 0), Outer = Byte(255, 0, 0), Rim = black });
         for (int i = 0; i < 12; i++)
-            _tasks.Add(new Spark { Point = point, A = _random.Next() & 0xFFF, B = _random.Next() & 0xFFF, C = _random.Next() & 0xFFF });
+            _tasks.Add(new Spark { Point = point, Width = style.SparkWidth, Height = style.SparkHeight, Change = style.SparkChange, A = _random.Next() & 0xFFF, B = _random.Next() & 0xFFF, C = _random.Next() & 0xFFF });
+    }
+
+    /// <summary>Barghest's 3300 (group 33, 0x801CB740 at the act's key): a bite (sprite set 1, sequence 0, played once at
+    /// the target's point 1; 0x800C608C) with the larger hit (<see cref="Maul"/>).</summary>
+    public void Bite(BattleEffectData data, (int X, int Y, int Z) point, int times = 1, int apart = 0)
+    {
+        if (times > 1)
+        {
+            // Gremalkin's 3900 (group 39, BATLOVR record 94, 0x801CB8F0): the same bite at its act's keys 0x32 and 0x3D.
+            int frame = 0;
+            _tasks.Add(new Spawner { Point = () => point, Frames = apart * (times - 1) + 1, Each = () => { if (frame++ % apart == 0) Bite(data, point); } });
+            return;
+        }
+        var frames = data.Sequence(1, 0);
+        _tasks.Add(new Sprite { Point = () => point, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, At = point, Once = true });
+        Hit(() => point, Maul);
     }
 
     private static Color Byte(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f);
@@ -401,6 +442,168 @@ public partial class BattleEffects : Node2D
         });
     }
 
+    /// <summary>How a particle stream (<see cref="Stream"/>) behaves: how many particles, the greatest wait before each
+    /// starts, the distance over which a frame passes (flight frames = distance / that), whether the path bows (a half
+    /// sine up and to one side, as far as rand % 100, or rand % half the distance when that is under 200), whether a
+    /// particle grows from scale 1 to 2 on the way (else a scale of ½ to 1), whether its animation steps three frames in
+    /// four, how many frames it fades after arriving (0: it ends there), its tint, and the spread about each end
+    /// (× the target's radius: the end by (rand % r − r / 2) × <c>EndSpread</c>; the start by a quarter of the user's
+    /// radius and an eighth of its height when <c>StartSpread</c>).</summary>
+    public readonly record struct StreamStyle(int Count, int Delay, int Pace, bool Bow, bool Grows, bool Fitful, int Fade,
+        (int R, int G, int B)? Tint, int EndSpread, bool StartSpread);
+
+    /// <summary>Gremalkin's 4100 (group 41, BATLOVR record 96, per target 0x801CB8CC/0x801CB1B0): sixty particles from
+    /// the user to the target, sprite set 0 sequence 1, tinted (96, 96, 48).</summary>
+    public static readonly StreamStyle Spores = new(60, 15, 40, false, true, true, 5, (0x60, 0x60, 0x30), 5, false);
+
+    /// <summary>Stirge's 4600 (group 46, BATLOVR record 101, per target 0x801CBE7C/0x801CB92C): ninety-six particles
+    /// from the target back to the user along bowed paths, sprite set 0 sequence 0.</summary>
+    public static readonly StreamStyle Drain = new(96, 30, 20, true, false, false, 0, null, 0, true);
+
+    /// <summary>
+    /// A stream of particles from one point to another (the per-target particle tasks of effect groups 41 and 46): each
+    /// waits, then flies from <paramref name="from"/> to <paramref name="to"/> over distance / pace frames, bowed by
+    /// −sin(t × 2048 / frames) × the bow on each axis, as <paramref name="style"/> says.
+    /// </summary>
+    public void Stream(BattleEffectData data, int set, int sequence, (int X, int Y, int Z) from, (int X, int Y, int Z) to,
+        int toRadius, (int Radius, int Height) user, StreamStyle style)
+    {
+        var frames = data.Sequence(set, sequence);
+        for (int i = 0; i < style.Count; i++)
+        {
+            int Spread(int r) => r > 0 ? _random.Next() % r - r / 2 : 0;
+            var start = style.StartSpread
+                ? (X: from.X + Spread(user.Radius) / 2, Y: from.Y + Spread(Math.Max(1, user.Height / 2)) / 2, Z: from.Z + Spread(user.Radius) / 2)
+                : from;
+            var end = (X: to.X + Spread(toRadius) * style.EndSpread, Y: to.Y + Spread(toRadius) * style.EndSpread, Z: to.Z + Spread(toRadius) * style.EndSpread);
+            double dx = end.X - start.X, dz = end.Z - start.Z;
+            double distance = Math.Sqrt(dx * dx + Math.Pow(end.Y - start.Y, 2) + dz * dz);
+            int duration = Math.Max(1, (int)(distance / style.Pace)), t = -(_random.Next() % style.Delay) - 1;
+            (double X, double Y, double Z) bow = (0, 0, 0);
+            if (style.Bow)
+            {
+                int Reach() => distance / 2 > 200 ? _random.Next() % 100 : _random.Next() % Math.Max(1, (int)(distance / 2));
+                double up = Reach(), side = Reach(), across = Math.Abs(dx) + Math.Abs(dz);
+                if (across > 0) bow = (side * dz / across, up, side * Math.Abs(dx) / across);
+                if ((_random.Next() & 1) != 0) bow = (-bow.X, bow.Y, -bow.Z);
+            }
+            var tint = style.Tint;
+            _tasks.Add(new Sprite
+            {
+                Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Hidden = true,
+                At = start, Tint = tint, Fitful = style.Fitful, Dice = _random,
+                Scale = style.Grows ? 0x1000 : 0x800 + (_random.Next() & 0x7FF),
+                Path = s =>
+                {
+                    t++;
+                    s.Hidden = t < 0;
+                    if (t < 0) return true;
+                    double f = Math.Min(t, duration) / (double)duration, arc = Math.Sin(Math.Min(t, duration) * 2048.0 / duration * Math.Tau / 4096);
+                    s.At = (start.X + (end.X - start.X) * f - arc * bow.X, start.Y + (end.Y - start.Y) * f - arc * bow.Y, start.Z + (end.Z - start.Z) * f - arc * bow.Z);
+                    if (style.Grows) s.Scale = 0x1000 + t * 4096 / duration;
+                    if (t > duration && tint is { } c)
+                    {
+                        int over = t - duration;
+                        s.Tint = (c.R - over * c.R / style.Fade, c.G - over * c.G / style.Fade, c.B - over * c.B / style.Fade);
+                    }
+                    return t < duration + style.Fade;
+                },
+            });
+        }
+    }
+
+    /// <summary>
+    /// Blue Book's 4800 (group 48, BATLOVR record 103, 0x801CC324/0x801CBE20): for 80 frames a column of sparkles round
+    /// the target. Eighty emitters stand within 1.5 radii of it across and 1.5 heights up; each waits up to 31 frames,
+    /// then sends one sparkle (sprite set 0, sequence 2, a quarter scale) up at 1, 2, 3… a frame, which starts again
+    /// near the floor (up to 99 up) once past 300. Returns the frames it lasts; the target turns 0x66 a frame meanwhile
+    /// (its +0x36) and is shaken every 10 frames (not built).
+    /// </summary>
+    public int Column(BattleEffectData data, (int X, int Z) place, int radius, int height)
+    {
+        const int Frames = 80;
+        var frames = data.Sequence(0, 2);
+        int reach = radius * 3 / 2, tall = height * 3 / 2, clock = 0;
+        _tasks.Add(new Spawner { Point = () => (place.X, 0, place.Z), Frames = Frames, Each = () => clock++ });
+        for (int i = 0; i < 80; i++)
+        {
+            int wait = -(_random.Next() % 32), rise = 0;
+            var at = (X: place.X + (reach > 0 ? _random.Next() % (2 * reach) - reach : 0), Y: tall > 0 ? -(_random.Next() % tall) : 0,
+                Z: place.Z + (reach > 0 ? _random.Next() % (2 * reach) - reach : 0));
+            _tasks.Add(new Sprite
+            {
+                Point = () => (place.X, 0, place.Z), Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1,
+                Hidden = true, At = at, Scale = 0x400, Dice = _random,
+                Path = s =>
+                {
+                    if (wait++ < 0) return clock < Frames;
+                    s.Hidden = false;
+                    rise++;
+                    double y = s.At.Y - rise;
+                    if (y < -300) { rise = 0; y = -(_random.Next() % 100); }
+                    s.At = (s.At.X, y, s.At.Z);
+                    return clock < Frames;
+                },
+            });
+        }
+        return Frames;
+    }
+
+    /// <summary>
+    /// Barghest's 3000 (group 30, BATLOVR record 85, 0x801CBF14; drawn by 0x801CB0E4): for 60 frames twelve ribbons
+    /// spiral about the target. They are drawn in a fixed frame before the camera (the rotation 0x4B6, 0, 0x1FB6 / 0xF0,
+    /// 0x2012, −0x24 / −0x1FAA, 0xF4, 0x4B6 in 4096ths and the translation (−325, 102, 984), at the projection distance
+    /// 256), moved on screen to where the target's middle projects. Ribbon k takes from a generator started afresh each
+    /// frame (seed 0, × 0x41C64E6D + 0x3039, the upper half & 0xEFFF) a rise a = rand % 72 − 36 a ring and a turn b; its
+    /// ring i (0–19, shown from frame 20 − i) stands at radius 40 i and angle b − 64 × frame + 160 i, x = cos × r − 220,
+    /// z = 200 − sin × r, from the middle's height − (a i ± 30); its colour is 255 − 7 (frame − 20 + i) (at least 0, and
+    /// at most (20 − i) × 28 toward the tip) as (c, c, c / 4), on line 0 of the effect's page in palette 1, u 0 to 32
+    /// across the ribbon.
+    /// </summary>
+    public void Whirl(BattleEffectData data, (int X, int Y, int Z) middle) => _tasks.Add(new Whirlwind { Point = () => middle, Data = data });
+
+    private void DrawWhirl(Whirlwind whirl)
+    {
+        var (mx, my, mz) = whirl.Point();
+        if (_project(mx << 8, my << 8, mz << 8) is not { } centre) return;
+        var texture = PageOf(whirl.Data, 0x7A01);
+        uint seed = 0;
+        int Rand() { seed = seed * 0x41C64E6D + 0x3039; return (int)(seed >> 16) & 0xEFFF; }
+        int[] m = [0x4B6, 0, 0x1FB6, 0xF0, 0x2012, -0x24, -0x1FAA, 0xF4, 0x4B6];
+        Vector2? Screen(double x, double y, double z)
+        {
+            double X = (m[0] * x + m[1] * y + m[2] * z) / 4096 - 0x145, Y = (m[3] * x + m[4] * y + m[5] * z) / 4096 + 0x66, Z = (m[6] * x + m[7] * y + m[8] * z) / 4096 + 0x3D8;
+            if (Z < 1) return null;
+            return centre + new Vector2((float)(256 * X / Z), (float)(256 * Y / Z));
+        }
+        int clock = whirl.Clock;
+        for (int k = 0; k < 12; k++)
+        {
+            int a = Rand() % 72 - 36, b = Rand() - 64 * clock;
+            int Shade(int i)
+            {
+                int c = Math.Max(0, 255 - 7 * (clock - 20 + i));
+                if (20 - i < 8) c = Math.Min(c, (20 - i) * 28);
+                return c;
+            }
+            for (int i = 0; i < 20; i++)
+            {
+                if (clock < 20 - i) continue;
+                double Angle(int n) => (b + 160 * n) * Math.Tau / 4096;
+                (double X, double Z) At(int n) => (Math.Cos(Angle(n)) * 40 * n - 220, 200 - Math.Sin(Angle(n)) * 40 * n);
+                var (x0, z0) = At(i);
+                var (x1, z1) = At(i + 1);
+                if (Screen(x0, my - (a * i + 30), z0) is not { } p0 || Screen(x0, my - (a * i - 30), z0) is not { } p1
+                    || Screen(x1, my - (a * (i + 1) + 30), z1) is not { } p2 || Screen(x1, my - (a * (i + 1) - 30), z1) is not { } p3) continue;
+                int c0 = Shade(i), c1 = Shade(i + 1);
+                if (c0 == 0 && c1 == 0) continue;
+                Color near = new(c0 / 128f, c0 / 128f, c0 / 4 / 128f), far = new(c1 / 128f, c1 / 128f, c1 / 4 / 128f);
+                Vector2 top = new(0.5f / 256, 0.5f / 256), bottom = new(32.5f / 256, 0.5f / 256);
+                DrawPolygon([p0, p1, p3, p2], [near, near, far, far], [top, bottom, bottom, top], texture);
+            }
+        }
+    }
+
     /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
     private (int X, int Y, int Z) RandomOffset(int reach, int least = 0)
     {
@@ -440,6 +643,7 @@ public partial class BattleEffects : Node2D
         {
             if (task is Sprite sprite) { DrawSprite(sprite); continue; }
             if (task is Disc disc) { DrawDisc(disc); continue; }
+            if (task is Whirlwind whirl) { DrawWhirl(whirl); continue; }
             if (task is Spawner or Fireball or Model) continue;
             var (x, y, z) = task.Point();
             if (_project(x << 8, y << 8, z << 8) is not { } centre) continue;
@@ -454,7 +658,7 @@ public partial class BattleEffects : Node2D
 
     private void DrawSprite(Sprite sprite)
     {
-        if (sprite.Frames.Count == 0) return;
+        if (sprite.Frames.Count == 0 || sprite.Hidden) return;
         int x = (int)sprite.At.X, y = (int)sprite.At.Y, z = (int)sprite.At.Z;
         if (_project(x << 8, y << 8, z << 8) is not { } anchor) return;
         // A corner's sprite units are 2 world units at scale 4096 (the battle view's scale of 2 against the 256 projection).
