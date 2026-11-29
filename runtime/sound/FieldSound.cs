@@ -147,8 +147,9 @@ public sealed class FieldSound : IFieldSound
     {
         // Option 0x08 (command bit 0x080000): the second music (0x8011A538, 0x80035008), always a CD-XA stream here
         // (its flags are the command's bits 8–23, 0x0800 among them). With option 0x20 too (bit 0x200000) the second
-        // music's flag 0x2000 is turned over after the start: the effects send it before the sound is due (group 1's
-        // act start, then 0x080072 as the ARM fires), so it is taken as a stream made ready and not played (inferred).
+        // music's flag 0x2000 is turned over after the start: the stream's state machine (0x800349C0, 0x800349E4) seeks
+        // to the stream and holds while that flag is set, so it is made ready and not played; the next 0x08 command for
+        // it (group 1's act start sends 0x280072, its fire 0x080072) starts it.
         if ((options & 0x08) != 0)
         {
             if ((options & 0x02) != 0) { StopStream(); return; }
