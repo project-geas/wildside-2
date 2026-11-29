@@ -324,12 +324,12 @@ public partial class BattleScreen : Control
 
     /// <summary>What an action does when it lands (its effect, <see cref="BattleEffects"/>; the target's flinch): when the
     /// actor's run reaches the target, or at once when there is no run. Effects not built yet show nothing.</summary>
-    private void Land(Combatant actor, Combatant target, int action)
+    private void Land(Combatant actor, Combatant target, int action, IReadOnlyList<Combatant>? spread = null)
     {
         void Strike()
         {
             Act(actor, target);
-            Effect(actor, target, action);
+            Effect(actor, target, action, spread);
         }
         int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
         if (i >= 0 && _runTo[i] != null && !_runHome[i]) _onStrike[i] = Strike;
@@ -338,7 +338,7 @@ public partial class BattleScreen : Control
 
     /// <summary>Starts action <paramref name="action"/>'s effect (its record's +0x0E; <see cref="BattleEffects"/>) on
     /// <paramref name="target"/>. Effects not built yet show nothing.</summary>
-    private void Effect(Combatant actor, Combatant target, int action)
+    private void Effect(Combatant actor, Combatant target, int action, IReadOnlyList<Combatant>? spread = null)
     {
         int effect = _content.BattleActions[action].Effect;
         int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
@@ -347,15 +347,27 @@ public partial class BattleScreen : Control
             // The effect's start plays its own motion (section 2 + index) on the caster (0x800B153C) and waits for the
             // caster's key to reach the cast's signal key (+0x7E) before it goes on.
             PlayEffectMotion(a, _content.EffectData(effect / 100), cast.Index);
-            _casts.Add((a, cast.Key, () => StartEffect(actor, target, action)));
+            _casts.Add((a, cast.Key, () => StartEffect(actor, target, action, spread)));
             return;
         }
         if (a >= 0 && effect / 100 == 10 && actor.Side == BattleSide.Party) PlayMotion(actor, HealPart, 1);
-        StartEffect(actor, target, action);
+        StartEffect(actor, target, action, spread);
     }
 
     /// <summary>Effect starts waiting for their caster's signal key (see <see cref="CastOf"/>).</summary>
     private readonly List<(int Unit, int Key, Action Start)> _casts = new();
+
+    /// <summary>The unit indices of a cast's targets: <paramref name="target"/>, then the rest of <paramref name="spread"/>.</summary>
+    private List<int> TargetsOf(Combatant target, IReadOnlyList<Combatant>? spread)
+    {
+        var aims = new List<int>();
+        foreach (var fighter in spread ?? [target])
+        {
+            int k = _units.FindIndex(u => ReferenceEquals(u.Fighter, fighter.Body ?? fighter));
+            if (k >= 0 && !aims.Contains(k)) aims.Add(k);
+        }
+        return aims;
+    }
 
     /// <summary>Heal's act motion for a party member not in its table (0x801CC690: 0x800B12D4 with 13).</summary>
     public const int HealPart = 13;
@@ -391,8 +403,16 @@ public partial class BattleScreen : Control
         _playing[i] = new UnitMotion(BattleMotion.Decode(section), _key, 1, -1);
     }
 
-    private void StartEffect(Combatant actor, Combatant target, int action)
+    /// <param name="spread">Every target of one cast (Extend's spread, the target first); the effect covers them all, as
+    /// the game's effect instance holds its targets (0x800B0F38 / 0x800B0F1C).</param>
+    private void StartEffect(Combatant actor, Combatant target, int action, IReadOnlyList<Combatant>? spread = null)
     {
+        // Flame and Vortex draw over the whole list; the other effects are drawn here once per target.
+        if (spread is { Count: > 1 } && _content.BattleActions[action].Effect / 100 is not (4 or 5))
+        {
+            foreach (var each in spread) StartEffect(actor, each, action);
+            return;
+        }
         int t = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
         if (t < 0) return;
         int effect = _content.BattleActions[action].Effect;
@@ -479,9 +499,10 @@ public partial class BattleScreen : Control
                 break;
             case 500:
             {
-                // Every target of the spell (the one this event names; the overlay lists up to 64) turns 0x180 a frame.
-                var places = new List<(int X, int Z)> { ((int)_at[t].X, (int)_at[t].Z) };
-                Effects.Vortex(_content.EffectData(5), places, _ => { if (t < _facingGoal.Count) _facingGoal[t] = (_facingGoal[t] - 0x180) & 0xFFF; }, () => Hurt(t));
+                // Every target of the spell (the overlay lists up to 64): the one the funnel is on turns 0x180 a frame.
+                var aims = TargetsOf(target, spread);
+                var places = aims.Select(k => ((int)_at[k].X, (int)_at[k].Z)).ToList();
+                Effects.Vortex(_content.EffectData(5), places, k => { int u = aims[k]; if (u < _facingGoal.Count) _facingGoal[u] = (_facingGoal[u] - 0x180) & 0xFFF; }, k => Hurt(aims[k]));
                 break;
             }
             case 5100:
@@ -501,9 +522,14 @@ public partial class BattleScreen : Control
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
                 if (a < 0) break;
-                var unit = _units[t].Unit;
-                int radius = unit.Radius * (unit.Scale == 0 ? 4096 : unit.Scale) / 4096;
-                Effects.Flame(_content.EffectData(4), ((int)_at[a].X, 0, (int)_at[a].Z), [(PointOf(t, 1), ((int)_at[t].X, (int)_at[t].Z), radius)], () => { Hurt(t); PlaySound(0x40001); });
+                var aims = TargetsOf(target, spread);
+                var thrown = aims.Select(k =>
+                {
+                    var unit = _units[k].Unit;
+                    int radius = unit.Radius * (unit.Scale == 0 ? 4096 : unit.Scale) / 4096;
+                    return (PointOf(k, 1), ((int)_at[k].X, (int)_at[k].Z), radius);
+                }).ToList();
+                Effects.Flame(_content.EffectData(4), ((int)_at[a].X, 0, (int)_at[a].Z), thrown, n => { Hurt(aims[n]); PlaySound(0x40001); });
                 break;
             }
             case 200:
@@ -972,12 +998,24 @@ public partial class BattleScreen : Control
                     Overlay.ShowMessage(_text.Format(BattleText.Defend));
                     break;
                 case BattleEventKind.Spell:
+                {
                     ActionCamera(happened.Actor, happened.Target, _content.Spells[happened.Item].Action);
                     Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
                     if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck);
-                    if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, _content.Spells[happened.Item].Action); }
-                    else Land(happened.Actor, happened.Target!, _content.Spells[happened.Item].Action);
+                    // A spread cast (Extend) is one effect over all its targets: its other targets' events follow at once.
+                    var spread = new List<Combatant> { happened.Target! };
+                    while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Spell && ReferenceEquals(next.Actor, happened.Actor)
+                        && next.Item == happened.Item && next.Target is { } other && !spread.Contains(other))
+                    {
+                        _events.Dequeue();
+                        spread.Add(other);
+                        if (Mark(other) is { } alsoStruck) Overlay.AddNumber(next.Damage, alsoStruck);
+                    }
+                    int spellAction = _content.Spells[happened.Item].Action;
+                    if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }
+                    else Land(happened.Actor, happened.Target!, spellAction, spread);
                     break;
+                }
                 case BattleEventKind.Shot:
                     ActionCamera(happened.Actor, happened.Target, _content.Arms.Action(happened.Item));
                     Overlay.ShowMessage([new BattleTextRun(_content.Arms.Name(happened.Item), 0)]);
