@@ -26,8 +26,13 @@ public sealed class ItemNames
     public const byte Unused = 0xFF;
 
     private readonly string[] _names;
+    private readonly byte[] _icons;
 
-    private ItemNames(string[] names) => _names = names;
+    private ItemNames(string[] names, byte[] icons) { _names = names; _icons = icons; }
+
+    /// <summary>Item <paramref name="item"/>'s icon byte: its icon's palette, 32 + the byte of SY0's (the colour table
+    /// column (byte + 17) × 16 on row 480, the Screensaver's module 1); <see cref="Unused"/> for an unused number.</summary>
+    public byte Icon(int item) => (uint)item < Count ? _icons[item] : Unused;
 
     /// <summary>The name of item <paramref name="item"/>: empty for an unused number, null outside the list.</summary>
     public string? this[int item] => (uint)item < Count ? _names[item] : null;
@@ -49,9 +54,11 @@ public sealed class ItemNames
         const int table = TableOffset;
         if (Offset(BitConverter.ToUInt32(executable[table..])) != table + Count * 4) throw new InvalidDataException("WILDARM2.EXE's item name table is not followed by its first entry.");
         var names = new string[Count];
+        var icons = new byte[Count];
         for (int i = 0; i < Count; i++)
         {
             int entry = Offset(BitConverter.ToUInt32(executable[(table + i * 4)..]));
+            icons[i] = executable[entry];
             if (executable[entry] == Unused) { names[i] = ""; continue; }
             var rest = executable[(entry + 1)..];
             int end = rest.IndexOf((byte)0);
@@ -60,6 +67,6 @@ public sealed class ItemNames
                 if (b < 0x20 || b >= 0x7F) throw new InvalidDataException($"WILDARM2.EXE's item {i} is not a name.");
             names[i] = Encoding.ASCII.GetString(rest[..end]);
         }
-        return new ItemNames(names);
+        return new ItemNames(names, icons);
     }
 }

@@ -72,6 +72,14 @@ public sealed class SystemPictures
         return (_pictures[picture][(y * Size + x) / 2] >> (x % 2 * 4)) & 0xF;
     }
 
+    /// <summary>Picture 2's item icons: item n's 12 by 12 cell at (n mod 20, n ÷ 20), in palette 32 + its icon byte
+    /// (<see cref="ItemNames.Icon"/>). Found by the Screensaver's module 1 (0x80179AE4), the palette by inspection: of
+    /// palette 32 + byte and 32 + 16 × byte, only the first leaves every icon's ground clear.</summary>
+    public const int ItemIconPicture = 2, ItemIconSize = 12, ItemIconColumns = 20, ItemIconPalette = 32;
+
+    public RasterImage ItemIcon(int item, byte icon) =>
+        Cut(ItemIconPicture, item % ItemIconColumns * ItemIconSize, item / ItemIconColumns * ItemIconSize, ItemIconSize, ItemIconSize, ItemIconPalette + icon);
+
     /// <summary>Character <paramref name="character"/>'s face (0..7), 32 by 32.</summary>
     public RasterImage Face(int character)
     {

@@ -84,6 +84,12 @@ public partial class FieldScene : Control
         var saverLayer = new CanvasLayer { Layer = 100 };
         AddChild(saverLayer);
         saverLayer.AddChild(Screensaver);
+        Screensaver.SetIcons(item =>
+        {
+            byte icon = _content.ItemNames.Icon(item);
+            bool used = icon != Wol.Games.Wild2.Field.ItemNames.Unused;
+            return (ImageTexture.CreateFromImage(RetailContent.ImageOf(_content.SystemPictures.ItemIcon(item, used ? icon : (byte)0))), used);
+        });
         LoadScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, Name = "Load" };
         LoadScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
         Host.Windows.AddChild(LoadScreen);
@@ -300,13 +306,14 @@ public partial class FieldScene : Control
     public ScreensaverView Screensaver { get; private set; } = null!;
 
     /// <summary>The Screensaver starts once the player has left the pad alone for its time under control (0x8002BC98)
-    /// and stops at any button, the field going on where it was; the field waits meanwhile. Only the first saver is
-    /// built: the others' choices do not start one.</summary>
+    /// and stops at any button, the field going on where it was; the field waits meanwhile. Choices 3 and 6 are not
+    /// built and do not start one.</summary>
     private void ScreensaverFrame(FieldWorld world)
     {
         if (Screensaver.Running) { Screensaver.Frame(); return; }
-        if (world.Settings[FieldWorld.ScreensaverSetting] != 1 || Host.IdleFrames < world.ScreensaverFrames || !Host.HasControl || Menu.At != FieldMenu.Stage.Closed) return;
-        Screensaver.Start();
+        int choice = world.Settings[FieldWorld.ScreensaverSetting];
+        if (ScreensaverView.ProgramOf(choice) == 0 || Host.IdleFrames < world.ScreensaverFrames || !Host.HasControl || Menu.At != FieldMenu.Stage.Closed) return;
+        Screensaver.Start(choice);
         Host.ProcessMode = ProcessModeEnum.Disabled;
     }
 
