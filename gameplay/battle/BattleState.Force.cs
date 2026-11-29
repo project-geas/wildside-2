@@ -18,14 +18,19 @@ namespace Wol.Games.Wild2.Battle;
 /// 0x800000, set when one of these is the acting skill, 0x800B3E04, and tested by the hit check, 0x800AA554); Lock On
 /// and Boost scale its value by their action's power × 5 percent (75 and 150; 0x80093118 into the command's +0x18, applied
 /// at 0x800A9C90); Full Clip's formula 48 raises battle flag 0x31, which spends the ARM's every bullet (0x800A4FD8). The
-/// others (Accelerator, Mystic, Combine, Access, ARM x 2, Extend, DualCast) are not built.</para>
+/// Accelerator (mode 0, flags 0x500, back to the Fight cross) prefixes any command, and its fighter acts first that
+/// round (a first entry of action 131 and skill 0x84 sets battle unit +0x7D4 bit 0x400000, 0x800D1AE8, which the order
+/// moves ahead, 0x800A1CD0). Mystic (mode 1) goes on to the item list; the menu stages it ahead of the item (0x80096994)
+/// and, for Lilka, the item's own Mystic skill at record +0x1E instead, which no battle item has (−1). How Mystic then
+/// changes the item is not read: here the item reaches every member standing (inferred). The others (Combine, Access,
+/// ARM x 2, Extend, DualCast) are not built.</para>
 /// <para>What a force use costs is not established: the gate is read, but no routine found spends FP for it. Here it
 /// spends the 25 × (k + 1) FP the gate asks for (inferred).</para>
 /// </remarks>
 public sealed partial class BattleState
 {
     public const uint ForceTable = 0x800245AC, ForceModes = 0x800EC150;
-    public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, ForceAbilities = 4;
+    public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, AcceleratorSkill = 0x84, MysticSkill = 0x8C, ForceAbilities = 4;
     private const int ForceRecord = 5;
 
     private byte[] _forceTable = [];
@@ -44,7 +49,10 @@ public sealed partial class BattleState
     }
 
     /// <summary>Whether a force ability is built here (the others are listed but not offered).</summary>
-    public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill;
+    public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill or AcceleratorSkill or MysticSkill;
+
+    /// <summary>What follows a force ability: an ARM shot, any command (Accelerator) or an item (Mystic).</summary>
+    public static bool ForceShoots(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill;
 
     /// <summary>Whether <paramref name="member"/> may use its force ability <paramref name="k"/> now (see the remarks).</summary>
     public bool CanForce(Combatant member, int k)

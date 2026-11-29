@@ -279,6 +279,29 @@ public partial class BattleContracts : Node
             Expect(round.Any(e => e.Kind == BattleEventKind.Ability && e.Ability == BattleState.LockOnSkill) && bradRecord.Fp < 300 - 250 + 200,
                 $"a Lock On command shows Lock On and spends 25 FP (FP {bradRecord.Fp})");
         }
+        // Accelerator puts Ashley first whatever her initiative; Mystic spreads Lilka's item over every member standing.
+        {
+            var slow = Ashley();
+            slow.Stats[FieldCharacter.Res].Base = 0; slow.Refresh();
+            slow.Fp = 300;
+            var hasty = new Combatant { Side = BattleSide.Party, Record = slow, Name = "Ashley", Unit = 0, Character = 0 };
+            var race = new BattleState([hasty], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+            Expect(race.ForceSkills(0)[0] == BattleState.AcceleratorSkill && race.CanForce(hasty, 0), "Ashley's Accelerator is offered at 25 FP");
+            race.Command(hasty, new BattleCommand(BattleCommandKind.Attack, race.Enemies[0], Force: BattleState.AcceleratorSkill));
+            Expect(race.Order(Random)[0] == hasty, "Accelerator acts first");
+            var lilkaRecord = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            var ashleyRecord = Ashley();
+            lilkaRecord.Fp = 300; lilkaRecord.Hp = 10; ashleyRecord.Hp = 10;
+            var mystic = new Combatant { Side = BattleSide.Party, Record = lilkaRecord, Name = "Lilka", Unit = 2, Character = 2 };
+            var other = new Combatant { Side = BattleSide.Party, Record = ashleyRecord, Name = "Ashley", Unit = 0, Character = 0 };
+            var berries = (int[])data.ItemCounts.Clone();
+            berries[0] = Math.Max(berries[0], 1);
+            var spread = new BattleState([mystic, other], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, berries, items);
+            spread.Command(mystic, new BattleCommand(BattleCommandKind.Item, mystic, 0, Force: BattleState.MysticSkill));
+            spread.Command(other, new BattleCommand(BattleCommandKind.Defend));
+            spread.PlayRound(Random);
+            Expect(lilkaRecord.Hp > 10 && ashleyRecord.Hp > 10 && lilkaRecord.Fp <= 300 - 250 + 200, $"Mystic's Heal Berry heals both ({lilkaRecord.Hp}, {ashleyRecord.Hp}, FP {lilkaRecord.Fp})");
+        }
         var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
         var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
         for (int round = 0; round < 2 && won.Outcome == BattleOutcome.None; round++)
