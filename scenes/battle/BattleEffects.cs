@@ -368,7 +368,7 @@ public partial class BattleEffects : Node2D
     /// lands, twelve flames (set 0, sequence 0) stand on the floor round the target at its radius, darkening by 4 a frame
     /// (0x801CB000). The target's shake and the sounds are not built here.
     /// </summary>
-    public void Flame(BattleEffectData data, (int X, int Y, int Z) caster, IReadOnlyList<((int X, int Y, int Z) Point, (int X, int Z) Place, int Radius)> targets)
+    public void Flame(BattleEffectData data, (int X, int Y, int Z) caster, IReadOnlyList<((int X, int Y, int Z) Point, (int X, int Z) Place, int Radius)> targets, Action? hurt = null)
     {
         var trail = data.Sequence(1, 0);
         var flames = data.Sequence(0, 0);
@@ -391,6 +391,7 @@ public partial class BattleEffects : Node2D
                     }),
                     Arrive = () =>
                     {
+                        hurt?.Invoke();
                         for (int i = 0; i < 12; i++)
                         {
                             int a = i * 4096 / 12;
@@ -448,7 +449,8 @@ public partial class BattleEffects : Node2D
     /// 32nds a frame and rising, a scale of 1–2 growing by 1/64 and a colour of 255 darkening by 8 a frame; 0x801CB188).
     /// Its cameras (0x800C59BC), the target's shake and the screen flash (0x801CB464) are not built here.
     /// </summary>
-    public void Bazooka(BattleEffectData data, (int X, int Y, int Z) muzzle, (int X, int Y, int Z) target)
+    public void Bazooka(BattleEffectData data, (int X, int Y, int Z) muzzle, (int X, int Y, int Z) target, Action? hurt = null,
+        Action<(double X, double Y, double Z)>? flying = null)
     {
         Uses(data);
         var smoke = new[] { data.Sequence(0, 0), data.Sequence(0, 1) };
@@ -466,6 +468,7 @@ public partial class BattleEffects : Node2D
                 rocket.Turn = (0, ((int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) + 0x800) & 0xFFF, (rocket.Turn.Z + 0x40) & 0xFFF);
                 var before = rocket.At;
                 if (away > 0) rocket.At = (x + dx / away * step, y + dy / away * step, z + dz / away * step);
+                flying?.Invoke(rocket.At);
                 // Two puffs of smoke: at the rocket and half way back, each within 15.
                 foreach (var at in new[] { rocket.At, ((before.Item1 + rocket.At.X) / 2, (before.Item2 + rocket.At.Y) / 2, (before.Item3 + rocket.At.Z) / 2) })
                 {
@@ -478,6 +481,7 @@ public partial class BattleEffects : Node2D
                     });
                 }
                 if (away >= step) return true;
+                hurt?.Invoke();
                 for (int i = 0; i < 16; i++)
                 {
                     var o = RandomOffset(25, 80);
@@ -527,11 +531,13 @@ public partial class BattleEffects : Node2D
     /// −sin(t × 2048 / frames) × the bow on each axis, as <paramref name="style"/> says.
     /// </summary>
     public void Stream(BattleEffectData data, int set, int sequence, (int X, int Y, int Z) from, (int X, int Y, int Z) to,
-        int toRadius, (int Radius, int Height) user, StreamStyle style)
+        int toRadius, (int Radius, int Height) user, StreamStyle style, Action? hurt = null)
     {
         var frames = data.Sequence(set, sequence);
         for (int i = 0; i < style.Count; i++)
         {
+            // The target is hurt as a particle lands whose count is 1 in 5 (0x801CB5DC: count % 5 == 1).
+            bool hurts = i % 5 == 1;
             int Spread(int r) => r > 0 ? _random.Next() % r - r / 2 : 0;
             var start = style.StartSpread
                 ? (X: from.X + Spread(user.Radius) / 2, Y: from.Y + Spread(Math.Max(1, user.Height / 2)) / 2, Z: from.Z + Spread(user.Radius) / 2)
@@ -561,6 +567,7 @@ public partial class BattleEffects : Node2D
                     if (t < 0) return true;
                     double f = Math.Min(t, duration) / (double)duration, arc = Math.Sin(Math.Min(t, duration) * 2048.0 / duration * Math.Tau / 4096);
                     s.At = (start.X + (end.X - start.X) * f - arc * bow.X, start.Y + (end.Y - start.Y) * f - arc * bow.Y, start.Z + (end.Z - start.Z) * f - arc * bow.Z);
+                    if (t == duration && hurts) hurt?.Invoke();
                     if (style.Grows) s.Scale = style.BaseScale + t * (style.Growth > 0 ? style.Growth : style.BaseScale) / duration;
                     if (t > duration && tint is { } c)
                     {
@@ -578,14 +585,14 @@ public partial class BattleEffects : Node2D
     /// the target. Eighty emitters stand within 1.5 radii of it across and 1.5 heights up; each waits up to 31 frames,
     /// then sends one sparkle (sprite set 0, sequence 2, a quarter scale) up at 1, 2, 3… a frame, which starts again
     /// near the floor (up to 99 up) once past 300. Returns the frames it lasts; the target turns 0x66 a frame meanwhile
-    /// (its +0x36) and is shaken every 10 frames (not built).
+    /// (its +0x36) and is hurt every 10 frames (<paramref name="hurt"/>, 0x801CC08C).
     /// </summary>
-    public int Column(BattleEffectData data, (int X, int Z) place, int radius, int height)
+    public int Column(BattleEffectData data, (int X, int Z) place, int radius, int height, Action? hurt = null)
     {
         const int Frames = 80;
         var frames = data.Sequence(0, 2);
         int reach = radius * 3 / 2, tall = height * 3 / 2, clock = 0;
-        _tasks.Add(new Spawner { Point = () => (place.X, 0, place.Z), Frames = Frames, Each = () => clock++ });
+        _tasks.Add(new Spawner { Point = () => (place.X, 0, place.Z), Frames = Frames, Each = () => { if (clock % 10 == 0) hurt?.Invoke(); clock++; } });
         for (int i = 0; i < 80; i++)
         {
             int wait = -(_random.Next() % 32), rise = 0;
@@ -660,7 +667,7 @@ public partial class BattleEffects : Node2D
                 if (c0 == 0 && c1 == 0) continue;
                 Color near = new(c0 / 128f, c0 / 128f, c0 / 4 / 128f), far = new(c1 / 128f, c1 / 128f, c1 / 4 / 128f);
                 Vector2 top = new(0.5f / 256, 0.5f / 256), bottom = new(32.5f / 256, 0.5f / 256);
-                DrawPolygon([p0, p1, p3, p2], [near, near, far, far], [top, bottom, bottom, top], texture);
+                DrawPrimitive([p0, p1, p3, p2], [near, near, far, far], [top, bottom, bottom, top], texture);
             }
         }
     }
@@ -670,10 +677,10 @@ public partial class BattleEffects : Node2D
     /// eight of the effect's creatures (model section 16 playing motion section 3) each wait up to 31 frames, then fly
     /// three times from the user's point 0 to the target's point 1 along a quadratic curve through a point up to 300 to
     /// either side and up to 300 above the target (0x801CB000), taking 17 to 32 frames and facing their way; each landing
-    /// leaves a puff (sprite set 1, sequence 0, played once, within 50 of the target), and every third creature's shakes
-    /// the target (not built).
+    /// leaves a puff (sprite set 1, sequence 0, played once, within 50 of the target), and every third creature's hurts
+    /// the target (<paramref name="hurt"/>, 0x801CB21C: its count % 3 == 0).
     /// </summary>
-    public void Swarm(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to)
+    public void Swarm(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to, Action? hurt = null)
     {
         Uses(data);
         var pieces = data.Model(16);
@@ -682,6 +689,7 @@ public partial class BattleEffects : Node2D
         for (int i = 0; i < 8; i++)
         {
             int t = -(_random.Next() % 32), duration = 32 - _random.Next() % 16, passes = 3;
+            bool hurts = i % 3 == 0;
             var bend = (X: to.X + _random.Next() % 601 - 300, Y: to.Y - _random.Next() % 300, Z: to.Z + _random.Next() % 601 - 300);
             (double X, double Y, double Z) Along(int s)
             {
@@ -702,6 +710,7 @@ public partial class BattleEffects : Node2D
                     m.Turn = (0, (int)Math.Round(Math.Atan2(next.X - now.X, next.Z - now.Z) * 4096 / Math.Tau) & 0xFFF, 0);
                     m.At = now;
                     if (t < duration) return true;
+                    if (hurts) hurt?.Invoke();
                     var o = RandomOffset(50, 99);
                     _tasks.Add(new Sprite
                     {
@@ -726,7 +735,7 @@ public partial class BattleEffects : Node2D
     /// record 83) is the same program anchored at the user's point 6: its particles start at that height less up to half
     /// the user's height (<paramref name="baseY"/>), and its beam leaves from there.
     /// </summary>
-    public void Charge(BattleEffectData data, (int X, int Y, int Z) user, int radius, int height, (int X, int Y, int Z) from, (int X, int Y, int Z) to, int baseY = 0)
+    public void Charge(BattleEffectData data, (int X, int Y, int Z) user, int radius, int height, (int X, int Y, int Z) from, (int X, int Y, int Z) to, int baseY = 0, Action? hurt = null)
     {
         var rise = data.Sequence(1, 0);
         var puffs = new[] { data.Sequence(1, 0), data.Sequence(1, 1) };
@@ -736,6 +745,8 @@ public partial class BattleEffects : Node2D
             Point = () => to, Frames = 64,
             Each = () =>
             {
+                // The burst's object (0x801CC6F8) hurts the target as it starts.
+                if (clock == 44) hurt?.Invoke();
                 if (clock == 44)
                     _tasks.Add(new Ribbon { Point = () => to, Data = data, From = from, To = to, Width = 20, Clut = 0x7A06, Life = 20 });
                 if (clock >= 44 && clock < 60)
@@ -784,7 +795,7 @@ public partial class BattleEffects : Node2D
     /// arcs are drawn by 0x801CB76C (widths 10 and 5): here as two jagged camera-facing strips of the same widths, their
     /// nodes thrown up to 100 aside, inferred from the drawer's arguments.
     /// </summary>
-    public void Lightning(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to)
+    public void Lightning(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to, Action? hurt = null)
     {
         var spark = data.Sequence(1, 0);
         var puffs = new[] { data.Sequence(1, 0), data.Sequence(1, 1) };
@@ -815,6 +826,8 @@ public partial class BattleEffects : Node2D
                 else if (clock >= 9 && clock < 41) Sparks(to);
                 else if (clock >= 42)
                 {
+                    // The burst's object (0x801CC2C4) hurts the target as it starts.
+                    if (clock == 42) hurt?.Invoke();
                     var o = RandomOffset(80, 50);
                     var frames = puffs[_random.Next() % 2];
                     _tasks.Add(new Sprite { Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true, At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random.Next() & 0xFFF) });
@@ -846,14 +859,15 @@ public partial class BattleEffects : Node2D
             var along = points[i + 1] - points[i];
             if (along.LengthSquared() < 0.01f) continue;
             var across = new Vector2(-along.Y, along.X).Normalized() * width;
-            DrawPolygon([points[i] - across, points[i] + across, points[i + 1] + across, points[i + 1] - across], [colour, colour, colour, colour]);
+            DrawPrimitive([points[i] - across, points[i] + across, points[i + 1] + across, points[i + 1] - across], [colour, colour, colour, colour], null);
         }
     }
 
     /// <summary>
     /// Vortex (effect 500, group 5, BATLOVR record 60, 0x801CBF10 at the cast's key, then 0x801CB220 each frame for 32
     /// frames): a funnel (0x801CB5D0) that moves from target to target, ten frames each; every target turns 0x180 a frame
-    /// (its +0x3E) and is shaken every sixth frame (not built); now and then a flat ring at the funnel's foot (one frame in
+    /// (its +0x3E) and is hurt every third frame (<paramref name="hurt"/>; 0x801CB360: its count, 8 more a frame,
+    /// a multiple of 6); now and then a flat ring at the funnel's foot (one frame in
     /// eight: the 0x800C6154 drawer, 10 segments, radius 50 growing 10) and every other frame a scrap (sprite set 1,
     /// sequence 0) set off within 64 of the foot and up to 200 high, rising (acceleration −8), at a scale of ½ to 1½, for
     /// 255 frames by the overlay's count (here faded out over 32; inferred).
@@ -861,7 +875,7 @@ public partial class BattleEffects : Node2D
     /// 192 a frame, growing over its first 8 frames and darkening as the effect ages; its radius and height per level
     /// here (16 + 12 a level, up to 400 high) are inferred from the drawer's shape, not traced to their last constant.
     /// </summary>
-    public void Vortex(BattleEffectData data, IReadOnlyList<(int X, int Z)> places, Action<int> turnTarget)
+    public void Vortex(BattleEffectData data, IReadOnlyList<(int X, int Z)> places, Action<int> turnTarget, Action? hurt = null)
     {
         if (places.Count == 0) return;
         var scrap = data.Sequence(1, 0);
@@ -875,6 +889,7 @@ public partial class BattleEffects : Node2D
                 double u = (clock % 10) / 10.0;
                 f.At = (places[k].X + (places[n].X - places[k].X) * u, places[k].Z + (places[n].Z - places[k].Z) * u);
                 f.Grow = Math.Min(8, f.Grow + 1);
+                if (clock % 3 == 0) hurt?.Invoke();
                 f.Age = clock * 8;
                 for (int i = 0; i < places.Count; i++) turnTarget(i);
                 var foot = ((int)f.At.X, 0, (int)f.At.Z);
@@ -900,11 +915,11 @@ public partial class BattleEffects : Node2D
     /// Freeze (effect 800, group 8, BATLOVR record 63, 0x801CBF7C at the cast's key; per target 0x801CB950 for 64
     /// frames): in about one frame in three, two frost sprites (set 1, sequence 0) on opposite sides of the target, on
     /// the floor at a radius of 32 + twice the frames left, rising (acceleration −8). Then the target is drawn in the
-    /// effect's ice texture for 15 frames (its +0xA7 = 3 with a fixed texture window; here a pale blue tint through
-    /// <paramref name="freeze"/>), and breaks: a shake (not built) and the shards of 0x801CB6B0, which fly out and fade
+    /// effect's ice texture for 15 frames (its +0xA7 = 3 with a fixed texture window, through
+    /// <paramref name="freeze"/>), and breaks: the target is hurt (<paramref name="hurt"/>, 0x801CB880) and the shards of 0x801CB6B0, which fly out and fade
     /// by 12 a frame. The shards' number and speeds are inferred.
     /// </summary>
-    public void Freeze(BattleEffectData data, (int X, int Y, int Z) at, Action<bool> freeze)
+    public void Freeze(BattleEffectData data, (int X, int Y, int Z) at, Action<bool> freeze, Action? hurt = null)
     {
         var frost = data.Sequence(1, 0);
         int left = 64, held = 15;
@@ -931,6 +946,7 @@ public partial class BattleEffects : Node2D
                 else if (held > 0 && --held == 0)
                 {
                     freeze(false);
+                    hurt?.Invoke();
                     for (int i = 0; i < 12; i++)
                     {
                         var o = RandomOffset(48, 0);
@@ -1032,6 +1048,31 @@ public partial class BattleEffects : Node2D
         });
     }
 
+    /// <summary>Keeps the effects' drawing inside the drawn area (x, y, width, height on the original screen), as the
+    /// console draws only there; null for the whole screen.</summary>
+    public void Clip((int X, int Y, int W, int H)? area)
+    {
+        var item = GetCanvasItem();
+        if (area is { } a)
+        {
+            RenderingServer.CanvasItemSetCustomRect(item, true, new Rect2(a.X, a.Y, a.W, a.H));
+            RenderingServer.CanvasItemSetClip(item, true);
+        }
+        else
+        {
+            RenderingServer.CanvasItemSetClip(item, false);
+            RenderingServer.CanvasItemSetCustomRect(item, false);
+        }
+    }
+
+    /// <summary>Runs <paramref name="frame"/> with the frame count (0, 1, …) on each of the next <paramref name="frames"/>
+    /// frames of the effects' clock, as an effect's own per-frame routine does.</summary>
+    public void Over(int frames, Action<int> frame)
+    {
+        int clock = 0;
+        _tasks.Add(new Spawner { Point = () => (0, 0, 0), Frames = frames, Each = () => frame(clock++) });
+    }
+
     /// <summary>
     /// Light 1 about a target (Daphne's 3400: group 34, BATLOVR record 89, 0x801CBA48 then 0x801CB898 for 32 frames;
     /// 5200's part C, 0x801CCA8C, for 48): the light turns about the target (0x8009CE20) while its colour eases to blue
@@ -1073,7 +1114,7 @@ public partial class BattleEffects : Node2D
             {
                 if (At(level, segment) is not { } p0 || At(level, segment + 1) is not { } p1 || At(level + 1, segment + 1) is not { } p2 || At(level + 1, segment) is not { } p3) continue;
                 float v0 = 103f * level / N / 256, v1 = 103f * (level + 1) / N / 256;
-                DrawPolygon([p0, p1, p2, p3], [colour, colour, colour, colour], [new(224 / 256f, v0), new(247 / 256f, v0), new(247 / 256f, v1), new(224 / 256f, v1)], texture);
+                DrawPrimitive([p0, p1, p2, p3], [colour, colour, colour, colour], [new(224 / 256f, v0), new(247 / 256f, v0), new(247 / 256f, v1), new(224 / 256f, v1)], texture);
             }
     }
 
@@ -1087,7 +1128,7 @@ public partial class BattleEffects : Node2D
         float wa = ribbon.Width * _scale(Px(ribbon.From.X), Px(ribbon.From.Y), Px(ribbon.From.Z)) / 2, wb = ribbon.Width * _scale(Px(ribbon.To.X), Px(ribbon.To.Y), Px(ribbon.To.Z)) / 2;
         float fade = 1f - ribbon.Age / (float)ribbon.Life;
         var c = new Color(fade, fade, fade);
-        DrawPolygon([a - across * wa, a + across * wa, b + across * wb, b - across * wb], [c, c, c, c],
+        DrawPrimitive([a - across * wa, a + across * wa, b + across * wb, b - across * wb], [c, c, c, c],
             [new(0, 0), new(0, 32 / 256f), new(32 / 256f, 32 / 256f), new(32 / 256f, 0)], PageOf(ribbon.Data, ribbon.Clut));
     }
 
@@ -1166,7 +1207,7 @@ public partial class BattleEffects : Node2D
                 return anchor + new Vector2(cx * cos - cy * sin, cx * sin + cy * cos) * size;
             }
             float u0 = part.U / 256f, v0 = part.V / 256f, u1 = (part.U + part.Width) / 256f, v1 = (part.V + part.Height) / 256f;
-            DrawPolygon([Corner(0), Corner(1), Corner(3), Corner(2)], [colour, colour, colour, colour],
+            DrawPrimitive([Corner(0), Corner(1), Corner(3), Corner(2)], [colour, colour, colour, colour],
                 [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], PageOf(sprite.Data, part.Clut));
         }
     }
@@ -1188,7 +1229,7 @@ public partial class BattleEffects : Node2D
                 if (At(a0, disc.Bands[band]) is not { } p0 || At(a0, disc.Bands[band + 1]) is not { } p1
                     || At(a1, disc.Bands[band + 1]) is not { } p2 || At(a1, disc.Bands[band]) is not { } p3) continue;
                 Color inner = disc.Colours[band] * fade, outer = disc.Colours[band + 1] * fade;
-                DrawPolygon([p0, p1, p2, p3], [inner, outer, outer, inner]);
+                DrawPrimitive([p0, p1, p2, p3], [inner, outer, outer, inner], null);
             }
         }
     }
@@ -1204,8 +1245,8 @@ public partial class BattleEffects : Node2D
             float a0 = s * MathF.Tau / ring.Segments, a1 = (s + 1) * MathF.Tau / ring.Segments;
             var d0 = new Vector2(MathF.Sin(a0), MathF.Cos(a0));
             var d1 = new Vector2(MathF.Sin(a1), MathF.Cos(a1));
-            DrawPolygon([centre, centre + d0 * bend, centre + d1 * bend], [inner, middle, middle]);
-            DrawPolygon([centre + d0 * bend, centre + d0 * radius, centre + d1 * radius, centre + d1 * bend], [outer, rim, rim, outer]);
+            DrawPrimitive([centre, centre + d0 * bend, centre + d1 * bend], [inner, middle, middle], null);
+            DrawPrimitive([centre + d0 * bend, centre + d0 * radius, centre + d1 * radius, centre + d1 * bend], [outer, rim, rim, outer], null);
         }
     }
 
@@ -1218,7 +1259,7 @@ public partial class BattleEffects : Node2D
         if (Screen(Vector3.Zero) is not { } apex || Screen(left) is not { } l || Screen(right) is not { } r) return;
         Color top = Byte(32, 32, 0), middle = Byte(32, 0, 0), bottom = new(0, 0, 0);
         Vector2 ml = apex.Lerp(l, 128f / 255f), mr = apex.Lerp(r, 128f / 255f);
-        DrawPolygon([apex, ml, mr], [top, middle, middle]);
-        DrawPolygon([ml, l, r, mr], [middle, bottom, bottom, middle]);
+        DrawPrimitive([apex, ml, mr], [top, middle, middle], null);
+        DrawPrimitive([ml, l, r, mr], [middle, bottom, bottom, middle], null);
     }
 }

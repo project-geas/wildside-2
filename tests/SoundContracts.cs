@@ -155,6 +155,32 @@ public partial class SoundContracts : Node
                 $"0x1C plays effect 5 of entry 1 (peak {effect}) and resident effect 5 (peak {resident}); a missing effect plays nothing (peak {missing}) {driver.Failure}");
             GD.Print($"SOUND_FIELD_OK: 0x22 loads, 0x1D plays, moves and stops, 0x1C plays field effect 5 (peak {effect}) and resident effect 5 (peak {resident})");
 
+            // The battle seam: BATLSND image 0's effects and a music image take the field's places; the battle plays its
+            // command (1, the resident track 1, after an encounter; a boss image's track 0 by 0x040000); leaving puts
+            // the field's entries back and its current music (the ruins theme) plays again.
+            field.Load(new Events.SoundSets(9, 8, MusicKept: false, EffectsKept: false));
+            field.ControlMusic(0x040000);
+            var battleSound = content.BattleSound;
+            field.EnterBattle(battleSound.Image(0), battleSound.Image(4));
+            Expect(field.EffectEntry == -1 && field.MusicEntry == -1 && field.MusicHandle == -1, "a battle's images take the field's places and stop its music");
+            Ticks(driver, 60);
+            field.PlaySound(6, 4);
+            int battleEffect = Peak(Ticks(driver, 30));
+            Ticks(driver, 120);
+            field.PlayBattleMusic(1);
+            int encounterTheme = field.MusicHandle;
+            int encounterPeak = Peak(Ticks(driver, 240));
+            Expect(encounterTheme >= 0 && driver.Playing(encounterTheme) && encounterPeak > 1000, $"command 1 plays the resident track 1 (peak {encounterPeak})");
+            field.PlayBattleMusic(0x040000);
+            int bossTheme = field.MusicHandle;
+            int bossPeak = Peak(Ticks(driver, 240));
+            Expect(bossTheme >= 0 && driver.Playing(bossTheme) && bossPeak > 1000, $"0x040000 plays the battle's music image (peak {bossPeak})");
+            field.LeaveBattle(new Events.SoundSets(9, 8, MusicKept: false, EffectsKept: false));
+            Expect(field.MusicEntry == 9 && field.EffectEntry == 8 && field.MusicHandle >= 0 && driver.Playing(field.MusicHandle),
+                "leaving the battle loads the field's entries again and its current music plays");
+            Expect(driver.Failure.Length == 0 && battleEffect > 500, $"the battle's effect 6 plays (peak {battleEffect}) {driver.Failure}");
+            GD.Print($"SOUND_BATTLE_OK: effect 6 peak {battleEffect}, resident track 1 peak {encounterPeak}, image 4 track 0 peak {bossPeak}; the field's sound comes back");
+
             if (renderDir.Length > 0)
             {
                 Directory.CreateDirectory(renderDir);

@@ -102,6 +102,9 @@ public partial class FieldHost
                 $"{(encounters.Sign == EncounterSign.Forced ? "red (forced)" : "white (cancellable)")} \"!\" for formation {encounters.Pending?.Formation.Number}");
         }
         if (step != EncounterStep.Battle || encounters.Pending is not { } battle) return;
+        // The encounter's battle start (0x80075030..0x8007504C): the battle's sounds are image 0's effects with the
+        // field's music bank, and its music command 1.
+        World.BattleEffectsImage = 0; World.BattleMusicImage = -1; World.BattleMusicCommand = 1;
         string sign = battle.Sign == EncounterSign.Forced
             ? "red \"!\" (forced), 2 game frames"
             : $"white \"!\" (cancellable), {EncounterState.CancelFrames} game frames";
@@ -122,8 +125,8 @@ public partial class FieldHost
 
     /// <summary>
     /// The battle is over. The executable's after-battle step (0x80055098, read as the user's allowed last resort)
-    /// clears the battle flags (<see cref="BattleFlags"/>) and the battle parameters (<see cref="FieldWorld.RoomChangeA"/>
-    /// = 0, <see cref="FieldWorld.RoomChangeB"/> = -1), and reads the current scenario's progress words
+    /// clears the battle flags (<see cref="BattleFlags"/>) and the battle parameters (<see cref="FieldWorld.BattleEffectsImage"/>
+    /// = 0, <see cref="FieldWorld.BattleMusicImage"/> = -1), and reads the current scenario's progress words
     /// (<see cref="FieldWorld.ScenarioProgress"/>), clearing bit 15 of each: with bit 15 of the first word it chooses
     /// the room load that starts afresh from them (its reload bits 0x0F, bit 2 of which the room load, 0x80075790, takes
     /// as "from the progress words"), so the game goes on in slot <c>first</c>, field <c>second</c>, and the stopped
@@ -142,7 +145,7 @@ public partial class FieldHost
         if (Battle.Random != null) World.Encounters.EndBattle();
         Battle = null;
         foreach (int flag in BattleFlags) World.Flags[flag] = 0;
-        World.RoomChangeA = 0; World.RoomChangeB = -1;
+        World.BattleEffectsImage = 0; World.BattleMusicImage = -1;
         var progress = World.ScenarioProgress[World.Scenario];
         progress.Second &= 0x7FFF;
         if ((progress.First & 0x8000) == 0) return;

@@ -41,12 +41,12 @@ public sealed partial class EventCompiler
     [EventNative("field.word_5e", 0x4d8dbf8664d265ca)]
     private void FieldWord5E(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.LeaderState.OopsFacing);
 
-    /// <summary>C0028 room_change_parameters(a, b): <see cref="FieldWorld.RoomChangeA"/> = a, <see cref="FieldWorld.RoomChangeB"/> = b (16 bits each). 99 sites in 51 slots.</summary>
+    /// <summary>C0028 room_change_parameters(a, b): <see cref="FieldWorld.BattleEffectsImage"/> = a, <see cref="FieldWorld.BattleMusicImage"/> = b (16 bits each). 99 sites in 51 slots.</summary>
     [EventNative("room_change_parameters", 0xc05e53435a386090)]
     private void RoomChangeParameters(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
     {
-        world.RoomChangeA = (short)a[0];
-        world.RoomChangeB = (short)a[1];
+        world.BattleEffectsImage = (short)a[0];
+        world.BattleMusicImage = (short)a[1];
     });
 
     /// <summary>C0214 var_from_leader_15(i): var[i] (i taken as 16 bits) = <see cref="FieldWorld.LeaderByte15"/>, sign-extended. 7 sites in 5 slots.</summary>

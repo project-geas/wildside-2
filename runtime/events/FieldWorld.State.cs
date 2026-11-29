@@ -334,13 +334,21 @@ public sealed partial class FieldWorld
     public readonly LeaderState LeaderState = new();
 
     /// <summary>
-    /// G+0x0E and G+0x0C (s16): the pair <c>room_change_parameters(a, b)</c> writes. Script context: all 99 call sites
-    /// are followed within a few instructions by an opcode 0x1E battle request (checked over every reached site), with
-    /// <c>a</c> always 0 and <c>b</c> one of -1, 1, 4..13. The random encounters set the same words as their battle starts
-    /// (G+0x0E = 0, G+0x0C = -1, executable 0x80075048), so they read as battle parameters; what the battle does with
-    /// them is not established.
+    /// G+0x0E and G+0x0C (s16): the battle's sound images of BTL/BATLSND.BIN (<see cref="Sound.BattleSoundArchive"/>):
+    /// G+0x0E its effects, G+0x0C its music (−1: none, the field's music bank stays). The battle start loads them (the
+    /// main loop's states 0x1F5–0x202, 0x8002B0B4, read as the user's allowed last resort). <c>room_change_parameters(a,
+    /// b)</c> writes them: all 99 call sites are followed within a few instructions by an opcode 0x1E battle request, with
+    /// <c>a</c> always 0 and <c>b</c> one of -1, 1, 4..13 (the music images). A random encounter sets G+0x0E = 0 and
+    /// G+0x0C = -1 as its battle starts (0x80075048).
     /// </summary>
-    public short RoomChangeA, RoomChangeB;
+    public short BattleEffectsImage, BattleMusicImage = -1;
+
+    /// <summary>
+    /// The battle's music command (0x800F68AC, outside G; cleared with its block at a new game, 0x8002B918): the battle
+    /// plays it (0x800D3CE0, as opcode 0x1D's commands). A random encounter sets it to 1 (0x80075034: the resident set's
+    /// track 1); nothing else writes it, so a scripted battle plays what the last encounter left.
+    /// </summary>
+    public int BattleMusicCommand;
 
     /// <summary>The order puzzle of slot 65 (see <see cref="RecordOrder"/>): a mask of the pieces given, their order, and the count.</summary>
     public ushort OrderMask;

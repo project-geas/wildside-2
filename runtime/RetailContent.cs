@@ -99,6 +99,11 @@ public partial class RetailContent : Node
 
     public const string TitleSoundFile = "SYS/TIT.BIN", ResidentSoundFile = "SYS/SYSSND.BIN";
 
+    private BattleSoundArchive? _battleSound;
+
+    /// <summary>The battles' sound images (BTL/BATLSND.BIN).</summary>
+    public BattleSoundArchive BattleSound => _battleSound ??= BattleSoundArchive.Read(Executable, System.IO.File.ReadAllBytes(DiscFile(BattleSoundArchive.File)));
+
     /// <summary>Record <paramref name="index"/> of the installed CH0.BIN (a playable character's field sprites), decoded on first use.</summary>
     public CharacterRecord Character(int index)
     {

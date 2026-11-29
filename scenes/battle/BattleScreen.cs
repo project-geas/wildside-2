@@ -261,7 +261,7 @@ public partial class BattleScreen : Control
                 if (left <= 1) _spins.RemoveAt(s); else _spins[s] = (u, step, left - 1);
             }
         }
-        if (stepped) { Run(); Turn(); Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { StepArea(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -338,12 +338,14 @@ public partial class BattleScreen : Control
         EffectsStarted++;
         switch (effect)
         {
-            case 0: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Strike); break;
-            case 3300: Effects.Bite(_content.EffectData(33), PointOf(t, 1)); break;
+            case 0: Hurt(t); PlaySound(HitSound(actor)); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Strike); break;
+            // The claws, shots and 11400 hurt the target at once (their act-key routines call 0x800B270C); the bites at
+            // their frame 24, with their camera (see BiteCamera).
+            case 3300: Bite(actor, t); Effects.Bite(_content.EffectData(33), PointOf(t, 1)); break;
             // Kalivos's 3800 (group 38, BATLOVR record 93): the same bite library as group 33's, constants and all.
-            case 3800: Effects.Bite(_content.EffectData(38), PointOf(t, 1)); break;
+            case 3800: Bite(actor, t); Effects.Bite(_content.EffectData(38), PointOf(t, 1)); break;
             // Olivier's 5800 (group 58, BATLOVR record 113): the bite again, with its own sprite.
-            case 5800: Effects.Bite(_content.EffectData(58), PointOf(t, 1)); break;
+            case 5800: Bite(actor, t); Effects.Bite(_content.EffectData(58), PointOf(t, 1)); break;
             case 3400:
                 _lit = t;
                 Effects.Light(PointOf(t, 1), 32, 12, g => _glow = g);
@@ -362,12 +364,12 @@ public partial class BattleScreen : Control
                 Effects.Light(PointOf(t, 1), 48, 29, g => _glow = g);
                 break;
             }
-            case 11400: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
-            case 3700 or 5900: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Claw); break;
+            case 11400: Hurt(t); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
+            case 3700 or 5900: Hurt(t); PlaySound(0x40002); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Claw); break;
             case 4000:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
-                if (a >= 0) Effects.Swarm(_content.EffectData(40), PointOf(a, 0), PointOf(t, 1));
+                if (a >= 0) Effects.Swarm(_content.EffectData(40), PointOf(a, 0), PointOf(t, 1), () => { Hurt(t); PlaySound(0x40006); });
                 break;
             }
             case 3500 or 2800:
@@ -377,11 +379,11 @@ public partial class BattleScreen : Control
                 var user = _units[a].Unit;
                 int scale = user.Scale == 0 ? 4096 : user.Scale;
                 if (effect == 3500)
-                    Effects.Charge(_content.EffectData(35), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096, PointOf(a, 1), PointOf(t, 1));
+                    Effects.Charge(_content.EffectData(35), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096, PointOf(a, 1), PointOf(t, 1), hurt: () => { Hurt(t); PlaySound(0x4000D); });
                 else
                 {
                     var six = PointOf(a, 6);
-                    Effects.Charge(_content.EffectData(28), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096 / 2, six, PointOf(t, 1), six.Y);
+                    Effects.Charge(_content.EffectData(28), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096 / 2, six, PointOf(t, 1), six.Y, () => { Hurt(t); PlaySound(0x4000D); });
                 }
                 break;
             }
@@ -390,39 +392,47 @@ public partial class BattleScreen : Control
                 // The camera task (0x801CB358 through 0x800C59BC, routine 4): the eye at the user's point 6, looking at
                 // the target's point 1.
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
-                if (a >= 0 && MotionView)
+                // 0x800C5A1C(1, 4): switched to whatever MotionView says.
+                if (a >= 0)
                 {
                     var (eye, focus) = (PointOf(a, 6), PointOf(t, 1));
-                    _shots.Head((eye.X, eye.Y, eye.Z), (focus.X, focus.Y, focus.Z), 100, 100);
+                    _shots.Steer((eye.X, eye.Y, eye.Z), (focus.X, focus.Y, focus.Z), 100, 100);
                     _shots.Snap();
                 }
                 Effects.LockOn(() => PointOf(t, 1));
                 break;
             }
             case 800:
-                Effects.Freeze(_content.EffectData(8), PointOf(t, 1) with { Y = 0 }, frozen => { if (frozen) _frozen.Add(t); else _frozen.Remove(t); });
+                if (MotionView) FreezeCamera(t);
+                Effects.Freeze(_content.EffectData(8), PointOf(t, 1) with { Y = 0 }, frozen => { if (frozen) _frozen.Add(t); else _frozen.Remove(t); }, () => Hurt(t));
                 break;
             case 500:
             {
                 // Every target of the spell (the one this event names; the overlay lists up to 64) turns 0x180 a frame.
                 var places = new List<(int X, int Z)> { ((int)_at[t].X, (int)_at[t].Z) };
-                Effects.Vortex(_content.EffectData(5), places, _ => { if (t < _facingGoal.Count) _facingGoal[t] = (_facingGoal[t] - 0x180) & 0xFFF; });
+                Effects.Vortex(_content.EffectData(5), places, _ => { if (t < _facingGoal.Count) _facingGoal[t] = (_facingGoal[t] - 0x180) & 0xFFF; }, () => Hurt(t));
                 break;
             }
             case 5100:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
-                if (a >= 0) Effects.Lightning(_content.EffectData(51), PointOf(a, 6), PointOf(t, 1));
+                if (a < 0) break;
+                PlaySound(0x40006);
+                Effects.Lightning(_content.EffectData(51), PointOf(a, 6), PointOf(t, 1), () => { Hurt(t); PlaySound(0x40008); });
                 break;
             }
-            case 3900: Effects.Bite(_content.EffectData(39), PointOf(t, 1), 2, 0x3D - 0x32); break;
+            case 3900:
+                Bite(actor, t);
+                Effects.Over(0x3D - 0x32 + 1, f => { if (f == 0x3D - 0x32) Bite(actor, t); });
+                Effects.Bite(_content.EffectData(39), PointOf(t, 1), 2, 0x3D - 0x32);
+                break;
             case 400:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
                 if (a < 0) break;
                 var unit = _units[t].Unit;
                 int radius = unit.Radius * (unit.Scale == 0 ? 4096 : unit.Scale) / 4096;
-                Effects.Flame(_content.EffectData(4), ((int)_at[a].X, 0, (int)_at[a].Z), [(PointOf(t, 1), ((int)_at[t].X, (int)_at[t].Z), radius)]);
+                Effects.Flame(_content.EffectData(4), ((int)_at[a].X, 0, (int)_at[a].Z), [(PointOf(t, 1), ((int)_at[t].X, (int)_at[t].Z), radius)], () => { Hurt(t); PlaySound(0x40001); });
                 break;
             }
             case 200:
@@ -431,7 +441,8 @@ public partial class BattleScreen : Control
                 if (a < 0) break;
                 var (mx, my, mz) = PointOf(a, 1);
                 double face = (_facing[a] + 0x9C0) * Math.Tau / 4096;
-                Effects.Bazooka(_content.EffectData(2), ((int)(mx + Math.Sin(face) * 30), my - 40, (int)(mz + Math.Cos(face) * 30)), PointOf(t, 1));
+                Effects.Bazooka(_content.EffectData(2), ((int)(mx + Math.Sin(face) * 30), my - 40, (int)(mz + Math.Cos(face) * 30)), PointOf(t, 1), () => { Hurt(t); PlaySound(0x40009); },
+                    MotionView ? BazookaCamera(a, t) : null);
                 break;
             }
             case 3000:
@@ -445,7 +456,7 @@ public partial class BattleScreen : Control
             {
                 var unit = _units[t].Unit;
                 int scale = unit.Scale == 0 ? 4096 : unit.Scale;
-                int frames = Effects.Column(_content.EffectData(48), ((int)_at[t].X, (int)_at[t].Z), unit.Radius * scale / 4096, unit.Height * scale / 4096);
+                int frames = Effects.Column(_content.EffectData(48), ((int)_at[t].X, (int)_at[t].Z), unit.Radius * scale / 4096, unit.Height * scale / 4096, () => Hurt(t));
                 _spins.Add((t, 0x66, frames));
                 break;
             }
@@ -459,21 +470,26 @@ public partial class BattleScreen : Control
                 var unit = _units[t].Unit;
                 (int, int, int) Home(int i, int n) { var p = PointOf(i, n); return ((int)_at[i].X, p.Y, (int)_at[i].Z); }
                 if (effect == 4100)
-                    Effects.Stream(_content.EffectData(41), 0, 1, Home(a, 6), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Spores);
+                    Effects.Stream(_content.EffectData(41), 0, 1, Home(a, 6), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Spores, () => Hurt(t));
                 else if (effect == 5400)
-                    Effects.Stream(_content.EffectData(54), 0, 1, Home(a, actor.Unit == 0x123 ? 6 : 1), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Motes);
+                    Effects.Stream(_content.EffectData(54), 0, 1, Home(a, actor.Unit == 0x123 ? 6 : 1), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Motes, () => Hurt(t));
                 else if (effect == 4200)
-                    Effects.Stream(_content.EffectData(42), 0, 1, Home(a, 1), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Wisps);
+                    Effects.Stream(_content.EffectData(42), 0, 1, Home(a, 1), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Wisps, () => { Hurt(t); PlaySound(0x40021); });
                 else
+                {
+                    PlaySound(0x4000D);
                     Effects.Stream(_content.EffectData(46), 0, 0, Home(t, 1), Home(a, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Drain);
+                }
                 break;
             }
             case 100:
+                Hurt(t);
                 Effects.Shot(_content.EffectData(1), PointOf(t, 1));
                 if (MotionView) _shots.Fire(() => Subject(actor), () => [Subject(target)], _cameraRandom);
                 break;
             case 1000:
             {
+                if (MotionView) HealCamera(t);
                 var unit = _units[t].Unit;
                 int scale = unit.Scale == 0 ? 4096 : unit.Scale;
                 Effects.Heal(_content.EffectData(10), ((int)_at[t].X, (int)_at[t].Z), unit.Height * scale / 4096, unit.Radius * scale / 4096);
@@ -499,11 +515,35 @@ public partial class BattleScreen : Control
         return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party);
     }
 
+    /// <summary>Draws for what is only shown or heard (an effect's sound or camera): the game's own generator stays with
+    /// the battle's rules, whose order of draws the game's single <c>rand</c> is not modelled to follow.</summary>
+    private readonly Random _presentation = new();
+
+    /// <summary>The field's sound, which holds the battle's banks while it lasts (the field scene loads them).</summary>
+    public Wol.Games.Wild2.Runtime.FieldSound? Sound { get; set; }
+
+    /// <summary>Effect 0's hit sound (0x800C9568): a party member's from its character's word of 0x800ED39C, an enemy's
+    /// 0x40000 + rand % 3.</summary>
+    private int HitSound(Combatant actor)
+    {
+        if (actor.Side != BattleSide.Party) return 0x40000 + _presentation.Next() % 3;
+        int character = Math.Clamp(actor.Character, 0, 7);
+        return BitConverter.ToInt32(Wol.Games.Wild2.Installation.GameExecutable.At(_content.Executable, 0x800ED39C + 4u * (uint)character, 4));
+    }
+
+    /// <summary>A sound effect as the effects ask for one (0x8009DAC4, 0x8009DBAC, 0x8009DBCC: <c>sound | options &lt;&lt;
+    /// 16</c>, played by 0x80034EBC as opcode 0x1C's are): option 0x04 the battle's effects bank (BATLSND image 0).</summary>
+    private void PlaySound(int code) => Sound?.PlaySound(code & 0xFFFF, code >> 16);
+
     /// <summary>An action begins: with MotionView, its camera (step 24, 0x800B301C).</summary>
     private void ActionCamera(Combatant actor, Combatant? target, int action)
     {
         Face(actor, target);
-        if (!MotionView || target == null) return;
+        _cameraEpoch++;
+        // Without MotionView the overview holds; an effect that moved the camera anyway (Lock On) gives it back as the
+        // overview returns at an action's end (step 22: record 2, routine 5, 25%).
+        if (!MotionView) { _shots.Overview(_content.Executable, State.CameraPreset, State.Layout, 25); return; }
+        if (target == null) return;
         int row = actor.Side == BattleSide.Party
             ? (action >= 0 ? _shots.RowOf(_content.BattleActions[action].EffectGroup) : 0)
             : actor.Source?.CameraRow ?? 0;
@@ -805,6 +845,7 @@ public partial class BattleScreen : Control
                 case BattleEventKind.Missed:
                     Overlay.ShowMessage(null);
                     PlayMotion(happened.Actor, ActMotion, 1);
+                    if (happened.Target is { } missed) Dodge(_units.FindIndex(u => ReferenceEquals(u.Fighter, missed.Body ?? missed)));
                     break;
                 case BattleEventKind.Ability:
                 {
@@ -992,6 +1033,212 @@ public partial class BattleScreen : Control
     private int _lit = -1;
     private float _glow;
 
+    /// <summary>
+    /// The drawn area (0x800CF6A4(frames, from, to), stepped each frame by 0x800CF54C): the screen rectangle (x, y, width,
+    /// height, on the original 320 by 224 screen) the 3D picture is drawn into, eased from one to the other over the
+    /// frames; outside it the picture already on the screen stays (flags 0x300000 at 0x800F5F1C, inferred as keeping it).
+    /// Here the live picture is shown inside the area and a held copy outside, the held copy taking the old area's part
+    /// of the picture whenever the area is set anew.
+    /// </summary>
+    public void DrawArea(int frames, (int X, int Y, int W, int H) from, (int X, int Y, int W, int H) to)
+    {
+        // A picture to keep is needed (a headless run draws none: the area is left alone there).
+        if (DisplayServer.GetName() == "headless") return;
+        var live = _screen.GetTexture().GetImage();
+        if (live == null || live.IsEmpty()) return;
+        _areaShader ??= new ShaderMaterial { Shader = new Shader { Code = AreaShader } };
+        if (_area == null || _held == null) _held = live;
+        else
+        {
+            var (x, y, w, h) = AreaPixels(_area.Value, live.GetWidth(), live.GetHeight());
+            if (w > 0 && h > 0) _held.BlitRect(live, new Rect2I(x, y, w, h), new Vector2I(x, y));
+        }
+        (_areaFrom, _areaTo, _areaFrames, _areaFrame) = (from, to, Math.Max(1, frames), 0);
+        _areaShader.SetShaderParameter("held", ImageTexture.CreateFromImage(_held));
+        StepArea();
+        _shown.Material = _areaShader;
+    }
+
+    private (int X, int Y, int W, int H)? _area;
+    private (int X, int Y, int W, int H) _areaFrom, _areaTo;
+    private int _areaFrames, _areaFrame;
+    private Image? _held;
+    private ShaderMaterial? _areaShader;
+
+    private const string AreaShader = @"shader_type canvas_item;
+uniform sampler2D held;
+uniform vec4 area;
+void fragment() {
+    bool inside = UV.x >= area.x && UV.y >= area.y && UV.x < area.z && UV.y < area.w;
+    COLOR = inside ? texture(TEXTURE, UV) : texture(held, UV);
+}";
+
+    /// <summary>The area's place in the picture's UV: the original screen is the picture's centred 4:3 part.</summary>
+    private Vector4 AreaUv((int X, int Y, int W, int H) a)
+    {
+        float aspect = _shown.Size.Y > 0 ? _shown.Size.X / _shown.Size.Y : 4f / 3f, across = 4f / 3f / aspect;
+        float U(float x) => 0.5f + (x / 320f - 0.5f) * across;
+        return new Vector4(a.W >= 320 ? 0 : U(a.X), a.Y / 224f, a.W >= 320 ? 1 : U(a.X + a.W), (a.Y + a.H) / 224f);
+    }
+
+    private (int X, int Y, int W, int H) AreaPixels((int X, int Y, int W, int H) a, int width, int height)
+    {
+        var uv = AreaUv(a);
+        int x0 = (int)(uv.X * width), y0 = (int)(uv.Y * height), x1 = (int)(uv.Z * width), y1 = (int)(uv.W * height);
+        x0 = Math.Clamp(x0, 0, width); x1 = Math.Clamp(x1, 0, width); y0 = Math.Clamp(y0, 0, height); y1 = Math.Clamp(y1, 0, height);
+        return (x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// <summary>One frame of the drawn area: k frames in, from + (to − from) × k ÷ frames; at the full screen the held
+    /// copy is let go.</summary>
+    private void StepArea()
+    {
+        if (_held == null || _areaShader == null) return;
+        if (_areaFrame < _areaFrames) _areaFrame++;
+        int Mix(int a, int b) => a + (b - a) * _areaFrame / _areaFrames;
+        var a = (Mix(_areaFrom.X, _areaTo.X), Mix(_areaFrom.Y, _areaTo.Y), Mix(_areaFrom.W, _areaTo.W), Mix(_areaFrom.H, _areaTo.H));
+        _area = a;
+        if (a is (0, 0, 320, 224) && _areaFrame >= _areaFrames)
+        {
+            _area = null; _held = null; _shown.Material = null;
+            Effects.Clip(null);
+            return;
+        }
+        Effects.Clip(a);
+        _areaShader.SetShaderParameter("area", AreaUv(a));
+    }
+
+    /// <summary>
+    /// The bite library's camera (groups 33, 38, 39 and 58: 0x801CB0A0 with the effect's frame count, under MotionView;
+    /// constants from its tables at 0x801CBA60): at frames 0, 6, 12 and 18 a quarter of the screen, (0, 0), (160, 112),
+    /// (0, 112) and (160, 0), each 160 by 112, with routine 3 beside the user at angles 3072, 1024, 3584 and 512, 700
+    /// out, looking at the target (motion 0); at frame 24 the area (40, 28, 240, 168) and the camera beside the target
+    /// at angle 2304 looking at the user (motion 1), and the target is hurt; at frame 30 the area opens to the whole
+    /// screen over 5 frames and the camera stands 450 out (motion 0).
+    /// </summary>
+    private void Bite(Combatant actor, int t)
+    {
+        int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+        Effects.Over(25, f => { if (f == 24) { Hurt(t); PlaySound(0x40006); } });
+        if (a >= 0 && MotionView) BiteCamera(a, t);
+    }
+
+    /// <summary>
+    /// Freeze's camera (group 8: 0x801CBCE0 each frame from the cast until its objects are gone, under MotionView; record
+    /// 4 with motion 3 at 25%): the eye at the target's place plus the sine and cosine of its facing goal (+0x36) + an
+    /// angle × (its radius + a distance), at half its height above its feet plus a lift; the focus at its middle. The
+    /// angle starts at −0x200 turning 0x10 a frame, the distance at 256 shrinking by 1 (0x801CC204); when the ice breaks
+    /// (0x801CBB9C) the angle turns 0x20 a frame, the distance grows by 3 and the lift rises by 4 a frame.
+    /// </summary>
+    /// <summary>Counts the cameras actions start, so an effect's own camera stops once a later action has its own.</summary>
+    private int _cameraEpoch;
+
+    /// <summary>
+    /// Heal's camera (group 10: 0x801CB43C sets record 4 with the hook 0x801CB008 at +0x1C, under MotionView; 0x801CB2EC
+    /// starts it from the camera as it is): each frame the focus goes a sixth of the way to the target's middle; the
+    /// angle about it (from the eye's present bearing, 0x800DDC40) turns a seventh of the way, the shorter way round, to the
+    /// target's facing goal + 0xC00, the distance across a seventh of the way to 4 × its radius, and the eye's height a
+    /// seventh of the way to the middle's. It holds until the next action's camera.
+    /// </summary>
+    private void HealCamera(int t)
+    {
+        var unit = _units[t].Unit;
+        int scale = unit.Scale == 0 ? 4096 : unit.Scale, radius = unit.Radius * scale / 4096, height = unit.Height * scale / 4096;
+        var (ex, ey, ez) = _shots.Eye;
+        var (fx, fy, fz) = _shots.Focus;
+        double angle = Math.Atan2(ex - fx, ez - fz) * 4096 / Math.Tau, reach = Math.Sqrt((ex - fx) * (ex - fx) + (ez - fz) * (ez - fz)), lift = ey;
+        int epoch = ++_cameraEpoch;
+        Effects.Over(600, _ =>
+        {
+            if (t >= _units.Count || epoch != _cameraEpoch) return;
+            var goal = (X: _at[t].X, Y: -height / 2.0, Z: _at[t].Z);
+            (fx, fy, fz) = (fx + (goal.X - fx) / 6, fy + (goal.Y - fy) / 6, fz + (goal.Z - fz) / 6);
+            double turn = ((_facingGoal[t] + 0xC00 - angle) % 4096 + 4096 + 2048) % 4096 - 2048;
+            angle += turn / 7;
+            reach += (radius * 4 - reach) / 7;
+            lift += (goal.Y - lift) / 7;
+            double a = angle * Math.Tau / 4096;
+            _shots.Steer((fx + Math.Sin(a) * reach, lift, fz + Math.Cos(a) * reach), (fx, fy, fz), 100, 100);
+            _shots.Snap();
+        });
+    }
+
+    /// <summary>
+    /// Bazooka's camera (group 2, 0x801CC1E8, under MotionView): three records set up, one of them drawn at random
+    /// (0x800C5A1C with record 4 + rand % 3), all motion 3 at 15% and 30%. Record 4 in front of the user, at its facing
+    /// goal + 0x800, its radius + 0x80 out, at half its height, looking at its middle; record 5 beside the target, at its
+    /// facing goal + 0x200, its radius + 0x100 out, at half the target's height, looking at the user's place at that
+    /// height; record 6 the hook 0x801CB000: beside the user at its facing + 0x600, its radius + 256 out (10 more a
+    /// frame once the rocket flies), at the focus's height (at most −50), looking at the user's point 6 and, once the
+    /// rocket flies, at the rocket. Returns the rocket's report for record 6, which follows it.
+    /// </summary>
+    private Action<(double X, double Y, double Z)>? BazookaCamera(int a, int t)
+    {
+        int epoch = ++_cameraEpoch, record = _presentation.Next() % 3;
+        (int Radius, int Height) Size(int i) { var u = _units[i].Unit; int s = u.Scale == 0 ? 4096 : u.Scale; return (u.Radius * s / 4096, u.Height * s / 4096); }
+        (double, double, double) Beside(int i, int turn, int reach, double y)
+        {
+            double r = (_facingGoal[i] + turn) * Math.Tau / 4096;
+            return (_at[i].X + Math.Sin(r) * reach, y, _at[i].Z + Math.Cos(r) * reach);
+        }
+        var (ur, uh) = Size(a);
+        var (tr, th) = Size(t);
+        if (record == 0) { _shots.Steer(Beside(a, 0x800, ur + 0x80, -uh / 2), (_at[a].X, -uh / 2, _at[a].Z), 15, 30); return null; }
+        if (record == 1) { _shots.Steer(Beside(t, 0x200, tr + 0x100, -th / 2), (_at[a].X, -th / 2, _at[a].Z), 15, 30); return null; }
+        int reach = 0x100;
+        (double X, double Y, double Z) focus = PointOf(a, 6) is var six ? (six.X, six.Y, six.Z) : default;
+        void Aim()
+        {
+            if (epoch != _cameraEpoch || a >= _units.Count) return;
+            var eye = Beside(a, 0x600, ur + reach, Math.Min(focus.Y, -50));
+            _shots.Steer(eye, focus, 15, 30);
+        }
+        Aim();
+        return rocket => { focus = rocket; reach += 10; Aim(); };
+    }
+
+    private void FreezeCamera(int t)
+    {
+        int angle = -0x200, turn = 0x10, reach = 0x100, grow = -1, lift = 0, rise = 0, epoch = ++_cameraEpoch;
+        Effects.Over(64 + 15 + 22, frame =>
+        {
+            if (t >= _units.Count || epoch != _cameraEpoch) return;
+            if (frame == 64 + 15) (turn, grow, rise) = (0x20, 3, -4);
+            var unit = _units[t].Unit;
+            int scale = unit.Scale == 0 ? 4096 : unit.Scale, radius = unit.Radius * scale / 4096, height = unit.Height * scale / 4096;
+            double a = (_facingGoal[t] + angle) * Math.Tau / 4096;
+            var (x, z) = (_at[t].X, _at[t].Z);
+            _shots.Steer((x + Math.Sin(a) * (radius + reach), -height / 2 + lift, z + Math.Cos(a) * (radius + reach)), (x, -height / 2, z), 25, 25);
+            angle += turn; reach += grow; lift += rise;
+        });
+    }
+
+    private void BiteCamera(int a, int t)
+    {
+        (int, int, int, int)[] areas = [(0, 0, 160, 112), (160, 112, 160, 112), (0, 112, 160, 112), (160, 0, 160, 112)];
+        int[] angles = [3072, 1024, 3584, 512];
+        int epoch = ++_cameraEpoch;
+        Effects.Over(31, frame =>
+        {
+            if (a >= _units.Count || t >= _units.Count || epoch != _cameraEpoch) return;
+            if (frame % 6 == 0 && frame < 24)
+            {
+                DrawArea(1, areas[frame / 6], areas[frame / 6]);
+                _shots.Beside(() => Subject(_units[a].Fighter), PointOf(t, 6), angles[frame / 6], 700, 0);
+            }
+            else if (frame == 24)
+            {
+                DrawArea(1, (40, 28, 240, 168), (40, 28, 240, 168));
+                _shots.Beside(() => Subject(_units[t].Fighter), PointOf(a, 6), 2304, 700, 1);
+            }
+            else if (frame == 30)
+            {
+                DrawArea(5, (40, 28, 240, 168), (0, 0, 320, 224));
+                _shots.Beside(() => Subject(_units[t].Fighter), PointOf(a, 6), 2304, 450, 0);
+            }
+        });
+    }
+
     private void Pose()
     {
         var vertices = new List<RoomVertex>(_stage.Vertices);
@@ -1011,7 +1258,8 @@ public partial class BattleScreen : Control
                 at = 0;
             }
             int first = primitives.Count;
-            playing.Motion.Pose(unit, (int)_at[i].X, 0, (int)_at[i].Z, _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
+            var (ox, oz) = DodgeOffset(i);
+            playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
             if (i == _lit && _glow > 0)
                 for (int k = first; k < primitives.Count; k++) primitives[k] = primitives[k].Tinted(0, (int)(24 * _glow), (int)(96 * _glow));
             if (_frozen.Contains(i))
@@ -1025,16 +1273,53 @@ public partial class BattleScreen : Control
     /// The motion parts a turn plays. <see cref="ActMotion"/>: the act, the default the executable gives a unit's act
     /// motion (0x800C98C0 with 0x8009E124: part 18 unless a special action, id 330 or more, names another); here it is
     /// also a spell's (inferred: a spell's own motion comes from its effect script, not decoded). <see cref="HitMotion"/>:
-    /// a struck fighter's (inferred: act kind 9, 0x800B7E54, plays it once, and the motion starter falls back to it).
-    /// <see cref="FallMotion"/>: a fallen member's, held (the turn's end, 0x800B1FB0, plays it once on status bit 1).
+    /// a struck fighter's: the hurt step (step 7, 0x800B6B50) plays part 27 (0x800B147C), and the motion starter falls
+    /// back to part 22 for a unit without it. <see cref="FallMotion"/>: a fallen member's, held (the turn's end,
+    /// 0x800B1FB0, plays it once on status bit 1).
     /// </summary>
-    public const int ActMotion = 18, HitMotion = 22, FallMotion = 23;
+    public const int ActMotion = 18, HitMotion = 27, FallMotion = 23;
 
-    /// <summary>An act on <paramref name="target"/>: the actor's act motion, and the target's hit motion while it stands.</summary>
-    private void Act(Combatant actor, Combatant target)
+    /// <summary>An act: the actor's act motion (the target's reaction comes from the effect, <see cref="Hurt"/>).</summary>
+    private void Act(Combatant actor, Combatant target) => PlayMotion(actor, ActMotion, 1);
+
+    /// <summary>
+    /// The struck unit's reaction, which the effects ask for at their moment of impact: 0x800B2704 and 0x800B270C(unit,
+    /// 8, …) then (unit, −1) put a one-entry command list of kind 8 on it and start it (0x800B1FB0), whose step list
+    /// (0x800ECB54) is step 7, the hurt step (0x800B6B50): part 27 played once. (For a party member with its +0x7D4
+    /// bits 0x1000020 the step plays part 25 instead, and it shakes the party's window, 0x800B11C8; neither is built.)
+    /// </summary>
+    private void Hurt(int i)
     {
-        PlayMotion(actor, ActMotion, 1);
-        if (target.Alive) PlayMotion(target, HitMotion, 1);
+        if (i < 0 || i >= _units.Count || !_units[i].Fighter.Alive) return;
+        PlayMotion(_units[i].Fighter, HitMotion, 1);
+    }
+
+    /// <summary>Units dodging and the frame each is at (see <see cref="Dodge"/>).</summary>
+    private readonly List<(int Unit, int Frame)> _dodges = new();
+
+    /// <summary>
+    /// A blow that misses (effect 0, 0x800C9690: the attacker's +0x7D4 bit 0x10000000 clear, eight keys before the
+    /// blow): a command list of kind 12 on the target, step list 0x800ECB5C, step 25 (0x800B6AAC/0x800B697C): for 8
+    /// frames the unit stands sin(0x100 × frame) × 75 along its facing (+0x3E) from its place, x by the sine and z by the
+    /// cosine, then back.
+    /// </summary>
+    private void Dodge(int i)
+    {
+        if (i < 0 || i >= _units.Count) return;
+        _dodges.RemoveAll(d => d.Unit == i);
+        _dodges.Add((i, 0));
+    }
+
+    /// <summary>Where a dodging unit stands now, away from its place (0, 0 when not dodging).</summary>
+    private (double X, double Z) DodgeOffset(int i)
+    {
+        foreach (var (unit, frame) in _dodges)
+        {
+            if (unit != i) continue;
+            double d = Math.Sin(0x100 * frame * Math.Tau / 4096) * 75, f = _facing[i] * Math.Tau / 4096;
+            return (Math.Sin(f) * d, Math.Cos(f) * d);
+        }
+        return (0, 0);
     }
 
     /// <summary>A unit's motion now: its part, the key it started at, and how many times it plays (-1: for ever).</summary>

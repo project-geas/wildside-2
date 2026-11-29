@@ -208,7 +208,11 @@ public partial class FieldScene : Control
             Layout = battle.Formation.Layout,
             CameraPreset = battle.Formation.Low,
         };
-        Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle" };
+        // The battle's sounds (BATLSND images G+0x0E and G+0x0C) and its music command.
+        Sound.EnterBattle(_content.BattleSound.Image(world.BattleEffectsImage),
+            world.BattleMusicImage >= 0 ? _content.BattleSound.Image(world.BattleMusicImage) : null);
+        Sound.PlayBattleMusic(world.BattleMusicCommand);
+        Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle", Sound = Sound };
         AddChild(Battle);
         Battle.Finished += EndBattle;
         Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));
@@ -288,6 +292,7 @@ public partial class FieldScene : Control
         GD.Print($"FIELD_BATTLE_OUTCOME: {outcome}; " + string.Join(", ", Battle.State.Party.Select(member => $"{member.Name} {member.Record.Hp}/{member.Record.MaxHp} HP, FP {member.Record.Fp / 10}, EXP {member.Record.Exp}, level {member.Record.Level + 1}")) + $"; {world.Gella} Gella");
         Battle.QueueFree();
         Battle = null;
+        Sound.LeaveBattle(new Wol.Games.Wild2.Events.SoundSets(world.MusicBank, world.EffectBank, MusicKept: false, EffectsKept: false));
         if (outcome == BattleOutcome.Defeat)
         {
             _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene);

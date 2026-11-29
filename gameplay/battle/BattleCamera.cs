@@ -71,6 +71,14 @@ public sealed class BattleCamera
         (_eyeTarget, _focusTarget, _eyeRate, _focusRate) = (eye, focus, eyeRate, focusRate);
     }
 
+    /// <summary>An effect's own camera on record 4 (no routine, +0x01 = 0): where it heads and how fast, set by the effect
+    /// each frame it wants; any running routine stops.</summary>
+    public void Steer((double X, double Y, double Z) eye, (double X, double Y, double Z) focus, int eyeRate, int focusRate)
+    {
+        _routine = 0;
+        Head(eye, focus, eyeRate, focusRate);
+    }
+
     /// <summary>Puts the camera where it heads at once.</summary>
     public void Snap() { _eye = _eyeTarget; _focus = _focusTarget; }
 
@@ -84,6 +92,7 @@ public sealed class BattleCamera
         else if (_routine == 26) Wide();
         else if (_routine == 27) Turnabout();
         else if (_routine == FireRoutine) Fire();
+        else if (_routine == BesideRoutine) Beside();
         static (double, double, double) Toward((double X, double Y, double Z) now, (double X, double Y, double Z) to, int rate) =>
             (now.X + (to.X - now.X) * rate / 100, now.Y + (to.Y - now.Y) * rate / 100, now.Z + (to.Z - now.Z) * rate / 100);
         _eye = Toward(_eye, _eyeTarget, _eyeRate);
@@ -94,6 +103,7 @@ public sealed class BattleCamera
     public void Overview(ReadOnlySpan<byte> executable, int preset, int layout, int rate)
     {
         var (eye, focus) = EnemyFormation.CameraOf(executable, preset, layout);
+        _routine = 0;
         Head(eye, focus, rate, rate);
     }
 
@@ -385,6 +395,36 @@ public sealed class BattleCamera
         var middle = ((actor.X + target.X) / 2.0, (actor.Point.Y + target.Point.Y) / 2.0, (actor.Z + target.Z) / 2.0);
         _focusTarget = middle;
         _eyeTarget = (middle.Item1 + Sin(a) * reach / 4096, _shots[40 + _baseAngle] - reach / 4, middle.Item3 + Cos(a) * reach / 4096);
+    }
+
+    /// <summary>Routine 3 (0x800C284C), which effects set up on record 4 themselves.</summary>
+    public const int BesideRoutine = 3;
+
+    private (double X, double Y, double Z) _besideFocus;
+
+    /// <summary>
+    /// Routine 3 (0x800C284C), set up by an effect on camera record 4 (+0x01 = 3; +0x04 the subject, +0x08 the other,
+    /// +0x0C an angle, +0x10 a distance): each frame the eye stands at the subject's place plus the sine and cosine of its
+    /// facing + the angle × (its radius + the distance), at its height above its feet; the focus is the other's point 6,
+    /// taken on the first frame. Its motion (+0x02) is 0 (0x800C561C: the eye and focus put where they head) or 1
+    /// (0x800C5320: a twentieth of the way a frame for the eye, a fifth for the focus).
+    /// </summary>
+    public void Beside(Func<CameraSubject> subject, (int X, int Y, int Z) focus, int angle, int distance, int motion)
+    {
+        (_routine, _actor, _angle, _reach) = (BesideRoutine, subject, angle, distance);
+        _besideFocus = (focus.X, focus.Y, focus.Z);
+        (_eyeRate, _focusRate) = motion == 1 ? (5, 20) : (100, 100);
+        Beside();
+        if (motion != 1) Snap();
+    }
+
+    private void Beside()
+    {
+        var subject = _actor();
+        int a = subject.Yaw + _angle;
+        double reach = subject.Radius + _reach;
+        _eyeTarget = (subject.X + Sin(a) * reach / 4096, -subject.Height, subject.Z + Cos(a) * reach / 4096);
+        _focusTarget = _besideFocus;
     }
 
     /// <summary>The camera an effect runs as an ARM fires (not one of the table's routines).</summary>
