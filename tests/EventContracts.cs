@@ -30,6 +30,9 @@ public partial class EventContracts : Node
             var content = GetNode<RetailContent>("/root/RetailContent");
             if (!content.Installed) throw new InvalidOperationException("the compile-all gate needs an installation (--install-root=): " + content.Failure);
             Gate(new RetailInstallation(content.GlobalRoot));
+            // The communicator's program (Call) compiles as slot −10 at its own origin.
+            var call = EventCompiler.Compile(content.Communicator);
+            GD.Print($"EVENT_CALL: the communicator's program compiles ({call.Programs.Length} programs; pending {call.Pending.Count}, unresolved natives {call.UnresolvedNatives.Count})");
             GetTree().Quit(0);
         }
         catch (Exception error)
@@ -501,7 +504,7 @@ public partial class EventContracts : Node
         catch (InvalidOperationException error) { Expect(error.Message.Contains("registered twice"), error.Message); }
         for (int code = 0; code < 256; code++)
         {
-            bool framed = code <= 0x29 && code is not (0x05 or 0x07 or 0x14 or 0x28);
+            bool framed = code <= 0x29 && code is not (0x05 or 0x07 or 0x14);  // 0x28 only in the communicator's program
             Expect((EventCompiler.OpcodeName((byte)code) != null) == framed, $"opcode 0x{code:X2} is {(framed ? "" : "not ")}registered");
         }
     }

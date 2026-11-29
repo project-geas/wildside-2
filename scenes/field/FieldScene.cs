@@ -75,6 +75,11 @@ public partial class FieldScene : Control
         Menu.Monsters = _content.EnemyNames;
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
+        Menu.CallRequested += () =>
+        {
+            while (Menu.At != FieldMenu.Stage.Closed) Menu.Back();
+            Host.StartCall();
+        };
         Screensaver = new ScreensaverView { Name = "Screensaver" };
         var saverLayer = new CanvasLayer { Layer = 100 };
         AddChild(saverLayer);
