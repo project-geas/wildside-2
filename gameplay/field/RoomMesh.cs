@@ -177,6 +177,19 @@ public sealed class RoomPrimitive
         return new RoomPrimitive(Code, Cell, Indices, Colours, uv, clut, page, Attribute);
     }
 
+    /// <summary>This primitive with (<paramref name="r"/>, <paramref name="g"/>, <paramref name="b"/>) added to each
+    /// corner's colour (each kept to 255).</summary>
+    public RoomPrimitive Tinted(int r, int g, int b)
+    {
+        var colours = new (byte, byte, byte)[Colours.Length];
+        for (int k = 0; k < colours.Length; k++)
+        {
+            var (cr, cg, cb) = Colours[k];
+            colours[k] = ((byte)Math.Clamp(cr + r, 0, 255), (byte)Math.Clamp(cg + g, 0, 255), (byte)Math.Clamp(cb + b, 0, 255));
+        }
+        return new RoomPrimitive(Code, Cell, Indices, colours, TexCoords, Clut, TexturePage, Attribute);
+    }
+
     /// <summary>This primitive with its vertex indices moved by <paramref name="offset"/>, for meshes put together.</summary>
     public RoomPrimitive Shifted(int offset)
     {
