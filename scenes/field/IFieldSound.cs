@@ -16,10 +16,12 @@ public interface IFieldSound
     void Load(in SoundSets sets);
 
     /// <summary>
-    /// Opcode 0x0D entered a field room: the game's main loop loads the sound entries the game state names (G+0x08 and
-    /// G+0x0A, <paramref name="sets"/>) and replays the current music there.
+    /// Opcode 0x0D entered a field room: the game's main loop acts on the room bits (0x800F5F5A) that the handler set.
+    /// <paramref name="reload"/> is their bit 0x08, which has the loop load both sound entries the game state names
+    /// (G+0x08 and G+0x0A, <paramref name="sets"/>) again, which stops the music. Without it the sound stays as it is and
+    /// the music plays on across the room.
     /// </summary>
-    void EnterRoom(in SoundSets sets);
+    void EnterRoom(in SoundSets sets, bool reload);
 
     /// <summary>True once the entries <see cref="Load"/> asked for are ready.</summary>
     bool Loaded { get; }

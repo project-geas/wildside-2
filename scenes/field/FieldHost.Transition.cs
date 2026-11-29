@@ -16,7 +16,8 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// The darkening is a subtraction, not a scaling: the mean luma falls from 34 to 23 in the first frame, where scaling
 /// by 7/8 would leave 32. So the screen is darkened by a black overlay subtracted from it, whose level moves by
 /// <see cref="TransitionStep"/> a game frame (255 in 8 frames). The music plays on through the change (the footage's
-/// sound level is unchanged from 302.5 s to 306.5 s); the sound layer keeps it (<see cref="IFieldSound.EnterRoom"/>).</para>
+/// sound level is unchanged from 302.5 s to 306.5 s); a change that keeps the running slot leaves the sound alone
+/// (<see cref="IFieldSound.EnterRoom"/>).</para>
 /// <para><b>Order.</b> The script that ran 0x0D waits (see EventCompiler.Actors.cs) while the screen darkens; at black the
 /// field loads (the room, the leader at the entry, the record actors, the slot's init script again), the script goes on,
 /// and the screen stays black for <see cref="TransitionHoldFrames"/>, then brightens. The player has no control until
