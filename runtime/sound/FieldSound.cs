@@ -156,6 +156,47 @@ public sealed class FieldSound : IFieldSound
     }
 
     /// <summary>
+    /// A battle's sounds (the main loop's battle start, 0x8002B0B4, through 0x8002FE34): <paramref name="effects"/> (BATLSND
+    /// image G+0x0E) takes the field effects' place, and <paramref name="music"/> (image G+0x0C, when 0 or more) the field
+    /// music's, the music stopping first. The field's entries are then gone, so the next room entry
+    /// (<see cref="LeaveBattle"/>) loads them again.
+    /// </summary>
+    public void EnterBattle(SoundImage effects, SoundImage? music)
+    {
+        if (effects.Banks.Count == 0) throw new ArgumentException("A battle's effects image has no bank.", nameof(effects));
+        _driver.FreeBank(_fieldEffects);
+        _fieldEffects = _driver.LoadBank(effects.Banks[0], FieldEffectsHeader, _effectsAddress);
+        _driver.BankVolume(_fieldEffects, 0x7F);
+        _effectEntry = -1;
+        if (music == null) return;
+        if (music.Banks.Count == 0) throw new ArgumentException("A battle's music image has no bank.", nameof(music));
+        StopMusic();
+        _driver.FreeBank(_fieldMusic);
+        _fieldMusic = _driver.LoadBank(music.Banks[0], FieldMusicHeader, SoundMemoryTop - music.Banks[0].Samples.Length);
+        _music = music;
+        _musicEntry = -1;
+    }
+
+    /// <summary>
+    /// A battle's music command (0x800D3CE0 plays the word at 0x800F68AC, which a random encounter sets to 1, 0x80075034):
+    /// played as <see cref="ControlMusic"/> plays it, but the field's current music (which room entry replays) stays.
+    /// </summary>
+    public void PlayBattleMusic(int command)
+    {
+        int current = _current;
+        ControlMusic(command);
+        _current = current;
+    }
+
+    /// <summary>The battle is over: the battle's music stops and the field's entries and current music come back, as at a
+    /// room entry (the main loop's states 0x263–0x265 load the field's music entry again).</summary>
+    public void LeaveBattle(in SoundSets sets)
+    {
+        StopMusic();
+        EnterRoom(sets);
+    }
+
+    /// <summary>
     /// Opcode 0x1D's commands, as the game's 0x80034DB0 takes them: bit 0x001000 moves the music to half volume and bit
     /// 0x010000 back to full, at once; bit 0x020000 stops it; any other command (except 0x040FFF) plays track (low byte)
     /// with flags (bits 8–23): flag 0x0400 (command bit 0x040000) a sequence of the field's music entry, otherwise one of
