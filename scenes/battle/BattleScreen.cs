@@ -333,6 +333,15 @@ public partial class BattleScreen : Control
                     _spellAt = 0;
                     ShowSpell();
                 }
+                else if (BattleState.IsCombine(skill))
+                {
+                    // Combine: the worn Medium's technique, on a chosen enemy (it reaches its class's targets).
+                    _force = skill;
+                    _spell = null; _arm = null;
+                    _phase = Phase.Target;
+                    _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
+                    ShowTarget();
+                }
                 else if (skill == BattleState.MysticSkill)
                 {
                     // Mystic goes on to the item list (mode 1).
@@ -433,6 +442,7 @@ public partial class BattleScreen : Control
         switch (_phase)
         {
             case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
+            case Phase.Target when BattleState.IsCombine(_force): _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Spells or Phase.Items when _force >= 0: _force = -1; _firstPick = null; _phase = Phase.Force; ShowForce(); break;
             case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;

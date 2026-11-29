@@ -24,7 +24,8 @@ namespace Wol.Games.Wild2.Battle;
 /// moves ahead, 0x800A1CD0). Mystic (mode 1) goes on to the item list; the menu stages it ahead of the item (0x80096994)
 /// and, for Lilka, the item's own Mystic skill at record +0x1E instead, which no battle item has (−1). How Mystic then
 /// changes the item is not read: here the item reaches every member standing (inferred). The others (Combine, Access,
-/// ARM x 2, Extend, DualCast) are not built.</para>
+/// ARM x 2, Extend, DualCast) are built as their own remarks say; Combine performs the worn Medium's technique
+/// (<see cref="Technique"/>); Access (Ashley's Knight Blazer) is not built.</para>
 /// <para>What a force use costs is not established: the gate is read, but no routine found spends FP for it. Here it
 /// spends the 25 × (k + 1) FP the gate asks for (inferred).</para>
 /// </remarks>
@@ -33,6 +34,13 @@ public sealed partial class BattleState
     public const uint ForceTable = 0x800245AC, ForceModes = 0x800EC150;
     public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, AcceleratorSkill = 0x84, MysticSkill = 0x8C,
         ArmTwiceSkill = 0x8A, ExtendSkill = 0x8E, DualCastSkill = 0x8F, ForceAbilities = 4;
+    /// <summary>Combine (Ashley's, Brad's and Lilka's second ability, mode 14) and Tim's Hi-Combo (mode 15): the technique
+    /// of the Medium worn in equipment place 4 (record +0x66), items <see cref="FirstMedium"/> on, from the table at
+    /// <see cref="MediumTechniques"/> (a skill and the mode it serves, 0 Combine, 1 Hi-Combo; 0x8009315C).</summary>
+    public const uint MediumTechniques = 0x800EC184;
+    public const int FirstMedium = 0x14E, Mediums = 16, MediumPlace = 4;
+    private byte[] _techniques = [];
+    public static bool IsCombine(int skill) => skill is 0x85 or 0x89 or 0x8D or 0x91;
     /// <summary>DualCast's pairs (0x800EC300: eight pairs of spell skills; pair i makes skill <see cref="FirstCombination"/>
     /// + i) and the luck's percentages of the combination's chance (0x800EC310).</summary>
     public const uint CombinationPairs = 0x800EC300, CombinationLuck = 0x800EC310;
@@ -57,7 +65,36 @@ public sealed partial class BattleState
 
     /// <summary>Whether a force ability is built here (the others are listed but not offered).</summary>
     public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill or AcceleratorSkill or MysticSkill
-        or ArmTwiceSkill or ExtendSkill or DualCastSkill;
+        or ArmTwiceSkill or ExtendSkill or DualCastSkill || IsCombine(skill) && skill != 0x91;
+
+    /// <summary>The technique <paramref name="member"/>'s Combine performs (−1 without a Medium that has one).</summary>
+    public int Technique(Combatant member)
+    {
+        int medium = member.Record.Words[MediumPlace] - FirstMedium;
+        if ((uint)medium >= Mediums || _techniques.Length < 2 * Mediums || _techniques[2 * medium + 1] != 0) return -1;
+        return _techniques[2 * medium];
+    }
+
+    /// <summary>A technique performed: its action on the targets its class names (5 every enemy, 4 every member, 6 the
+    /// performer, else the chosen enemy), each resolved as an ability is.</summary>
+    private void PerformTechnique(Combatant member, int skill, Combatant? chosen, Func<int> random, List<BattleEvent> events)
+    {
+        var action = _actions[_actions.SkillAction(skill)];
+        List<Combatant> targets = action.TargetClass switch
+        {
+            5 => _enemies.Where(Pickable).ToList(),
+            4 => _party.Where(fighter => fighter.Alive).ToList(),
+            6 => [member],
+            _ => chosen is { Alive: true } ? [chosen] : RandomLiving(_enemies, random) is { } any ? [any] : [],
+        };
+        foreach (var target in targets)
+        {
+            if (!target.Alive || Outcome != BattleOutcome.None) continue;
+            Resolve(member, target, skill, action, random, events);
+            Afflict(target, action, random, events);
+        }
+        Settle();
+    }
 
     /// <summary>A force ability that asks for two picks (ARM x 2, DualCast: modes 7 and 8 set the member's second-pick
     /// flag 0x1000 and drop the force entry, 0x80094EC8).</summary>
@@ -103,6 +140,7 @@ public sealed partial class BattleState
     public bool CanForce(Combatant member, int k)
     {
         if (member.Character < 0 || (uint)k >= ForceAbilities || ForceSkills(member.Character)[k] < 0) return false;
+        if (IsCombine(ForceSkills(member.Character)[k]) && Technique(member) < 0) return false;
         bool learned = k == 0 || (member.Record.Mark >> (28 + k) & 1) != 0;
         return learned && member.Record.Fp / 10 >= ForceCost(k) && !PowersBlocked(member);
     }
@@ -123,5 +161,6 @@ public sealed partial class BattleState
         _forceTable = GameExecutable.At(executable, ForceTable, 12 * ForceRecord).ToArray();
         _pairs = GameExecutable.At(executable, CombinationPairs, 16).ToArray();
         _pairLuck = GameExecutable.At(executable, CombinationLuck, 5).ToArray();
+        _techniques = GameExecutable.At(executable, MediumTechniques, 2 * Mediums).ToArray();
     }
 }
