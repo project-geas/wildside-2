@@ -705,6 +705,15 @@ public partial class BossContracts : Node
                         GD.Print($"BOSS_THROUGH: frame {host.Frames}: Save screen ({saving.Shown}) left");
                         saving.Press(new InputEventAction { Action = "ps_circle", Pressed = true });
                     }
+                    // The prologue's end: the chapter's save screen is left with Circle, the chapter ends and the game
+                    // asks for the next character at CHARACTER SELECT. A run that plays one prologue ends there: the
+                    // check is the prologue from its start to its end, and the next character's prologue is its own run.
+                    if (!chained && scene.Select.Visible && scene.Select.Current == Wol.Games.Wild2.Scenes.Title.CharacterSelect.Phase.Choosing)
+                    {
+                        GD.Print($"BOSS_CONTRACTS_OK: {character} from slot {start.Slot} field {start.Field}: {battles} battle(s) won; the prologue ended at CHARACTER SELECT at frame {host.Frames} (it offers {string.Join(", ", scene.Select.Choices.Select(c => c.Character))})");
+                        GetTree().Quit(0);
+                        return;
+                    }
                     if (scene.Select.Visible && scene.Select.Current == Wol.Games.Wild2.Scenes.Title.CharacterSelect.Phase.Choosing && (host.Frames - throughFrom) % 30 == 29)
                     {
                         string? next = chained ? chain.Peek().ToString() : OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--next=", StringComparison.Ordinal))?["--next=".Length..];
