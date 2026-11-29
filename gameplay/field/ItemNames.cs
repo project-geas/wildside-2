@@ -31,7 +31,8 @@ public sealed class ItemNames
     private ItemNames(string[] names, byte[] icons) { _names = names; _icons = icons; }
 
     /// <summary>Item <paramref name="item"/>'s icon byte: its icon's palette, 32 + the byte of SY0's (the colour table
-    /// column (byte + 17) × 16 on row 480, the Screensaver's module 1); <see cref="Unused"/> for an unused number.</summary>
+    /// column (byte + 17) × 16 on row 480, <see cref="SystemPictures.ItemIcon"/>); <see cref="Unused"/> for an unused
+    /// number.</summary>
     public byte Icon(int item) => (uint)item < Count ? _icons[item] : Unused;
 
     /// <summary>The name of item <paramref name="item"/>: empty for an unused number, null outside the list.</summary>
