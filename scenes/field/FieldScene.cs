@@ -72,6 +72,7 @@ public partial class FieldScene : Control
         Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.Growth);
         Menu.ControllerDefaults = _content.ControllerDefaults;
         Menu.Pictures = _content.SystemPictures;
+        Menu.Monsters = _content.EnemyNames;
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
         Screensaver = new ScreensaverView { Name = "Screensaver" };

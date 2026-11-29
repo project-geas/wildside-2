@@ -27,7 +27,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Screensaver, ScreensaverChoice, ScreensaverTime, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Screensaver, ScreensaverChoice, ScreensaverTime, Album, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -75,6 +75,11 @@ public partial class FieldMenu : Node2D
     /// <summary>The Screensaver screen's row (0 Setting, 1 Time) and the Time being set: hours, minutes and which of the
     /// two the directions change (MENU.OVR 0x8018A3A4: hours 0–99, minutes 0–59, 0:00 not kept).</summary>
     public int ScreensaverAt { get; private set; }
+    /// <summary>The Album (the command shown with flag 1001): the monsters in the Album's order
+    /// (<see cref="Wol.Games.Wild2.Battle.EnemyNames.AlbumOrder"/>), a held card by its name, one not held as "???"; its
+    /// cursor. The list's own layout (MENU.OVR 0x8019252C) is not read: it is drawn as the menu's other lists.</summary>
+    public int AlbumAt { get; private set; }
+    public Wol.Games.Wild2.Battle.EnemyNames? Monsters { get; set; }
     private int _hours, _minutes;
     private bool _onMinutes;
     /// <summary>The menu cursor's four types (IconDesign): SY0.BIN picture 1's 16 by 16 cursors at x = 16 × type, y 192,
@@ -228,6 +233,7 @@ public partial class FieldMenu : Node2D
             case Stage.Controller: ControllerAt = Wrap(ControllerAt, step, ControllerRows); break;
             case Stage.Design: DesignAt = Wrap(DesignAt, step, 5); _world.Settings[FieldWorld.WindowDesignSetting] = (byte)DesignAt; break;
             case Stage.Screensaver: ScreensaverAt ^= 1; break;
+            case Stage.Album: AlbumAt = Wrap(AlbumAt, step, Monsters?.AlbumOrder.Count ?? 0); break;
             case Stage.ScreensaverChoice: _world.Settings[FieldWorld.ScreensaverSetting] = (byte)Wrap(_world.Settings[FieldWorld.ScreensaverSetting], step, FieldMenuText.ScreensaverChoices); break;
             case Stage.IconDesign: _world.Settings[FieldWorld.IconDesignSetting] = (byte)Wrap(_world.Settings[FieldWorld.IconDesignSetting], step, 4); break;
             case Stage.DesignCorner: CornerAt = Wrap(CornerAt, step, 4); break;
@@ -286,6 +292,10 @@ public partial class FieldMenu : Node2D
             case Stage.FormTarget:
                 if (PlaceAt != FirstPlace) _world.SwapPlaces(FirstPlace, PlaceAt);
                 At = Stage.FormPlace;
+                break;
+            case Stage.Commands when Command == FieldMenuText.AlbumCommand && Monsters != null:
+                At = Stage.Album;
+                AlbumAt = 0;
                 break;
             case Stage.Commands when Command == FieldMenuText.SystemCommand:
                 At = Stage.System;
@@ -418,6 +428,7 @@ public partial class FieldMenu : Node2D
             Stage.Setting => Stage.System,
             Stage.ControllerButton => Stage.Controller,
             Stage.Design or Stage.IconDesign or Stage.Screensaver => Stage.System,
+            Stage.Album => Stage.Commands,
             Stage.ScreensaverChoice => Stage.Screensaver,
             Stage.DesignCorner => Stage.Design,
             Stage.DesignColour => Stage.DesignCorner,
@@ -492,6 +503,15 @@ public partial class FieldMenu : Node2D
                 DrawList(ListArea, lines, At == Stage.Form ? -1 : PlaceAt);
                 DrawList(MemberArea, [(_text.FormWords[FieldMenuText.ChangePlaces], "", true), (_text.FormWords[FieldMenuText.ChangeParty], "", _world.RankCanFight(1))],
                     At == Stage.Form ? FormChoice : -1);
+                break;
+            }
+            case Stage.Album when Monsters != null:
+            {
+                var order = Monsters.AlbumOrder;
+                DrawList(ListArea, order.Select((unit, i) => (_world.HasCard(unit - Wol.Games.Wild2.Battle.BattleState.FirstCardUnit)
+                    ? Monsters[unit] ?? Wol.Games.Wild2.Battle.EnemyNames.NotHeld : Wol.Games.Wild2.Battle.EnemyNames.NotHeld, $"{i + 1}", _world.HasCard(unit - Wol.Games.Wild2.Battle.BattleState.FirstCardUnit))).ToList(), AlbumAt);
+                int held = order.Count(unit => _world.HasCard(unit - Wol.Games.Wild2.Battle.BattleState.FirstCardUnit));
+                DrawList(MemberArea, [($"{held}/{order.Count}", "", true)], -1);
                 break;
             }
             case Stage.Screensaver or Stage.ScreensaverChoice or Stage.ScreensaverTime:

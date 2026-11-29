@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Text;
 
 namespace Wol.Games.Wild2.Battle;
@@ -22,6 +23,13 @@ public sealed class EnemyNames
 {
     public const string File = "SYS/MENU.OVR";
     public const int TableOffset = 0xB004, RecordSize = 0x28, NameSize = 24, Count = 459;
+
+    /// <summary>The Album's order (MENU.OVR's Album screen, file +0xA184, run at 0x80192584): <see cref="AlbumEntries"/>
+    /// battle units, one a card (the card is the unit − 12); the screen shows a held card's name and "???" for one not
+    /// held (0x80190EE0, the placeholder at 0x80190400).</summary>
+    public const int AlbumOffset = 0xA184, AlbumEntries = 386;
+    public const string NotHeld = "???";
+    public IReadOnlyList<int> AlbumOrder { get; private init; } = [];
 
     private readonly string[] _names;
 
@@ -45,6 +53,8 @@ public sealed class EnemyNames
                 if (b < 0x20 || b >= 0x7F) throw new InvalidDataException($"MENU.OVR's Monster Card {i} is not a name.");
             names[i] = Encoding.ASCII.GetString(field[..end]);
         }
-        return new EnemyNames(names);
+        var album = new int[AlbumEntries];
+        for (int i = 0; i < AlbumEntries; i++) album[i] = BitConverter.ToInt16(overlay[(AlbumOffset + 2 * i)..]);
+        return new EnemyNames(names) { AlbumOrder = album };
     }
 }
