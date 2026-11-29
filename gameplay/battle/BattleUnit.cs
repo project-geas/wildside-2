@@ -227,7 +227,8 @@ public sealed class BattleUnit
                 int n = (int)BitConverter.ToUInt32(model[p..]);
                 p += 4;
                 if (n == 0) continue;
-                if (kind > 3) throw new InvalidDataException($"Battle unit {unit}'s object {obj} has primitives of kind {kind}, which no unit is known to use.");
+                // Kinds 4 and 5 (textured quads, flat and shaded) are the stage's; no unit uses them, but effect models do.
+                if (kind > 5) throw new InvalidDataException($"Battle unit {unit}'s object {obj} has primitives of kind {kind}.");
                 if (p + n * KindSizes[kind] > end) throw new InvalidDataException($"Battle unit {unit}'s object {obj} runs past its end in kind {kind}.");
                 for (int i = 0; i < n; i++, p += KindSizes[kind])
                     primitives.Add((kind < 2 ? Lit(model.Slice(p, KindSizes[kind]), kind, obj, count, normals, unit)

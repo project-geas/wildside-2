@@ -236,9 +236,9 @@ public partial class BattleScreen : Control
         _hud.AddChild(Window);
         var first = state.Party[0];
         Window.Setup(content, first.Name, first.Record.Hp, first.Record.MaxHp, first.Record.Fp / 10);
-        Effects = new BattleEffects { Name = "Effects" };
         _hud.AddChild(Effects);
-        Effects.Setup((x, y, z) => _camera.Project(x, y, z), (x, y, z) => _camera.ScaleAt(x, y, z));
+        Effects.Setup((x, y, z) => _camera.Project(x, y, z), (x, y, z) => _camera.ScaleAt(x, y, z),
+            data => { foreach (var (ux, uy, w, h, pixels) in data.Uploads()) _view.Upload(ux, uy, w, h, pixels); });
         Overlay = new BattleOverlay { Name = "Overlay" };
         _hud.AddChild(Overlay);
         Overlay.Setup(content);
@@ -287,7 +287,7 @@ public partial class BattleScreen : Control
 
     /// <summary>What the camera knows of a fighter (its unit, place, facing and model point 6, scaled by the unit's scale).</summary>
     /// <summary>The battle's effects (<see cref="BattleEffects"/>).</summary>
-    public BattleEffects Effects { get; private set; } = null!;
+    public BattleEffects Effects { get; } = new() { Name = "Effects" };
 
     /// <summary>Unit <paramref name="i"/>'s point <paramref name="n"/> now (its record +0x78 node, 0x800A2358); its middle when it has none.</summary>
     private (int X, int Y, int Z) PointOf(int i, int n)
@@ -330,6 +330,15 @@ public partial class BattleScreen : Control
                 var unit = _units[t].Unit;
                 int radius = unit.Radius * (unit.Scale == 0 ? 4096 : unit.Scale) / 4096;
                 Effects.Flame(_content.EffectData(4), ((int)_at[a].X, 0, (int)_at[a].Z), [(PointOf(t, 1), ((int)_at[t].X, (int)_at[t].Z), radius)]);
+                break;
+            }
+            case 200:
+            {
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a < 0) break;
+                var (mx, my, mz) = PointOf(a, 1);
+                double face = (_facing[a] + 0x9C0) * Math.Tau / 4096;
+                Effects.Bazooka(_content.EffectData(2), ((int)(mx + Math.Sin(face) * 30), my - 40, (int)(mz + Math.Cos(face) * 30)), PointOf(t, 1));
                 break;
             }
             case 100:
@@ -864,6 +873,7 @@ public partial class BattleScreen : Control
             }
             playing.Motion.Pose(unit, (int)_at[i].X, 0, (int)_at[i].Z, _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
         }
+        Effects.AddModels(vertices, primitives, BattleMotion.BattleScale);
         _view.Redraw(vertices, primitives);
     }
 

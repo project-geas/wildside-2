@@ -168,7 +168,7 @@ public sealed class RoomPrimitive
     }
 
     /// <summary>This primitive with its vertex indices moved by <paramref name="offset"/>, for meshes put together.</summary>
-    internal RoomPrimitive Shifted(int offset)
+    public RoomPrimitive Shifted(int offset)
     {
         var indices = new ushort[4];
         for (int k = 0; k < Corners; k++) indices[k] = checked((ushort)(Indices[k] + offset));
@@ -183,12 +183,12 @@ public sealed class RoomPrimitive
     internal RoomPrimitive Moved(int pages, int rows) =>
         new(Code, Cell, Indices, Colours, TexCoords, (ushort)(Clut + (rows << 6)), (ushort)((TexturePage & ~0xF) | ((TexturePage & 0xF) + pages) & 0xF), Attribute);
 
-    /// <summary>This triangle with its corners 1 and 2 swapped, which turns which side faces the camera.</summary>
+    /// <summary>This primitive with its corners 1 and 2 swapped, which turns which side faces the camera (for a quad,
+    /// drawn as the triangles 0-1-2 and 1-3-2, both halves turn).</summary>
     internal RoomPrimitive Reversed()
     {
-        if (Quad) throw new InvalidOperationException("Only a triangle's corners are swapped.");
-        return new RoomPrimitive(Code, Cell, [Indices[0], Indices[2], Indices[1], 0], [Colours[0], Colours[2], Colours[1]],
-            TexCoords.Length == 3 ? [TexCoords[0], TexCoords[2], TexCoords[1]] : TexCoords, Clut, TexturePage, Attribute);
+        static T[] Swap<T>(T[] a) { var b = (T[])a.Clone(); if (b.Length >= 3) (b[1], b[2]) = (a[2], a[1]); return b; }
+        return new RoomPrimitive(Code, Cell, Swap(Indices), Swap(Colours), Swap(TexCoords), Clut, TexturePage, Attribute);
     }
 
     internal static RoomPrimitive Read(ReadOnlySpan<byte> mesh, ref int at, int cell)

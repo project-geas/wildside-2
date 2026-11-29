@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using Wol.Games.Wild2.Battle;
+using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Scenes.Battle;
 
@@ -74,7 +75,7 @@ public partial class BattleEffects : Node2D
         public IReadOnlyList<BattleSpriteFrame> Frames = null!;
         public int Frame, Left, Scale = 0x1000, ScaleStep, Colour = 0x80, ColourStep, Turn, TurnStep;
         /// <summary>Kept above the floor; or ended on reaching it.</summary>
-        public bool Floor, EndsOnFloor;
+        public bool Floor, EndsOnFloor, Once;
         /// <summary>The colour's three channels (128 each the texture as it is) when they differ.</summary>
         public (int R, int G, int B)? Tint;
         public (double X, double Y, double Z) At;
@@ -84,7 +85,12 @@ public partial class BattleEffects : Node2D
             Velocity = (Velocity.X + Acceleration.X, Velocity.Y + Acceleration.Y, Velocity.Z + Acceleration.Z);
             At = (At.X + (Velocity.X >> 5), At.Y + (Velocity.Y >> 5), At.Z + (Velocity.Z >> 5));
             if (Floor && At.Y > 0) At = (At.X, 0, At.Z);
-            if (--Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
+            if (--Left <= 0 && Frames.Count > 0)
+            {
+                // A sprite that plays its sequence once (0x800C608C) ends as it reaches the last frame.
+                if (Once && Frame + 1 >= Frames.Count) return false;
+                Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration;
+            }
             Scale += ScaleStep; Colour += ColourStep; Turn += TurnStep;
             return Scale >= 0 && Colour >= 0 && !(EndsOnFloor && At.Y > 0);
         }
@@ -129,6 +135,18 @@ public partial class BattleEffects : Node2D
         }
     }
 
+    /// <summary>A model object (0x800C5C2C): an effect's model section at a place, turned (x, y, z angles) and scaled
+    /// (4096ths, × the battle's model scale), its texture in the effect's video memory.</summary>
+    private sealed class Model : Task
+    {
+        public List<BattleUnitPiece> Pieces = null!;
+        public (double X, double Y, double Z) At;
+        public (int X, int Y, int Z) Turn;
+        public int Scale = 0x1000;
+        public Func<Model, bool> Steps = _ => true;
+        public override bool Step() => Steps(this);
+    }
+
     /// <summary>Starts something over several frames: <see cref="Each"/> runs once a frame while <see cref="Frames"/> last.</summary>
     private sealed class Spawner : Task
     {
@@ -152,11 +170,48 @@ public partial class BattleEffects : Node2D
     public bool Shooting => _tasks.Exists(t => t is Disc);
     public bool Burning => _tasks.Exists(t => t is Fireball);
     public bool Healing => _tasks.Exists(t => t is Sprite { Tint: not null });
+    public bool Rocketing => _tasks.Exists(t => t is Model);
 
     public override void _Ready() => Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
 
-    /// <summary>The stage's projection to the 320 by 240 screen and its pixels per unit at a point (24.8 fixed point).</summary>
-    public void Setup(Func<int, int, int, Vector2?> project, Func<int, int, int, float> scale) { _project = project; _scale = scale; }
+    private Action<BattleEffectData> _upload = _ => { };
+    private readonly List<BattleEffectData> _uploaded = new();
+
+    /// <summary>The stage's projection to the 320 by 240 screen, its pixels per unit at a point (24.8 fixed point), and
+    /// where an effect's video memory goes when one of its models is first shown.</summary>
+    public void Setup(Func<int, int, int, Vector2?> project, Func<int, int, int, float> scale, Action<BattleEffectData> upload)
+    {
+        _project = project; _scale = scale; _upload = upload;
+    }
+
+    /// <summary>The effects' models as the stage draws them, added to its vertices and primitives (with the battle's
+    /// model scale <paramref name="modelScale"/>).</summary>
+    public void AddModels(List<RoomVertex> vertices, List<RoomPrimitive> primitives, double modelScale)
+    {
+        foreach (var task in _tasks)
+        {
+            if (task is not Model model) continue;
+            var turn = Basis.FromEuler(new Vector3(model.Turn.X, model.Turn.Y, model.Turn.Z) * (MathF.Tau / 4096));
+            float scale = (float)(model.Scale / 4096.0 * modelScale);
+            foreach (var piece in model.Pieces)
+            {
+                int first = vertices.Count;
+                foreach (var v in piece.Vertices)
+                {
+                    var p = turn * new Vector3(v.X, v.Y, v.Z) * scale;
+                    vertices.Add(new RoomVertex((short)Math.Round(model.At.X + p.X), (short)Math.Round(model.At.Y + p.Y), (short)Math.Round(model.At.Z + p.Z), 0));
+                }
+                foreach (var primitive in piece.Primitives) primitives.Add(primitive.Shifted(first));
+            }
+        }
+    }
+
+    private void Uses(BattleEffectData data)
+    {
+        if (_uploaded.Contains(data)) return;
+        _uploaded.Add(data);
+        _upload(data);
+    }
 
     /// <summary>
     /// Effect 0, an attack landing (0x800C95E8 when the target is hit, 0x800C9700): at the target's point 1 a blue
@@ -292,10 +347,64 @@ public partial class BattleEffects : Node2D
         });
     }
 
-    /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
-    private (int X, int Y, int Z) RandomOffset(int reach)
+    /// <summary>
+    /// Effect group 2, variant 0 (Bazooka; BATLOVR record 57, 0x801CBEB0 at the act's firing key): a rocket (model section
+    /// 0x10 at half scale, turned toward the target and rolling 0x40 a frame; 0x801CB5B8) from the shooter's point 1 (30
+    /// out at its facing + 0x9C0, 40 up) to the target's point 1 at a step of 11, 12, 13… a frame, leaving two smoke
+    /// sprites a frame within 15 of its path (sprite set 0, sequence 0 or 1, drifting up, played once; 0x800C608C); where
+    /// it lands sixteen fire sprites burst out (0x801CB284: set 1, sequence 0, 20–25 out, moving out at that much in
+    /// 32nds a frame and rising, a scale of 1–2 growing by 1/64 and a colour of 255 darkening by 8 a frame; 0x801CB188).
+    /// Its cameras (0x800C59BC), the target's shake and the screen flash (0x801CB464) are not built here.
+    /// </summary>
+    public void Bazooka(BattleEffectData data, (int X, int Y, int Z) muzzle, (int X, int Y, int Z) target)
     {
-        float length = reach * (_random.Next() % 100) / 100f;
+        Uses(data);
+        var smoke = new[] { data.Sequence(0, 0), data.Sequence(0, 1) };
+        var fire = data.Sequence(1, 0);
+        int step = 10;
+        var last = ((double)muzzle.X, (double)muzzle.Y, (double)muzzle.Z);
+        _tasks.Add(new Model
+        {
+            Point = () => target, Pieces = data.Model(0x10), At = last, Scale = 0x800,
+            Steps = rocket =>
+            {
+                var (x, y, z) = rocket.At;
+                double dx = target.X - x, dy = target.Y - y, dz = target.Z - z, away = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                step++;
+                rocket.Turn = (0, ((int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) + 0x800) & 0xFFF, (rocket.Turn.Z + 0x40) & 0xFFF);
+                var before = rocket.At;
+                if (away > 0) rocket.At = (x + dx / away * step, y + dy / away * step, z + dz / away * step);
+                // Two puffs of smoke: at the rocket and half way back, each within 15.
+                foreach (var at in new[] { rocket.At, ((before.Item1 + rocket.At.X) / 2, (before.Item2 + rocket.At.Y) / 2, (before.Item3 + rocket.At.Z) / 2) })
+                {
+                    var frames = smoke[_random.Next() % 2];
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => target, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true,
+                        At = (at.Item1 + _random.Next() % 30 - 15, at.Item2 + _random.Next() % 30 - 15, at.Item3 + _random.Next() % 30 - 15),
+                        Acceleration = (0, -2, 0),
+                    });
+                }
+                if (away >= step) return true;
+                for (int i = 0; i < 16; i++)
+                {
+                    var o = RandomOffset(25, 80);
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => target, Data = data, Frames = fire, Left = fire.Count > 0 ? fire[0].Duration : 1,
+                        At = (rocket.At.X + o.X, rocket.At.Y + o.Y, rocket.At.Z + o.Z), Velocity = o, Acceleration = (0, _random.Next() % 6 - 6, 0),
+                        Scale = 0x1000 + (_random.Next() & 0xFFF), ScaleStep = 0x40, Colour = 0xFF, ColourStep = -8,
+                    });
+                }
+                return false;
+            },
+        });
+    }
+
+    /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
+    private (int X, int Y, int Z) RandomOffset(int reach, int least = 0)
+    {
+        float length = reach * (least + _random.Next() % (100 - least)) / 100f;
         var v = Basis.FromEuler(new Vector3(_random.Next() & 0xFFF, _random.Next() & 0xFFF, _random.Next() & 0xFFF) * (MathF.Tau / 4096)) * new Vector3(0, 0, length);
         return ((int)v.X, (int)v.Y, (int)v.Z);
     }
@@ -331,7 +440,7 @@ public partial class BattleEffects : Node2D
         {
             if (task is Sprite sprite) { DrawSprite(sprite); continue; }
             if (task is Disc disc) { DrawDisc(disc); continue; }
-            if (task is Spawner or Fireball) continue;
+            if (task is Spawner or Fireball or Model) continue;
             var (x, y, z) = task.Point();
             if (_project(x << 8, y << 8, z << 8) is not { } centre) continue;
             float perUnit = _scale(x << 8, y << 8, z << 8);

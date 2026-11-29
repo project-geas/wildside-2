@@ -65,6 +65,16 @@ public sealed class BattleEffectData
         return (offset, size);
     }
 
+    /// <summary>The effect's video memory: its texture page at (832, 0), 64 halfwords by 256 lines, and its colour tables
+    /// at (0, 488), 256 by 2 (as <c>LoadImage</c> takes them).</summary>
+    public IEnumerable<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads()
+    {
+        yield return (TexturePageX, TexturePageY, 64, 256, Texture);
+        var colours = new byte[Palettes.Length * 2];
+        Buffer.BlockCopy(Palettes, 0, colours, 0, colours.Length);
+        yield return (0, PaletteLine, 256, Palettes.Length / 256, colours);
+    }
+
     /// <summary>Section <paramref name="section"/>'s bytes.</summary>
     public ReadOnlySpan<byte> Section(int section) { var (o, s) = SectionOf(_data, section); return _data.AsSpan(o, s); }
 
