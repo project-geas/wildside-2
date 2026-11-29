@@ -891,6 +891,17 @@ public partial class BossContracts : Node
                     scene._UnhandledInput(new InputEventAction { Action = "ps_cross", Pressed = true });
                     GD.Print($"BOSS_MENU_TOUR: Screensaver setting {saver}, time {host.World.ScreensaverFrames} frames, ran {ran}, stopped {!scene.Screensaver.Running}");
                     if (saver != 1 || !ran || scene.Screensaver.Running) throw new InvalidOperationException("the Screensaver did not start when idle or stop at a press");
+                    // Screensaver 2 (the item icons), set directly.
+                    host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.ScreensaverSetting] = 2;
+                    host.IdleFrames = host.World.ScreensaverFrames - 2;
+                    for (int wait = 0; wait < 240 && !scene.Screensaver.Running; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    bool ranIcons = scene.Screensaver.Running && scene.Screensaver.Program == 2;
+                    for (int wait = 0; wait < 200; wait++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    await Shot("screensaver_2.png");
+                    scene._UnhandledInput(new InputEventAction { Action = "ps_cross", Pressed = true });
+                    GD.Print($"BOSS_MENU_TOUR: Screensaver 2 ran {ranIcons}, stopped {!scene.Screensaver.Running}");
+                    if (!ranIcons || scene.Screensaver.Running) throw new InvalidOperationException("Screensaver 2 did not start when idle or stop at a press");
+                    host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.ScreensaverSetting] = 0;
                     // The Album (shown with flag 1001): the Kobold's card held, the list in the Album's order.
                     host.World.Flags[Wol.Games.Wild2.Field.FieldMenuText.AlbumFlag] = 1;
                     host.World.CollectCards([18 - Wol.Games.Wild2.Battle.BattleState.FirstCardUnit]);
