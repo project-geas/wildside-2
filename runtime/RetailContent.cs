@@ -146,6 +146,16 @@ public partial class RetailContent : Node
     /// <summary>The battle data (BTL/BATL.BIN through the executable's index), read on first use.</summary>
     public BattleArchive Battle => _battle ??= BattleArchive.Open(Executable, System.IO.File.ReadAllBytes(DiscFile(BattleArchive.File)));
 
+    private readonly Wol.Games.Wild2.Battle.BattleEffectData?[] _effects = new Wol.Games.Wild2.Battle.BattleEffectData?[256];
+
+    /// <summary>Effect group <paramref name="group"/>'s data (<see cref="Wol.Games.Wild2.Battle.BattleEffectData"/>), read from the installed disc on first use.</summary>
+    public Wol.Games.Wild2.Battle.BattleEffectData EffectData(int group)
+    {
+        if (_effects[group] is { } read) return read;
+        using var file = System.IO.File.OpenRead(DiscFile(Wol.Games.Wild2.Battle.BattleEffectData.File));
+        return _effects[group] = Wol.Games.Wild2.Battle.BattleEffectData.Read(file, group);
+    }
+
     /// <summary>The ARMs (<see cref="BattleArms"/>), read on first use.</summary>
     public BattleArms Arms => _arms ??= BattleArms.Read(Executable);
     private BattleArms? _arms;

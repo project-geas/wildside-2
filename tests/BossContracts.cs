@@ -261,7 +261,7 @@ public partial class BossContracts : Node
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
-            bool commandChecked = false, runCaptured = false, hitCaptured = false;
+            bool commandChecked = false, runCaptured = false, hitCaptured = false, shotCaptured = false;
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
@@ -398,11 +398,12 @@ public partial class BossContracts : Node
                             System.IO.Directory.CreateDirectory(capture!);
                             opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
                         }
-                        // --capture: an attack's hit (effect 0) as it bursts.
-                        if (capture != null && !hitCaptured && shown.Effects.Running > 0)
+                        // --capture: an attack's hit (effect 0) as it bursts, and an ARM's shot (effect 100).
+                        if (capture != null && (!hitCaptured && shown.Effects.Running > 0 || !shotCaptured && shown.Effects.Shooting))
                         {
-                            hitCaptured = true;
-                            for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            string hitName = shown.Effects.Shooting ? "battle_shot.png" : "battle_hit.png";
+                            if (shown.Effects.Shooting) shotCaptured = true; else hitCaptured = true;
+                            for (int settle = 0; settle < (shotCaptured && hitName == "battle_shot.png" ? 10 : 3); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                             var hit = shown.GetViewport().GetTexture().GetImage();
                             if (shown.GetViewport().UseHdr2D)
                             {
@@ -411,7 +412,7 @@ public partial class BossContracts : Node
                                     for (int x = 0; x < hit.GetWidth(); x++) hit.SetPixel(x, y, hit.GetPixel(x, y).LinearToSrgb());
                             }
                             hit.Convert(Image.Format.Rgba8);
-                            hit.SavePng(System.IO.Path.Combine(capture, "battle_hit.png"));
+                            hit.SavePng(System.IO.Path.Combine(capture, hitName));
                         }
                         // --capture: a fighter's run to its target, mid-way.
                         if (capture != null && !runCaptured && shown.Running)

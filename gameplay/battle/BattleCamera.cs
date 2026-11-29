@@ -83,6 +83,7 @@ public sealed class BattleCamera
         else if (_routine == 24) Chase();
         else if (_routine == 26) Wide();
         else if (_routine == 27) Turnabout();
+        else if (_routine == FireRoutine) Fire();
         static (double, double, double) Toward((double X, double Y, double Z) now, (double X, double Y, double Z) to, int rate) =>
             (now.X + (to.X - now.X) * rate / 100, now.Y + (to.Y - now.Y) * rate / 100, now.Z + (to.Z - now.Z) * rate / 100);
         _eye = Toward(_eye, _eyeTarget, _eyeRate);
@@ -384,6 +385,39 @@ public sealed class BattleCamera
         var middle = ((actor.X + target.X) / 2.0, (actor.Point.Y + target.Point.Y) / 2.0, (actor.Z + target.Z) / 2.0);
         _focusTarget = middle;
         _eyeTarget = (middle.Item1 + Sin(a) * reach / 4096, _shots[40 + _baseAngle] - reach / 4, middle.Item3 + Cos(a) * reach / 4096);
+    }
+
+    /// <summary>The camera an effect runs as an ARM fires (not one of the table's routines).</summary>
+    public const int FireRoutine = 100;
+
+    /// <summary>
+    /// Effect group 1's camera as the ARM fires (0x801CBD88, then each frame 0x801CBB6C, through the camera tasks
+    /// 0x800C59BC): looking at the target (0x800B0F38) at its point 1 height from beyond it along the shooter's facing,
+    /// the target's radius + 256 away and 50 above the floor, then circling it by 48 a frame one way or the other (drawn
+    /// at random) and drawing back by 5 a frame. Kept where it is each frame (the tasks' easing rates are not built).
+    /// </summary>
+    public void Fire(Func<CameraSubject> actorNow, Func<System.Collections.Generic.IReadOnlyList<CameraSubject>> targetsNow, Func<int> random)
+    {
+        (_routine, _actor, _targets, _random) = (FireRoutine, actorNow, targetsNow, random);
+        _angle = 0;
+        _variant = random() % 2 == 0 ? 48 : -48;
+        var first = targetsNow();
+        _reach = (first.Count > 0 ? first[0] : actorNow()).Radius + 256;
+        (_eyeRate, _focusRate) = (100, 100);
+        Fire();
+    }
+
+    private void Fire()
+    {
+        var actor = _actor();
+        var targets = _targets();
+        var target = targets.Count > 0 ? targets[0] : actor;
+        int a = actor.Yaw + _angle;
+        _focusTarget = (target.X, target.Point.Y, target.Z);
+        _eyeTarget = (target.X + Sin(a) * _reach / 4096, -50, target.Z + Cos(a) * _reach / 4096);
+        _angle += _variant;
+        _reach += 5;
+        Snap();
     }
 
     private static double Square(double v) => v * v;

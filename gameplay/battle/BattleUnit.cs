@@ -196,7 +196,9 @@ public sealed class BattleUnit
         };
     }
 
-    private static List<BattleUnitPiece> ReadModel(ReadOnlySpan<byte> model, int unit)
+    /// <summary>A model in the units' format (an object count, then each object's vertex, normal and primitive offsets): a
+    /// unit's, or an effect's data section (BATLOVR.BIN; 0x800C5C2C draws one).</summary>
+    public static List<BattleUnitPiece> ReadModel(ReadOnlySpan<byte> model, int unit)
     {
         if (model.Length < 4) throw new InvalidDataException($"Battle unit {unit} has no model.");
         int objects = (int)BitConverter.ToUInt32(model);

@@ -332,6 +332,13 @@ public partial class BattleContracts : Node
             Expect(Math.Abs(close - 150) < 2, $"the sweep starts 150 from the actor ({close:F0})");
             for (int frame = 0; frame < 60; frame++) camera.Frame();
             Expect(camera.Focus.Z < 450 && camera.Focus.Z > -270, $"then it looks between actor and target (focus z {camera.Focus.Z:F0})");
+            // Effect group 1 (ShotWeapon): its data decodes: an eight-frame 64-pixel smoke sequence on page 0x2D in the
+            // effect's first colour table, the texture one 4-bit page, the shot model in the units' format.
+            var shotData = content.EffectData(1);
+            var smoke = shotData.Sequence(0, 0);
+            Expect(smoke.Count == 8 && smoke.All(f => f.Parts.Count == 1 && f.Parts[0].Width >= 63 && f.Parts[0].TexturePage == 0x2D && f.Parts[0].SemiTransparent)
+                && shotData.Texture.Length == 0x8000 && shotData.Palette(smoke[0].Parts[0].Clut)[1] != 0 && shotData.Model(17).Count == 1,
+                $"effect group 1's smoke and texture decode ({smoke.Count} frames)");
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.
             for (int routine = 23; routine <= 27; routine++)
             {

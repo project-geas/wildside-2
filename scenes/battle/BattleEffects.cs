@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Battle;
 
 namespace Wol.Games.Wild2.Scenes.Battle;
 
@@ -61,13 +62,64 @@ public partial class BattleEffects : Node2D
         }
     }
 
+    /// <summary>An animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8) on an object that moves
+    /// by its velocity (32nds a frame) and acceleration and never goes below the floor, until its life (4096ths, down
+    /// 256 a frame) runs out.</summary>
+    private sealed class Puff : Task
+    {
+        public BattleEffectData Data = null!;
+        public IReadOnlyList<BattleSpriteFrame> Frames = null!;
+        public int Frame, Left, Life;
+        public (double X, double Y, double Z) At;
+        public (int X, int Y, int Z) Velocity, Acceleration;
+        public override bool Step()
+        {
+            Velocity = (Velocity.X + Acceleration.X, Velocity.Y + Acceleration.Y, Velocity.Z + Acceleration.Z);
+            At = (At.X + (Velocity.X >> 5), At.Y + (Velocity.Y >> 5), At.Z + (Velocity.Z >> 5));
+            if (At.Y > 0) At = (At.X, 0, At.Z);
+            if (--Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
+            Life -= 0x100;
+            return Life >= 0;
+        }
+    }
+
+    /// <summary>A flat ring in its own turned plane (the drawer 0x800C6154): segments about the centre in two bands
+    /// between three fractions of the radius, shaded through three colours, each scaled by the fade.</summary>
+    private sealed class Disc : Task
+    {
+        public int Segments, Radius, Grow, Fade = 255, FadeStep;
+        public float[] Bands = [];
+        public Color[] Colours = [];
+        public Basis Turn;
+        public override bool Step()
+        {
+            Radius += Grow;
+            Fade -= FadeStep;
+            return Fade >= 0;
+        }
+    }
+
+    /// <summary>Starts something over several frames: <see cref="Each"/> runs once a frame while <see cref="Frames"/> last.</summary>
+    private sealed class Spawner : Task
+    {
+        public int Frames;
+        public Action Each = null!;
+        public override bool Step()
+        {
+            Each();
+            return --Frames > 0;
+        }
+    }
+
     private readonly List<Task> _tasks = new();
+    private readonly List<(BattleEffectData Data, int Clut, ImageTexture Texture)> _pages = new();
     private readonly Random _random = new();
     private Func<int, int, int, Vector2?> _project = null!;
     private Func<int, int, int, float> _scale = null!;
 
-    /// <summary>Effects running.</summary>
+    /// <summary>Effects running, and whether a shot's rings are among them.</summary>
     public int Running => _tasks.Count;
+    public bool Shooting => _tasks.Exists(t => t is Disc);
 
     public override void _Ready() => Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
 
@@ -91,6 +143,69 @@ public partial class BattleEffects : Node2D
 
     private static Color Byte(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f);
 
+    /// <summary>
+    /// Effect group 1, variant 0 (ShotWeapon; BATLOVR record 56, 0x801CBD88 at the act's firing key): at the target's
+    /// point 1 seven smoke puffs a frame for four frames (0x801CB3C4 → 0x801CB2D8: sprite set 0, sequence 0, each set
+    /// off within 50 of the point (0x800C7C94), falling at 48 and pulled up by 16 a frame, living 16 to 31 frames) and
+    /// three rings turned at random (0x801CB278 with 0x800C6154: 16 segments, radius 25 growing 12 a frame, the bands
+    /// 127/255–175/255 and 175/255–1 shaded black, (127, 127, 0), (0, 0, 255), fading 16 a frame). The shot's camera
+    /// (0x800C59BC) and the target's shake are not built here.
+    /// </summary>
+    public void Shot(BattleEffectData data, (int X, int Y, int Z) point)
+    {
+        var frames = data.Sequence(0, 0);
+        _tasks.Add(new Spawner
+        {
+            Point = () => point,
+            Frames = 4,
+            Each = () =>
+            {
+                for (int i = 0; i < 7; i++)
+                {
+                    var offset = RandomOffset(50);
+                    _tasks.Add(new Puff
+                    {
+                        Point = () => point, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1,
+                        At = (point.X + offset.X, point.Y + offset.Y, point.Z + offset.Z), Velocity = (0, 0x30, 0), Acceleration = (0, -0x10, 0),
+                        Life = 0x1000 + (_random.Next() & 0xFFF),
+                    });
+                }
+            },
+        });
+        for (int i = 0; i < 3; i++)
+            _tasks.Add(new Disc
+            {
+                Point = () => point, Segments = 16, Radius = 25, Grow = 12, FadeStep = 16, Bands = [127 / 255f, 175 / 255f, 1f],
+                Colours = [Byte(0, 0, 0), Byte(127, 127, 0), Byte(0, 0, 255)],
+                Turn = Basis.FromEuler(new Vector3(_random.Next() & 0xFFF, _random.Next() & 0xFFF, _random.Next() & 0xFFF) * (MathF.Tau / 4096)),
+            });
+    }
+
+    /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
+    private (int X, int Y, int Z) RandomOffset(int reach)
+    {
+        float length = reach * (_random.Next() % 100) / 100f;
+        var v = Basis.FromEuler(new Vector3(_random.Next() & 0xFFF, _random.Next() & 0xFFF, _random.Next() & 0xFFF) * (MathF.Tau / 4096)) * new Vector3(0, 0, length);
+        return ((int)v.X, (int)v.Y, (int)v.Z);
+    }
+
+    /// <summary>The effect's texture page in palette <paramref name="clut"/>, colour 0 clear.</summary>
+    private ImageTexture PageOf(BattleEffectData data, int clut)
+    {
+        foreach (var (d, c, t) in _pages) if (ReferenceEquals(d, data) && c == clut) return t;
+        var colours = data.Palette(clut);
+        var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
+        for (int y = 0; y < 256; y++)
+            for (int x = 0; x < 256; x++)
+            {
+                ushort c = colours[(data.Texture[(y * 256 + x) / 2] >> (x % 2 * 4)) & 0xF];
+                image.SetPixel(x, y, c == 0 ? new Color(0, 0, 0, 0) : new Color((c & 31) / 31f, (c >> 5 & 31) / 31f, (c >> 10 & 31) / 31f));
+            }
+        var texture = ImageTexture.CreateFromImage(image);
+        _pages.Add((data, clut, texture));
+        return texture;
+    }
+
     /// <summary>One game frame: each effect steps on and is drawn.</summary>
     public void Frame()
     {
@@ -103,6 +218,9 @@ public partial class BattleEffects : Node2D
     {
         foreach (var task in _tasks)
         {
+            if (task is Puff puff) { DrawPuff(puff); continue; }
+            if (task is Disc disc) { DrawDisc(disc); continue; }
+            if (task is Spawner) continue;
             var (x, y, z) = task.Point();
             if (_project(x << 8, y << 8, z << 8) is not { } centre) continue;
             float perUnit = _scale(x << 8, y << 8, z << 8);
@@ -110,6 +228,44 @@ public partial class BattleEffects : Node2D
             {
                 case Ring ring: DrawRing(ring, centre, ring.Size * 2040f / (GameProjection * ViewScale) * perUnit); break;
                 case Spark spark: DrawSpark(spark, x, y, z); break;
+            }
+        }
+    }
+
+    private void DrawPuff(Puff puff)
+    {
+        if (puff.Frames.Count == 0) return;
+        int x = (int)puff.At.X, y = (int)puff.At.Y, z = (int)puff.At.Z;
+        if (_project(x << 8, y << 8, z << 8) is not { } anchor) return;
+        float perUnit = _scale(x << 8, y << 8, z << 8);
+        foreach (var part in puff.Frames[puff.Frame].Parts)
+        {
+            var c = part.Corners;
+            Vector2 Corner(int i) => anchor + new Vector2(c[2 * i], c[2 * i + 1]) * 2 * perUnit;
+            float u0 = part.U / 256f, v0 = part.V / 256f, u1 = (part.U + part.Width) / 256f, v1 = (part.V + part.Height) / 256f;
+            DrawPolygon([Corner(0), Corner(1), Corner(3), Corner(2)], [Colors.White, Colors.White, Colors.White, Colors.White],
+                [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], PageOf(puff.Data, part.Clut));
+        }
+    }
+
+    private void DrawDisc(Disc disc)
+    {
+        var (x, y, z) = disc.Point();
+        float fade = Math.Max(0, disc.Fade) / 255f;
+        Vector2? At(float angle, float fraction)
+        {
+            var v = disc.Turn * new Vector3(MathF.Sin(angle) * disc.Radius * fraction, 0, MathF.Cos(angle) * disc.Radius * fraction);
+            return _project((int)((x + v.X) * 256), (int)((y + v.Y) * 256), (int)((z + v.Z) * 256));
+        }
+        for (int s = 0; s < disc.Segments; s++)
+        {
+            float a0 = s * MathF.Tau / disc.Segments, a1 = (s + 1) * MathF.Tau / disc.Segments;
+            for (int band = 0; band + 1 < disc.Bands.Length; band++)
+            {
+                if (At(a0, disc.Bands[band]) is not { } p0 || At(a0, disc.Bands[band + 1]) is not { } p1
+                    || At(a1, disc.Bands[band + 1]) is not { } p2 || At(a1, disc.Bands[band]) is not { } p3) continue;
+                Color inner = disc.Colours[band] * fade, outer = disc.Colours[band + 1] * fade;
+                DrawPolygon([p0, p1, p2, p3], [inner, outer, outer, inner]);
             }
         }
     }
