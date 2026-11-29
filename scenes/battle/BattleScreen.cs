@@ -148,6 +148,8 @@ public partial class BattleScreen : Control
     /// <summary>Whether the screen waits for the player's choice (a command, a target, an item or an ally).</summary>
     /// <summary>The command cross is up (Fight, Flee …), before Fight's choices.</summary>
     public bool ChoosingCommand => _phase == Phase.Command;
+    /// <summary>A fighter is on a run (an attack's step 3).</summary>
+    public bool Running => _runTo.Any(goal => goal != null);
     public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells or Phase.Force;
     /// <summary>Whether the spell window is open, and the spell under the cursor.</summary>
     public bool ChoosingSpell => _phase == Phase.Spells;
@@ -216,6 +218,7 @@ public partial class BattleScreen : Control
             var stance = BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(fighter.Unit), MotionPart));
             _units.Add((fighter, unit, stance, x, z, yaw));
             _facing.Add(yaw & 0xFFF); _facingGoal.Add(yaw & 0xFFF);
+            _at.Add((x, z)); _runTo.Add(null); _runHome.Add(false); _hold.Add(0);
             _stance.Add(stance);
             _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
         }
@@ -246,7 +249,7 @@ public partial class BattleScreen : Control
         Resize();
         bool stepped = false;
         for (_time += delta; _time >= 1 / KeyRate; _time -= 1 / KeyRate) { _key++; stepped = true; }
-        if (stepped) { Turn(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { Run(); Turn(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -285,7 +288,8 @@ public partial class BattleScreen : Control
         var shown = fighter.Body ?? fighter;
         int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, shown));
         if (i < 0) return default;
-        var (_, unit, _, x, z, _) = _units[i];
+        var unit = _units[i].Unit;
+        int x = (int)_at[i].X, z = (int)_at[i].Z;
         int yaw = _facing[i];
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
         int point = unit.Points.Count > 6 ? unit.Points[6] : 255;
@@ -592,6 +596,7 @@ public partial class BattleScreen : Control
             {
                 case BattleEventKind.Attack:
                     ActionCamera(happened.Actor, happened.Target, happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack);
+                    RunAt(happened.Actor, happened.Target!);
                     Overlay.ShowMessage(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
                     if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
                     Act(happened.Actor, happened.Target!);
@@ -610,6 +615,7 @@ public partial class BattleScreen : Control
                         var joinedAt = EnemyAt(State.Enemies.Where(enemy => enemy.Body == null).ToList().IndexOf(happened.Target!));
                         _units.Add((happened.Target!, unit, stance, joinedAt.X, joinedAt.Z, yaw));
                         _facing.Add(yaw & 0xFFF); _facingGoal.Add(yaw & 0xFFF);
+                        _at.Add((joinedAt.X, joinedAt.Z)); _runTo.Add(null); _runHome.Add(false); _hold.Add(0);
                         _stance.Add(stance);
                         _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
                     }
@@ -735,6 +741,7 @@ public partial class BattleScreen : Control
     private Vector2? Mark(Combatant fighter)
     {
         var shown = fighter.Body ?? fighter;
+        if (PlaceOf(shown) is { } place) return _camera.Project(place.X << 8, -MarkHeight << 8, place.Z << 8);
         foreach (var (owner, _, _, x, z, _) in _units)
             if (owner == shown) return _camera.Project(x << 8, -MarkHeight << 8, z << 8);
         return null;
@@ -779,7 +786,7 @@ public partial class BattleScreen : Control
                 _playing[i] = playing = playing with { Motion = _stance[i], Start = _key, Loops = -1, Part = MotionPart };
                 at = 0;
             }
-            playing.Motion.Pose(unit, x, 0, z, _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
+            playing.Motion.Pose(unit, (int)_at[i].X, 0, (int)_at[i].Z, _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
         }
         _view.Redraw(vertices, primitives);
     }
@@ -809,6 +816,18 @@ public partial class BattleScreen : Control
     /// turns the actor to its target, the target to the actor and everyone else to the nearest standing opponent
     /// (0x800AC0AC); the model turns 0x80 a frame toward it (0x800CA128).</summary>
     private readonly List<int> _facing = new(), _facingGoal = new();
+
+    /// <summary>
+    /// Each unit's place now (the model's +0x44, +0x4C), its home (the fighter's +0x80, +0x88) and a run under way: an
+    /// attack's step 3 (0x800B77F0) sends an actor standing at home toward its target (0x800B72AC), unit record +0x73 a
+    /// frame toward the target's place, facing the way it runs, until within that step plus its reach (unit record +0x62,
+    /// scaled; 0x800B1358); it then strikes and runs home the same way. The hold before the run home (8 frames) is inferred.
+    /// </summary>
+    private readonly List<(double X, double Z)> _at = new();
+    private readonly List<(double X, double Z)?> _runTo = new();
+    private readonly List<bool> _runHome = new();
+    private readonly List<int> _hold = new();
+    public const int StrikeHold = 8;
     public const int TurnStep = 0x80;
 
     private static int Toward(int x, int z, int tx, int tz) => (int)Math.Round(Math.Atan2(tx - x, tz - z) * 4096 / Math.Tau) & 0xFFF;
@@ -838,7 +857,38 @@ public partial class BattleScreen : Control
     private (int X, int Z)? PlaceOf(Combatant fighter)
     {
         int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, fighter));
-        return i < 0 ? null : (_units[i].X, _units[i].Z);
+        return i < 0 ? null : ((int)_at[i].X, (int)_at[i].Z);
+    }
+
+    /// <summary>An attack's run toward its target (step 3).</summary>
+    private void RunAt(Combatant actor, Combatant target)
+    {
+        int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+        int t = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
+        if (i < 0 || t < 0 || i == t || _runTo[i] != null) return;
+        _runTo[i] = _at[t]; _runHome[i] = false;
+    }
+
+    /// <summary>A frame of running (see <see cref="_at"/>).</summary>
+    private void Run()
+    {
+        for (int i = 0; i < _units.Count; i++)
+        {
+            if (_runTo[i] is not { } goal) continue;
+            if (_hold[i] > 0) { if (--_hold[i] == 0) { _runTo[i] = (_units[i].X, _units[i].Z); _runHome[i] = true; } continue; }
+            var unit = _units[i].Unit;
+            int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+            double speed = Math.Max(1, unit.Speed), stop = _runHome[i] ? speed : speed + unit.Reach * scale / 4096.0;
+            double dx = goal.X - _at[i].X, dz = goal.Z - _at[i].Z, away = Math.Sqrt(dx * dx + dz * dz);
+            if (away <= stop)
+            {
+                if (_runHome[i]) { _at[i] = goal; _runTo[i] = null; _runHome[i] = false; }
+                else _hold[i] = StrikeHold;
+                continue;
+            }
+            _at[i] = (_at[i].X + dx / away * speed, _at[i].Z + dz / away * speed);
+            if (!_runHome[i]) _facingGoal[i] = Toward((int)_at[i].X, (int)_at[i].Z, (int)goal.X, (int)goal.Z);
+        }
     }
 
     /// <summary>A frame of turning: each facing 0x80 nearer its goal, the shorter way.</summary>
