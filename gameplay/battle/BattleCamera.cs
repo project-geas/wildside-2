@@ -5,7 +5,7 @@ using Wol.Games.Wild2.Installation;
 namespace Wol.Games.Wild2.Battle;
 
 /// <summary>A fighter as the battle camera sees it: where it stands, its facing, its measures and a model point.</summary>
-public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, int Height, (int X, int Y, int Z) Point, int Speed = 32, bool Party = false);
+public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, int Height, (int X, int Y, int Z) Point, int Speed = 32, bool Party = false, int ScreenX = 0);
 
 /// <summary>
 /// The battle camera (read from the executable as the user's allowed last resort): eight records of 0x50 bytes at
@@ -25,11 +25,10 @@ public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, i
 /// <para><b>Routine 2</b> (0x800C2594, the two of them): the focus is midway between actor and target at their mean
 /// half height; the eye looks across the line between them from a quarter turn to the side (the side by their order),
 /// 1.5 times their distance away but at least twice the larger radius, and that distance's quarter high.</para>
-/// <para>Inferred here: a unit's model object n is the motion setup's n-th node; routine 2's side is taken from which of
-/// the two stands nearer the camera's side of the stage (the game compares battle unit +0x90); its focus height is the
-/// mean of their half heights. Routine 22 (the sweep, choice 13) is built and runs each frame. Routines 23–27 (choices
-/// 9–12 and 14) follow the actor's run to its target (routine 23 times itself by the distance over unit record +0x73),
-/// which the battle does not animate yet: those choices keep the camera where it is. The clamp to the stage (0x800C1DB0) is not built either.</para>
+/// <para>A unit's model points are looked up by node Id (the model's map at +0xAC, 0x800A2358). Routine 2's side is
+/// which of the two stands left on the screen (battle unit +0x90, its screen x); its focus height is the mean of each
+/// one's height less half its height (model +0x48 less record +0x76 ÷ 2). Routines 22–27 run each frame; routines 2
+/// and 22–27 end with the stage clamp (0x800C1DB0: a focus over 1000 from the centre is put back at 1000).</para>
 /// </remarks>
 public sealed class BattleCamera
 {
@@ -91,13 +90,38 @@ public sealed class BattleCamera
         else if (_routine == 24) Chase();
         else if (_routine == 26) Wide();
         else if (_routine == 27) Turnabout();
-        else if (_routine == FireRoutine) Fire();
+        // Routines 2 and 22–27 end with the stage clamp (0x800C1DB0): a focus over 1000 from the stage's centre is put back
+        // at 1000 along its bearing.
+        if (_routine is 2 or (>= 22 and <= 27))
+        {
+            double d = Math.Sqrt(_focusTarget.X * _focusTarget.X + _focusTarget.Z * _focusTarget.Z);
+            if (d >= 1001)
+            {
+                int bearing = (int)Math.Round(Math.Atan2(_focusTarget.X, _focusTarget.Z) * 4096 / Math.Tau);
+                _focusTarget = (Sin(bearing) * 1000 >> 12, _focusTarget.Y, Cos(bearing) * 1000 >> 12);
+            }
+        }
         else if (_routine == BesideRoutine) Beside();
         static (double, double, double) Toward((double X, double Y, double Z) now, (double X, double Y, double Z) to, int rate) =>
             (now.X + (to.X - now.X) * rate / 100, now.Y + (to.Y - now.Y) * rate / 100, now.Z + (to.Z - now.Z) * rate / 100);
         _eye = Toward(_eye, _eyeTarget, _eyeRate);
         _focus = Toward(_focus, _focusTarget, _focusRate);
+        // Battle flag 0x23 (0x800C5700): the eye's and the focus's distances from where they head, each ÷ 66 (0x8009D764),
+        // within 31 of each other set it; otherwise it is cleared and a count runs, which sets it at 61 and starts again.
+        static double Distance((double X, double Y, double Z) a, (double X, double Y, double Z) b) =>
+            Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z));
+        int eyeAway = (int)(Distance(_eye, _eyeTarget) / 66), focusAway = (int)(Distance(_focus, _focusTarget) / 66);
+        if ((uint)(focusAway - eyeAway + 31) < 63) { Arrived = true; _unsettled = 0; }
+        else
+        {
+            Arrived = false;
+            if (++_unsettled >= 61) { Arrived = true; _unsettled = 0; }
+        }
     }
+
+    /// <summary>Battle flag 0x23 as the camera's step leaves it (see <see cref="Frame"/>).</summary>
+    public bool Arrived { get; private set; }
+    private int _unsettled;
 
     /// <summary>The overview (routine 5) from the formation's preset, at <paramref name="rate"/> percent.</summary>
     public void Overview(ReadOnlySpan<byte> executable, int preset, int layout, int rate)
@@ -427,39 +451,6 @@ public sealed class BattleCamera
         _focusTarget = _besideFocus;
     }
 
-    /// <summary>The camera an effect runs as an ARM fires (not one of the table's routines).</summary>
-    public const int FireRoutine = 100;
-
-    /// <summary>
-    /// Effect group 1's camera as the ARM fires (0x801CBD88, then each frame 0x801CBB6C, through the camera tasks
-    /// 0x800C59BC): looking at the target (0x800B0F38) at its point 1 height from beyond it along the shooter's facing,
-    /// the target's radius + 256 away and 50 above the floor, then circling it by 48 a frame one way or the other (drawn
-    /// at random) and drawing back by 5 a frame. Kept where it is each frame (the tasks' easing rates are not built).
-    /// </summary>
-    public void Fire(Func<CameraSubject> actorNow, Func<System.Collections.Generic.IReadOnlyList<CameraSubject>> targetsNow, Func<int> random)
-    {
-        (_routine, _actor, _targets, _random) = (FireRoutine, actorNow, targetsNow, random);
-        _angle = 0;
-        _variant = random() % 2 == 0 ? 48 : -48;
-        var first = targetsNow();
-        _reach = (first.Count > 0 ? first[0] : actorNow()).Radius + 256;
-        (_eyeRate, _focusRate) = (100, 100);
-        Fire();
-    }
-
-    private void Fire()
-    {
-        var actor = _actor();
-        var targets = _targets();
-        var target = targets.Count > 0 ? targets[0] : actor;
-        int a = actor.Yaw + _angle;
-        _focusTarget = (target.X, target.Point.Y, target.Z);
-        _eyeTarget = (target.X + Sin(a) * _reach / 4096, -50, target.Z + Cos(a) * _reach / 4096);
-        _angle += _variant;
-        _reach += 5;
-        Snap();
-    }
-
     private static double Square(double v) => v * v;
 
     private static int Sin(int angle) => (int)Math.Round(Math.Sin(angle * Math.Tau / 4096) * 4096);
@@ -495,7 +486,9 @@ public sealed class BattleCamera
         double fy = -(actor.Height / 2.0 + target.Height / 2.0) / 2.0;
         double dx = target.X - actor.X, dz = target.Z - actor.Z;
         double reach = Math.Max(Math.Sqrt(dx * dx + dz * dz) * 3 / 2, 2 * Math.Max(actor.Radius, target.Radius));
-        int side = target.Z > actor.Z ? 1 : -1;
+        // The side (0x800C25FC): −1 when the target stands left of the actor on the screen (battle unit +0x90, the screen
+        // x the units' step writes, 0x800A1000), else 1.
+        int side = target.ScreenX < actor.ScreenX ? -1 : 1;
         int line = (int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) - 0x400 * side + turn * side;
         var eye = (fx + Sin(line) * reach / 4096, height - reach / 4, fz + Cos(line) * reach / 4096);
         Head(eye, (fx, fy, fz), eyeRate, focusRate);

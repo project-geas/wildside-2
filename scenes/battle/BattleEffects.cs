@@ -24,8 +24,9 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// <para><b>Sparks</b> (the drawer 0x800C7548). A triangle with its apex at the point and its base ±w across at h out,
 /// turned by three angles; drawn as two bands, apex to half way (128/255) and half way to the base, shaded apex colour,
 /// middle colour, base colour.</para>
-/// <para>Both are semi-transparent gouraud primitives (code 0x3A); the blend is taken to be additive (inferred: the
-/// colours fade to black at their edges).</para>
+/// <para>Both are semi-transparent gouraud primitives (code 0x3A) without a page of their own, sorted among the others
+/// by depth, so they blend by the mode of the page the GPU last took: every textured primitive of every stage and unit
+/// (73,481 and 132,298) and the effects' page 0x2D are in mode 1, so they add.</para>
 /// </remarks>
 public partial class BattleEffects : Node2D
 {
@@ -190,14 +191,6 @@ public partial class BattleEffects : Node2D
         public override bool Step() => ++Clock < 60;
     }
 
-    /// <summary>A textured ribbon facing the camera along a line (see <see cref="Charge"/>).</summary>
-    private sealed class Ribbon : Task
-    {
-        public BattleEffectData Data = null!;
-        public (int X, int Y, int Z) From, To;
-        public int Width, Clut, Age, Life;
-        public override bool Step() => ++Age < Life;
-    }
 
     /// <summary>A jagged arc between two points, its six inner nodes thrown out afresh each frame (see <see cref="Lightning"/>).</summary>
     private sealed class Arc : Task
@@ -205,13 +198,14 @@ public partial class BattleEffects : Node2D
         /// <summary>Where the trail's curve runs this frame (its centre and spread, or from one end to the other), null to stop growing.</summary>
         public Func<((int X, int Y, int Z) From, (int X, int Y, int Z) To)?> Ends = null!;
         public BattleEffectData Data = null!;
-        public int Width, Frames, Age;
+        public int Width, Frames, Age, Clut = 0x7A40, CellWidth = 32, CellHeight = 28;
         public (int U, int V)[] Cells = [];
         /// <summary>The trail (0x801CB350; at most 72 nodes, the oldest dropped): each node's place, its width (0x100 less
         /// 0x40 a frame) and brightness (8 less 1 a frame), and its number for the cell it takes.</summary>
         public readonly List<(double X, double Y, double Z, int Width, int Bright, int Number)> Nodes = new();
         public int Count;
-        public (double X, double Y, double Z) Head;
+        /// <summary>The last curve's end, an offset from its base.</summary>
+        public (int X, int Y, int Z) End;
         public override bool Step()
         {
             for (int i = Nodes.Count - 1; i >= 0; i--)
@@ -226,14 +220,25 @@ public partial class BattleEffects : Node2D
     /// <summary>Lock On's head-up panel (see <see cref="LockOn"/>).</summary>
     private sealed class Sight : Task
     {
-        public int Age, Frames, Variant;
+        public int Variant;
         public Func<(double X, double Y, double Z)> Eye = null!;
-        public long Clock;
-        public override bool Step() { Clock++; return ++Age < Frames; }
-        /// <summary>The drawer's phase (+0x54): 0 SEARCH, 1 LOCK, 2 FIRE!, 16 frames each here.</summary>
-        public int Phase => Math.Min(2, Age / 16);
-        /// <summary>The fade (+0x5C from −6 up by 1 a frame, taken at 0 or more, of 6).</summary>
-        public int Fade => Math.Clamp(Age - 6, 0, 6);
+        /// <summary>Whether the camera has arrived (battle flag 0x23), and what happens when a target is locked.</summary>
+        public Func<bool> Settled = () => true;
+        public Action? Locked;
+        public Func<long> Clock = () => 0;
+        /// <summary>0x801CB660's state: the phase (+0x54: 0 SEARCH, 1 LOCK, 2 FIRE!), its count (+0x50) and the fade (+0x5C).</summary>
+        public int Phase, Count, FadeCount = -6;
+        public override bool Step()
+        {
+            int count = ++Count;
+            bool alive = true;
+            if (Phase == 0) { if (Settled()) { Phase = 1; Count = 0; } }
+            else if (Phase == 1) { if (count >= 17) { Locked?.Invoke(); Phase = 2; Count = 0; } }
+            else if (count >= 17) alive = false;
+            if (FadeCount < 6) FadeCount++;
+            return alive;
+        }
+        public int Fade => Math.Max(0, FadeCount);
     }
 
     /// <summary>Vortex's funnel (see <see cref="Vortex"/>).</summary>
@@ -241,7 +246,7 @@ public partial class BattleEffects : Node2D
     {
         public BattleEffectData Data = null!;
         public (double X, double Z) At;
-        public int Grow, Age;
+        public int Grow, Age, Clock;
         public Func<Funnel, bool> Steps = _ => true;
         public override bool Step() => Steps(this);
     }
@@ -766,9 +771,10 @@ public partial class BattleEffects : Node2D
     /// The 3500 action (group 35, BATLOVR record 90, 0x801CC91C at the act's key, then 0x801CC43C each frame for 64
     /// frames): for 44 frames a hundred particles (sprite set 1, sequence 0, tinted (32, 32, 128)) rise about the user
     /// within its radius, each waiting up to 15 frames, climbing by a quarter of its age a frame and starting again
-    /// lower once its animation has run and it is 20 frames old; at frame 44 a beam goes to the target (a chain of
-    /// eight nodes drawn as a ribbon, 0x801CBA38/0x801CBC70: here a straight camera-facing ribbon of the effect's page in
-    /// palette 6, 20 wide, for 20 frames, inferred from its drawer's sizes) and for 16 frames a puff a frame bursts at
+    /// lower once its animation has run and it is 20 frames old; at frame 44 a beam goes to the target (0x801CC600:
+    /// eight nodes from the user's point k ÷ 8 of the way to the target's, 0x801CBA38, on a trail drawn by 0x801CBC70 with
+    /// width 20 in colour table 0x7A00, cells (32, 0), (32, 16), (32, 32) and (32, 48), each node fading by an eighth a
+    /// frame; see <see cref="DrawArc"/>) and for 16 frames a puff a frame bursts at
     /// the target within 80 (0x801CC328: set 1, sequence 0 or 1, played once, a scale of 1 to 2). Gagison's 2800 (group 28,
     /// record 83) is the same program anchored at the user's point 6: its particles start at that height less up to half
     /// the user's height (<paramref name="baseY"/>), and its beam leaves from there.
@@ -786,7 +792,14 @@ public partial class BattleEffects : Node2D
                 // The burst's object (0x801CC6F8) hurts the target as it starts.
                 if (clock == 44) hurt?.Invoke();
                 if (clock == 44)
-                    _tasks.Add(new Ribbon { Point = () => to, Data = data, From = from, To = to, Width = 20, Clut = 0x7A06, Life = 20 });
+                {
+                    // The beam (0x801CC600): eight nodes from the user's point to the target's, k ÷ 8 of the way each, on
+                    // a trail drawn with width 20, colour table 0x7A00 and the cells (32, 0), (32, 16), (32, 32), (32, 48).
+                    var beam = new Arc { Point = () => to, Ends = () => null, Data = data, Width = 20, Frames = 20, Clut = 0x7A00, CellHeight = 16, Cells = [(32, 0), (32, 16), (32, 32), (32, 48)] };
+                    for (int k = 0; k < 8; k++)
+                        beam.Nodes.Add((from.X + (to.X - from.X) * k / 8, from.Y + (to.Y - from.Y) * k / 8, from.Z + (to.Z - from.Z) * k / 8, 0x100, 8, beam.Count++));
+                    _tasks.Add(beam);
+                }
                 if (clock >= 44 && clock < 60)
                 {
                     var o = RandomOffset(80, 50);
@@ -860,8 +873,8 @@ public partial class BattleEffects : Node2D
             _ => null,
         };
         Uses(data);
-        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 10, Frames = 58, Cells = [(40, 8), (40, 36)], Head = from });
-        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 5, Frames = 58, Cells = [(72, 64), (72, 92)], Head = from });
+        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 10, Frames = 58, Cells = [(40, 8), (40, 36)] });
+        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 5, Frames = 58, Cells = [(72, 64), (72, 92)] });
         _tasks.Add(new Spawner
         {
             Point = () => to, Frames = 58,
@@ -882,66 +895,103 @@ public partial class BattleEffects : Node2D
         });
     }
 
-    /// <summary>One frame of a trail's growth: six nodes along this frame's curve (see <see cref="Lightning"/>).</summary>
+    /// <summary>
+    /// One frame of a trail's growth (group 51, 0x801CBF50): the curve's three points are offsets from a base, kept
+    /// between frames (0x801CEE18). Gathering (0x801CB0D0 with 80): the first point is the last curve's end, the middle
+    /// one a random offset of 160 (0x800C7C94 with 99 to 100 hundredths), the end one of 40; the base is the place. The
+    /// bolt from a to b (0x801CB184): the first point is a − b plus the last end, the middle one half of a − b, 300
+    /// higher and thrown across by rand((|dx| + |dz|) ÷ 4) in x and z, the end zero; the base is b. Then six nodes
+    /// (0x801CB350, its count reset each frame): the base plus the curve at t = 0 to 5 of 6 (0x801CB000).
+    /// </summary>
     private void GrowArc(Arc arc)
     {
         if (arc.Ends() is not { } ends) return;
         var (a, b) = ends;
-        (double X, double Y, double Z) p0 = arc.Head, p1, p2;
+        (int X, int Y, int Z) p0, p1, p2, base_;
         if (a == b)
         {
-            var o1 = RandomOffset(80, 0); var o2 = RandomOffset(80, 0);
-            (p1, p2) = ((a.X + o1.X, a.Y + o1.Y, a.Z + o1.Z), (a.X + o2.X, a.Y + o2.Y, a.Z + o2.Z));
+            p0 = arc.End;
+            p1 = RandomOffset(160, 99);
+            p2 = RandomOffset(40, 99);
+            base_ = a;
         }
         else
         {
-            var o = RandomOffset(100, 0);
-            p0 = (a.X, a.Y, a.Z);
-            (p1, p2) = (((a.X + b.X) / 2.0 + o.X, (a.Y + b.Y) / 2.0 + o.Y, (a.Z + b.Z) / 2.0 + o.Z), (b.X, b.Y, b.Z));
+            int dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+            p0 = (dx + arc.End.X, dy + arc.End.Y, dz + arc.End.Z);
+            int across = Math.Max(1, (Math.Abs(dx) + Math.Abs(dz)) / 4);
+            p1 = (dx / 2 + _random.Next() % across, dy / 2 - 300, dz / 2 + _random.Next() % across);
+            p2 = (0, 0, 0);
+            base_ = b;
         }
+        arc.End = p2;
         const int Steps = 6;
-        for (int t = 1; t <= Steps; t++)
+        for (int t = 0; t < Steps; t++)
         {
-            double u = Steps - t, v = t, w = Steps * Steps;
-            var at = ((u * u * p0.X + 2 * v * u * p1.X + v * v * p2.X) / w, (u * u * p0.Y + 2 * v * u * p1.Y + v * v * p2.Y) / w, (u * u * p0.Z + 2 * v * u * p1.Z + v * v * p2.Z) / w);
-            arc.Nodes.Add((at.Item1, at.Item2, at.Item3, 0x100, 8, arc.Count++));
+            int u = Steps - t, w = Steps * Steps;
+            double x = (u * u * p0.X + 2 * t * u * p1.X + t * t * p2.X) / (double)w, y = (u * u * p0.Y + 2 * t * u * p1.Y + t * t * p2.Y) / (double)w, z = (u * u * p0.Z + 2 * t * u * p1.Z + t * t * p2.Z) / (double)w;
+            arc.Nodes.Add((base_.X + x, base_.Y + y, base_.Z + z, 0x100, 8, arc.Count++));
             if (arc.Nodes.Count > 72) arc.Nodes.RemoveAt(0);
-            arc.Head = at;
         }
     }
 
+    /// <summary>
+    /// A trail's drawing (0x801CB76C in group 51, 0x801CBC70 in group 35): at each node the quad's edge stands across the
+    /// screen direction there (the mean of the two segments' angles, 0x801CB6DC) by the call's width on either side;
+    /// each quad between two nodes is a cell of the trail's table by turns (the node's number + its place), grey at
+    /// 255 × its brightness ÷ 8, semi-transparent and added (page 0x2D, mode 1).
+    /// </summary>
     private void DrawArc(Arc arc)
     {
-        var texture = PageOf(arc.Data, 0x7A40);
+        var texture = PageOf(arc.Data, arc.Clut);
         int Px(double v) => (int)(v * 256);
+        var screen = new Vector2?[arc.Nodes.Count];
+        for (int i = 0; i < arc.Nodes.Count; i++) screen[i] = _project(Px(arc.Nodes[i].X), Px(arc.Nodes[i].Y), Px(arc.Nodes[i].Z));
+        Vector2? Across(int i)
+        {
+            Vector2? before = i > 0 && screen[i - 1] is { } a && screen[i] is { } b ? b - a : null;
+            Vector2? after = i + 1 < screen.Length && screen[i] is { } c && screen[i + 1] is { } d ? d - c : null;
+            float? angleBefore = before is { } v0 && v0.LengthSquared() > 0 ? MathF.Atan2(v0.Y, v0.X) : null;
+            float? angleAfter = after is { } v1 && v1.LengthSquared() > 0 ? MathF.Atan2(v1.Y, v1.X) : null;
+            float angle;
+            if (angleBefore is { } x && angleAfter is { } y)
+            {
+                float turn = y - x;
+                if (turn > MathF.PI) turn -= MathF.Tau; else if (turn < -MathF.PI) turn += MathF.Tau;
+                angle = x + turn / 2;
+            }
+            else if (angleBefore is { } only) angle = only;
+            else if (angleAfter is { } only2) angle = only2;
+            else return null;
+            return new Vector2(-MathF.Sin(angle), MathF.Cos(angle)) * arc.Width;
+        }
         for (int i = 0; i + 1 < arc.Nodes.Count; i++)
         {
-            var n0 = arc.Nodes[i]; var n1 = arc.Nodes[i + 1];
-            if (_project(Px(n0.X), Px(n0.Y), Px(n0.Z)) is not { } a || _project(Px(n1.X), Px(n1.Y), Px(n1.Z)) is not { } b) continue;
-            var along = b - a;
-            if (along.LengthSquared() < 0.01f) continue;
-            var across = new Vector2(-along.Y, along.X).Normalized();
-            float wa = arc.Width * n0.Width / 256f, wb = arc.Width * n1.Width / 256f;
+            if (screen[i] is not { } a || screen[i + 1] is not { } b || Across(i) is not { } wa || Across(i + 1) is not { } wb) continue;
+            var n0 = arc.Nodes[i];
             float bright = n0.Bright / 8f;
             var colour = new Color(bright, bright, bright);
             var (u, v) = arc.Cells[(n0.Number + i) % arc.Cells.Length];
-            float u0 = u / 256f, u1 = (u + 32) / 256f, v0 = v / 256f, v1 = (v + 28) / 256f;
-            DrawPrimitive([a - across * wa, a + across * wa, b + across * wb, b - across * wb], [colour, colour, colour, colour],
+            float u0 = u / 256f, u1 = (u + arc.CellWidth) / 256f, v0 = v / 256f, v1 = (v + arc.CellHeight) / 256f;
+            DrawPrimitive([a - wa, a + wa, b + wb, b - wb], [colour, colour, colour, colour],
                 [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], texture);
         }
     }
 
     /// <summary>
     /// Vortex (effect 500, group 5, BATLOVR record 60, 0x801CBF10 at the cast's key, then 0x801CB220 each frame for 32
-    /// frames): a funnel (0x801CB5D0) that moves from target to target, ten frames each; every target turns 0x180 a frame
-    /// (its +0x3E) and is hurt every third frame (<paramref name="hurt"/>; 0x801CB360: its count, 8 more a frame,
-    /// a multiple of 6); now and then a flat ring at the funnel's foot (one frame in
-    /// eight: the 0x800C6154 drawer, 10 segments, radius 50 growing 10) and every other frame a scrap (sprite set 1,
-    /// sequence 0) set off within 64 of the foot and up to 200 high, rising (acceleration −8), at a scale of ½ to 1½, for
-    /// 255 frames by the overlay's count (here faded out over 32; inferred).
-    /// The funnel is a 16 by 16 grid of shaded textured quads of the effect's page (palette 0, u 224–247, v 0–103) turned
-    /// 192 a frame, growing over its first 8 frames and darkening as the effect ages; its radius and height per level
-    /// here (16 + 12 a level, up to 400 high) are inferred from the drawer's shape, not traced to their last constant.
+    /// frames; read as the user's allowed last resort). The funnel (+0x54 = 15 levels, its grow +0x58 up to 8 by 1 a
+    /// frame, its age +0x5C 8 more a frame) moves from target to target, ten frames each, the target it is on turning
+    /// 0x180 a frame (its +0x3E) and hurt when the age is a multiple of 6 (<paramref name="hurt"/>). One frame in eight
+    /// (rand &amp; 7) a flat ring at its foot (the executable's 0x800C6154: 10 segments, radius 50, 5 more and its fade
+    /// 5 less a frame, 0x801CB1BC), and every other frame (rand &amp; 1) a scrap (sprite set 1, sequence 0) set off
+    /// within 64 of the foot across and up to 200 high, at a scale of 0x800 + rand &amp; 0xFFF: each frame (0x801CB000)
+    /// it is pulled about the funnel's centre at its bearing + 0x200 by sin and cos × 96 ÷ (24 × distance + 4096), its
+    /// height by −8, its velocity in 32nds; its life (255) falls by 6 and its colour is (life ÷ 3, life ÷ 2, life).
+    /// The funnel (0x801CB5D0) is a grid of 16 by 16 points: level i, point j at the angle 192 × the frame count + j ×
+    /// 4096 ÷ 15, across (sin &gt;&gt; 8) × (8 + 2i) and (cos &gt;&gt; 8) × (8 + 2i), swayed by sin and cos (age × 32 +
+    /// 0x300 i) × 16 i ÷ 4096, at −sin(i × 1024 ÷ 15) ÷ 8 high, all × grow ÷ 10 ÷ 2, about its place; each quad of
+    /// neighbouring points is the strip u 224–247, v 0–103 of the page in table 0x7A00, grey at 128 × (256 − age) ÷ 256.
     /// </summary>
     public void Vortex(BattleEffectData data, IReadOnlyList<(int X, int Z)> places, Action<int> turnTarget, Action? hurt = null)
     {
@@ -957,23 +1007,41 @@ public partial class BattleEffects : Node2D
                 double u = (clock % 10) / 10.0;
                 f.At = (places[k].X + (places[n].X - places[k].X) * u, places[k].Z + (places[n].Z - places[k].Z) * u);
                 f.Grow = Math.Min(8, f.Grow + 1);
-                if (clock % 3 == 0) hurt?.Invoke();
-                f.Age = clock * 8;
-                for (int i = 0; i < places.Count; i++) turnTarget(i);
+                if (f.Age % 6 == 0) hurt?.Invoke();
+                turnTarget(k);
+                var centre = f.At;
                 var foot = ((int)f.At.X, 0, (int)f.At.Z);
                 if ((_random.Next() & 7) == 0)
                     _tasks.Add(new Disc
                     {
-                        Point = () => foot, Segments = 10, Radius = 50, Grow = 10, FadeStep = 16, Bands = [127 / 255f, 175 / 255f, 1f],
+                        Point = () => foot, Segments = 10, Radius = 50, Grow = 5, FadeStep = 5, Bands = [127 / 255f, 175 / 255f, 1f],
                         Colours = [Byte(0, 0, 0), Byte(127, 127, 0), Byte(0, 0, 255)], Turn = Basis.Identity,
                     });
                 if ((_random.Next() & 1) == 0)
+                {
+                    int life = 0xFF;
+                    (int X, int Y, int Z) velocity = (0, 0, 0);
                     _tasks.Add(new Sprite
                     {
                         Point = () => foot, Data = data, Frames = scrap, Left = scrap.Count > 0 ? scrap[0].Duration : 1,
                         At = (f.At.X + _random.Next() % 128 - 64, -(_random.Next() % 200), f.At.Z + _random.Next() % 128 - 64),
-                        Acceleration = (0, -8, 0), Scale = 0x800 + (_random.Next() & 0xFFF), ColourStep = -4,
+                        Scale = 0x800 + (_random.Next() & 0xFFF), Tint = (0xFF / 3, 0xFF / 2, 0xFF),
+                        Path = sp =>
+                        {
+                            double dx = centre.X - sp.At.X, dz = centre.Z - sp.At.Z;
+                            int bearing = (int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) + 0x200, distance = Math.Max(1, (int)Math.Sqrt(dx * dx + dz * dz));
+                            int pull = distance * 24 + 0x1000;
+                            int ax = (int)(Math.Sin(bearing * Math.Tau / 4096) * 4096) * 96 / pull, az = (int)(Math.Cos(bearing * Math.Tau / 4096) * 4096) * 96 / pull;
+                            velocity = (velocity.X + ax, velocity.Y - 8, velocity.Z + az);
+                            sp.At = (sp.At.X + (velocity.X >> 5), sp.At.Y + (velocity.Y >> 5), sp.At.Z + (velocity.Z >> 5));
+                            life -= 6;
+                            sp.Tint = (Math.Max(0, life) / 3, Math.Max(0, life) / 2, Math.Max(0, life));
+                            return life >= 0;
+                        },
                     });
+                }
+                f.Age += 8;
+                f.Clock++;
                 return ++clock < 32;
             },
         });
@@ -1054,13 +1122,16 @@ public partial class BattleEffects : Node2D
     /// from 83 to 237; the camera's eye in small digits at (205, 137) ("%5d" a line); three numbers from the frame
     /// count F at (87, 157) ("%04d %04d %04d" of 3F, F and 7F, each mod 10000); and, two frames in four, the phase's
     /// word in letters: SEARCH at (143, 109), LOCK at (152, 109), FIRE! at (149, 109) (ANALYZE at (142, 109) for the
-    /// variants of ten or more). The phases' lengths here (16 frames each) stand for the drawer's waits on the battle's
-    /// signal (flag 0x23) and its counts (0x801CB660; inferred).
+    /// variants of ten or more). The phases (0x801CB660): SEARCH until the camera has arrived (battle flag 0x23, which the
+    /// camera's step sets when it is within 31 of where it heads or after 61 frames, 0x800C5700); then LOCK for 17 frames,
+    /// at whose end XA track 0x75 plays and the next target, if any, is sought (the camera easing to it, motion 1), else
+    /// FIRE! for 17 frames, and the panel ends. The frame count F is the game's running count (0x800F61CC), here the
+    /// battle's (<paramref name="clock"/>).
     /// </summary>
-    public void LockOn(Func<(double X, double Y, double Z)> eye, (byte[] Pixels, ushort[] Colours) page, int variant, int frames = 48)
+    public void LockOn(Func<(double X, double Y, double Z)> eye, (byte[] Pixels, ushort[] Colours) page, int variant, Func<bool> settled, Action locked, Func<long> clock)
     {
         _headUpPage ??= page;
-        _tasks.Add(new Sight { Point = () => (0, 0, 0), Frames = frames, Variant = variant, Eye = eye });
+        _tasks.Add(new Sight { Point = () => (0, 0, 0), Variant = variant, Eye = eye, Settled = settled, Locked = locked, Clock = clock });
     }
 
     private (byte[] Pixels, ushort[] Colours)? _headUpPage;
@@ -1105,9 +1176,9 @@ public partial class BattleEffects : Node2D
         DrawLine(new(83, 60), new(83, 163), green); DrawLine(new(83, 163), new(237, 163), green);
         var (ex, ey, ez) = sight.Eye();
         HeadUpText(205, 137, $"{(int)ex,5}\n{(int)ey,5}\n{(int)ez,5}", false, 0, tint);
-        long f = sight.Clock;
+        long f = sight.Clock();
         HeadUpText(87, 157, $"{3 * f % 10000:0000} {f % 10000:0000} {7 * f % 10000:0000}", false, 0, tint);
-        if ((sight.Clock & 3) < 2)
+        if ((sight.Clock() & 3) < 2)
         {
             var (word, wx) = sight.Variant >= 10 ? ("ANALYZE", 142) : sight.Phase switch { 0 => ("SEARCH", 143), 1 => ("LOCK", 152), _ => ("FIRE!", 149) };
             HeadUpText(wx, 109, word, true, sight.Variant >= 10 ? 1 : 0, tint);
@@ -1233,38 +1304,30 @@ public partial class BattleEffects : Node2D
     {
         const int N = 15;
         var texture = PageOf(funnel.Data, 0x7A00);
-        double turn = funnel.Age / 8 * 192 * Math.Tau / 4096;
-        float shade = Math.Max(0, 256 - funnel.Age) / 256f;
-        var colour = new Color(shade, shade, shade);
-        Vector2? At(int level, int segment)
-        {
-            double r = (16 + 12 * level) * funnel.Grow / 8.0, a = turn + segment * Math.Tau / N, h = 400.0 * level / N * funnel.Grow / 8;
-            double wobble = Math.Sin(funnel.Age * 32 * Math.Tau / 4096 + level) * level;
-            int x = (int)((funnel.At.X + Math.Sin(a) * r + wobble) * 256), y = (int)(-h * 256), z = (int)((funnel.At.Z + Math.Cos(a) * r) * 256);
-            return _project(x, y, z);
-        }
-        for (int level = 0; level < N; level++)
-            for (int segment = 0; segment < N; segment++)
+        static int Sin(int a) => (int)(Math.Sin(a * Math.Tau / 4096) * 4096);
+        static int Cos(int a) => (int)(Math.Cos(a * Math.Tau / 4096) * 4096);
+        int shade = 0x80 * (0x100 - funnel.Age) >> 8;
+        var colour = new Color(Math.Max(0, shade) / 128f, Math.Max(0, shade) / 128f, Math.Max(0, shade) / 128f);
+        var points = new Vector2?[N + 1, N + 1];
+        for (int i = 0; i <= N; i++)
+            for (int j = 0; j <= N; j++)
             {
-                if (At(level, segment) is not { } p0 || At(level, segment + 1) is not { } p1 || At(level + 1, segment + 1) is not { } p2 || At(level + 1, segment) is not { } p3) continue;
-                float v0 = 103f * level / N / 256, v1 = 103f * (level + 1) / N / 256;
-                DrawPrimitive([p0, p1, p2, p3], [colour, colour, colour, colour], [new(224 / 256f, v0), new(247 / 256f, v0), new(247 / 256f, v1), new(224 / 256f, v1)], texture);
+                int r = 8 + 2 * i, a = 192 * funnel.Clock + (j << 12) / N, sway = funnel.Age * 32 + 0x300 * i;
+                int x = (Sin(a) >> 8) * r, z = (Cos(a) >> 8) * r, y = -(Sin((i << 10) / N) >> 3);
+                x += (Sin(sway) << 4) * i >> 12;
+                z += (Cos(sway) << 4) * i >> 12;
+                x = x * funnel.Grow / 10 / 2; y = y * funnel.Grow / 10 / 2; z = z * funnel.Grow / 10 / 2;
+                points[i, j] = _project((int)((funnel.At.X + x) * 256), y * 256, (int)((funnel.At.Z + z) * 256));
+            }
+        Vector2[] uv = [new(224 / 256f, 0), new(247 / 256f, 0), new(247 / 256f, 103 / 256f), new(224 / 256f, 103 / 256f)];
+        for (int i = 0; i < N; i++)
+            for (int j = 0; j < N; j++)
+            {
+                if (points[i, j] is not { } p0 || points[i, j + 1] is not { } p1 || points[i + 1, j + 1] is not { } p3 || points[i + 1, j] is not { } p2) continue;
+                DrawPrimitive([p0, p1, p3, p2], [colour, colour, colour, colour], [uv[0], uv[1], uv[2], uv[3]], texture);
             }
     }
 
-    private void DrawRibbon(Ribbon ribbon)
-    {
-        int Px(double v) => (int)(v * 256);
-        if (_project(Px(ribbon.From.X), Px(ribbon.From.Y), Px(ribbon.From.Z)) is not { } a || _project(Px(ribbon.To.X), Px(ribbon.To.Y), Px(ribbon.To.Z)) is not { } b) return;
-        var along = b - a;
-        if (along.LengthSquared() < 1) return;
-        var across = new Vector2(-along.Y, along.X).Normalized();
-        float wa = ribbon.Width * _scale(Px(ribbon.From.X), Px(ribbon.From.Y), Px(ribbon.From.Z)) / 2, wb = ribbon.Width * _scale(Px(ribbon.To.X), Px(ribbon.To.Y), Px(ribbon.To.Z)) / 2;
-        float fade = 1f - ribbon.Age / (float)ribbon.Life;
-        var c = new Color(fade, fade, fade);
-        DrawPrimitive([a - across * wa, a + across * wa, b + across * wb, b - across * wb], [c, c, c, c],
-            [new(0, 0), new(0, 32 / 256f), new(32 / 256f, 32 / 256f), new(32 / 256f, 0)], PageOf(ribbon.Data, ribbon.Clut));
-    }
 
     /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
     private (int X, int Y, int Z) RandomOffset(int reach, int least = 0)
@@ -1312,7 +1375,6 @@ public partial class BattleEffects : Node2D
             if (task is Sprite sprite) { DrawSprite(sprite); continue; }
             if (task is Disc disc) { DrawDisc(disc); continue; }
             if (task is Whirlwind whirl) { DrawWhirl(whirl); continue; }
-            if (task is Ribbon ribbon) { DrawRibbon(ribbon); continue; }
             if (task is Arc arc) { DrawArc(arc); continue; }
             if (task is Funnel funnel) { DrawFunnel(funnel); continue; }
             if (task is Sight sight) { DrawSight(sight); continue; }
