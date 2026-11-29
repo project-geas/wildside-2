@@ -26,8 +26,8 @@ namespace Wol.Games.Wild2.Runtime;
 /// 0x801FD900, its samples to the top of SPU memory (ending at 0x78800) and its sequence set to 0x80138080.</item>
 /// <item>The four bank numbers are kept at 0x80029168 (resident effects), +2 (resident music), +4 (field effects) and +6
 /// (field music).</item>
-/// <item>At room entry the main loop (0x8002AD88) replays the current music, the last 0x1D command that played a track
-/// (<see cref="EnterRoom"/>).</item>
+/// <item>Room entry loads both field entries again (<see cref="EnterRoom"/>); after a battle the main loop (0x8002AD88)
+/// also replays the current music, the last 0x1D command that played a track (<see cref="LeaveBattle"/>).</item>
 /// </list>
 /// The sequences are decompressed when they are played (<see cref="SoundImage"/> has done so already here).
 /// </remarks>
@@ -49,7 +49,7 @@ public sealed class FieldSound : IFieldSound
     private int _musicEntry = -1, _effectEntry = -1;
     /// <summary>The music struct of 0x8011A538: its track (-1: none), its flags (the command's bits 8–23) and its handle.</summary>
     private int _track = -1, _flags, _handle = -1;
-    /// <summary>The current music: the last 0x1D command that played a track, which room entry replays (-1: none).</summary>
+    /// <summary>The current music: the last 0x1D command that played a track, which the return from a battle replays (-1: none).</summary>
     private int _current = -1;
     /// <summary>The second music's handle (0x8011A548), which 0x1C's option 0x08 plays; that option is not played yet, so
     /// no handle is kept (-1).</summary>
@@ -121,19 +121,14 @@ public sealed class FieldSound : IFieldSound
     }
 
     /// <summary>
-    /// Room entry (opcode 0x0D with a field), as the game's main loop does at 0x8002AD88: the entries the game state
-    /// names (G+0x08 music, G+0x0A effects; set by the prologue start and the set_music natives) are loaded where they
-    /// differ from the loaded ones, then the current music (the last 0x1D command that played a track) plays again
-    /// unless it is still playing. Loading only changed entries is inferred, not read from the routine: it keeps the
-    /// music playing across rooms that share an entry, as the footage's ruins theme plays on across its rooms.
-    /// Ashley's prologue thus starts the truck theme (entry 251 track 0) when slot 70 enters its first room, and the
-    /// Withered Ruins theme (entry 9 track 0) when it enters field 7 after set_music_pair(8, 9).
+    /// Room entry (opcode 0x0D with a field), as the game does it (read as the user's allowed last resort): a room change
+    /// sets the main loop's room bits (0x800F5F5A) to 0x0F, and bit 0x08 has the loop (0x8002ACF8) call the loader
+    /// (0x8002F700) with the effects entry G+0x0A and then the music entry G+0x08. The loader compares neither with the
+    /// loaded one: it skips an entry only for -1 or its keep flag (1006, 1005, which only opcode 0x22's -1 sets and the
+    /// loader clears), so both load again and the music stops; the room's script plays its music. The current music is
+    /// played again only when bit 0x10 is also set, which the return from a battle does (0x1D at 0x80055174).
     /// </summary>
-    public void EnterRoom(in SoundSets sets)
-    {
-        Load(sets with { MusicKept = sets.Music == _musicEntry, EffectsKept = sets.Effects == _effectEntry });
-        if (_current >= 0 && !_driver.Playing(MusicHandle)) ControlMusic(_current);
-    }
+    public void EnterRoom(in SoundSets sets) => Load(sets);
 
     /// <summary>
     /// Opcode 0x1C, as the game's 0x80034EBC takes <c>sound | options &lt;&lt; 16</c>: the low byte of the sound picks an
@@ -190,7 +185,7 @@ public sealed class FieldSound : IFieldSound
 
     /// <summary>
     /// A battle's music command (var[14] as it loads, or var[15] in its opening: see FieldWorld.BattleMusicVariable):
-    /// played as <see cref="ControlMusic"/> plays it, but the field's current music (which room entry replays) stays.
+    /// played as <see cref="ControlMusic"/> plays it, but the field's current music (which the return from the battle replays) stays.
     /// </summary>
     public void PlayBattleMusic(int command)
     {
@@ -199,12 +194,15 @@ public sealed class FieldSound : IFieldSound
         _current = current;
     }
 
-    /// <summary>The battle is over: the battle's music stops and the field's entries and current music come back, as at a
-    /// room entry (the main loop's states 0x263–0x265 load the field's music entry again).</summary>
+    /// <summary>The battle is over: the battle's music stops, the field's entries load again and the current music
+    /// (the main loop's G+0x14) plays again: room bits 0x1D (0x80055098, called from 0x8002BC50), whose bit 0x10 has the
+    /// loop play G+0x14 unless it is -1 (0x8002AD88).</summary>
     public void LeaveBattle(in SoundSets sets)
     {
         StopMusic();
-        EnterRoom(sets);
+        int current = _current;
+        Load(sets);
+        if (current >= 0) ControlMusic(current);
     }
 
     /// <summary>
