@@ -62,24 +62,51 @@ public partial class BattleEffects : Node2D
         }
     }
 
-    /// <summary>An animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8) on an object that moves
-    /// by its velocity (32nds a frame) and acceleration and never goes below the floor, until its life (4096ths, down
-    /// 256 a frame) runs out.</summary>
-    private sealed class Puff : Task
+    /// <summary>
+    /// An effect object showing an animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8): the object's
+    /// +0x112 is the sprite's scale (4096ths), +0x114 its colour (128 the texture as it is) and +0xE8 its turn. It moves
+    /// by its velocity (32nds a frame) and acceleration, kept above the floor when <see cref="Floor"/>; each frame its
+    /// scale, colour and turn step on, and it ends when a falling scale or colour goes below 0.
+    /// </summary>
+    private sealed class Sprite : Task
     {
         public BattleEffectData Data = null!;
         public IReadOnlyList<BattleSpriteFrame> Frames = null!;
-        public int Frame, Left, Life;
+        public int Frame, Left, Scale = 0x1000, ScaleStep, Colour = 0x80, ColourStep, Turn, TurnStep;
+        public bool Floor;
         public (double X, double Y, double Z) At;
         public (int X, int Y, int Z) Velocity, Acceleration;
         public override bool Step()
         {
             Velocity = (Velocity.X + Acceleration.X, Velocity.Y + Acceleration.Y, Velocity.Z + Acceleration.Z);
             At = (At.X + (Velocity.X >> 5), At.Y + (Velocity.Y >> 5), At.Z + (Velocity.Z >> 5));
-            if (At.Y > 0) At = (At.X, 0, At.Z);
+            if (Floor && At.Y > 0) At = (At.X, 0, At.Z);
             if (--Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
-            Life -= 0x100;
-            return Life >= 0;
+            Scale += ScaleStep; Colour += ColourStep; Turn += TurnStep;
+            return Scale >= 0 && Colour >= 0;
+        }
+    }
+
+    /// <summary>Flame's fireball (0x801CB0F0): along an arc from its start to its end in 40 steps, two a frame, each
+    /// step leaving a trail sprite; at the end, <see cref="Arrive"/>.</summary>
+    private sealed class Fireball : Task
+    {
+        public (int X, int Y, int Z) From, To;
+        public int Steps;
+        public Action<(int X, int Y, int Z)> Trail = null!;
+        public Action Arrive = null!;
+        public override bool Step()
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                int x = From.X + (To.X - From.X) * Steps / 40, y = From.Y + (To.Y - From.Y) * Steps / 40, z = From.Z + (To.Z - From.Z) * Steps / 40;
+                // The arc: up by sin(steps × 2048 / 40) × 200 / 8192, at most 100 half way.
+                y -= (int)((Math.Sin(Steps * 2048 / 40 * Math.Tau / 4096) * 4096 * 200 + 0x1FFF) / 8192);
+                Trail((x, y, z));
+                if (Steps == 40) { Arrive(); return false; }
+                Steps++;
+            }
+            return true;
         }
     }
 
@@ -120,6 +147,7 @@ public partial class BattleEffects : Node2D
     /// <summary>Effects running, and whether a shot's rings are among them.</summary>
     public int Running => _tasks.Count;
     public bool Shooting => _tasks.Exists(t => t is Disc);
+    public bool Burning => _tasks.Exists(t => t is Fireball);
 
     public override void _Ready() => Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
 
@@ -146,7 +174,8 @@ public partial class BattleEffects : Node2D
     /// <summary>
     /// Effect group 1, variant 0 (ShotWeapon; BATLOVR record 56, 0x801CBD88 at the act's firing key): at the target's
     /// point 1 seven smoke puffs a frame for four frames (0x801CB3C4 → 0x801CB2D8: sprite set 0, sequence 0, each set
-    /// off within 50 of the point (0x800C7C94), falling at 48 and pulled up by 16 a frame, living 16 to 31 frames) and
+    /// off within 50 of the point (0x800C7C94), falling at 48 and pulled up by 16 a frame, at a scale of 1 to 2 shrinking
+    /// by 1/16 a frame) and
     /// three rings turned at random (0x801CB278 with 0x800C6154: 16 segments, radius 25 growing 12 a frame, the bands
     /// 127/255–175/255 and 175/255–1 shaded black, (127, 127, 0), (0, 0, 255), fading 16 a frame). The shot's camera
     /// (0x800C59BC) and the target's shake are not built here.
@@ -163,11 +192,11 @@ public partial class BattleEffects : Node2D
                 for (int i = 0; i < 7; i++)
                 {
                     var offset = RandomOffset(50);
-                    _tasks.Add(new Puff
+                    _tasks.Add(new Sprite
                     {
-                        Point = () => point, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1,
+                        Point = () => point, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Floor = true,
                         At = (point.X + offset.X, point.Y + offset.Y, point.Z + offset.Z), Velocity = (0, 0x30, 0), Acceleration = (0, -0x10, 0),
-                        Life = 0x1000 + (_random.Next() & 0xFFF),
+                        Scale = 0x1000 + (_random.Next() & 0xFFF), ScaleStep = -0x100,
                     });
                 }
             },
@@ -179,6 +208,51 @@ public partial class BattleEffects : Node2D
                 Colours = [Byte(0, 0, 0), Byte(127, 127, 0), Byte(0, 0, 255)],
                 Turn = Basis.FromEuler(new Vector3(_random.Next() & 0xFFF, _random.Next() & 0xFFF, _random.Next() & 0xFFF) * (MathF.Tau / 4096)),
             });
+    }
+
+    /// <summary>
+    /// Effect group 4, variant 0 (Flame; BATLOVR record 59, 0x801CB684 at the cast's key): three fireballs ten frames
+    /// apart (0x801CB434), from 120 above the caster to each target's point 1 in turn, leaving two fire sprites a frame
+    /// (sprite set 1, sequence 0, turning 0x40, shrinking by 0x180 and darkening by 8 a frame; 0x801CB048); where one
+    /// lands, twelve flames (set 0, sequence 0) stand on the floor round the target at its radius, darkening by 4 a frame
+    /// (0x801CB000). The target's shake and the sounds are not built here.
+    /// </summary>
+    public void Flame(BattleEffectData data, (int X, int Y, int Z) caster, IReadOnlyList<((int X, int Y, int Z) Point, (int X, int Z) Place, int Radius)> targets)
+    {
+        var trail = data.Sequence(1, 0);
+        var flames = data.Sequence(0, 0);
+        int thrown = 0, frame = 0;
+        _tasks.Add(new Spawner
+        {
+            Point = () => caster,
+            Frames = 21,
+            Each = () =>
+            {
+                if (frame++ % 10 != 0 || thrown >= 3 || targets.Count == 0) return;
+                var (point, place, radius) = targets[thrown++ % targets.Count];
+                _tasks.Add(new Fireball
+                {
+                    Point = () => point, From = (caster.X, caster.Y - 0x78, caster.Z), To = point,
+                    Trail = at => _tasks.Add(new Sprite
+                    {
+                        Point = () => at, Data = data, Frames = trail, Left = trail.Count > 0 ? trail[0].Duration : 1, At = at,
+                        ScaleStep = -0x180, ColourStep = -8, TurnStep = 0x40,
+                    }),
+                    Arrive = () =>
+                    {
+                        for (int i = 0; i < 12; i++)
+                        {
+                            int a = i * 4096 / 12;
+                            var at = (place.X + Math.Cos(a * Math.Tau / 4096) * radius, 0.0, place.Z + Math.Sin(a * Math.Tau / 4096) * radius);
+                            _tasks.Add(new Sprite
+                            {
+                                Point = () => point, Data = data, Frames = flames, Left = flames.Count > 0 ? flames[0].Duration : 1, At = at, ColourStep = -4,
+                            });
+                        }
+                    },
+                });
+            },
+        });
     }
 
     /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
@@ -218,9 +292,9 @@ public partial class BattleEffects : Node2D
     {
         foreach (var task in _tasks)
         {
-            if (task is Puff puff) { DrawPuff(puff); continue; }
+            if (task is Sprite sprite) { DrawSprite(sprite); continue; }
             if (task is Disc disc) { DrawDisc(disc); continue; }
-            if (task is Spawner) continue;
+            if (task is Spawner or Fireball) continue;
             var (x, y, z) = task.Point();
             if (_project(x << 8, y << 8, z << 8) is not { } centre) continue;
             float perUnit = _scale(x << 8, y << 8, z << 8);
@@ -232,19 +306,27 @@ public partial class BattleEffects : Node2D
         }
     }
 
-    private void DrawPuff(Puff puff)
+    private void DrawSprite(Sprite sprite)
     {
-        if (puff.Frames.Count == 0) return;
-        int x = (int)puff.At.X, y = (int)puff.At.Y, z = (int)puff.At.Z;
+        if (sprite.Frames.Count == 0) return;
+        int x = (int)sprite.At.X, y = (int)sprite.At.Y, z = (int)sprite.At.Z;
         if (_project(x << 8, y << 8, z << 8) is not { } anchor) return;
-        float perUnit = _scale(x << 8, y << 8, z << 8);
-        foreach (var part in puff.Frames[puff.Frame].Parts)
+        // A corner's sprite units are 2 world units at scale 4096 (the battle view's scale of 2 against the 256 projection).
+        float size = 2 * _scale(x << 8, y << 8, z << 8) * Math.Max(0, sprite.Scale) / 4096f;
+        float turn = sprite.Turn * MathF.Tau / 4096, cos = MathF.Cos(turn), sin = MathF.Sin(turn);
+        float shade = Math.Clamp(sprite.Colour, 0, 255) / 128f;
+        var colour = new Color(shade, shade, shade);
+        foreach (var part in sprite.Frames[sprite.Frame].Parts)
         {
             var c = part.Corners;
-            Vector2 Corner(int i) => anchor + new Vector2(c[2 * i], c[2 * i + 1]) * 2 * perUnit;
+            Vector2 Corner(int i)
+            {
+                float cx = c[2 * i], cy = c[2 * i + 1];
+                return anchor + new Vector2(cx * cos - cy * sin, cx * sin + cy * cos) * size;
+            }
             float u0 = part.U / 256f, v0 = part.V / 256f, u1 = (part.U + part.Width) / 256f, v1 = (part.V + part.Height) / 256f;
-            DrawPolygon([Corner(0), Corner(1), Corner(3), Corner(2)], [Colors.White, Colors.White, Colors.White, Colors.White],
-                [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], PageOf(puff.Data, part.Clut));
+            DrawPolygon([Corner(0), Corner(1), Corner(3), Corner(2)], [colour, colour, colour, colour],
+                [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], PageOf(sprite.Data, part.Clut));
         }
     }
 
