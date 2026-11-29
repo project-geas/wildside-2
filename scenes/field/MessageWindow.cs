@@ -85,6 +85,10 @@ public partial class MessageWindow : Node2D
     /// <summary>The window's rectangle on the 320 by 240 screen.</summary>
     public Rect2I Window { get; private set; } = DefaultWindow;
 
+    /// <summary>The characters that appeared this frame (the printer's count, 0x800F691C, 0x8007B640): a line's, or a
+    /// part's after a wait, the frame its time is reached.</summary>
+    public int PrintedThisFrame { get; private set; }
+
     private PresentationReceipt _receipt;
     private bool _receiptOpen, _pageDrawn, _speaker, _instant;
     /// <summary>An <see cref="MessageWindowStyle.Instant"/> window: it appears with its first page (see <see cref="FieldMessage.InstantDelay"/>).</summary>
@@ -258,6 +262,7 @@ public partial class MessageWindow : Node2D
     public void Frame()
     {
         _frames++;
+        PrintedThisFrame = 0;
         switch (Phase)
         {
             case MessagePhase.Opening when _frames >= FieldMessage.OpenFrames:
@@ -265,7 +270,9 @@ public partial class MessageWindow : Node2D
                 StartPage(0, FieldMessage.FirstPageDelay);
                 break;
             case MessagePhase.Open when PageIndex >= 0 && !_pageDrawn:
-                if (++_pageFrame >= _pageLength) PageDrawn();
+                ++_pageFrame;
+                PrintedThisFrame = PrintedAt(_pageFrame);
+                if (_pageFrame >= _pageLength) PageDrawn();
                 break;
             case MessagePhase.Closing when _frames >= FieldMessage.CloseFrames:
                 Phase = MessagePhase.Releasing; _frames = 0;
@@ -299,6 +306,25 @@ public partial class MessageWindow : Node2D
         else if (!borderless) _art.DrawWindow(this, Window);
         if (PageIndex < 0 || _pageFrame < 0) return;
         DrawPage();
+    }
+
+    /// <summary>The characters of the shown page whose time is <paramref name="frame"/> (the timing of <see cref="DrawPage"/>).</summary>
+    private int PrintedAt(int frame)
+    {
+        if (frame < 0) return 0;
+        var lines = Message!.Text.Pages[PageIndex].Lines;
+        int time = 0, count = 0;
+        for (int index = 0; index < lines.Length; index++)
+        {
+            time += LineDelay(PageIndex, index);
+            if (time > frame) break;
+            foreach (var run in lines[index].Runs)
+            {
+                if (run is MessageWait wait) { time += wait.Frames; if (time > frame) return count; }
+                else if (run is not (MessageColour or MessageButton) && time == frame) count += Text(run).Length;
+            }
+        }
+        return count;
     }
 
     private void DrawPage()
