@@ -167,6 +167,16 @@ public sealed class RoomPrimitive
         Attribute = attribute;
     }
 
+    /// <summary>This textured primitive drawn from another texture window: <paramref name="corners"/> per corner (a
+    /// triangle uses the first three), with colour table <paramref name="clut"/> and page <paramref name="page"/>.</summary>
+    public RoomPrimitive Retextured(ushort clut, ushort page, (byte U, byte V)[] corners)
+    {
+        if (!Textured) return this;
+        var uv = new (byte, byte)[Corners];
+        for (int k = 0; k < Corners; k++) uv[k] = corners[k];
+        return new RoomPrimitive(Code, Cell, Indices, Colours, uv, clut, page, Attribute);
+    }
+
     /// <summary>This primitive with its vertex indices moved by <paramref name="offset"/>, for meshes put together.</summary>
     public RoomPrimitive Shifted(int offset)
     {
