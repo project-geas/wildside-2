@@ -19,7 +19,7 @@ namespace Wol.Games.Wild2.Battle;
 /// <param name="SecondCount">Bits 2–0: how many of the second kind (0..3).</param>
 /// <param name="Layout">Byte 4: not established; it goes with the number of enemies (one: 0, 11 or 45; two: 1, 2 or
 /// 15; three: 5 or 24; four: 39, 42 or 43, most often), so it reads as the enemies' arrangement.</param>
-/// <param name="Low">Bits 19–16 (the low nibble of byte 3): not established (0..15, mostly 0).</param>
+/// <param name="Low">Bits 19–16 (the low nibble of byte 3): the battle camera's preset (<see cref="CameraOf"/>).</param>
 /// <param name="Top">Bits 7–6 of byte 5: not established (1 in formations 131, 132 and 664, otherwise 0).</param>
 /// <remarks>
 /// Established from the executable's formation loader (0x800747B0, read as the user's allowed last resort), which
@@ -68,6 +68,30 @@ public readonly record struct EnemyFormation(int Number, int Level, int First, i
         var places = new (int X, int Z)[Places];
         for (int i = 0; i < Places; i++) places[i] = ((sbyte)bytes[2 * i] * 10, (sbyte)bytes[2 * i + 1] * 10);
         return places;
+    }
+
+    /// <summary>The battle cameras' presets (0x800ED1FC): ten bytes each, the distance, the eye's height, a yaw, a radius
+    /// and the focus height (s16 each).</summary>
+    public const uint CameraPresets = 0x800ED1FC;
+
+    /// <summary>
+    /// The battle's overview camera, as camera routine 5 sets it (0x800C2C10) from preset <paramref name="preset"/> (the
+    /// formation's <see cref="Low"/>): the distance, taken × 4 / 3 unless the arrangement is 11 or more or the preset 5 or
+    /// more; a = yaw + 2048; the focus (sin a × radius, focus height, radius + cos a × radius) and the eye (focus.x +
+    /// sin yaw × distance, height, focus.z + cos yaw × distance), sines in 4096ths (0x800DBE70 sine, 0x800DBF40 cosine).
+    /// </summary>
+    public static ((int X, int Y, int Z) Eye, (int X, int Y, int Z) Focus) CameraOf(System.ReadOnlySpan<byte> executable, int preset, int layout)
+    {
+        var bytes = Wol.Games.Wild2.Installation.GameExecutable.At(executable, CameraPresets + 10u * (uint)preset, 10).ToArray();
+        short S(int k) => System.BitConverter.ToInt16(bytes, 2 * k);
+        int distance = S(0), height = S(1), yaw = S(2), radius = S(3), focusHeight = S(4);
+        if (layout < 11 && preset < 5) distance = distance * 4 / 3;
+        static int Sin(int angle) => (int)System.Math.Round(System.Math.Sin(angle * System.Math.Tau / 4096) * 4096);
+        static int Cos(int angle) => (int)System.Math.Round(System.Math.Cos(angle * System.Math.Tau / 4096) * 4096);
+        int a = (yaw + 0x800) & 0xFFF;
+        var focus = (Sin(a) * radius >> 12, focusHeight, (Cos(a) * radius >> 12) + radius);
+        var eye = (focus.Item1 + (Sin(yaw) * distance >> 12), height, focus.Item3 + (Cos(yaw) * distance >> 12));
+        return (eye, focus);
     }
 
     /// <summary>The party's places for <paramref name="members"/> members.</summary>

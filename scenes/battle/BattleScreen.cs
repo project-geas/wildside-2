@@ -35,7 +35,8 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// </remarks>
 public partial class BattleScreen : Control
 {
-    public const int Pitch = 128, Yaw = 1536, Distance = 2000;
+    /// <summary>The preset distance's factor that matches the footage at the field's projection (fitted; see Begin).</summary>
+    public const double EyeScale = 2;
     private (int X, int Z)[] _places = new (int, int)[EnemyFormation.Places];
 
     /// <summary>Enemy <paramref name="i"/>'s place (place 6 + i; past the arrangement's last, the last place again).</summary>
@@ -194,7 +195,16 @@ public partial class BattleScreen : Control
         _camera = new FieldCameraRig();
         _screen.AddChild(_camera);
         _camera.Current = true;
-        _camera.Place(0, 0, 0, Pitch, Yaw, Distance);
+        // The overview camera (camera routine 5) from the formation's preset. Its yaw and pitch are the footage's exactly
+        // (Kobold, preset 0: yaw 1536, pitch 128); the footage is matched at the field's screen distance with the eye twice
+        // as far as the preset puts it. The game's own battle projection is the boot's 256 (0x8002E3A4), which would want
+        // the preset's distance as it is but frames the stage wider than the footage; where the factor 2 comes from is
+        // not established, so the footage's framing is kept (EyeScale).
+        var (eye, focus) = EnemyFormation.CameraOf(content.Executable, state.CameraPreset, state.Layout);
+        double dx = eye.X - focus.X, dy = eye.Y - focus.Y, dz = eye.Z - focus.Z, reach = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        int yaw = (int)Math.Round(Math.Atan2(dx, -dz) * 4096 / Math.Tau) & 0xFFF;
+        int pitch = (int)Math.Round(Math.Asin(-dy / reach) * 4096 / Math.Tau);
+        _camera.Place(focus.X, focus.Y, focus.Z, pitch, yaw, (int)Math.Round(reach * EyeScale));
 
         _stage = BattleStage.Decode(content.Battle, stage);
         var vram = _stage.Vram();
