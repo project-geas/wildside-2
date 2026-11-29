@@ -510,6 +510,9 @@ public sealed partial class FieldWorld
 
     /// <summary>The Album's monster cards (0x800F6560: one bit a card, 0x80079994 tests one, 0x8007990C sets one).</summary>
     public readonly uint[] Cards = new uint[16];
+
+    /// <summary>The code a communicator call ended with (opcode 0x28, gp+0x486), or −1 while none has.</summary>
+    public int CallEnded = -1;
     public bool HasCard(int card) => (uint)card < 32 * 16 && (Cards[card >> 5] >> (card & 31) & 1) != 0;
 
     /// <summary>The cards linked as one (0x800A2538): holding any of a group gives all of it.</summary>

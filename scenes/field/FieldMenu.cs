@@ -120,6 +120,8 @@ public partial class FieldMenu : Node2D
 
     /// <summary>The menu closed: the field goes on.</summary>
     public event Action? Closed;
+    /// <summary>The Call command was chosen.</summary>
+    public event Action? CallRequested;
 
     public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, CharacterGrowth growth)
     {
@@ -292,6 +294,10 @@ public partial class FieldMenu : Node2D
             case Stage.FormTarget:
                 if (PlaceAt != FirstPlace) _world.SwapPlaces(FirstPlace, PlaceAt);
                 At = Stage.FormPlace;
+                break;
+            case Stage.Commands when Command == FieldMenuText.CallCommand:
+                // Call: the menu closes and the communicator's conversation runs in the field.
+                CallRequested?.Invoke();
                 break;
             case Stage.Commands when Command == FieldMenuText.AlbumCommand && Monsters != null:
                 At = Stage.Album;

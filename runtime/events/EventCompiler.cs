@@ -190,7 +190,7 @@ public sealed partial class EventCompiler
     {
         _code.Clear(); _labels.Clear(); _fixups.Clear(); _work.Clear();
         _at = entry; _opcode = 0;
-        if (entry < EventSlot.ScriptStart || entry >= Slot.ValidLength) throw Fail(EventFault.BadTarget, "the entry lies outside the valid script");
+        if (entry < Slot.CodeStart || entry >= Slot.ValidLength) throw Fail(EventFault.BadTarget, "the entry lies outside the valid script");
         _work.Push(new Site(entry, null, null));
         while (_work.Count > 0)
         {
@@ -259,8 +259,8 @@ public sealed partial class EventCompiler
     private int Target()
     {
         ushort address = U16();
-        int target = EventSlot.OffsetOf(address);
-        if (target < EventSlot.ScriptStart || target >= Slot.ValidLength)
+        int target = Slot.Offset(address);
+        if (target < Slot.CodeStart || target >= Slot.ValidLength)
             throw Fail(EventFault.BadTarget, $"address {address:X4} names +0x{target:X5}, outside the valid script");
         foreach (var loop in _loops)
             if (target > loop.Head && target < loop.Exit && (_at < loop.Head || _at >= loop.Exit))

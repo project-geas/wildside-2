@@ -188,6 +188,19 @@ public partial class RetailContent : Node
     /// <summary>The system pictures (font, icons, faces), decoded from the installed SY0.BIN on first use.</summary>
     public SystemPictures SystemPictures => _systemPictures ??= SystemPictures.Decode(System.IO.File.ReadAllBytes(DiscFile(SystemPictures.File)));
 
+    /// <summary>
+    /// The communicator's event program (System's Call, the field menu's Call command: 0x80086E78 asks for UTIL.OVR's mode
+    /// 10, whose module, file +0x5A000, is 0x6800 bytes of code at 0x80179800 and 0xA000 bytes of data after them (the
+    /// mode table's two sizes, 0x800EB33C), and whose code starts the event machine at the data's +8, 0x80078D38): the data
+    /// block, which the game loads at <see cref="CommunicatorOrigin"/> and runs as slot −10 (0x80031084).
+    /// </summary>
+    public const string UtilFile = "SYS/UTIL.OVR";
+    public const int CommunicatorFileOffset = 0x5A000 + 0x6800, CommunicatorLength = 0xA000, CommunicatorSlot = -10, CommunicatorEntry = 8;
+    public const uint CommunicatorOrigin = 0x80180000;
+    private Wol.Games.Wild2.Events.EventSlot? _communicator;
+    public Wol.Games.Wild2.Events.EventSlot Communicator => _communicator ??= Wol.Games.Wild2.Events.EventSlot.Block(CommunicatorSlot,
+        System.IO.File.ReadAllBytes(DiscFile(UtilFile)).AsMemory(CommunicatorFileOffset, CommunicatorLength), CommunicatorOrigin, CommunicatorEntry);
+
     private CharacterSelectArt? _characterSelect;
     private IReadOnlyList<PrologueStart>? _prologues;
 

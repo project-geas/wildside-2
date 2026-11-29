@@ -73,11 +73,36 @@ public sealed partial class EventSlot
     /// <summary>The slot offset a u16 script address names.</summary>
     public static int OffsetOf(ushort address) => (address - 0x5000) & 0xFFFF;
 
+    /// <summary>Where this image lies in memory: <see cref="Base"/> for an STGEVT slot, a block's own origin otherwise.</summary>
+    public uint Origin { get; } = Base;
+    /// <summary>The first offset script code may occupy: <see cref="ScriptStart"/> for an STGEVT slot.</summary>
+    public int CodeStart { get; } = ScriptStart;
+
+    /// <summary>The image offset a u16 script address names (the address's low half less the origin's).</summary>
+    public int Offset(ushort address) => (address - (int)(Origin & 0xFFFF)) & 0xFFFF;
+
+    /// <summary>
+    /// An event program outside STGEVT.BIN: a block the game loads at <paramref name="origin"/> and runs from
+    /// <paramref name="entry"/> (its one entry, also its init), as slot <paramref name="index"/> (the game's own number for
+    /// it, e.g. −10 for the communicator's). It has no PS-X header or pointer list.
+    /// </summary>
+    public static EventSlot Block(int index, ReadOnlyMemory<byte> image, uint origin, int entry) => new(index, image, origin, entry);
+
+    private EventSlot(int index, ReadOnlyMemory<byte> image, uint origin, int entry)
+    {
+        if (entry < 0 || entry >= image.Length) throw new InvalidDataException($"Event block {index} has no entry at {entry:X}.");
+        Index = index; Image = image; Origin = origin; CodeStart = entry;
+        ValidLength = image.Length;
+        Pointers = [];
+        Entries = [entry];
+        Init = entry;
+    }
+
     /// <summary>The u16 script address of a slot offset below 0x10000.</summary>
     public static ushort AddressOf(int offset) => (ushort)(offset + 0x5000);
 
     /// <summary>True when the absolute address lies in this slot's valid image.</summary>
-    public bool Contains(uint address) => address >= Base && address - Base < (uint)ValidLength;
+    public bool Contains(uint address) => address >= Origin && address - Origin < (uint)ValidLength;
 
     /// <summary>Reads slot <paramref name="index"/> of the installed STGEVT.BIN.</summary>
     public static EventSlot Read(RetailInstallation installation, int index)

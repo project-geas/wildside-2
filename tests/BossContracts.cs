@@ -895,6 +895,18 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_MENU_TOUR: Album {menu.At}, the Kobold at {kobold + 1} of {content.EnemyNames.AlbumOrder.Count}, held {host.World.HasCard(6)}");
                     if (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Album || kobold < 0) throw new InvalidOperationException("the Album did not open on its list");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
+                    // Call (shown with flag 1000): the communicator's conversation opens in the field.
+                    host.World.Flags[Wol.Games.Wild2.Field.FieldMenuText.CallFlag] = 1;
+                    host.World.Flags[101] = 1;  // the first conversation's story flag (its test at +0x1E: 101 set, 100 not)
+                    for (int wait = 0; wait < 120 && !host.HasControl; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    scene.OpenMenu();
+                    for (int step = 0; step < 10 && menu.Command != Wol.Games.Wild2.Field.FieldMenuText.CallCommand; step++) menu.Move(1);
+                    menu.Confirm();
+                    for (int wait = 0; wait < 600 && host.Messages.Phase != Wol.Games.Wild2.Scenes.Field.MessagePhase.Open; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    for (int wait = 0; wait < 40; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    await Shot("field_call.png");
+                    GD.Print($"BOSS_MENU_TOUR: Call: menu {menu.At}, message {host.Messages.Phase}, blockers {host.ControlBlockers}, call ended {host.World.CallEnded}, var0 {host.World.Variables[0]}");
+                    if (host.Messages.Phase != Wol.Games.Wild2.Scenes.Field.MessagePhase.Open) throw new InvalidOperationException("Call did not open the communicator's conversation");
                     host.PadOverride = null;
                     continue;
                 }

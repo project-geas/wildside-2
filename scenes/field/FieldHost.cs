@@ -310,7 +310,11 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         World.Overlay = new FieldOverlay();
         var image = slot.Image;
         World.Overlay.SlotByte = address => image.Span[EventSlot.OffsetOf((ushort)address)];
-        Runtime = new FlowRuntime<FieldWorld, EventCommand>(World, Script.Programs, this);
+        // The communicator's program (System's Call) runs in the same event machine, as the game's swaps the program
+        // pointer to it (0x80078D38): its programs follow the slot's.
+        _callProgram = Script.Programs.Length;
+        var call = _communicator ??= EventCompiler.Compile(GetNode<RetailContent>("/root/RetailContent").Communicator);
+        Runtime = new FlowRuntime<FieldWorld, EventCommand>(World, [.. Script.Programs, .. call.Programs], this);
         Messages.Setup(_art, World, Runtime, AnchorPoint);
         _fieldStarted = false;
         _event = -1;
@@ -329,6 +333,28 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// prologue slot's init tests only those restart flags (slots 23, 24 and 25: the gem lesson on 967, an item used from
     /// the menu on 962, the fall on 966; slots 1, 2, 70 and 93 end at once). Read as the user's allowed last resort.
     /// </summary>
+    private static EventScript? _communicator;
+    private int _callProgram = -1;
+
+    /// <summary>System's Call (the field menu's command): the communicator's program runs as the field's event until
+    /// its opcode 0x28 ends the call (the module hangs up on the status bit it sets).</summary>
+    public bool StartCall()
+    {
+        if (_callProgram < 0 || _event >= 0 && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) return false;
+        World.CallEnded = -1;
+        bool started = false;
+        Guard(() => { _event = _callProgram; started = Runtime.Start(_callProgram); Runtime.Drain(); });
+        return started;
+    }
+
+    /// <summary>A call that has ended stops its program.</summary>
+    private void CallFrame()
+    {
+        if (_event != _callProgram || World.CallEnded < 0) return;
+        if (Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) Runtime.Cancel(_event);
+        World.CallEnded = -1;
+    }
+
     private bool InitIdle => Runtime.Status(_initProgram) is FlowStatus.Idle or FlowStatus.Complete or FlowStatus.Cancelled;
 
     /// <summary>Starts entry 0 once the init script has ended.</summary>
@@ -411,6 +437,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 RainFrame();
                 PillarFrame();
                 foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) _room.EditClut(clut.Edit);
+                CallFrame();
                 StartRequestedEvent();
                 FollowLeader();
                 TransitionFrame();

@@ -143,9 +143,9 @@ public sealed partial class EventCompiler
     private static ReadOnlyMemory<byte> ScriptText(EventSlot slot, int at, int address)
     {
         if (address is < 0 or > ushort.MaxValue) throw new InvalidOperationException($"STGEVT slot {slot.Index} +0x{at:X5}: text address {address} is not a u16 script address");
-        int start = EventSlot.OffsetOf((ushort)address);
+        int start = slot.Offset((ushort)address);
         var bytes = slot.Image.Span[..slot.ValidLength];
-        int end = start >= EventSlot.ScriptStart && start < bytes.Length ? bytes[start..].IndexOf((byte)0) : -1;
+        int end = start >= slot.CodeStart && start < bytes.Length ? bytes[start..].IndexOf((byte)0) : -1;
         if (end < 0) throw new InvalidOperationException($"STGEVT slot {slot.Index} +0x{at:X5}: text address {address:X4} names no terminated text in the valid script");
         return slot.Image.Slice(start, end);
     }

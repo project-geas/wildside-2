@@ -166,6 +166,18 @@ public sealed partial class EventCompiler
     /// 93 sites, all in slot 0: <c>20 FF FF 01</c> (46), <c>20 FF FF FF</c> (46) and <c>20 FF FF 02</c> (1). What the
     /// point request does is not established.
     /// </remarks>
+    /// <summary>
+    /// 0x28 u8 code: ends a communicator call (System's Call): the field status bit 0x100 (0x800F5F14) that the
+    /// communicator's module waits for to hang up, and the code kept at gp+0x486 (0x8007888C). The program goes on.
+    /// Only the communicator's program (<c>RetailContent.Communicator</c>) uses it.
+    /// </summary>
+    [EventOpcode(0x28, "call.end")]
+    private void EndCall()
+    {
+        int code = U8();
+        Effect(world => world.CallEnded = code);
+    }
+
     [EventOpcode(0x20, "marker")]
     private void UseMarker()
     {
