@@ -73,7 +73,10 @@ public partial class BattleEffects : Node2D
         public BattleEffectData Data = null!;
         public IReadOnlyList<BattleSpriteFrame> Frames = null!;
         public int Frame, Left, Scale = 0x1000, ScaleStep, Colour = 0x80, ColourStep, Turn, TurnStep;
-        public bool Floor;
+        /// <summary>Kept above the floor; or ended on reaching it.</summary>
+        public bool Floor, EndsOnFloor;
+        /// <summary>The colour's three channels (128 each the texture as it is) when they differ.</summary>
+        public (int R, int G, int B)? Tint;
         public (double X, double Y, double Z) At;
         public (int X, int Y, int Z) Velocity, Acceleration;
         public override bool Step()
@@ -83,7 +86,7 @@ public partial class BattleEffects : Node2D
             if (Floor && At.Y > 0) At = (At.X, 0, At.Z);
             if (--Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
             Scale += ScaleStep; Colour += ColourStep; Turn += TurnStep;
-            return Scale >= 0 && Colour >= 0;
+            return Scale >= 0 && Colour >= 0 && !(EndsOnFloor && At.Y > 0);
         }
     }
 
@@ -148,6 +151,7 @@ public partial class BattleEffects : Node2D
     public int Running => _tasks.Count;
     public bool Shooting => _tasks.Exists(t => t is Disc);
     public bool Burning => _tasks.Exists(t => t is Fireball);
+    public bool Healing => _tasks.Exists(t => t is Sprite { Tint: not null });
 
     public override void _Ready() => Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
 
@@ -255,6 +259,39 @@ public partial class BattleEffects : Node2D
         });
     }
 
+    /// <summary>
+    /// Effect group 10, variant 0 (Heal; BATLOVR record 65, 0x801CC464 at the cast's key, per target 0x801CBD74): for 24
+    /// frames three sparkles a frame (sprite set 0, sequence 0) set round the target at its radius and its height, a third
+    /// of a turn apart and tinted (64, 64, 128), (128, 64, 64) and (64, 128, 64), the three turning by 0xAA a frame; each
+    /// falls 1, 2, 3… a frame, shrinks from 0xAAA by 0x80 a frame and ends on reaching the floor. The screen's tint
+    /// (0x9CCEC) and the sounds are not built here.
+    /// </summary>
+    public void Heal(BattleEffectData data, (int X, int Z) place, int height, int radius)
+    {
+        var frames = data.Sequence(0, 0);
+        int angle = 0;
+        (int, int, int)[] tints = [(0x40, 0x40, 0x80), (0x80, 0x40, 0x40), (0x40, 0x80, 0x40)];
+        _tasks.Add(new Spawner
+        {
+            Point = () => (place.X, -height, place.Z),
+            Frames = 24,
+            Each = () =>
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    double a = (angle + k * 0x555) * Math.Tau / 4096;
+                    var at = (place.X + Math.Cos(a) * radius, (double)-height, place.Z + Math.Sin(a) * radius);
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => (place.X, 0, place.Z), Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, At = at,
+                        Acceleration = (0, 32, 0), Scale = 0xAAA, ScaleStep = -0x80, EndsOnFloor = true, Tint = tints[k],
+                    });
+                }
+                angle += 0xAA;
+            },
+        });
+    }
+
     /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
     private (int X, int Y, int Z) RandomOffset(int reach)
     {
@@ -315,7 +352,7 @@ public partial class BattleEffects : Node2D
         float size = 2 * _scale(x << 8, y << 8, z << 8) * Math.Max(0, sprite.Scale) / 4096f;
         float turn = sprite.Turn * MathF.Tau / 4096, cos = MathF.Cos(turn), sin = MathF.Sin(turn);
         float shade = Math.Clamp(sprite.Colour, 0, 255) / 128f;
-        var colour = new Color(shade, shade, shade);
+        var colour = sprite.Tint is { } tint ? new Color(tint.R / 128f, tint.G / 128f, tint.B / 128f) : new Color(shade, shade, shade);
         foreach (var part in sprite.Frames[sprite.Frame].Parts)
         {
             var c = part.Corners;
