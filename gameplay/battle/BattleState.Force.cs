@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Installation;
 
@@ -30,7 +31,13 @@ namespace Wol.Games.Wild2.Battle;
 public sealed partial class BattleState
 {
     public const uint ForceTable = 0x800245AC, ForceModes = 0x800EC150;
-    public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, AcceleratorSkill = 0x84, MysticSkill = 0x8C, ForceAbilities = 4;
+    public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, AcceleratorSkill = 0x84, MysticSkill = 0x8C,
+        ArmTwiceSkill = 0x8A, ExtendSkill = 0x8E, DualCastSkill = 0x8F, ForceAbilities = 4;
+    /// <summary>DualCast's pairs (0x800EC300: eight pairs of spell skills; pair i makes skill <see cref="FirstCombination"/>
+    /// + i) and the luck's percentages of the combination's chance (0x800EC310).</summary>
+    public const uint CombinationPairs = 0x800EC300, CombinationLuck = 0x800EC310;
+    public const int FirstCombination = 0xBA;
+    private byte[] _pairs = [], _pairLuck = [];
     private const int ForceRecord = 5;
 
     private byte[] _forceTable = [];
@@ -49,7 +56,45 @@ public sealed partial class BattleState
     }
 
     /// <summary>Whether a force ability is built here (the others are listed but not offered).</summary>
-    public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill or AcceleratorSkill or MysticSkill;
+    public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill or AcceleratorSkill or MysticSkill
+        or ArmTwiceSkill or ExtendSkill or DualCastSkill;
+
+    /// <summary>A force ability that asks for two picks (ARM x 2, DualCast: modes 7 and 8 set the member's second-pick
+    /// flag 0x1000 and drop the force entry, 0x80094EC8).</summary>
+    public static bool ForcePicksTwice(int skill) => skill is ArmTwiceSkill or DualCastSkill;
+
+    /// <summary>The percent a force ability's command is taken at: its action's power × 5 (0x80093118) for Lock On, Boost
+    /// and Extend (75, 150, 75).</summary>
+    public int ForcePercent(int skill) => _actions[_actions.SkillAction(skill)].Power * 5;
+
+    /// <summary>The fighters a spell reaches: Extend spreads it over every standing fighter of its target's side (the
+    /// member flag Extend sets, +0x04 bit 2, 0x80094E14; that it spreads is inferred); any other just its target.</summary>
+    private List<Combatant> Spread(Combatant caster, BattleSpell spell, Combatant target, int force)
+    {
+        if (force != ExtendSkill) return [target];
+        var side = target.Side == BattleSide.Enemies ? _enemies : _party;
+        return [target, .. side.Where(other => other != target && other.Alive)];
+    }
+
+    /// <summary>DualCast's combination (0x8009B038): two spells forming one of the pairs (in either order) make its spell
+    /// when random % 100 + 1 is at most the combined action's +0x13 (100 for all eight) × the luck's percentage / 100;
+    /// otherwise null.</summary>
+    private BattleSpell? Combination(Combatant caster, BattleSpell first, BattleSpell second, Func<int> random)
+    {
+        for (int i = 0; i + 1 < _pairs.Length; i += 2)
+        {
+            int a = BattleSpells.FirstSkill + first.Number, b = BattleSpells.FirstSkill + second.Number;
+            if (!(_pairs[i] == a && _pairs[i + 1] == b || _pairs[i] == b && _pairs[i + 1] == a)) continue;
+            int skill = FirstCombination + i / 2, action = _actions.SkillAction(skill);
+            // Critical Heal's formula 54 is not built: that pair is cast apart.
+            if (_actions[action].Formula is not (MagicDamageFormula or HealFormula)) return null;
+            int luck = Math.Clamp(caster.Record.Stats[FieldCharacter.Luck].Current, 0, 4);
+            int chance = _actions[action].StatusChance * _pairLuck[luck] / 100;
+            if (random() % 100 + 1 > chance) return null;
+            return new BattleSpell(skill - BattleSpells.FirstSkill, _actions.SkillName(skill), action, _actions.SkillCost(skill), first.Flags);
+        }
+        return null;
+    }
 
     /// <summary>What follows a force ability: an ARM shot, any command (Accelerator) or an item (Mystic).</summary>
     public static bool ForceShoots(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill;
@@ -73,5 +118,10 @@ public sealed partial class BattleState
         events.Add(new BattleEvent(BattleEventKind.Ability, member, member, 0, (int)BattleAbilityResult.Used, skill));
     }
 
-    private void ReadForce(ReadOnlySpan<byte> executable) => _forceTable = GameExecutable.At(executable, ForceTable, 12 * ForceRecord).ToArray();
+    private void ReadForce(ReadOnlySpan<byte> executable)
+    {
+        _forceTable = GameExecutable.At(executable, ForceTable, 12 * ForceRecord).ToArray();
+        _pairs = GameExecutable.At(executable, CombinationPairs, 16).ToArray();
+        _pairLuck = GameExecutable.At(executable, CombinationLuck, 5).ToArray();
+    }
 }

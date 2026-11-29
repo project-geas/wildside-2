@@ -33,7 +33,7 @@ public sealed class BattleArm
 /// <paramref name="Automatic"/>: given by Auto Battle (its critical roll is the auto routine's).
 /// <paramref name="Force"/>: the force ability (a skill number) the command is prefixed with (<see cref="BattleState.ForceSkills"/>).
 public readonly record struct BattleCommand(BattleCommandKind Kind, Combatant? Target = null, int Item = -1, BattleSpell? Spell = null, BattleArm? Arm = null,
-    bool Automatic = false, int Force = -1);
+    bool Automatic = false, int Force = -1, BattleArm? Arm2 = null, BattleSpell? Spell2 = null, Combatant? Target2 = null);
 
 /// <summary>One fighter: a party member over its character record, or an enemy over a record of its own.</summary>
 public sealed class Combatant
@@ -319,13 +319,33 @@ public sealed partial class BattleState
                 {
                     var aim = command.Target is { Alive: true } aimed ? aimed : RandomLiving(_enemies, random);
                     if (aim != null) Shoot(fighter, arm, aim, random, events, command.Force);
+                    // ARM x 2: the second ARM's shot (its own target, or any standing enemy).
+                    if (command.Arm2 is { Bullets: > 0 } second && Outcome == BattleOutcome.None
+                        && (command.Target2 is { Alive: true } aim2 ? aim2 : RandomLiving(_enemies, random)) is { } secondAim)
+                        Shoot(fighter, second, secondAim, random, events);
                     Settle();
                     continue;
                 }
                 if (command.Kind == BattleCommandKind.Cast && command.Spell is { } spell)
                 {
                     var on = command.Target is { Alive: true } aimed ? aimed : spell.OnEnemy ? RandomLiving(_enemies, random) : fighter;
-                    if (on != null && CanCast(fighter, spell)) Cast(fighter, spell, on, random, events);
+                    if (on == null) { Settle(); continue; }
+                    // DualCast: a matched pair may combine (0x8009B038); otherwise both are cast in turn.
+                    if (command.Spell2 is { } second && Combination(fighter, spell, second, random) is { } combined)
+                    {
+                        if (CanCast(fighter, combined)) Cast(fighter, combined, on, random, events);
+                    }
+                    else
+                    {
+                        foreach (var reached in Spread(fighter, spell, on, command.Force))
+                            if (reached.Alive && CanCast(fighter, spell)) Cast(fighter, spell, reached, random, events, command.Force == ExtendSkill && reached != on,
+                                command.Force == ExtendSkill ? ForcePercent(ExtendSkill) : 100);
+                        if (command.Spell2 is { } next && Outcome == BattleOutcome.None)
+                        {
+                            var on2 = command.Target2 is { Alive: true } aimed2 ? aimed2 : next.OnEnemy ? RandomLiving(_enemies, random) : fighter;
+                            if (on2 != null && CanCast(fighter, next)) Cast(fighter, next, on2, random, events);
+                        }
+                    }
                     Settle();
                     continue;
                 }
@@ -464,9 +484,10 @@ public sealed partial class BattleState
     /// routine does (0x800A9AE4); the FP a struck fighter gains is the attack's and the caster gains none (inferred).
     /// Footage (Lilka's prologue): Flame takes 18 HP from a Gohm, which halves fire; Heal restores 62 HP.
     /// </summary>
-    public void Cast(Combatant caster, BattleSpell spell, Combatant target, Func<int> random, List<BattleEvent> events)
+    public void Cast(Combatant caster, BattleSpell spell, Combatant target, Func<int> random, List<BattleEvent> events, bool spread = false, int percent = 100)
     {
-        caster.Record.Fp -= SpellCost(caster, spell);
+        // A spread spell (Extend) is paid once, for its first target.
+        if (!spread) caster.Record.Fp -= SpellCost(caster, spell);
         var action = _actions[spell.Action];
         int power = SkilledPower(action.Power * 10, caster, target, magic: true, damaging: action.Formula != HealFormula);
         var a = caster.Record; var t = target.Record;
@@ -477,6 +498,7 @@ public sealed partial class BattleState
             HealFormula => sor * power / 10,
             _ => throw new InvalidOperationException($"Spell {spell.Name} uses formula {action.Formula}, which is not built."),
         };
+        value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
         value = target.Elements.Apply(value, action.Elements);

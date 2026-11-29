@@ -87,6 +87,16 @@ public partial class BattleScreen : Control
     private BattleArm? _arm;
     /// <summary>The force ability chosen for the command being built (−1 for none) and the force list's cursor.</summary>
     private int _force = -1, _forceAt;
+    /// <summary>ARM x 2's or DualCast's first pick, while the second is asked for.</summary>
+    private (BattleArm? Arm, BattleSpell? Spell, Combatant Target)? _firstPick;
+
+    /// <summary>The command with a two-pick ability's first pick ahead of it (the force entry dropped, 0x80094EC8).</summary>
+    private BattleCommand Picked(BattleCommand second)
+    {
+        if (_firstPick is not { } first || !BattleState.ForcePicksTwice(_force)) return second;
+        return second with { Force = -1, Arm = first.Arm ?? second.Arm, Spell = first.Spell ?? second.Spell, Target = first.Target,
+            Arm2 = first.Arm != null ? second.Arm : null, Spell2 = first.Spell != null ? second.Spell : null, Target2 = second.Target };
+    }
     /// <summary>The force list is up, and the ability under its cursor.</summary>
     public bool ChoosingForce => _phase == Phase.Force;
     public int ForceCursor => _forceAt;
@@ -306,9 +316,18 @@ public partial class BattleScreen : Control
                 // Built: the ARM-shot abilities (Lock On, Boost, Full Clip), whose command goes on to the ARM list.
                 int skill = State.ForceSkills(_member!.Character)[_forceAt];
                 if (!State.CanForce(_member, _forceAt) || !BattleState.ForceBuilt(skill)) return;
-                if (BattleState.ForceShoots(skill))
+                if (BattleState.ForceShoots(skill) || skill == BattleState.ArmTwiceSkill)
                 {
                     if (!_member.Arms.Any(arm => arm.Bullets > 0)) return;
+                    _force = skill;
+                    _phase = Phase.Spells;
+                    _spellAt = 0;
+                    ShowSpell();
+                }
+                else if (skill is BattleState.ExtendSkill or BattleState.DualCastSkill)
+                {
+                    // Extend and DualCast go on to the spell list.
+                    if (!_member.Spells.Any(spell => BattleState.CanCast(_member, spell))) return;
                     _force = skill;
                     _phase = Phase.Spells;
                     _spellAt = 0;
@@ -379,18 +398,26 @@ public partial class BattleScreen : Control
                 _ally = Math.Max(0, State.Party.Where(member => member.Alive).ToList().IndexOf(_member!));
                 ShowAlly();
                 break;
+            case Phase.Ally or Phase.Target when BattleState.ForcePicksTwice(_force) && _firstPick == null:
+                // ARM x 2, DualCast: the first pick is kept and the list asked again (the second-pick flag 0x1000).
+                _firstPick = (_arm, _spell, _phase == Phase.Ally ? State.Party.Where(member => member.Alive).ToList()[_ally] : State.Enemies[_target]);
+                _phase = Phase.Spells;
+                ShowSpell();
+                break;
             case Phase.Ally:
+            {
                 Overlay.ShowTarget(null, null);
                 var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
-                State.Command(_member!, _spell is { } healing ? new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing, Force: _force)
+                State.Command(_member!, _spell is { } healing ? Picked(new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing, Force: _force))
                     : new BattleCommand(BattleCommandKind.Item, ally, _usable[_itemAt], Force: _force));
                 NextCommand();
                 break;
+            }
             case Phase.Target:
                 Overlay.ShowTarget(null, null);
-                State.Command(_member!, _spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast, Force: _force)
+                State.Command(_member!, Picked(_spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast, Force: _force)
                     : _arm is { } shot ? new BattleCommand(BattleCommandKind.Shoot, State.Enemies[_target], Arm: shot, Force: _force)
-                    : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target], Force: _force));
+                    : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target], Force: _force)));
                 NextCommand();
                 break;
             case Phase.Result:
@@ -406,7 +433,7 @@ public partial class BattleScreen : Control
         switch (_phase)
         {
             case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
-            case Phase.Spells or Phase.Items when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Spells or Phase.Items when _force >= 0: _force = -1; _firstPick = null; _phase = Phase.Force; ShowForce(); break;
             case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
             case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
@@ -466,6 +493,7 @@ public partial class BattleScreen : Control
     private void NextCommand()
     {
         _force = -1;
+        _firstPick = null;
         Overlay.ShowMessage(null);
         if (State.NextCommander is { } member)
         {
