@@ -191,6 +191,9 @@ public sealed partial class BattleState
     /// <summary>The formation's arrangement (<see cref="EnemyFormation.Layout"/>), which places the fighters.</summary>
     public int Layout { get; init; }
 
+    /// <summary>The formation's camera preset (<see cref="EnemyFormation.Low"/>).</summary>
+    public int CameraPreset { get; init; }
+
     /// <summary>The personal skills' values (Up HP's percent); without them a level gains no Up HP bonus.</summary>
     public Wol.Games.Wild2.Field.PersonalSkills? Skills { get; init; }
 

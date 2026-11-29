@@ -206,6 +206,7 @@ public partial class FieldScene : Control
             Auto = world.Settings[FieldWorld.AutoSetting] != 0,
             Skills = _content.PersonalSkills,
             Layout = battle.Formation.Layout,
+            CameraPreset = battle.Formation.Low,
         };
         Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle" };
         AddChild(Battle);
