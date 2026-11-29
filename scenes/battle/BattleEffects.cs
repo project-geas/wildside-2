@@ -72,7 +72,8 @@ public partial class BattleEffects : Node2D
     public static readonly HitStyle Strike = new(3, 32, 32, 2, 80, 64, 4);
 
     /// <summary>11400 (group 114, BATLOVR record 169: 0x801CB070, 0x801CB180/0x801CB134, 0x801CB268/0x801CB21C): effect
-    /// 0's hit with sixteen-segment rings, the target shaken by 12 (not built).</summary>
+    /// 0's hit with sixteen-segment rings. At the user's signal key it queues the hurt (command kind 8) on a struck
+    /// target, or 8 keys before it the side hop (kind 12) on one it missed (0x801CB3E0: +0x7D4 bit 0x10000000).</summary>
     public static readonly HitStyle Blow = new(3, 32, 16, 2, 80, 64, 4);
 
     /// <summary>Barghest's 3300 (group 33, BATLOVR record 88: 0x801CB2DC/0x801CB348, 0x801CB3F0/0x801CB458, 0x801CB500/0x801CB59C).</summary>
@@ -372,7 +373,7 @@ public partial class BattleEffects : Node2D
     /// by 1/16 a frame) and
     /// three rings turned at random (0x801CB278 with 0x800C6154: 16 segments, radius 25 growing 12 a frame, the bands
     /// 127/255–175/255 and 175/255–1 shaded black, (127, 127, 0), (0, 0, 255), fading 16 a frame). The shot's camera
-    /// (0x800C59BC) and the target's shake are not built here.
+    /// (0x800C59BC) is the screen's (BattleScreen.ShotCamera), and the target's hurt (command kind 8) the screen's too.
     /// </summary>
     public void Shot(BattleEffectData data, (int X, int Y, int Z) point)
     {
@@ -409,9 +410,10 @@ public partial class BattleEffects : Node2D
     /// apart (0x801CB434), from 120 above the caster to each target's point 1 in turn, leaving two fire sprites a frame
     /// (sprite set 1, sequence 0, turning 0x40, shrinking by 0x180 and darkening by 8 a frame; 0x801CB048); where one
     /// lands, twelve flames (set 0, sequence 0) stand on the floor round the target at its radius, darkening by 4 a frame
-    /// (0x801CB000). The target's shake and the sounds are not built here.
+    /// (0x801CB000). Its sounds (the effect's XA track and 0x40001 at each landing) and the target's hurt (command kind 8)
+    /// are the screen's.
     /// </summary>
-    public void Flame(BattleEffectData data, (int X, int Y, int Z) caster, IReadOnlyList<((int X, int Y, int Z) Point, (int X, int Z) Place, int Radius)> targets, Action? hurt = null)
+    public void Flame(BattleEffectData data, (int X, int Y, int Z) caster, IReadOnlyList<((int X, int Y, int Z) Point, (int X, int Z) Place, int Radius)> targets, Action<int>? hurt = null)
     {
         var trail = data.Sequence(1, 0);
         var flames = data.Sequence(0, 0);
@@ -423,7 +425,8 @@ public partial class BattleEffects : Node2D
             Each = () =>
             {
                 if (frame++ % 10 != 0 || thrown >= 3 || targets.Count == 0) return;
-                var (point, place, radius) = targets[thrown++ % targets.Count];
+                int aim = thrown++ % targets.Count;
+                var (point, place, radius) = targets[aim];
                 _tasks.Add(new Fireball
                 {
                     Point = () => point, From = (caster.X, caster.Y - 0x78, caster.Z), To = point,
@@ -434,7 +437,7 @@ public partial class BattleEffects : Node2D
                     }),
                     Arrive = () =>
                     {
-                        hurt?.Invoke();
+                        hurt?.Invoke(aim);
                         for (int i = 0; i < 12; i++)
                         {
                             int a = i * 4096 / 12;
@@ -455,7 +458,7 @@ public partial class BattleEffects : Node2D
     /// frames three sparkles a frame (sprite set 0, sequence 0) set round the target at its radius and its height, a third
     /// of a turn apart and tinted (64, 64, 128), (128, 64, 64) and (64, 128, 64), the three turning by 0xAA a frame; each
     /// falls 1, 2, 3… a frame, shrinks from 0xAAA by 0x80 a frame and ends on reaching the floor. The screen's tint
-    /// (0x9CCEC) and the sounds are not built here.
+    /// (0x9CCEC) is not built; its sound is the screen's (the effect's XA track).
     /// </summary>
     public void Heal(BattleEffectData data, (int X, int Z) place, int height, int radius)
     {
@@ -490,7 +493,8 @@ public partial class BattleEffects : Node2D
     /// sprites a frame within 15 of its path (sprite set 0, sequence 0 or 1, drifting up, played once; 0x800C608C); where
     /// it lands sixteen fire sprites burst out (0x801CB284: set 1, sequence 0, 20–25 out, moving out at that much in
     /// 32nds a frame and rising, a scale of 1–2 growing by 1/64 and a colour of 255 darkening by 8 a frame; 0x801CB188).
-    /// Its cameras (0x800C59BC), the target's shake and the screen flash (0x801CB464) are not built here.
+    /// Its cameras (0x800C59BC) and the target's hurt (command kind 8) are the screen's (BattleScreen.BazookaCamera,
+    /// Hurt); the screen flash (0x801CB464) is not built.
     /// </summary>
     public void Bazooka(BattleEffectData data, (int X, int Y, int Z) muzzle, (int X, int Y, int Z) target, Action? hurt = null,
         Action<(double X, double Y, double Z)>? flying = null)
@@ -993,7 +997,7 @@ public partial class BattleEffects : Node2D
     /// 0x300 i) × 16 i ÷ 4096, at −sin(i × 1024 ÷ 15) ÷ 8 high, all × grow ÷ 10 ÷ 2, about its place; each quad of
     /// neighbouring points is the strip u 224–247, v 0–103 of the page in table 0x7A00, grey at 128 × (256 − age) ÷ 256.
     /// </summary>
-    public void Vortex(BattleEffectData data, IReadOnlyList<(int X, int Z)> places, Action<int> turnTarget, Action? hurt = null)
+    public void Vortex(BattleEffectData data, IReadOnlyList<(int X, int Z)> places, Action<int> turnTarget, Action<int>? hurt = null)
     {
         if (places.Count == 0) return;
         var scrap = data.Sequence(1, 0);
@@ -1007,7 +1011,7 @@ public partial class BattleEffects : Node2D
                 double u = (clock % 10) / 10.0;
                 f.At = (places[k].X + (places[n].X - places[k].X) * u, places[k].Z + (places[n].Z - places[k].Z) * u);
                 f.Grow = Math.Min(8, f.Grow + 1);
-                if (f.Age % 6 == 0) hurt?.Invoke();
+                if (f.Age % 6 == 0) hurt?.Invoke(k);
                 turnTarget(k);
                 var centre = f.At;
                 var foot = ((int)f.At.X, 0, (int)f.At.Z);
@@ -1120,13 +1124,14 @@ public partial class BattleEffects : Node2D
     /// crosshair about (160, 112) with a gap of 15 (lines 110–140 and 180–210 across, 67–97 and 127–157 down, the
     /// across ones at full strength, the down ones at half) and green lines down x 83 from 60 to 163 and across y 163
     /// from 83 to 237; the camera's eye in small digits at (205, 137) ("%5d" a line); three numbers from the frame
-    /// count F at (87, 157) ("%04d %04d %04d" of 3F, F and 7F, each mod 10000); and, two frames in four, the phase's
+    /// count C at (87, 157) ("%04d %04d %04d" of 3C, C and 7C, each mod 9999); and, while C mod 4 is below 2, the phase's
     /// word in letters: SEARCH at (143, 109), LOCK at (152, 109), FIRE! at (149, 109) (ANALYZE at (142, 109) for the
     /// variants of ten or more). The phases (0x801CB660): SEARCH until the camera has arrived (battle flag 0x23, which the
     /// camera's step sets when it is within 31 of where it heads or after 61 frames, 0x800C5700); then LOCK for 17 frames,
     /// at whose end XA track 0x75 plays and the next target, if any, is sought (the camera easing to it, motion 1), else
-    /// FIRE! for 17 frames, and the panel ends. The frame count F is the game's running count (0x800F61CC), here the
-    /// battle's (<paramref name="clock"/>).
+    /// FIRE! for 17 frames, and the panel ends. The count C is the game's running count (0x800F61CC), one more every
+    /// fourth frame (0x800856E0); its start comes from the window code that last reset it, so here it counts from the
+    /// battle's first frame (<paramref name="clock"/> ÷ 4).
     /// </summary>
     public void LockOn(Func<(double X, double Y, double Z)> eye, (byte[] Pixels, ushort[] Colours) page, int variant, Func<bool> settled, Action locked, Func<long> clock)
     {
@@ -1176,9 +1181,11 @@ public partial class BattleEffects : Node2D
         DrawLine(new(83, 60), new(83, 163), green); DrawLine(new(83, 163), new(237, 163), green);
         var (ex, ey, ez) = sight.Eye();
         HeadUpText(205, 137, $"{(int)ex,5}\n{(int)ey,5}\n{(int)ez,5}", false, 0, tint);
-        long f = sight.Clock();
-        HeadUpText(87, 157, $"{3 * f % 10000:0000} {f % 10000:0000} {7 * f % 10000:0000}", false, 0, tint);
-        if ((sight.Clock() & 3) < 2)
+        // The game's running count (0x800F61CC, one more every fourth frame: 0x800856E0): (c << 1) + c, c and 7c, each
+        // mod 9999 (0x801CBDC4); the word shows while c mod 4 is below 2 (0x801CBEC8).
+        long c = sight.Clock() >> 2;
+        HeadUpText(87, 157, $"{3 * c % 9999:0000} {c % 9999:0000} {7 * c % 9999:0000}", false, 0, tint);
+        if ((c & 3) < 2)
         {
             var (word, wx) = sight.Variant >= 10 ? ("ANALYZE", 142) : sight.Phase switch { 0 => ("SEARCH", 143), 1 => ("LOCK", 152), _ => ("FIRE!", 149) };
             HeadUpText(wx, 109, word, true, sight.Variant >= 10 ? 1 : 0, tint);
