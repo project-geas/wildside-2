@@ -340,6 +340,10 @@ public partial class BattleScreen : Control
         {
             case 0: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Strike); break;
             case 3300: Effects.Bite(_content.EffectData(33), PointOf(t, 1)); break;
+            // Kalivos's 3800 (group 38, BATLOVR record 93): the same bite library as group 33's, constants and all.
+            case 3800: Effects.Bite(_content.EffectData(38), PointOf(t, 1)); break;
+            // Olivier's 5800 (group 58, BATLOVR record 113): the bite again, with its own sprite.
+            case 5800: Effects.Bite(_content.EffectData(58), PointOf(t, 1)); break;
             case 3700 or 5900: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Claw); break;
             case 4000:
             {
@@ -347,13 +351,19 @@ public partial class BattleScreen : Control
                 if (a >= 0) Effects.Swarm(_content.EffectData(40), PointOf(a, 0), PointOf(t, 1));
                 break;
             }
-            case 3500:
+            case 3500 or 2800:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
                 if (a < 0) break;
                 var user = _units[a].Unit;
                 int scale = user.Scale == 0 ? 4096 : user.Scale;
-                Effects.Charge(_content.EffectData(35), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096, PointOf(a, 1), PointOf(t, 1));
+                if (effect == 3500)
+                    Effects.Charge(_content.EffectData(35), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096, PointOf(a, 1), PointOf(t, 1));
+                else
+                {
+                    var six = PointOf(a, 6);
+                    Effects.Charge(_content.EffectData(28), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096 / 2, six, PointOf(t, 1), six.Y);
+                }
                 break;
             }
             case 3900: Effects.Bite(_content.EffectData(39), PointOf(t, 1), 2, 0x3D - 0x32); break;
@@ -390,7 +400,7 @@ public partial class BattleScreen : Control
                 _spins.Add((t, 0x66, frames));
                 break;
             }
-            case 4100 or 4200 or 4600:
+            case 4100 or 4200 or 4600 or 5400:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
                 if (a < 0) break;
@@ -401,6 +411,8 @@ public partial class BattleScreen : Control
                 (int, int, int) Home(int i, int n) { var p = PointOf(i, n); return ((int)_at[i].X, p.Y, (int)_at[i].Z); }
                 if (effect == 4100)
                     Effects.Stream(_content.EffectData(41), 0, 1, Home(a, 6), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Spores);
+                else if (effect == 5400)
+                    Effects.Stream(_content.EffectData(54), 0, 1, Home(a, actor.Unit == 0x123 ? 6 : 1), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Motes);
                 else if (effect == 4200)
                     Effects.Stream(_content.EffectData(42), 0, 1, Home(a, 1), Home(t, 1), unit.Radius, (user.Radius, user.Height), BattleEffects.Wisps);
                 else
