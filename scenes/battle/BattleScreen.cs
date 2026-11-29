@@ -312,6 +312,15 @@ public partial class BattleScreen : Control
             switch (_content.BattleActions[action].Effect)
             {
                 case 0: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0)); break;
+                case 400:
+                {
+                    int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                    if (a < 0) break;
+                    var unit = _units[t].Unit;
+                    int radius = unit.Radius * (unit.Scale == 0 ? 4096 : unit.Scale) / 4096;
+                    Effects.Flame(_content.EffectData(4), ((int)_at[a].X, 0, (int)_at[a].Z), [(PointOf(t, 1), ((int)_at[t].X, (int)_at[t].Z), radius)]);
+                    break;
+                }
                 case 100:
                     Effects.Shot(_content.EffectData(1), PointOf(t, 1));
                     if (MotionView) _shots.Fire(() => Subject(actor), () => [Subject(target)], _cameraRandom);
@@ -686,7 +695,7 @@ public partial class BattleScreen : Control
                     Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
                     if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck);
                     if (happened.Target!.Side == happened.Actor.Side) PlayMotion(happened.Actor, ActMotion, 1);
-                    else Act(happened.Actor, happened.Target!);
+                    else Land(happened.Actor, happened.Target!, _content.Spells[happened.Item].Action);
                     break;
                 case BattleEventKind.Shot:
                     ActionCamera(happened.Actor, happened.Target, _content.Arms.Action(happened.Item));

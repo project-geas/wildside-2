@@ -220,6 +220,8 @@ public partial class BossContracts : Node
             bool armBought = false, armCaptured = false, talked = false;
             int talkRecord = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-record=", StringComparison.Ordinal)) is { } tr ? int.Parse(tr["--talk-record=".Length..]) : -1;
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
+            // --overview: MotionView off, so battles keep the formation's overview camera.
+            bool overview = OS.GetCmdlineUserArgs().Contains("--overview");
             bool menuLoad = OS.GetCmdlineUserArgs().Contains("--menu-load");
             int loadStep = 0; long loadedAt = 0;
             bool skinsDumped = false;
@@ -261,7 +263,7 @@ public partial class BossContracts : Node
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
-            bool commandChecked = false, runCaptured = false, hitCaptured = false, shotCaptured = false;
+            bool commandChecked = false, runCaptured = false, hitCaptured = false, shotCaptured = false, flameCaptured = false;
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
@@ -399,11 +401,11 @@ public partial class BossContracts : Node
                             opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
                         }
                         // --capture: an attack's hit (effect 0) as it bursts, and an ARM's shot (effect 100).
-                        if (capture != null && (!hitCaptured && shown.Effects.Running > 0 || !shotCaptured && shown.Effects.Shooting))
+                        if (capture != null && (!hitCaptured && shown.Effects.Running > 0 && !shown.Effects.Burning || !shotCaptured && shown.Effects.Shooting || !flameCaptured && shown.Effects.Burning))
                         {
-                            string hitName = shown.Effects.Shooting ? "battle_shot.png" : "battle_hit.png";
-                            if (shown.Effects.Shooting) shotCaptured = true; else hitCaptured = true;
-                            for (int settle = 0; settle < (shotCaptured && hitName == "battle_shot.png" ? 10 : 3); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            string hitName = shown.Effects.Burning ? "battle_flame.png" : shown.Effects.Shooting ? "battle_shot.png" : "battle_hit.png";
+                            if (shown.Effects.Burning) flameCaptured = true; else if (shown.Effects.Shooting) shotCaptured = true; else hitCaptured = true;
+                            for (int settle = 0; settle < (hitName == "battle_hit.png" ? 3 : hitName == "battle_flame.png" ? 40 : 10); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                             var hit = shown.GetViewport().GetTexture().GetImage();
                             if (shown.GetViewport().UseHdr2D)
                             {
@@ -943,6 +945,7 @@ public partial class BossContracts : Node
                     host.PadOverride = null;
                     continue;
                 }
+                if (overview && host.HasControl) host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.MotionViewSetting] = 0;
                 if (autoStyle > 0 && !autoSet && host.HasControl)
                 {
                     autoSet = true;
