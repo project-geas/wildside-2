@@ -9,8 +9,8 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// System's Screensaver: SYS/SCR.BIN's 0x18000-byte modules (the game loads module n − 1 for choice n to the address at
 /// 0x800F5DA0, 0x80030F58), read as the user's allowed last resort and written here independently. Choice 1 (Yes) is a
 /// run of 120 dominoes laid along a wandering path and toppling one after another, the camera circling the falling one;
-/// choices 2, 4 and 5 (one program) are the item icons drifting through the dark. Choices 3 and 6 (two more programs)
-/// are not built here.
+/// choices 2, 4 and 5 (one program) are the item icons drifting through the dark, and choice 6 the same with all the
+/// items, the equipment too. Choice 3 (one more program) is not built here.
 /// </summary>
 /// <remarks>
 /// <para><b>Dominoes</b> (records of 0x1C bytes at 0x8017B020: colour, position, tilt, heading). A domino is a box 64
@@ -34,6 +34,9 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// past depth 1024 takes a new item. Its shade is 192 − depth ÷ 3 kept to a byte (so it wraps past depth 576), the
 /// texture modulated by it over 128. The squares are drawn farthest first, the farthest of all left out. The module does
 /// not set the projection distance; the field's 512 is taken (inferred to stand).</para>
+/// <para><b>All the items</b> (module 5, choice 6): module 1 with the item drawn from all 384 (rand % 384) and not drawn
+/// again when unused; an unused number's colour table (column 240, row 484) is not one the boot loads, so such a square
+/// is left undrawn here (inferred).</para>
 /// </remarks>
 public partial class ScreensaverView : SubViewportContainer
 {
@@ -42,21 +45,21 @@ public partial class ScreensaverView : SubViewportContainer
 
     private struct Domino { public Vector3I At; public int Tilt, Heading; public Color Colour; }
 
-    public const int Icons = 48, IconSide = 33, IconTurn = 8, IconFar = 0x400, IconDepth = 0x200, IconProjection = 512, IconItems = 256;
+    public const int Icons = 48, IconSide = 33, IconTurn = 8, IconFar = 0x400, IconDepth = 0x200, IconProjection = 512, IconItems = 256, AllItems = 384;
 
     private struct Icon { public int A, B, C, Item; }
 
     private readonly Icon[] _icons = new Icon[Icons];
     private Control _iconLayer = null!;
     private Func<int, (ImageTexture Texture, bool Used)>? _iconOf;
-    private readonly (ImageTexture Texture, bool Used)?[] _iconCache = new (ImageTexture, bool)?[IconItems];
+    private readonly (ImageTexture Texture, bool Used)?[] _iconCache = new (ImageTexture, bool)?[AllItems];
     private readonly List<(Rect2 At, int Item, int Shade)> _drawn = new();
 
-    /// <summary>The program running: 1 the dominoes, 2 the item icons.</summary>
+    /// <summary>The program running: 1 the dominoes, 2 the item icons, 3 all the items' icons.</summary>
     public int Program { get; private set; }
 
     /// <summary>The saver program a Screensaver choice runs (0 when not built).</summary>
-    public static int ProgramOf(int choice) => choice switch { 1 => 1, 2 or 4 or 5 => 2, _ => 0 };
+    public static int ProgramOf(int choice) => choice switch { 1 => 1, 2 or 4 or 5 => 2, 6 => 3, _ => 0 };
 
     private readonly Domino[] _dominoes = new Domino[Dominoes];
     private readonly MeshInstance3D[] _shown = new MeshInstance3D[Dominoes];
@@ -105,7 +108,7 @@ public partial class ScreensaverView : SubViewportContainer
     public void Start(int choice)
     {
         Program = ProgramOf(choice);
-        if (Program == 2) { StartIcons(); return; }
+        if (Program is 2 or 3) { StartIcons(); return; }
         Program = 1;
         _view.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
         _iconLayer.Visible = false;
@@ -125,6 +128,7 @@ public partial class ScreensaverView : SubViewportContainer
 
     private int NewItem()
     {
+        if (Program == 3) return _random.Next() % AllItems;
         for (int tries = 0; tries < 1000; tries++)
         {
             int item = _random.Next() % IconItems;
@@ -177,7 +181,7 @@ public partial class ScreensaverView : SubViewportContainer
         _iconLayer.DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
         foreach (var (at, item, shade) in _drawn)
         {
-            if (IconOf(item) is not { } icon) continue;
+            if (IconOf(item) is not { Used: true } icon) continue;
             float c = shade / 128f;
             _iconLayer.DrawTextureRect(icon.Texture, new Rect2(centre + at.Position * scale, at.Size * scale), false, new Color(c, c, c));
         }
@@ -234,7 +238,7 @@ public partial class ScreensaverView : SubViewportContainer
         if (!Running) return;
         // The whole window, whatever its size (the 3D picture is drawn at the window's own resolution).
         if (Size != GetViewportRect().Size) { Position = Vector2.Zero; Size = GetViewportRect().Size; }
-        if (Program == 2)
+        if (Program is 2 or 3)
         {
             if (_iconLayer.Size != Size) { _iconLayer.Position = Vector2.Zero; _iconLayer.Size = Size; }
             IconFrame();

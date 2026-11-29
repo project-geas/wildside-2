@@ -306,8 +306,8 @@ public partial class FieldScene : Control
     public ScreensaverView Screensaver { get; private set; } = null!;
 
     /// <summary>The Screensaver starts once the player has left the pad alone for its time under control (0x8002BC98)
-    /// and stops at any button, the field going on where it was; the field waits meanwhile. Choices 3 and 6 are not
-    /// built and do not start one.</summary>
+    /// and stops at any button, the field going on where it was; the field waits meanwhile. Choice 3 is not built and
+    /// does not start one.</summary>
     private void ScreensaverFrame(FieldWorld world)
     {
         if (Screensaver.Running) { Screensaver.Frame(); return; }
