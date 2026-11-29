@@ -295,7 +295,7 @@ public partial class BattleScreen : Control
         int point = unit.Points.Count > 6 ? unit.Points[6] : 255;
         var at = point == 255 ? null : _playing[i].Motion.PointOf(point, x, 0, z, yaw, BattleMotion.BattleScale);
         var p = at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
-        return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p);
+        return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party);
     }
 
     /// <summary>An action begins: with MotionView, its camera (step 24, 0x800B301C).</summary>
