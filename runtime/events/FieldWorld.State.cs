@@ -549,7 +549,7 @@ public sealed partial class FieldWorld
         return settings;
     }
 
-    /// <summary>System's Screensaver: G+0x994 its choice (0 No, 1 Yes, 2–6 Screensaver 2–6), G+0x995 and G+0x996 the
+    /// <summary>System's Screensaver: G+0x994 its choice (0 No, 1 Yes; the menu offers no other), G+0x995 and G+0x996 the
     /// idle time before it starts, hours (0–99) and minutes (0–59; never 0:00).</summary>
     public const int ScreensaverSetting = 4, ScreensaverHours = 5, ScreensaverMinutes = 6;
 
