@@ -309,7 +309,7 @@ public sealed partial class BattleState
             {
                 if (fighter.Command is not { } command || command.Kind == BattleCommandKind.Flee) continue;
                 // A force command's ability acts first (its own entry ahead of the command's, 0x80093D48).
-                if (command.Force >= 0) Force(fighter, command.Force, events);
+                if (command.Force >= 0) Force(fighter, command.Force, events, command.Target);
                 if (command.Kind == BattleCommandKind.Defend) { events.Add(new BattleEvent(BattleEventKind.Defend, fighter)); continue; }
                 if (command.Kind == BattleCommandKind.Item)
                 {

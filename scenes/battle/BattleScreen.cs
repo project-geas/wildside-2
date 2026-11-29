@@ -344,6 +344,24 @@ public partial class BattleScreen : Control
             case 3800: Effects.Bite(_content.EffectData(38), PointOf(t, 1)); break;
             // Olivier's 5800 (group 58, BATLOVR record 113): the bite again, with its own sprite.
             case 5800: Effects.Bite(_content.EffectData(58), PointOf(t, 1)); break;
+            case 3400:
+                _lit = t;
+                Effects.Light(PointOf(t, 1), 32, 12, g => _glow = g);
+                break;
+            case 5500:
+                // Group 55 (BATLOVR record 110; past 0x88C its code is group 54's): 0x801CB2B8 waits 40 frames, then
+                // 0x801CB0D8 sets light 1's colour to black in one frame (0x8009CCEC(light, frames, r, g, b) eases one
+                // column of the models' light colour matrix). The battle's models are drawn unlit here, so it shows nothing.
+                break;
+            case 5200:
+            {
+                var unit = _units[t].Unit;
+                int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+                Effects.Glimmer(_content.EffectData(52), ((int)_at[t].X, 0, (int)_at[t].Z), unit.Radius * scale / 4096, unit.Height * scale / 4096);
+                _lit = t;
+                Effects.Light(PointOf(t, 1), 48, 29, g => _glow = g);
+                break;
+            }
             case 11400: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
             case 3700 or 5900: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Claw); break;
             case 4000:
@@ -969,6 +987,11 @@ public partial class BattleScreen : Control
     private const ushort FrozenClut = 0x7A00, FrozenPage = 0x2D;
     private static readonly (byte, byte)[] FrozenWindow = [(8, 8), (0x47, 8), (8, 0x47), (0x47, 0x47)];
 
+    /// <summary>The unit an effect's light 1 shines on and how strongly (see <see cref="BattleEffects.Light"/>); drawn as
+    /// a blue tint added to its colours, up to (0, 24, 96) (inferred: the models' lighting is not built).</summary>
+    private int _lit = -1;
+    private float _glow;
+
     private void Pose()
     {
         var vertices = new List<RoomVertex>(_stage.Vertices);
@@ -989,6 +1012,8 @@ public partial class BattleScreen : Control
             }
             int first = primitives.Count;
             playing.Motion.Pose(unit, (int)_at[i].X, 0, (int)_at[i].Z, _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
+            if (i == _lit && _glow > 0)
+                for (int k = first; k < primitives.Count; k++) primitives[k] = primitives[k].Tinted(0, (int)(24 * _glow), (int)(96 * _glow));
             if (_frozen.Contains(i))
                 for (int k = first; k < primitives.Count; k++) primitives[k] = primitives[k].Retextured(FrozenClut, FrozenPage, FrozenWindow);
         }

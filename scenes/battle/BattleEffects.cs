@@ -971,6 +971,89 @@ public partial class BattleEffects : Node2D
         if (sight.Age >= 12) { DrawLine(centre - new Vector2(6, 0), centre + new Vector2(6, 0), colour, 1); DrawLine(centre - new Vector2(0, 6), centre + new Vector2(0, 6), colour, 1); }
     }
 
+    /// <summary>
+    /// 5200 (group 52, BATLOVR record 107, 0x801CCD1C at the act's key; three parts, each for 48 frames). Part B
+    /// (0x801CBDEC, then 0x801CB87C): a hundred sparkles (sprite set 0, sequence 2) within the target's radius and up to
+    /// half its height, each after a delay of up to 30 frames rising faster and faster (its count ÷ 4 a frame) and, while
+    /// the effect is under 28 frames old, starting again from a new height once it is 20 frames old; every other one is
+    /// tinted (64, 64, 128) (the variant's entry of 0x801CCFEC), and all fade from 128 over the 48 frames. Part A
+    /// (0x801CC990, drawn by 0x801CC828 through 0x801CC02C): rings started at frames 0 and 8, each turning a quarter over
+    /// 32 frames as it widens from 30 (inner to 80, outer to 180) and comes down from 100 above the floor to it; here two
+    /// flat rings of those sizes. Part C (0x801CCA8C) turns light 1 about the target (0x8009CE20, 0x100 a frame), easing
+    /// its colour to blue (0, 0, 0x4000) over 8 frames and back to black from frame 29 (0x8009CCEC); the battle's models
+    /// are drawn unlit here: see <see cref="Light"/>.
+    /// </summary>
+    public void Glimmer(BattleEffectData data, (int X, int Y, int Z) foot, int radius, int height)
+    {
+        var sparkle = data.Sequence(0, 2);
+        const int Count = 100;
+        var counts = new int[Count];
+        var sprites = new Sprite[Count];
+        int clock = 0;
+        int Height() => height / 2 > 0 ? -(_random.Next() % (height / 2)) : 0;
+        for (int i = 0; i < Count; i++)
+        {
+            counts[i] = -(_random.Next() % 30);
+            double a = (_random.Next() & 0xFFF) * Math.Tau / 4096;
+            int r = radius > 0 ? _random.Next() % radius : 0;
+            int k = i;
+            var s = sprites[i] = new Sprite
+            {
+                Point = () => foot, Data = data, Frames = sparkle, Left = sparkle.Count > 0 ? sparkle[0].Duration : 1,
+                At = (foot.X + Math.Sin(a) * r, foot.Y + Height(), foot.Z + Math.Cos(a) * r), Hidden = true,
+                Tint = (k & 1) != 0 ? (64, 64, 128) : null,
+            };
+            s.Path = p =>
+            {
+                if (clock >= 48) return false;
+                int c = ++counts[k];
+                p.Hidden = c < 0;
+                if (c < 0) return true;
+                p.At = (p.At.X, p.At.Y - (c >> 2), p.At.Z);
+                if (clock < 28 && c >= 20) { counts[k] = 0; p.At = (p.At.X, foot.Y + Height(), p.At.Z); p.Frame = 0; }
+                p.Colour = 0x80 - (clock + 1) * 128 / 48;
+                return true;
+            };
+            _tasks.Add(s);
+        }
+        _tasks.Add(new Spawner
+        {
+            Point = () => foot, Frames = 48,
+            Each = () =>
+            {
+                if (clock == 0 || clock == 8)
+                    _tasks.Add(new Disc
+                    {
+                        Point = () => foot, Segments = 16, Radius = 30, Grow = 5, FadeStep = 8, Bands = [30 / 180f, 80 / 180f, 1f],
+                        Colours = [Byte(0, 0, 0), Byte(64, 64, 255), Byte(0, 0, 0)], Turn = Basis.Identity,
+                    });
+                clock++;
+            },
+        });
+    }
+
+    /// <summary>
+    /// Light 1 about a target (Daphne's 3400: group 34, BATLOVR record 89, 0x801CBA48 then 0x801CB898 for 32 frames;
+    /// 5200's part C, 0x801CCA8C, for 48): the light turns about the target (0x8009CE20) while its colour eases to blue
+    /// (0, 0, 0x4000) over 8 frames (0x8009CCEC), and back to black over 8 from frame <paramref name="until"/>. The
+    /// battle's models are drawn unlit here, so <paramref name="glow"/> gets the light's strength (0 to 1) each frame
+    /// to tint the target with.
+    /// </summary>
+    public void Light((int X, int Y, int Z) at, int frames, int until, Action<float> glow)
+    {
+        int clock = 0;
+        float strength = 0;
+        _tasks.Add(new Spawner
+        {
+            Point = () => at, Frames = frames,
+            Each = () =>
+            {
+                strength = clock < until ? Math.Min(1, strength + 1 / 8f) : Math.Max(0, strength - 1 / 8f);
+                glow(++clock >= frames ? 0 : strength);
+            },
+        });
+    }
+
     private void DrawFunnel(Funnel funnel)
     {
         const int N = 15;

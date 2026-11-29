@@ -148,12 +148,14 @@ public sealed partial class BattleState
     /// <summary>The FP force ability <paramref name="k"/> asks for (25, 50, 75, 100).</summary>
     public static int ForceCost(int k) => 25 * (k + 1);
 
-    /// <summary>The force ability's own action: its FP spent and its name shown.</summary>
-    private void Force(Combatant member, int skill, List<BattleEvent> events)
+    /// <summary>The force ability's own action: its FP spent and its name shown. One that leads a shot names the shot's
+    /// target (<paramref name="aim"/>, when standing), as Lock On's effect aims at it (0x800B0F1C); the others the member.</summary>
+    private void Force(Combatant member, int skill, List<BattleEvent> events, Combatant? aim = null)
     {
         int k = member.Character < 0 ? -1 : Array.IndexOf(ForceSkills(member.Character), skill);
         if (k >= 0) member.Record.Fp = Math.Max(0, member.Record.Fp - ForceCost(k) * 10);
-        events.Add(new BattleEvent(BattleEventKind.Ability, member, member, 0, (int)BattleAbilityResult.Used, skill));
+        var target = ForceShoots(skill) && aim is { Alive: true } ? aim : member;
+        events.Add(new BattleEvent(BattleEventKind.Ability, member, target, 0, (int)BattleAbilityResult.Used, skill));
     }
 
     private void ReadForce(ReadOnlySpan<byte> executable)
