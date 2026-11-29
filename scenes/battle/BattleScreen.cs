@@ -215,6 +215,7 @@ public partial class BattleScreen : Control
             foreach (var (ux, uy, width, height, pixels) in unit.Uploads) vram.Upload(ux, uy, width, height, pixels);
             var stance = BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(fighter.Unit), MotionPart));
             _units.Add((fighter, unit, stance, x, z, yaw));
+            _facing.Add(yaw & 0xFFF); _facingGoal.Add(yaw & 0xFFF);
             _stance.Add(stance);
             _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
         }
@@ -245,7 +246,7 @@ public partial class BattleScreen : Control
         Resize();
         bool stepped = false;
         for (_time += delta; _time >= 1 / KeyRate; _time -= 1 / KeyRate) { _key++; stepped = true; }
-        if (stepped) { _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { Turn(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -284,7 +285,8 @@ public partial class BattleScreen : Control
         var shown = fighter.Body ?? fighter;
         int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, shown));
         if (i < 0) return default;
-        var (_, unit, _, x, z, yaw) = _units[i];
+        var (_, unit, _, x, z, _) = _units[i];
+        int yaw = _facing[i];
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
         int point = unit.Points.Count > 6 ? unit.Points[6] : 255;
         var at = point == 255 ? null : _playing[i].Motion.PointOf(point, x, 0, z, yaw, BattleMotion.BattleScale);
@@ -295,6 +297,7 @@ public partial class BattleScreen : Control
     /// <summary>An action begins: with MotionView, its camera (step 24, 0x800B301C).</summary>
     private void ActionCamera(Combatant actor, Combatant? target, int action)
     {
+        Face(actor, target);
         if (!MotionView || target == null) return;
         int row = actor.Side == BattleSide.Party
             ? (action >= 0 ? _shots.RowOf(_content.BattleActions[action].EffectGroup) : 0)
@@ -606,6 +609,7 @@ public partial class BattleScreen : Control
                         var (_, unit, stance, _, z, yaw) = _units[kin];
                         var joinedAt = EnemyAt(State.Enemies.Where(enemy => enemy.Body == null).ToList().IndexOf(happened.Target!));
                         _units.Add((happened.Target!, unit, stance, joinedAt.X, joinedAt.Z, yaw));
+                        _facing.Add(yaw & 0xFFF); _facingGoal.Add(yaw & 0xFFF);
                         _stance.Add(stance);
                         _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
                     }
@@ -775,7 +779,7 @@ public partial class BattleScreen : Control
                 _playing[i] = playing = playing with { Motion = _stance[i], Start = _key, Loops = -1, Part = MotionPart };
                 at = 0;
             }
-            playing.Motion.Pose(unit, x, 0, z, yaw, vertices, primitives, BattleMotion.BattleScale, at);
+            playing.Motion.Pose(unit, x, 0, z, _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
         }
         _view.Redraw(vertices, primitives);
     }
@@ -800,6 +804,52 @@ public partial class BattleScreen : Control
     private readonly record struct UnitMotion(BattleMotion Motion, int Start, int Loops, int Part, bool Holds = false);
 
     private readonly List<UnitMotion> _playing = new();
+
+    /// <summary>Each unit's facing now and where it turns (the model's +0x3E and +0x36): an action's step 2 (0x800B6DA4)
+    /// turns the actor to its target, the target to the actor and everyone else to the nearest standing opponent
+    /// (0x800AC0AC); the model turns 0x80 a frame toward it (0x800CA128).</summary>
+    private readonly List<int> _facing = new(), _facingGoal = new();
+    public const int TurnStep = 0x80;
+
+    private static int Toward(int x, int z, int tx, int tz) => (int)Math.Round(Math.Atan2(tx - x, tz - z) * 4096 / Math.Tau) & 0xFFF;
+
+    /// <summary>Step 2's facings for an action of <paramref name="actor"/> on <paramref name="target"/>.</summary>
+    private void Face(Combatant actor, Combatant? target)
+    {
+        var shownActor = actor.Body ?? actor;
+        var shownTarget = target?.Body ?? target;
+        for (int i = 0; i < _units.Count; i++)
+        {
+            var (fighter, _, _, x, z, _) = _units[i];
+            if (fighter.Side != BattleSide.Party && !fighter.Alive) continue;
+            (int X, int Z)? look = null;
+            if (ReferenceEquals(fighter, shownActor) && shownTarget != null) look = PlaceOf(shownTarget);
+            else if (ReferenceEquals(fighter, shownTarget)) look = PlaceOf(shownActor);
+            else
+            {
+                double best = double.MaxValue;
+                foreach (var (other, _, _, ox, oz, _) in _units)
+                    if (other.Side != fighter.Side && other.Alive && Math.Pow(ox - x, 2) + Math.Pow(oz - z, 2) is var d && d < best) { best = d; look = (ox, oz); }
+            }
+            if (look is { } at) _facingGoal[i] = Toward(x, z, at.X, at.Z);
+        }
+    }
+
+    private (int X, int Z)? PlaceOf(Combatant fighter)
+    {
+        int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, fighter));
+        return i < 0 ? null : (_units[i].X, _units[i].Z);
+    }
+
+    /// <summary>A frame of turning: each facing 0x80 nearer its goal, the shorter way.</summary>
+    private void Turn()
+    {
+        for (int i = 0; i < _facing.Count; i++)
+        {
+            int difference = ((_facingGoal[i] - _facing[i] + 2048) & 0xFFF) - 2048;
+            _facing[i] = (_facing[i] + Math.Clamp(difference, -TurnStep, TurnStep)) & 0xFFF;
+        }
+    }
     private readonly List<BattleMotion> _stance = new();
 
     /// <summary>The motion part <paramref name="fighter"/> plays now.</summary>
