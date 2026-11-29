@@ -134,18 +134,18 @@ public sealed class BattleMotion
     }
 
     /// <summary>
-    /// Where model object <paramref name="node"/> (the setup's node of that number in order) stands at key
+    /// Where model object <paramref name="node"/> (the node with that Id: the model's map at +0xAC is keyed by the
+    /// stream's node Id, 0x800BAE00, and 0x800A2358 looks a point's node up in it) stands at key
     /// <paramref name="key"/> for a unit placed as <see cref="Pose"/> places it: its transform's translation, the way the
     /// camera's model points are found (0x800A2358 takes the object's world matrix). Null when there is no such node.
     /// </summary>
     public (double X, double Y, double Z)? PointOf(int node, int x, int y, int z, int yaw, double scale = 1, int key = 0)
     {
         var posed = NodesAt(key);
-        if ((uint)node >= (uint)posed.Count) return null;
         var byId = new Dictionary<int, BattleNode>();
         foreach (var n in posed) byId[n.Id] = n;
+        if (!byId.TryGetValue(node, out var current)) return null;
         double[] t = [0, 0, 0];
-        var current = posed[node];
         for (int depth = 0; depth < 64; depth++)
         {
             var m = Multiply(Multiply(Rotate(0, current.Rotation.X), Rotate(1, current.Rotation.Y)), Rotate(2, current.Rotation.Z));

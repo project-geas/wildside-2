@@ -261,7 +261,7 @@ public partial class BossContracts : Node
             int stallX = 0, stallZ = 0, stalled = 0;
             bool lostAfterStrike = false;
             // --boss: after the route, keep going (no input) until a battle has been won.
-            bool commandChecked = false, runCaptured = false;
+            bool commandChecked = false, runCaptured = false, hitCaptured = false;
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
@@ -397,6 +397,21 @@ public partial class BossContracts : Node
                             opening.Convert(Image.Format.Rgba8);
                             System.IO.Directory.CreateDirectory(capture!);
                             opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
+                        }
+                        // --capture: an attack's hit (effect 0) as it bursts.
+                        if (capture != null && !hitCaptured && shown.Effects.Running > 0)
+                        {
+                            hitCaptured = true;
+                            for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            var hit = shown.GetViewport().GetTexture().GetImage();
+                            if (shown.GetViewport().UseHdr2D)
+                            {
+                                hit.Convert(Image.Format.Rgbaf);
+                                for (int y = 0; y < hit.GetHeight(); y++)
+                                    for (int x = 0; x < hit.GetWidth(); x++) hit.SetPixel(x, y, hit.GetPixel(x, y).LinearToSrgb());
+                            }
+                            hit.Convert(Image.Format.Rgba8);
+                            hit.SavePng(System.IO.Path.Combine(capture, "battle_hit.png"));
                         }
                         // --capture: a fighter's run to its target, mid-way.
                         if (capture != null && !runCaptured && shown.Running)
