@@ -179,6 +179,28 @@ public partial class SoundContracts : Node
             Expect(field.MusicEntry == 9 && field.EffectEntry == 8 && field.MusicHandle >= 0 && driver.Playing(field.MusicHandle),
                 "leaving the battle loads the field's entries again and its current music plays");
             Expect(driver.Failure.Length == 0 && battleEffect > 500, $"the battle's effect 6 plays (peak {battleEffect}) {driver.Failure}");
+            // An effect's CD-XA sound (option 0x08): track 0x72 is IXA/E14.IXA channel 2.
+            field.StreamFile = content.StreamFile;
+            field.PlaySound(0x72, 0x08);
+            Expect(field.StreamTrack == 0x72 && field.StreamPlaying, "option 0x08 plays XA track 0x72");
+            var probe = (AudioStream)ClassDB.Instantiate("AudioStreamXA");
+            probe.Set("file", content.StreamFile(14)); probe.Set("interleave", 1); probe.Set("file_number", -1); probe.Set("channel", 2);
+            var mixer = probe.InstantiatePlayback();
+            mixer.Start(0);
+            float xaPeak = 0; int xaFrames = 0;
+            for (int block = 0; block < 200; block++)
+            {
+                var frames = mixer.MixAudio(1f, 1024);
+                if (frames.Length == 0) break;
+                xaFrames += frames.Length;
+                foreach (var f in frames) xaPeak = Math.Max(xaPeak, Math.Max(Math.Abs(f.X), Math.Abs(f.Y)));
+                if (!mixer.IsPlaying()) break;
+            }
+            Expect(xaPeak > 0.05f && xaFrames > 60000, $"XA track 0x72 is audible over its 26 sectors (peak {xaPeak:F3} over {xaFrames} frames)");
+            GD.Print($"SOUND_XA_OK: track 0x72 (IXA/E14.IXA channel 2) peak {xaPeak:F3} over {xaFrames} frames, {xaFrames / 44100.0:F2} s");
+            field.PlaySound(0x72, 0x28);
+            Expect(field.StreamTrack == 0x72, "option 0x28 leaves the stream as it is");
+            field.StopStream();
             GD.Print($"SOUND_BATTLE_OK: effect 6 peak {battleEffect}, resident track 1 peak {encounterPeak}, image 4 track 0 peak {bossPeak}; the field's sound comes back");
 
             if (renderDir.Length > 0)

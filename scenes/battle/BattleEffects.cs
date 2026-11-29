@@ -42,12 +42,12 @@ public partial class BattleEffects : Node2D
 
     private sealed class Ring : Task
     {
-        public int Segments, Size, Grow, Fade = 255;
+        public int Segments, Size, Grow, Fade = 255, FadeStep = 15;
         public Color Inner, Middle, Outer, Rim;
         public override bool Step()
         {
             Size += Grow;
-            Fade -= 15;
+            Fade -= FadeStep;
             return Fade > 0;
         }
     }
@@ -172,6 +172,8 @@ public partial class BattleEffects : Node2D
         public (double X, double Y, double Z) At;
         public (int X, int Y, int Z) Turn;
         public int Scale = 0x1000;
+        /// <summary>The height's own scale (4096ths) when it differs from <see cref="Scale"/> (0: the same).</summary>
+        public int ScaleY;
         /// <summary>A motion the model plays, looping (0x800BB108), its key now, and whether it is shown.</summary>
         public BattleMotion? Motion;
         public int Key;
@@ -200,16 +202,38 @@ public partial class BattleEffects : Node2D
     /// <summary>A jagged arc between two points, its six inner nodes thrown out afresh each frame (see <see cref="Lightning"/>).</summary>
     private sealed class Arc : Task
     {
+        /// <summary>Where the trail's curve runs this frame (its centre and spread, or from one end to the other), null to stop growing.</summary>
         public Func<((int X, int Y, int Z) From, (int X, int Y, int Z) To)?> Ends = null!;
-        public int Jitter;
-        public override bool Step() => Ends() != null;
+        public BattleEffectData Data = null!;
+        public int Width, Frames, Age;
+        public (int U, int V)[] Cells = [];
+        /// <summary>The trail (0x801CB350; at most 72 nodes, the oldest dropped): each node's place, its width (0x100 less
+        /// 0x40 a frame) and brightness (8 less 1 a frame), and its number for the cell it takes.</summary>
+        public readonly List<(double X, double Y, double Z, int Width, int Bright, int Number)> Nodes = new();
+        public int Count;
+        public (double X, double Y, double Z) Head;
+        public override bool Step()
+        {
+            for (int i = Nodes.Count - 1; i >= 0; i--)
+            {
+                var n = Nodes[i];
+                Nodes[i] = n with { Width = Math.Max(0, n.Width - 0x40), Bright = Math.Max(0, n.Bright - 1) };
+            }
+            return ++Age < Frames;
+        }
     }
 
-    /// <summary>Lock On's sight (see <see cref="LockOn"/>).</summary>
+    /// <summary>Lock On's head-up panel (see <see cref="LockOn"/>).</summary>
     private sealed class Sight : Task
     {
-        public int Age, Frames;
-        public override bool Step() => ++Age < Frames;
+        public int Age, Frames, Variant;
+        public Func<(double X, double Y, double Z)> Eye = null!;
+        public long Clock;
+        public override bool Step() { Clock++; return ++Age < Frames; }
+        /// <summary>The drawer's phase (+0x54): 0 SEARCH, 1 LOCK, 2 FIRE!, 16 frames each here.</summary>
+        public int Phase => Math.Min(2, Age / 16);
+        /// <summary>The fade (+0x5C from −6 up by 1 a frame, taken at 0 or more, of 6).</summary>
+        public int Fade => Math.Clamp(Age - 6, 0, 6);
     }
 
     /// <summary>Vortex's funnel (see <see cref="Vortex"/>).</summary>
@@ -256,15 +280,16 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>The effects' models as the stage draws them, added to its vertices and primitives (with the battle's
-    /// model scale <paramref name="modelScale"/>).</summary>
-    public void AddModels(List<RoomVertex> vertices, List<RoomPrimitive> primitives, double modelScale)
+    /// model scale <paramref name="modelScale"/>), lit as the units are (the game draws them with the same routine,
+    /// 0x800C5C2C through 0x800BC1B0).</summary>
+    public void AddModels(List<RoomVertex> vertices, List<RoomPrimitive> primitives, double modelScale, BattleLighting? light = null)
     {
         foreach (var task in _tasks)
         {
             if (task is not Model model || model.Hidden) continue;
             if (model.Motion is { } motion)
             {
-                motion.Pose(model.Pieces, (int)model.At.X, (int)model.At.Y, (int)model.At.Z, model.Turn.Y, vertices, primitives, model.Scale / 4096.0 * modelScale, model.Key % motion.Keys);
+                motion.Pose(model.Pieces, (int)model.At.X, (int)model.At.Y, (int)model.At.Z, model.Turn.Y, vertices, primitives, model.Scale / 4096.0 * modelScale, model.Key % motion.Keys, light);
                 continue;
             }
             var turn = Basis.FromEuler(new Vector3(model.Turn.X, model.Turn.Y, model.Turn.Z) * (MathF.Tau / 4096));
@@ -274,10 +299,23 @@ public partial class BattleEffects : Node2D
                 int first = vertices.Count;
                 foreach (var v in piece.Vertices)
                 {
-                    var p = turn * new Vector3(v.X, v.Y, v.Z) * scale;
+                    float scaleY = model.ScaleY > 0 ? (float)(model.ScaleY / 4096.0 * modelScale) : scale;
+                    var p = turn * new Vector3(v.X * scale, v.Y * scaleY, v.Z * scale);
                     vertices.Add(new RoomVertex((short)Math.Round(model.At.X + p.X), (short)Math.Round(model.At.Y + p.Y), (short)Math.Round(model.At.Z + p.Z), 0));
                 }
-                foreach (var primitive in piece.Primitives) primitives.Add(primitive.Shifted(first));
+                for (int i = 0; i < piece.Primitives.Count; i++)
+                {
+                    var primitive = piece.Primitives[i].Shifted(first);
+                    if (light == null || i >= piece.Lighting.Count || piece.Lighting[i] is not { } lit) { primitives.Add(primitive); continue; }
+                    var colours = new (byte, byte, byte)[primitive.Colours.Length];
+                    for (int k = 0; k < colours.Length && k < 3; k++)
+                    {
+                        var (nx, ny, nz) = piece.Normals[lit.Normals[k]];
+                        var n = (turn * new Vector3(nx, ny, nz)).Normalized();
+                        colours[k] = lit.Smooth ? light.Smooth((n.X, n.Y, n.Z), 0) : light.Flat((n.X, n.Y, n.Z));
+                    }
+                    primitives.Add(primitive.Recoloured(colours));
+                }
             }
         }
     }
@@ -792,8 +830,13 @@ public partial class BattleEffects : Node2D
     /// For 8 frames sparks gather at the user's point 6 (0x801CB0D0: two sprites a frame within 80; set 1, sequence 0, played
     /// once) under two arcs; then a bolt runs to the target's point 1 (0x801CB184) and for 32 frames the sparks and arcs
     /// play there; then a last bolt, and a burst at the target as group 35's (sixteen frames of puffs, 0x801CBE08). The
-    /// arcs are drawn by 0x801CB76C (widths 10 and 5): here as two jagged camera-facing strips of the same widths, their
-    /// nodes thrown up to 100 aside, inferred from the drawer's arguments.
+    /// arcs are two trails (0x801CB350 each frame, six nodes a call along a quadratic curve, 0x801CB000: (T − t)² P0 + 2t
+    /// (T − t) P1 + t² P2 over T²; at most 72 nodes): while the sparks gather or play, the curve's points are drawn
+    /// within 80 of the place (0x801CB0D0), for the bolt from one end to the other through a middle within 100 of the
+    /// line (0x801CB184). Drawn by 0x801CB76C: between each two nodes a semi-transparent textured quad standing across the
+    /// segment on the screen by the call's width (10 and 5) times the node's width (0x100 less 0x40 a frame), grey by
+    /// its brightness (8 less 1 a frame, of 8), cut from the effect's page in colour table 0x7A40 (line 489) at the trail's
+    /// cells by turns (32 by 28: (40, 8) and (40, 36) for the first, (72, 64) and (72, 92) for the second).
     /// </summary>
     public void Lightning(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to, Action? hurt = null)
     {
@@ -816,7 +859,9 @@ public partial class BattleEffects : Node2D
             < 42 => (to, from),
             _ => null,
         };
-        foreach (int width in new[] { 10, 5 }) _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Jitter = width * 10 });
+        Uses(data);
+        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 10, Frames = 58, Cells = [(40, 8), (40, 36)], Head = from });
+        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 5, Frames = 58, Cells = [(72, 64), (72, 92)], Head = from });
         _tasks.Add(new Spawner
         {
             Point = () => to, Frames = 58,
@@ -837,29 +882,52 @@ public partial class BattleEffects : Node2D
         });
     }
 
-    private void DrawArc(Arc arc)
+    /// <summary>One frame of a trail's growth: six nodes along this frame's curve (see <see cref="Lightning"/>).</summary>
+    private void GrowArc(Arc arc)
     {
         if (arc.Ends() is not { } ends) return;
         var (a, b) = ends;
-        int Px(double v) => (int)(v * 256);
-        var points = new List<Vector2>();
-        for (int i = 0; i <= 7; i++)
+        (double X, double Y, double Z) p0 = arc.Head, p1, p2;
+        if (a == b)
         {
-            double f = i / 7.0;
-            int j = i == 0 || i == 7 ? 0 : arc.Jitter;
-            int Throw() => j > 0 ? _random.Next() % (2 * j + 1) - j : 0;
-            double x = a.X + (b.X - a.X) * f + Throw(), y = a.Y + (b.Y - a.Y) * f + Throw() / 2, z = a.Z + (b.Z - a.Z) * f + Throw();
-            if (_project(Px(x), Px(y), Px(z)) is { } p) points.Add(p);
+            var o1 = RandomOffset(80, 0); var o2 = RandomOffset(80, 0);
+            (p1, p2) = ((a.X + o1.X, a.Y + o1.Y, a.Z + o1.Z), (a.X + o2.X, a.Y + o2.Y, a.Z + o2.Z));
         }
-        if (points.Count < 2) return;
-        float width = arc.Jitter / 10f * _scale(Px(b.X), Px(b.Y), Px(b.Z)) / 2;
-        var colour = new Color(0.5f, 0.6f, 1f);
-        for (int i = 0; i + 1 < points.Count; i++)
+        else
         {
-            var along = points[i + 1] - points[i];
+            var o = RandomOffset(100, 0);
+            p0 = (a.X, a.Y, a.Z);
+            (p1, p2) = (((a.X + b.X) / 2.0 + o.X, (a.Y + b.Y) / 2.0 + o.Y, (a.Z + b.Z) / 2.0 + o.Z), (b.X, b.Y, b.Z));
+        }
+        const int Steps = 6;
+        for (int t = 1; t <= Steps; t++)
+        {
+            double u = Steps - t, v = t, w = Steps * Steps;
+            var at = ((u * u * p0.X + 2 * v * u * p1.X + v * v * p2.X) / w, (u * u * p0.Y + 2 * v * u * p1.Y + v * v * p2.Y) / w, (u * u * p0.Z + 2 * v * u * p1.Z + v * v * p2.Z) / w);
+            arc.Nodes.Add((at.Item1, at.Item2, at.Item3, 0x100, 8, arc.Count++));
+            if (arc.Nodes.Count > 72) arc.Nodes.RemoveAt(0);
+            arc.Head = at;
+        }
+    }
+
+    private void DrawArc(Arc arc)
+    {
+        var texture = PageOf(arc.Data, 0x7A40);
+        int Px(double v) => (int)(v * 256);
+        for (int i = 0; i + 1 < arc.Nodes.Count; i++)
+        {
+            var n0 = arc.Nodes[i]; var n1 = arc.Nodes[i + 1];
+            if (_project(Px(n0.X), Px(n0.Y), Px(n0.Z)) is not { } a || _project(Px(n1.X), Px(n1.Y), Px(n1.Z)) is not { } b) continue;
+            var along = b - a;
             if (along.LengthSquared() < 0.01f) continue;
-            var across = new Vector2(-along.Y, along.X).Normalized() * width;
-            DrawPrimitive([points[i] - across, points[i] + across, points[i + 1] + across, points[i + 1] - across], [colour, colour, colour, colour], null);
+            var across = new Vector2(-along.Y, along.X).Normalized();
+            float wa = arc.Width * n0.Width / 256f, wb = arc.Width * n1.Width / 256f;
+            float bright = n0.Bright / 8f;
+            var colour = new Color(bright, bright, bright);
+            var (u, v) = arc.Cells[(n0.Number + i) % arc.Cells.Length];
+            float u0 = u / 256f, u1 = (u + 32) / 256f, v0 = v / 256f, v1 = (v + 28) / 256f;
+            DrawPrimitive([a - across * wa, a + across * wa, b + across * wb, b - across * wb], [colour, colour, colour, colour],
+                [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], texture);
         }
     }
 
@@ -913,16 +981,21 @@ public partial class BattleEffects : Node2D
 
     /// <summary>
     /// Freeze (effect 800, group 8, BATLOVR record 63, 0x801CBF7C at the cast's key; per target 0x801CB950 for 64
-    /// frames): in about one frame in three, two frost sprites (set 1, sequence 0) on opposite sides of the target, on
-    /// the floor at a radius of 32 + twice the frames left, rising (acceleration −8). Then the target is drawn in the
-    /// effect's ice texture for 15 frames (its +0xA7 = 3 with a fixed texture window, through
-    /// <paramref name="freeze"/>), and breaks: the target is hurt (<paramref name="hurt"/>, 0x801CB880) and the shards of 0x801CB6B0, which fly out and fade
-    /// by 12 a frame. The shards' number and speeds are inferred.
+    /// frames): in about one frame in three, two frost sprites (set 1, sequence 0; 0x801CB6B0: velocity and acceleration
+    /// in 32nds, a life of 255 less 12 a frame, about 21 frames) on opposite sides of the target, on the floor at a radius
+    /// of 32 + twice the frames left, rising (acceleration −8). Then an ice crystal stands over the target (model section
+    /// 16 at its foot, 0x801CB3F4/0x801CB448: its width and depth at 0x1800, its height growing 0x800 a frame from 0 to
+    /// 0x1800) and the target is drawn in the effect's ice texture (its +0xA7 = 3 with a fixed texture window, through
+    /// <paramref name="freeze"/>) for 15 frames; then it breaks (0x801CB828): the crystal goes, the target is hurt
+    /// (<paramref name="hurt"/>) and a ring spreads at its foot (0x801CB4D8 with the executable's 0x800C6B30: 16 segments
+    /// from radius 6, 5 more a frame, fading 16 a frame; cyan (0, 128, 128) within, grey (128, 128, 128) about, black at
+    /// the rim).
     /// </summary>
     public void Freeze(BattleEffectData data, (int X, int Y, int Z) at, Action<bool> freeze, Action? hurt = null)
     {
         var frost = data.Sequence(1, 0);
         int left = 64, held = 15;
+        bool broken = false;
         _tasks.Add(new Spawner
         {
             Point = () => at, Frames = 64 + 15 + 1,
@@ -938,53 +1011,136 @@ public partial class BattleEffects : Node2D
                             _tasks.Add(new Sprite
                             {
                                 Point = () => at, Data = data, Frames = frost, Left = frost.Count > 0 ? frost[0].Duration : 1,
-                                At = (at.X + side * Math.Sin(a) * r, 0, at.Z + side * Math.Cos(a) * r), Acceleration = (0, -8, 0), ColourStep = -4,
+                                At = (at.X + side * Math.Sin(a) * r, 0, at.Z + side * Math.Cos(a) * r), Acceleration = (0, -8, 0), ColourStep = -6,
                             });
                     }
-                    if (--left == 0) freeze(true);
+                    if (--left == 0)
+                    {
+                        freeze(true);
+                        Uses(data);
+                        _tasks.Add(new Model
+                        {
+                            Point = () => at, Pieces = data.Model(16), At = (at.X, 0, at.Z), Scale = 0x1800, ScaleY = 1,
+                            Steps = m => { m.ScaleY = Math.Min(0x1800, m.ScaleY + 0x800); return !broken; },
+                        });
+                    }
                 }
                 else if (held > 0 && --held == 0)
                 {
                     freeze(false);
+                    broken = true;
                     hurt?.Invoke();
-                    for (int i = 0; i < 12; i++)
+                    var grey = Byte(128, 128, 128);
+                    _tasks.Add(new Ring
                     {
-                        var o = RandomOffset(48, 0);
-                        _tasks.Add(new Sprite
-                        {
-                            Point = () => at, Data = data, Frames = frost, Left = frost.Count > 0 ? frost[0].Duration : 1,
-                            At = (at.X, at.Y, at.Z), Velocity = (o.X * 8, -Math.Abs(o.Y) * 8 - 64, o.Z * 8), Acceleration = (0, 12, 0),
-                            Colour = 0x80, ColourStep = -12 * 0x80 / 0xFF, Floor = true,
-                        });
-                    }
+                        Point = () => (at.X, 0, at.Z), Segments = 16, Size = 6, Grow = 5, FadeStep = 16,
+                        Inner = Byte(0, 128, 128), Middle = grey, Outer = grey, Rim = new Color(0, 0, 0),
+                    });
                 }
             },
         });
     }
 
     /// <summary>
-    /// Lock On (effect 2302, group 23, BATLOVR record 78, 0x801CC3BC at the act's key, then 0x801CC1BC): a sight on the
-    /// target, drawn over the screen by 0x801CB798 for the effect's run (16 frames after the act's signal, 0x801CB660),
-    /// its count +0x5C running from −6 to 6 as it closes in. The drawer's frame lines and its read-out in the system font
-    /// (0x801CB3F0) are not built: here four corner brackets closing on the target over those 12 frames and held, in a
-    /// colour taken from the drawer's constants (0x55, 0xEB, 0xA2; which channel each is, inferred).
+    /// Lock On (effect 2302, group 23, BATLOVR record 78, 0x801CC3BC at the act's key, then 0x801CC1BC; drawn each frame by
+    /// 0x801CB798 for the effect's run): a head-up panel over the screen, in screen pixels of the 320 by 240 layout, in
+    /// the battle's head-up page (<see cref="Wol.Games.Wild2.Battle.BattleArchive.HeadUpPage"/>), colour line 485.
+    /// Its fade (+0x5C, −6 up to 6, taken at 0 or more) of 6 scales every colour. A shaded semi-transparent panel from
+    /// (85, 62) to (235, 162), its top the variant's colour of the table 0x801CC554 (variant % 10: 2 = (0x20, 0x80, 0x20))
+    /// and its bottom a quarter of it; six frame pieces of the table 0x801CC574 at (85, 62) + (x, y), cut at (u, v) of
+    /// w by h (pieces 4 and 5 repeat the 8 by 8 cell at their (u, v): the drawer sets that texture window); a red
+    /// crosshair about (160, 112) with a gap of 15 (lines 110–140 and 180–210 across, 67–97 and 127–157 down, the
+    /// across ones at full strength, the down ones at half) and green lines down x 83 from 60 to 163 and across y 163
+    /// from 83 to 237; the camera's eye in small digits at (205, 137) ("%5d" a line); three numbers from the frame
+    /// count F at (87, 157) ("%04d %04d %04d" of 3F, F and 7F, each mod 10000); and, two frames in four, the phase's
+    /// word in letters: SEARCH at (143, 109), LOCK at (152, 109), FIRE! at (149, 109) (ANALYZE at (142, 109) for the
+    /// variants of ten or more). The phases' lengths here (16 frames each) stand for the drawer's waits on the battle's
+    /// signal (flag 0x23) and its counts (0x801CB660; inferred).
     /// </summary>
-    public void LockOn(Func<(int X, int Y, int Z)> target, int frames = 40) => _tasks.Add(new Sight { Point = target, Frames = frames });
+    public void LockOn(Func<(double X, double Y, double Z)> eye, (byte[] Pixels, ushort[] Colours) page, int variant, int frames = 48)
+    {
+        _headUpPage ??= page;
+        _tasks.Add(new Sight { Point = () => (0, 0, 0), Frames = frames, Variant = variant, Eye = eye });
+    }
+
+    private (byte[] Pixels, ushort[] Colours)? _headUpPage;
+    private readonly ImageTexture?[] _headUp = new ImageTexture?[16];
+
+    /// <summary>The head-up page in colour group <paramref name="colour"/> of its line (the drawer's x = colour × 16).</summary>
+    private ImageTexture? HeadUp(int colour)
+    {
+        if (_headUpPage is not { } page || (uint)colour >= 16 || page.Colours.Length < 16 * (colour + 1)) return null;
+        return _headUp[colour] ??= ImageTexture.CreateFromImage(PageImage(page.Pixels, page.Colours.AsSpan(16 * colour, 16)));
+    }
+
+    private static readonly (int X, int Y, int U, int V, int W, int H)[] SightPieces =
+        [(-4, -8, 0, 0, 24, 8), (126, -8, 32, 0, 32, 8), (142, 0, 48, 8, 16, 16), (150, 84, 40, 8, 8, 24), (20, -8, 24, 0, 106, 8), (150, 16, 56, 24, 8, 68)];
+    private static readonly (int R, int G, int B)[] SightColours =
+        [(0x40, 0x40, 0x80), (0x20, 0x20, 0x80), (0x20, 0x80, 0x20), (0x20, 0x80, 0x80), (0x80, 0x20, 0x20), (0x80, 0x20, 0x80), (0x60, 0x60, 0x10), (0x20, 0x20, 0x20)];
 
     private void DrawSight(Sight sight)
     {
-        var at = sight.Point();
-        if (_project(at.X * 256, at.Y * 256, at.Z * 256) is not { } centre) return;
-        float closing = Math.Min(sight.Age, 12) / 12f;
-        float half = 64 - 40 * closing, arm = 12;
-        var colour = new Color(0x55 / 255f, 0xEB / 255f, 0xA2 / 255f, 0.4f + 0.6f * closing);
-        foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+        if (HeadUp(0) is not { } headUp) return;
+        float fade = sight.Fade / 6f;
+        var (r, g, b) = SightColours[sight.Variant % 10 & 7];
+        Color Byte3(double cr, double cg, double cb) => new((float)(cr / 255), (float)(cg / 255), (float)(cb / 255));
+        var top = Byte3(r * fade, g * fade, b * fade);
+        var bottom = Byte3(r * fade / 4, g * fade / 4, b * fade / 4);
+        DrawPrimitive([new(85, 62), new(235, 62), new(235, 162), new(85, 162)], [top, top, bottom, bottom], null);
+        var tint = new Color(fade, fade, fade);
+        foreach (var (x, y, u, v, w, h) in SightPieces)
         {
-            var corner = centre + new Vector2(sx * half, sy * half);
-            DrawLine(corner, corner - new Vector2(sx * arm, 0), colour, 2);
-            DrawLine(corner, corner - new Vector2(0, sy * arm), colour, 2);
+            bool repeats = w > 32 || h > 32;
+            if (!repeats) { DrawTextureRectRegion(headUp, new Rect2(85 + x, 62 + y, w, h), new Rect2(u, v, w, h), tint); continue; }
+            for (int oy = 0; oy < h; oy += 8)
+                for (int ox = 0; ox < w; ox += 8)
+                {
+                    int cw = Math.Min(8, w - ox), ch = Math.Min(8, h - oy);
+                    DrawTextureRectRegion(headUp, new Rect2(85 + x + ox, 62 + y + oy, cw, ch), new Rect2(u, v, cw, ch), tint);
+                }
         }
-        if (sight.Age >= 12) { DrawLine(centre - new Vector2(6, 0), centre + new Vector2(6, 0), colour, 1); DrawLine(centre - new Vector2(0, 6), centre + new Vector2(0, 6), colour, 1); }
+        var red = new Color(fade, 0, 0); var redHalf = new Color(fade * 128 / 255f, 0, 0); var green = new Color(0, fade, 0);
+        DrawLine(new(160, 67), new(160, 97), redHalf); DrawLine(new(160, 127), new(160, 157), redHalf);
+        DrawLine(new(110, 112), new(140, 112), red); DrawLine(new(180, 112), new(210, 112), red);
+        DrawLine(new(83, 60), new(83, 163), green); DrawLine(new(83, 163), new(237, 163), green);
+        var (ex, ey, ez) = sight.Eye();
+        HeadUpText(205, 137, $"{(int)ex,5}\n{(int)ey,5}\n{(int)ez,5}", false, 0, tint);
+        long f = sight.Clock;
+        HeadUpText(87, 157, $"{3 * f % 10000:0000} {f % 10000:0000} {7 * f % 10000:0000}", false, 0, tint);
+        if ((sight.Clock & 3) < 2)
+        {
+            var (word, wx) = sight.Variant >= 10 ? ("ANALYZE", 142) : sight.Phase switch { 0 => ("SEARCH", 143), 1 => ("LOCK", 152), _ => ("FIRE!", 149) };
+            HeadUpText(wx, 109, word, true, sight.Variant >= 10 ? 1 : 0, tint);
+        }
+    }
+
+    /// <summary>
+    /// The drawer's text (0x801CB3F0): letters in 6 by 8 cells (A–Z as cells 0–25 from v 32, '-' 26, '!' 27, digits
+    /// cells 32–41; u = cell % 16 × 6, v = cell ÷ 16 × 8 + 32), a step of 6 and a new line of 9; or small digits, 4 by 5
+    /// at u = digit × 4, v = 8, a step of 4 and a new line of 6 (anything else as 0); a space steps on.
+    /// </summary>
+    private void HeadUpText(int x, int y, string text, bool letters, int colour, Color tint)
+    {
+        if (HeadUp(colour) is not { } page) return;
+        int left = x;
+        foreach (char c in text)
+        {
+            if (c == '\n') { x = left; y += letters ? 9 : 6; continue; }
+            if (c != ' ')
+            {
+                if (letters)
+                {
+                    int cell = c is >= 'A' and <= 'Z' ? c - 'A' : c is >= '0' and <= '9' ? c - '0' + 32 : c == '-' ? 26 : c == '!' ? 27 : 0;
+                    DrawTextureRectRegion(page, new Rect2(x, y, 6, 8), new Rect2(cell % 16 * 6, cell / 16 * 8 + 32, 6, 8), tint);
+                }
+                else
+                {
+                    int digit = c is >= '0' and <= '9' ? c - '0' : 0;
+                    DrawTextureRectRegion(page, new Rect2(x, y, 4, 5), new Rect2(digit * 4, 8, 4, 5), tint);
+                }
+            }
+            x += letters ? 6 : 4;
+        }
     }
 
     /// <summary>
@@ -1073,28 +1229,6 @@ public partial class BattleEffects : Node2D
         _tasks.Add(new Spawner { Point = () => (0, 0, 0), Frames = frames, Each = () => frame(clock++) });
     }
 
-    /// <summary>
-    /// Light 1 about a target (Daphne's 3400: group 34, BATLOVR record 89, 0x801CBA48 then 0x801CB898 for 32 frames;
-    /// 5200's part C, 0x801CCA8C, for 48): the light turns about the target (0x8009CE20) while its colour eases to blue
-    /// (0, 0, 0x4000) over 8 frames (0x8009CCEC), and back to black over 8 from frame <paramref name="until"/>. The
-    /// battle's models are drawn unlit here, so <paramref name="glow"/> gets the light's strength (0 to 1) each frame
-    /// to tint the target with.
-    /// </summary>
-    public void Light((int X, int Y, int Z) at, int frames, int until, Action<float> glow)
-    {
-        int clock = 0;
-        float strength = 0;
-        _tasks.Add(new Spawner
-        {
-            Point = () => at, Frames = frames,
-            Each = () =>
-            {
-                strength = clock < until ? Math.Min(1, strength + 1 / 8f) : Math.Max(0, strength - 1 / 8f);
-                glow(++clock >= frames ? 0 : strength);
-            },
-        });
-    }
-
     private void DrawFunnel(Funnel funnel)
     {
         const int N = 15;
@@ -1144,22 +1278,28 @@ public partial class BattleEffects : Node2D
     private ImageTexture PageOf(BattleEffectData data, int clut)
     {
         foreach (var (d, c, t) in _pages) if (ReferenceEquals(d, data) && c == clut) return t;
-        var colours = data.Palette(clut);
+        var texture = ImageTexture.CreateFromImage(PageImage(data.Texture, data.Palette(clut)));
+        _pages.Add((data, clut, texture));
+        return texture;
+    }
+
+    /// <summary>A 4-bit page of 256 by 256 (low nibble first) in 16 colours, colour 0x0000 clear.</summary>
+    private static Image PageImage(byte[] pixels, ReadOnlySpan<ushort> colours)
+    {
         var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
         for (int y = 0; y < 256; y++)
             for (int x = 0; x < 256; x++)
             {
-                ushort c = colours[(data.Texture[(y * 256 + x) / 2] >> (x % 2 * 4)) & 0xF];
+                ushort c = colours[(pixels[(y * 256 + x) / 2] >> (x % 2 * 4)) & 0xF];
                 image.SetPixel(x, y, c == 0 ? new Color(0, 0, 0, 0) : new Color((c & 31) / 31f, (c >> 5 & 31) / 31f, (c >> 10 & 31) / 31f));
             }
-        var texture = ImageTexture.CreateFromImage(image);
-        _pages.Add((data, clut, texture));
-        return texture;
+        return image;
     }
 
     /// <summary>One game frame: each effect steps on and is drawn.</summary>
     public void Frame()
     {
+        foreach (var task in _tasks) if (task is Arc arc) GrowArc(arc);
         for (int i = _tasks.Count - 1; i >= 0; i--)
             if (!_tasks[i].Step()) _tasks.RemoveAt(i);
         QueueRedraw();

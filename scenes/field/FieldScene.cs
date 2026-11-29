@@ -58,7 +58,7 @@ public partial class FieldScene : Control
         Driver = new SoundDriver { Name = "Sound" };
         AddChild(Driver);
         Driver.Boot(_content.Executable);
-        Sound = new FieldSound(Driver, _content.StageMap, _content.ResidentSound);
+        Sound = new FieldSound(Driver, _content.StageMap, _content.ResidentSound) { StreamFile = _content.StreamFile };
         Host.Attach(Room, Actors, Camera, Sound);
         SaveScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false };
         SaveScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
@@ -211,7 +211,8 @@ public partial class FieldScene : Control
         // The battle's sounds (BATLSND images G+0x0E and G+0x0C) and its music command.
         Sound.EnterBattle(_content.BattleSound.Image(world.BattleEffectsImage),
             world.BattleMusicImage >= 0 ? _content.BattleSound.Image(world.BattleMusicImage) : null);
-        Sound.PlayBattleMusic(world.BattleMusicCommand);
+        int loadMusic = world.Variables[FieldWorld.BattleLoadMusicVariable];
+        Sound.PlayBattleMusic((loadMusic & 0x040000) != 0 ? loadMusic : world.Variables[FieldWorld.BattleMusicVariable]);
         Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle", Sound = Sound };
         AddChild(Battle);
         Battle.Finished += EndBattle;

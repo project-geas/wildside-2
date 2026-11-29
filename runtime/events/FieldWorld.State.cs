@@ -344,11 +344,13 @@ public sealed partial class FieldWorld
     public short BattleEffectsImage, BattleMusicImage = -1;
 
     /// <summary>
-    /// The battle's music command (0x800F68AC, outside G; cleared with its block at a new game, 0x8002B918): the battle
-    /// plays it (0x800D3CE0, as opcode 0x1D's commands). A random encounter sets it to 1 (0x80075034: the resident set's
-    /// track 1); nothing else writes it, so a scripted battle plays what the last encounter left.
+    /// The battle's music commands, var[14] and var[15] (the variable bank at 0x800F6870, +0x38 and +0x3C; read as the
+    /// user's allowed last resort): a battle plays var[14] as it loads when its bit 0x040000 is set (the main loop's
+    /// state 0x1FD: the field music's place, which then holds the battle's music image) and var[15] in its opening
+    /// (0x800D3D10, after a delay, by 0x800D3CBC). Scripts set var[14] = 0 | 256 × 1024 before their battles; a random
+    /// encounter sets var[14] = 0 and var[15] = 1 (0x80075030: the resident set's track 1).
     /// </summary>
-    public int BattleMusicCommand;
+    public const int BattleLoadMusicVariable = 14, BattleMusicVariable = 15;
 
     /// <summary>The order puzzle of slot 65 (see <see cref="RecordOrder"/>): a mask of the pieces given, their order, and the count.</summary>
     public ushort OrderMask;

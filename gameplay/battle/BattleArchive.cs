@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.IO;
+using Wol.Games.Wild2.Formats;
 
 namespace Wol.Games.Wild2.Battle;
 
@@ -53,6 +54,24 @@ public sealed class BattleArchive
         int offset = (int)BitConverter.ToUInt32(data[(8 * part)..]), size = (int)BitConverter.ToUInt32(data[(8 * part + 4)..]);
         if (offset < 8 * parts || size < 0 || offset + size > data.Length) throw new InvalidDataException($"Battle entry {entry}'s part {part} lies outside it.");
         return data.Slice(offset, size);
+    }
+
+    /// <summary>
+    /// The battle's common pages, entry 0's parts 23 to 31: four pairs of a colour line (256 colours, 512 bytes) and an
+    /// LZSS 4-bit page of 256 by 256 (parts 23/24, 26/27, 28/29, 30/31; part 25 a page without its own line). Part 27 is
+    /// the head-up page Lock On's drawer (group 23, 0x801CB3F0 and 0x801CB798) cuts its letters and frame from: letters
+    /// A–P, Q–Z, '-' and '!' and the digits at v 32 in 6 by 8 cells, small digits 4 by 5 at v 8, the frame pieces at
+    /// v 0–24; the drawer takes its colours from line 485 (0x800DBAC0 with y 0x1E5), taken to be part 26's (inferred
+    /// from the pairing; the upload itself was not traced).
+    /// </summary>
+    public (byte[] Pixels, ushort[] Colours) HeadUpPage()
+    {
+        var pixels = Lzss.Decode(Part(0, 27).ToArray(), 0);
+        if (pixels.Length != 0x8000) throw new InvalidDataException("Battle entry 0's part 27 is not one 4-bit page.");
+        var line = Part(0, 26);
+        var colours = new ushort[line.Length / 2];
+        for (int i = 0; i < colours.Length; i++) colours[i] = BitConverter.ToUInt16(line[(2 * i)..]);
+        return (pixels, colours);
     }
 
     private ReadOnlySpan<byte> Entry(int entry)

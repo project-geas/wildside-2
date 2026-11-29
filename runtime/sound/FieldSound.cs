@@ -145,7 +145,17 @@ public sealed class FieldSound : IFieldSound
     /// </summary>
     public void PlaySound(int sound, int options)
     {
-        if ((options & 0x08) != 0 || (options & 0x10) != 0) return;
+        // Option 0x08 (command bit 0x080000): the second music (0x8011A538, 0x80035008), always a CD-XA stream here
+        // (its flags are the command's bits 8–23, 0x0800 among them). With option 0x20 too (bit 0x200000) the second
+        // music's flag 0x2000 is turned over after the start: the effects send it before the sound is due (group 1's
+        // act start, then 0x080072 as the ARM fires), so it is taken as a stream made ready and not played (inferred).
+        if ((options & 0x08) != 0)
+        {
+            if ((options & 0x02) != 0) { StopStream(); return; }
+            if ((options & 0x20) == 0) PlayStream(sound & 0xFF);
+            return;
+        }
+        if ((options & 0x10) != 0) return;
         bool field = (options & 0x04) != 0;
         byte[] table = field ? _fieldTable : _residentTable;
         int entry = (sound & 0xFF) * 2;
@@ -178,7 +188,7 @@ public sealed class FieldSound : IFieldSound
     }
 
     /// <summary>
-    /// A battle's music command (0x800D3CE0 plays the word at 0x800F68AC, which a random encounter sets to 1, 0x80075034):
+    /// A battle's music command (var[14] as it loads, or var[15] in its opening: see FieldWorld.BattleMusicVariable):
     /// played as <see cref="ControlMusic"/> plays it, but the field's current music (which room entry replays) stays.
     /// </summary>
     public void PlayBattleMusic(int command)
@@ -214,15 +224,51 @@ public sealed class FieldSound : IFieldSound
         _track = command & 0xFF;
         _flags = command >> 8 & 0xDFFF;
         _handle = -1;
-        if ((_flags & 0x800) != 0) return;
+        if ((_flags & 0x800) != 0) { PlayStream(_track); return; }
         var (sequences, bank) = (_flags & 0x400) != 0 ? (_music, _fieldMusic) : (_resident, _residentMusic);
         if (sequences == null || _track >= sequences.Sequences.Count) { _track = -1; return; }
         _handle = _driver.PlaySequence(bank, sequences.Sequences[_track]);
         if (_handle < 0) _track = -1;
     }
 
+    /// <summary>The XA stream files' path by number (IXA/E00.IXA…), which the field scene gives; null: streams are not played.</summary>
+    public Func<int, string>? StreamFile { get; set; }
+
+    /// <summary>The XA stream playing (from 0x80029174: track t is file t ÷ 8, channel t % 8 of its 8 interleaved channels, read from
+    /// the file's start; the table's second halfword is the sector the channel's record ends at, a few past its last).
+    /// Established against the files: every channel of E00, E01 and E14 holds one record ending at its table sector.</summary>
+    private Godot.AudioStreamPlayer? _stream;
+
+    public const long StreamTable = 0x800291740L;
+
+    /// <summary>Whether a stream plays.</summary>
+    public bool StreamPlaying => _stream?.Playing == true;
+
+    /// <summary>The stream track playing, or -1.</summary>
+    public int StreamTrack { get; private set; } = -1;
+
+    /// <summary>Plays XA track <paramref name="track"/> through the engine's AudioStreamXA, stopping any other.</summary>
+    public void PlayStream(int track)
+    {
+        if (StreamFile == null || track < 0) return;
+        var xa = (Godot.AudioStream)Godot.ClassDB.Instantiate("AudioStreamXA");
+        xa.Set("file", StreamFile(track / 8));
+        // The engine's interleave is the sector stride it reads with; the channel picks the sectors (1: every sector).
+        xa.Set("interleave", 1);
+        xa.Set("file_number", -1);
+        xa.Set("channel", track % 8);
+        if (_stream == null) { _stream = new Godot.AudioStreamPlayer { Name = "Stream", Bus = "Master" }; _driver.AddChild(_stream); }
+        _stream.Stop();
+        _stream.Stream = xa;
+        _stream.Play();
+        StreamTrack = track;
+    }
+
+    public void StopStream() { _stream?.Stop(); StreamTrack = -1; }
+
     private void StopMusic()
     {
+        if (_track >= 0 && (_flags & 0x800) != 0) { StopStream(); _track = -1; return; }
         if (_track < 0 || (_flags & 0x800) != 0) return;
         _driver.StopSequence(_handle);
         _track = -1;
