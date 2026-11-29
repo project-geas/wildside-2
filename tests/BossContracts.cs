@@ -882,6 +882,19 @@ public partial class BossContracts : Node
                     scene._UnhandledInput(new InputEventAction { Action = "ps_cross", Pressed = true });
                     GD.Print($"BOSS_MENU_TOUR: Screensaver setting {saver}, time {host.World.ScreensaverFrames} frames, ran {ran}, stopped {!scene.Screensaver.Running}");
                     if (saver != 1 || !ran || scene.Screensaver.Running) throw new InvalidOperationException("the Screensaver did not start when idle or stop at a press");
+                    // The Album (shown with flag 1001): the Kobold's card held, the list in the Album's order.
+                    host.World.Flags[Wol.Games.Wild2.Field.FieldMenuText.AlbumFlag] = 1;
+                    host.World.CollectCards([18 - Wol.Games.Wild2.Battle.BattleState.FirstCardUnit]);
+                    for (int wait = 0; wait < 120 && !host.HasControl; wait++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                    scene.OpenMenu();
+                    for (int step = 0; step < 10 && menu.Command != Wol.Games.Wild2.Field.FieldMenuText.AlbumCommand; step++) menu.Move(1);
+                    menu.Confirm();
+                    int kobold = content.EnemyNames.AlbumOrder.ToList().IndexOf(18);
+                    for (int step = 0; step < kobold; step++) menu.Move(1);
+                    await Shot("field_menu_album.png");
+                    GD.Print($"BOSS_MENU_TOUR: Album {menu.At}, the Kobold at {kobold + 1} of {content.EnemyNames.AlbumOrder.Count}, held {host.World.HasCard(6)}");
+                    if (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Album || kobold < 0) throw new InvalidOperationException("the Album did not open on its list");
+                    while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Closed) menu.Back();
                     host.PadOverride = null;
                     continue;
                 }
