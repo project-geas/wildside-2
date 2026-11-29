@@ -332,6 +332,22 @@ public partial class BattleContracts : Node
             Expect(Math.Abs(close - 150) < 2, $"the sweep starts 150 from the actor ({close:F0})");
             for (int frame = 0; frame < 60; frame++) camera.Frame();
             Expect(camera.Focus.Z < 450 && camera.Focus.Z > -270, $"then it looks between actor and target (focus z {camera.Focus.Z:F0})");
+            // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.
+            for (int routine = 23; routine <= 27; routine++)
+            {
+                int choice = Enumerable.Range(0, 16).FirstOrDefault(c => camera.RoutineOf(c) == routine, -1);
+                if (choice < 0) { Expect(false, $"a choice names routine {routine}"); continue; }
+                int runZ = 450;
+                Expect(camera.Action(choice, () => actorSubject with { Z = runZ, Point = (0, -80, runZ) }, () => [targetSubject], () => 1), $"routine {routine} (choice {choice}) is built");
+                bool nearFight = true;
+                for (int frame = 0; frame < 60; frame++)
+                {
+                    runZ = Math.Max(-170, runZ - 32);
+                    camera.Frame();
+                    nearFight &= double.IsFinite(camera.Eye.X) && Math.Abs(camera.Eye.X) < 2000 && Math.Abs(camera.Eye.Z) < 2000 && Math.Abs(camera.Focus.Z) <= 1000;
+                }
+                Expect(nearFight, $"routine {routine} keeps near the fight (eye {camera.Eye.X:F0}, {camera.Eye.Y:F0}, {camera.Eye.Z:F0})");
+            }
         }
         var winner = new Combatant { Side = BattleSide.Party, Record = Ashley(), Name = "Ashley", Unit = 0, Character = 0 };
         var won = new BattleState([winner], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);

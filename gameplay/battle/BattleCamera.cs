@@ -5,7 +5,7 @@ using Wol.Games.Wild2.Installation;
 namespace Wol.Games.Wild2.Battle;
 
 /// <summary>A fighter as the battle camera sees it: where it stands, its facing, its measures and a model point.</summary>
-public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, int Height, (int X, int Y, int Z) Point);
+public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, int Height, (int X, int Y, int Z) Point, int Speed = 32, bool Party = false);
 
 /// <summary>
 /// The battle camera (read from the executable as the user's allowed last resort): eight records of 0x50 bytes at
@@ -37,8 +37,8 @@ public sealed class BattleCamera
 
     private readonly byte[] _rows, _choices, _routines;
     private readonly short[] _shots;
-    /// <summary>The special shots' variant tables (0x800ED2AC, 40 halfwords: routine 22's yaw offsets, heights, sweeps and
-    /// orbit heights, then the others').</summary>
+    /// <summary>The special shots' variant tables (0x800ED2AC, 48 halfwords: routine 22's yaw offsets, heights, sweeps and
+    /// orbit heights; routine 23's turns (party 16, enemy 20) and heights (24); routine 24's turns (32, 36) and heights (40)).</summary>
     public const uint ShotTables = 0x800ED2AC;
 
     // The running routine (the record's +0x01) and its phase (+0x00), as the game's frame loop calls it each frame
@@ -58,8 +58,8 @@ public sealed class BattleCamera
 
     public static BattleCamera Read(ReadOnlySpan<byte> executable)
     {
-        var raw = GameExecutable.At(executable, ShotTables, 80);
-        var shots = new short[40];
+        var raw = GameExecutable.At(executable, ShotTables, 96);
+        var shots = new short[48];
         for (int i = 0; i < shots.Length; i++) shots[i] = BitConverter.ToInt16(raw[(2 * i)..]);
         return new(GameExecutable.At(executable, RowTable, 256).ToArray(), GameExecutable.At(executable, ChoiceTable, 32 * 10).ToArray(),
             GameExecutable.At(executable, RoutineTable, 16).ToArray(), shots);
@@ -78,6 +78,11 @@ public sealed class BattleCamera
     public void Frame()
     {
         if (_routine == 22) Sweep();
+        else if (_routine is 2 or 23) Pair();
+        else if (_routine == 25) Behind();
+        else if (_routine == 24) Chase();
+        else if (_routine == 26) Wide();
+        else if (_routine == 27) Turnabout();
         static (double, double, double) Toward((double X, double Y, double Z) now, (double X, double Y, double Z) to, int rate) =>
             (now.X + (to.X - now.X) * rate / 100, now.Y + (to.Y - now.Y) * rate / 100, now.Z + (to.Z - now.Z) * rate / 100);
         _eye = Toward(_eye, _eyeTarget, _eyeRate);
@@ -124,8 +129,41 @@ public sealed class BattleCamera
         }
         switch (RoutineOf(choice))
         {
-            case 2: TwoShot(actor, target, eyeRate, focusRate); return true;
+            case 2 or 23:
+                (_routine, _actor, _targets, _random) = (RoutineOf(choice), actorNow, targetsNow, random);
+                (_eyeRate, _focusRate) = (eyeRate, focusRate);
+                if (_routine == 23)
+                {
+                    // Routine 23's run (0x800C3F00): its frames the distance over the actor's speed; its turn and height
+                    // drawn (a party actor's from 341, 910 and 1365, an enemy's from 682, 1137 and 1365; one of eight heights).
+                    _frames = 0;
+                    _phase = Math.Max(1, (int)(Math.Sqrt(Square(target.X - actor.X) + Square(target.Z - actor.Z)) / Math.Max(1, actor.Speed)));
+                    _angle = _shots[(actor.Party ? 16 : 20) + random() % 3];
+                    _variant = random() % 8;
+                }
+                Pair();
+                return true;
             case 4: CloseUp(subject, eyeRate, focusRate); return true;
+            case 24:
+                (_routine, _actor, _targets, _random) = (24, actorNow, targetsNow, random);
+                _phase = 0;
+                Chase();
+                return true;
+            case 27:
+                (_routine, _actor, _targets, _random) = (27, actorNow, targetsNow, random);
+                _phase = 1;
+                Turnabout();
+                return true;
+            case 26:
+                (_routine, _actor, _targets, _random) = (26, actorNow, targetsNow, random);
+                _phase = 0;
+                Wide();
+                return true;
+            case 25:
+                (_routine, _actor, _targets, _random) = (25, actorNow, targetsNow, random);
+                _phase = 0;
+                Behind();
+                return true;
             case 22:
                 (_routine, _phase, _actor, _targets, _random) = (22, 1, actorNow, targetsNow, random);
                 Sweep();
@@ -194,6 +232,160 @@ public sealed class BattleCamera
         if (_eyeRate == 100) Snap();
     }
 
+    /// <summary>
+    /// Routine 25 (0x800C4848): from beyond the target, looking back at the actor as it runs in. The eye stands past the
+    /// target on the line from the actor, the target's radius + 100 from it, 20 above the floor; it is put there at once
+    /// (motion 0) for as many frames as the run takes (the distance over the actor's speed), then eased there (motion 3)
+    /// from the target's point 6. The focus follows the actor at its point 6's height.
+    /// </summary>
+    private void Behind()
+    {
+        var actor = _actor();
+        var targets = _targets();
+        var target = targets.Count > 0 ? targets[0] : actor;
+        int a = (int)Math.Round(Math.Atan2(target.X - actor.X, target.Z - actor.Z) * 4096 / Math.Tau);
+        double reach = target.Radius + 100;
+        if (_phase == 0)
+        {
+            _phase = 1;
+            _frames = 0;
+            _variant = Math.Max(1, (int)(Math.Sqrt(Square(target.X - actor.X) + Square(target.Z - actor.Z)) / Math.Max(1, actor.Speed)));
+            _eyeTarget = (target.X + Sin(a) * reach / 4096, -20, target.Z + Cos(a) * reach / 4096);
+            (_eyeRate, _focusRate) = (100, 100);
+        }
+        else if (_frames == _variant)
+        {
+            _eyeTarget = (target.Point.X + Sin(a) * reach / 4096, -20, target.Point.Z + Cos(a) * reach / 4096);
+            (_eyeRate, _focusRate) = (15, 30);
+            _frames++;
+        }
+        else if (_frames < _variant) _frames++;
+        _focusTarget = (actor.X, actor.Point.Y, actor.Z);
+        if (_eyeRate == 100) Snap();
+    }
+
+    /// <summary>
+    /// Routine 26 (0x800C4B0C): a wide shot from 600 out from the stage's centre at the actor's facing (half the time
+    /// turned by a draw of up to 511, forward for the party and back for the enemies), as high as the tallest target and
+    /// at least 300; put there at once for the run's frames and ten more, then eased (motion 3). The focus follows the
+    /// actor at its point 6's height.
+    /// </summary>
+    private void Wide()
+    {
+        var actor = _actor();
+        if (_phase == 0)
+        {
+            var targets = _targets();
+            _phase = 1;
+            _frames = 0;
+            var first = targets.Count > 0 ? targets[0] : actor;
+            _variant = (int)(Math.Sqrt(Square(first.X - actor.X) + Square(first.Z - actor.Z)) / Math.Max(1, actor.Speed)) + 10;
+            int high = 300;
+            foreach (var t in targets) high = Math.Max(high, t.Height);
+            int turn = 0;
+            if (_random() % 2 == 0) turn = actor.Party ? _random() % 512 : -(_random() % 512);
+            int a = actor.Yaw + turn;
+            _eyeTarget = (Sin(a) * 600 / 4096, -high, Cos(a) * 600 / 4096);
+            (_eyeRate, _focusRate) = (100, 100);
+        }
+        else if (_frames == _variant) { (_eyeRate, _focusRate) = (15, 30); _frames++; }
+        else if (_frames < _variant) _frames++;
+        _focusTarget = (actor.X, actor.Point.Y, actor.Z);
+        if (_eyeRate == 100) Snap();
+    }
+
+    /// <summary>
+    /// Routine 27 (0x800C4DD8): the actor, then its targets turned about. Phase 1 puts the eye in front of the actor (on the
+    /// line from its target, or ahead of its facing when it acts on itself) its radius + 100 away, level with its point 6,
+    /// at once, for 20 frames (phase 2). Then it looks at the targets' centre at a target's point 6's height from a quarter
+    /// turn off the line to the actor, 1.5 times their reach (at least 200) away, level with it, and eases about it,
+    /// turning 32 a frame (phase 3).
+    /// </summary>
+    private void Turnabout()
+    {
+        var actor = _actor();
+        var targets = _targets();
+        switch (_phase)
+        {
+            case 1:
+            {
+                var target = targets.Count > 0 ? targets[0] : actor;
+                int a = target.Equals(actor) ? actor.Yaw : (int)Math.Round(Math.Atan2(actor.X - target.X, actor.Z - target.Z) * 4096 / Math.Tau);
+                double reach = actor.Radius + 100;
+                _focusTarget = (actor.X, actor.Point.Y, actor.Z);
+                _eyeTarget = (actor.X + Sin(a) * reach / 4096, actor.Point.Y, actor.Z + Cos(a) * reach / 4096);
+                (_eyeRate, _focusRate) = (100, 100);
+                _frames = 20;
+                _phase = 2;
+                Snap();
+                break;
+            }
+            case 2:
+            {
+                if (_frames-- > 0) break;
+                double cx = 0, cz = 0;
+                foreach (var t in targets) { cx += t.X; cz += t.Z; }
+                if (targets.Count > 0) { cx /= targets.Count; cz /= targets.Count; }
+                double reach = 200;
+                foreach (var t in targets) reach = Math.Max(reach, Math.Sqrt(Square(cx - t.X) + Square(cz - t.Z)) + t.Radius);
+                _reach = reach * 3 / 2;
+                _angle = (int)Math.Round(Math.Atan2(actor.X - cx, actor.Z - cz) * 4096 / Math.Tau) + 0x400;
+                var first = targets.Count > 0 ? targets[0] : actor;
+                _focusTarget = (cx, first.Point.Y, cz);
+                (_eyeRate, _focusRate) = (15, 30);
+                _phase = 3;
+                goto case 3;
+            }
+            case 3:
+                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096, _focusTarget.Y, _focusTarget.Z + Cos(_angle) * _reach / 4096);
+                _angle -= 32;
+                break;
+        }
+        double away = Math.Sqrt(Square(_focusTarget.X) + Square(_focusTarget.Z));
+        if (away > 1000) _focusTarget = (_focusTarget.X * 1000 / away, _focusTarget.Y, _focusTarget.Z * 1000 / away);
+    }
+
+    /// <summary>
+    /// Routine 24 (0x800C4330): beside the actor as it runs. For the run's frames and ten more the eye stands three radii
+    /// from the actor, off the line to its target by a turn growing to one drawn from 341, 910, 1365 (party) or 682, 1137,
+    /// 1706 (enemy), at one of eight heights, put there at once and looking at the actor at the target's point 6 height.
+    /// Then it eases (motion 3) to frame both from the midpoint, three times their distance away (at least the actor's
+    /// reach, at most 500).
+    /// </summary>
+    private void Chase()
+    {
+        var actor = _actor();
+        var targets = _targets();
+        var target = targets.Count > 0 ? targets[0] : actor;
+        double distance = Math.Sqrt(Square(target.X - actor.X) + Square(target.Z - actor.Z));
+        if (_phase == 0)
+        {
+            _phase = 1;
+            _frames = 0;
+            _variant = (int)(distance / Math.Max(1, actor.Speed)) + 10;
+            _baseAngle = _random() % 8;
+            _angle = _shots[(actor.Party ? 32 : 36) + _random() % 3];
+            (_eyeRate, _focusRate) = (100, 100);
+        }
+        int line = (int)Math.Round(Math.Atan2(target.X - actor.X, target.Z - actor.Z) * 4096 / Math.Tau);
+        int a = line + _angle * _frames / Math.Max(1, _variant);
+        double reach;
+        if (_frames < _variant)
+        {
+            _frames++;
+            reach = 3.0 * actor.Radius;
+            _focusTarget = (actor.X, target.Point.Y, actor.Z);
+            _eyeTarget = (actor.X + Sin(a) * reach / 4096, _shots[40 + _baseAngle] - reach / 4, actor.Z + Cos(a) * reach / 4096);
+            Snap();
+            return;
+        }
+        if (_eyeRate == 100) (_eyeRate, _focusRate) = (15, 30);
+        reach = Math.Min(500, Math.Max(3 * distance, actor.Radius + 100));
+        var middle = ((actor.X + target.X) / 2.0, (actor.Point.Y + target.Point.Y) / 2.0, (actor.Z + target.Z) / 2.0);
+        _focusTarget = middle;
+        _eyeTarget = (middle.Item1 + Sin(a) * reach / 4096, _shots[40 + _baseAngle] - reach / 4, middle.Item3 + Cos(a) * reach / 4096);
+    }
+
     private static double Square(double v) => v * v;
 
     private static int Sin(int angle) => (int)Math.Round(Math.Sin(angle * Math.Tau / 4096) * 4096);
@@ -207,15 +399,31 @@ public sealed class BattleCamera
         Head(eye, focus, eyeRate, focusRate);
     }
 
-    private void TwoShot(CameraSubject actor, CameraSubject target, int eyeRate, int focusRate)
+    /// <summary>Routine 2 (and 23, turning as the actor runs), each frame with the subjects as they stand.</summary>
+    private void Pair()
+    {
+        var actor = _actor();
+        var targets = _targets();
+        var target = targets.Count > 0 ? targets[0] : actor;
+        int turn = 0, height = 0;
+        if (_routine == 23)
+        {
+            turn = _angle * _frames / _phase;
+            if (_frames < _phase) _frames++;
+            height = _shots[24 + _variant];
+        }
+        TwoShot(actor, target, _eyeRate, _focusRate, turn, height);
+    }
+
+    private void TwoShot(CameraSubject actor, CameraSubject target, int eyeRate, int focusRate, int turn = 0, int height = 0)
     {
         double fx = (actor.X + target.X) / 2.0, fz = (actor.Z + target.Z) / 2.0;
         double fy = -(actor.Height / 2.0 + target.Height / 2.0) / 2.0;
         double dx = target.X - actor.X, dz = target.Z - actor.Z;
         double reach = Math.Max(Math.Sqrt(dx * dx + dz * dz) * 3 / 2, 2 * Math.Max(actor.Radius, target.Radius));
         int side = target.Z > actor.Z ? 1 : -1;
-        int line = (int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) - 0x400 * side;
-        var eye = (fx + Sin(line) * reach / 4096, -reach / 4, fz + Cos(line) * reach / 4096);
+        int line = (int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) - 0x400 * side + turn * side;
+        var eye = (fx + Sin(line) * reach / 4096, height - reach / 4, fz + Cos(line) * reach / 4096);
         Head(eye, (fx, fy, fz), eyeRate, focusRate);
     }
 }
