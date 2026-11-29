@@ -218,7 +218,7 @@ public partial class BattleScreen : Control
             var stance = BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(fighter.Unit), MotionPart));
             _units.Add((fighter, unit, stance, x, z, yaw));
             _facing.Add(yaw & 0xFFF); _facingGoal.Add(yaw & 0xFFF);
-            _at.Add((x, z)); _runTo.Add(null); _runHome.Add(false); _hold.Add(0);
+            _at.Add((x, z)); _runTo.Add(null); _runHome.Add(false); _hold.Add(0); _onStrike.Add(null);
             _stance.Add(stance);
             _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
         }
@@ -236,6 +236,9 @@ public partial class BattleScreen : Control
         _hud.AddChild(Window);
         var first = state.Party[0];
         Window.Setup(content, first.Name, first.Record.Hp, first.Record.MaxHp, first.Record.Fp / 10);
+        Effects = new BattleEffects { Name = "Effects" };
+        _hud.AddChild(Effects);
+        Effects.Setup((x, y, z) => _camera.Project(x, y, z), (x, y, z) => _camera.ScaleAt(x, y, z));
         Overlay = new BattleOverlay { Name = "Overlay" };
         _hud.AddChild(Overlay);
         Overlay.Setup(content);
@@ -249,7 +252,7 @@ public partial class BattleScreen : Control
         Resize();
         bool stepped = false;
         for (_time += delta; _time >= 1 / KeyRate; _time -= 1 / KeyRate) { _key++; stepped = true; }
-        if (stepped) { Run(); Turn(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { Run(); Turn(); Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -283,6 +286,35 @@ public partial class BattleScreen : Control
     }
 
     /// <summary>What the camera knows of a fighter (its unit, place, facing and model point 6, scaled by the unit's scale).</summary>
+    /// <summary>The battle's effects (<see cref="BattleEffects"/>).</summary>
+    public BattleEffects Effects { get; private set; } = null!;
+
+    /// <summary>Unit <paramref name="i"/>'s point <paramref name="n"/> now (its record +0x78 node, 0x800A2358); its middle when it has none.</summary>
+    private (int X, int Y, int Z) PointOf(int i, int n)
+    {
+        var unit = _units[i].Unit;
+        int x = (int)_at[i].X, z = (int)_at[i].Z;
+        int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+        int node = unit.Points.Count > n ? unit.Points[n] : 255;
+        var at = node == 255 ? null : _playing[i].Motion.PointOf(node, x, 0, z, _facing[i], BattleMotion.BattleScale, KeyOf(i));
+        return at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
+    }
+
+    /// <summary>What an action does when it lands (effect 0's hit, the target's flinch): when the actor's run reaches
+    /// the target, or at once when there is no run.</summary>
+    private void Land(Combatant actor, Combatant target, int action)
+    {
+        void Strike()
+        {
+            Act(actor, target);
+            int t = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
+            if (t >= 0 && _content.BattleActions[action].Effect == 0) Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0));
+        }
+        int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+        if (i >= 0 && _runTo[i] != null && !_runHome[i]) _onStrike[i] = Strike;
+        else Strike();
+    }
+
     private CameraSubject Subject(Combatant fighter)
     {
         var shown = fighter.Body ?? fighter;
@@ -292,9 +324,7 @@ public partial class BattleScreen : Control
         int x = (int)_at[i].X, z = (int)_at[i].Z;
         int yaw = _facing[i];
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
-        int point = unit.Points.Count > 6 ? unit.Points[6] : 255;
-        var at = point == 255 ? null : _playing[i].Motion.PointOf(point, x, 0, z, yaw, BattleMotion.BattleScale);
-        var p = at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
+        var p = PointOf(i, 6);
         return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party);
     }
 
@@ -599,7 +629,7 @@ public partial class BattleScreen : Control
                     RunAt(happened.Actor, happened.Target!);
                     Overlay.ShowMessage(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
                     if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
-                    Act(happened.Actor, happened.Target!);
+                    Land(happened.Actor, happened.Target!, happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack);
                     break;
                 case BattleEventKind.Missed:
                     Overlay.ShowMessage(null);
@@ -615,7 +645,7 @@ public partial class BattleScreen : Control
                         var joinedAt = EnemyAt(State.Enemies.Where(enemy => enemy.Body == null).ToList().IndexOf(happened.Target!));
                         _units.Add((happened.Target!, unit, stance, joinedAt.X, joinedAt.Z, yaw));
                         _facing.Add(yaw & 0xFFF); _facingGoal.Add(yaw & 0xFFF);
-                        _at.Add((joinedAt.X, joinedAt.Z)); _runTo.Add(null); _runHome.Add(false); _hold.Add(0);
+                        _at.Add((joinedAt.X, joinedAt.Z)); _runTo.Add(null); _runHome.Add(false); _hold.Add(0); _onStrike.Add(null);
                         _stance.Add(stance);
                         _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
                     }
@@ -764,7 +794,17 @@ public partial class BattleScreen : Control
         float scale = _hud.Size.Y / BattleWindow.Screen.Y;
         Window.Scale = new Vector2(scale, scale);
         Overlay.Scale = new Vector2(scale, scale);
+        Effects.Scale = Overlay.Scale;
+        Effects.Position = Overlay.Position;
         if (Continue != null) Continue.Scale = new Vector2(scale, scale);
+    }
+
+    /// <summary>Unit <paramref name="i"/>'s motion key now.</summary>
+    private int KeyOf(int i)
+    {
+        var playing = _playing[i];
+        int key = _key - playing.Start;
+        return playing.Loops < 0 ? key % playing.Motion.Keys : key >= playing.Motion.Keys * playing.Loops ? playing.Motion.Keys - 1 : key % playing.Motion.Keys;
     }
 
     /// <summary>The stage and every standing unit at the current key (a fallen enemy is no longer drawn).</summary>
@@ -778,7 +818,7 @@ public partial class BattleScreen : Control
             if (fighter.Side != BattleSide.Party && !fighter.Alive) continue;
             var playing = _playing[i];
             int key = _key - playing.Start;
-            int at = playing.Loops < 0 ? key % playing.Motion.Keys : key >= playing.Motion.Keys * playing.Loops ? playing.Motion.Keys - 1 : key % playing.Motion.Keys;
+            int at = KeyOf(i);
             // A finished motion returns to the stance (part 1, looping), as a turn's end does (0x800B1FB0), unless it is a
             // fall, which holds its last key.
             if (playing.Loops >= 0 && key >= playing.Motion.Keys * playing.Loops && !playing.Holds)
@@ -827,6 +867,8 @@ public partial class BattleScreen : Control
     private readonly List<(double X, double Z)?> _runTo = new();
     private readonly List<bool> _runHome = new();
     private readonly List<int> _hold = new();
+    /// <summary>What a run does when it reaches its target (<see cref="Land"/>).</summary>
+    private readonly List<Action?> _onStrike = new();
     public const int StrikeHold = 8;
     public const int TurnStep = 0x80;
 
@@ -883,7 +925,13 @@ public partial class BattleScreen : Control
             if (away <= stop)
             {
                 if (_runHome[i]) { _at[i] = goal; _runTo[i] = null; _runHome[i] = false; }
-                else _hold[i] = StrikeHold;
+                else
+                {
+                    _hold[i] = StrikeHold;
+                    var strike = _onStrike[i];
+                    _onStrike[i] = null;
+                    strike?.Invoke();
+                }
                 continue;
             }
             _at[i] = (_at[i].X + dx / away * speed, _at[i].Z + dz / away * speed);
