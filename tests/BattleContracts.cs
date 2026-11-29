@@ -328,6 +328,12 @@ public partial class BattleContracts : Node
             won.PlayRound(Random);
         }
         Expect(won.Outcome == BattleOutcome.Victory && won.Rewards == new BattleRewards(4, 16), $"at most two hits win: 4 EXP and 16 Gella ({won.Outcome}, {won.Rewards})");
+        Expect(won.Cards.SequenceEqual([18 - BattleState.FirstCardUnit]), $"the beaten Kobold (unit 18) gives Album card 6 ({string.Join(",", won.Cards)})");
+        {
+            var album = new Wol.Games.Wild2.Events.FieldWorld();
+            album.CollectCards([0x14]);
+            Expect(album.HasCard(0xE) && album.HasCard(0x3A) && album.HasCard(0x14) && !album.HasCard(6), "a card of a linked group gives the whole group (0x800A2538)");
+        }
         Expect(won.Win(growth, items, Random).Count == 0 && winner.Record.Exp == 4, "4 EXP is not a level");
         winner.Record.Exp = 11;
         var gains = won.Win(growth, items, Random);

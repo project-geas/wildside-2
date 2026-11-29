@@ -272,7 +272,11 @@ public partial class FieldScene : Control
             foreach (var arm in fighter.Arms)
                 foreach (var entry in world.PartyGroups[fighter.Character].Entries)
                     if (entry.Member >= 0 && world.PartyGroups[fighter.Character].RecordBase + entry.Member == arm.Record) entry.Charge = arm.Bullets;
-        if (outcome == BattleOutcome.Victory) world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);
+        if (outcome == BattleOutcome.Victory)
+        {
+            world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);
+            world.CollectCards(Battle.State.Cards);
+        }
         GD.Print($"FIELD_BATTLE_OUTCOME: {outcome}; " + string.Join(", ", Battle.State.Party.Select(member => $"{member.Name} {member.Record.Hp}/{member.Record.MaxHp} HP, FP {member.Record.Fp / 10}, EXP {member.Record.Exp}, level {member.Record.Level + 1}")) + $"; {world.Gella} Gella");
         Battle.QueueFree();
         Battle = null;

@@ -655,6 +655,12 @@ public sealed partial class BattleState
     /// <summary>The beaten enemies' EXP and Gella.</summary>
     public BattleRewards Rewards => new(_enemies.Where(Beaten).Sum(enemy => enemy.Exp), _enemies.Where(Beaten).Sum(enemy => enemy.Gella));
 
+    /// <summary>The Album cards a won battle gives (0x800A8F38 through 0x8009E0A4): each beaten enemy's unit − 12 (units
+    /// 0–11 are the party's), its parts' too, at most 16; a fled enemy gives none.</summary>
+    public IReadOnlyList<int> Cards => _enemies.Where(enemy => !enemy.Alive && !enemy.Fled && enemy.Unit >= FirstCardUnit)
+        .Select(enemy => enemy.Unit - FirstCardUnit).Distinct().Take(16).ToList();
+    public const int FirstCardUnit = 12;
+
     private static bool Beaten(Combatant enemy) => !enemy.Alive && !enemy.Fled && !enemy.Swept;
 
     /// <summary>
