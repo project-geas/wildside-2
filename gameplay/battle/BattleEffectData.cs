@@ -19,8 +19,9 @@ public readonly record struct BattleSpriteFrame(int Duration, IReadOnlyList<Batt
 /// past the first 0x8000 bytes in the larger effects. Found in the game's handling of effect
 /// group 1 (ShotWeapon; read as the user's allowed last resort) and checked against its data:
 /// sections 0 and 1 are sprite sets (0x800B00A8, drawn by 0x800B91C8), 16 and 17 models in the units' format
-/// (0x800C5C2C), 30 the colour tables (two VRAM rows of 256 colours, taken to stand at line 488: the models' and sprites'
-/// tables are (0, 488) and (0, 489); inferred) and 31 the texture, LZSS, one 4-bit page for x 832, y 0 (page 0x2D).
+/// (0x800C5C2C), 30 the colour tables (two rows of 256 colours: the effect's start, 0x800B80A0, uploads row k to (0,
+/// 488 + k), 256 by 1, for k = 0 and 1, each when section 28 + k is longer than 16 bytes) and 31 the texture, LZSS,
+/// one 4-bit page for x 832, y 0 (page 0x2D; the drawers take it with 0x800DBA80 at x 0x340).
 /// The record's last 0x8000 bytes are the effect's code (0x801CB000), ported effect by effect elsewhere.
 /// </summary>
 /// <remarks>
@@ -66,14 +67,19 @@ public sealed class BattleEffectData
         return (offset, size);
     }
 
-    /// <summary>The effect's video memory: its texture page at (832, 0), 64 halfwords by 256 lines, and its colour tables
-    /// at (0, 488), 256 by 2 (as <c>LoadImage</c> takes them).</summary>
+    /// <summary>The effect's video memory: its texture page at (832, 0), 64 halfwords by 256 lines, and its colour rows
+    /// at (0, 488 + k) (as <c>LoadImage</c> takes them).</summary>
     public IEnumerable<(int X, int Y, int Width, int Height, byte[] Pixels)> Uploads()
     {
         yield return (TexturePageX, TexturePageY, 64, 256, Texture);
-        var colours = new byte[Palettes.Length * 2];
-        Buffer.BlockCopy(Palettes, 0, colours, 0, colours.Length);
-        yield return (0, PaletteLine, 256, Palettes.Length / 256, colours);
+        // Row k of the colour tables, when section 28 + k is longer than 16 bytes (0x800B80A0).
+        for (int k = 0; k < 2 && 256 * (k + 1) <= Palettes.Length; k++)
+        {
+            if (SectionOf(_data, 28 + k).Size <= 16) continue;
+            var row = new byte[512];
+            Buffer.BlockCopy(Palettes, 512 * k, row, 0, 512);
+            yield return (0, PaletteLine + k, 256, 1, row);
+        }
     }
 
     /// <summary>Section <paramref name="section"/>'s bytes.</summary>

@@ -61,8 +61,9 @@ public sealed class BattleArchive
     /// LZSS 4-bit page of 256 by 256 (parts 23/24, 26/27, 28/29, 30/31; part 25 a page without its own line). Part 27 is
     /// the head-up page Lock On's drawer (group 23, 0x801CB3F0 and 0x801CB798) cuts its letters and frame from: letters
     /// A–P, Q–Z, '-' and '!' and the digits at v 32 in 6 by 8 cells, small digits 4 by 5 at v 8, the frame pieces at
-    /// v 0–24; the drawer takes its colours from line 485 (0x800DBAC0 with y 0x1E5), taken to be part 26's (inferred
-    /// from the pairing; the upload itself was not traced).
+    /// v 0–24; the drawer takes its colours from line 485 (0x800DBAC0 with y 0x1E5). The battle loads them (0x800AEB90,
+    /// for k = 0, 1, 2): section 26 + 2k to colour line 485 + k (256 by 1) and section 27 + 2k to the page at x 640 +
+    /// 64k, y 0; section 23 goes to line 490 and sections 24 and 25 to the pages at x 896 and 960 (0x800AE884).
     /// </summary>
     public (byte[] Pixels, ushort[] Colours) HeadUpPage()
     {

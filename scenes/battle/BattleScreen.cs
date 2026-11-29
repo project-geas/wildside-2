@@ -358,7 +358,7 @@ public partial class BattleScreen : Control
             // Olivier's 5800 (group 58, BATLOVR record 113): the bite again, with its own sprite.
             case 5800: Bite(actor, t); Effects.Bite(_content.EffectData(58), PointOf(t, 1)); break;
             case 3400:
-                LightAbout(actor, 32, 12, turning: false);
+                LightAbout(actor, partC: false);
                 break;
             case 5500:
                 // Group 55 (BATLOVR record 110; past 0x88C its code is group 54's): 0x801CB2B8 waits 40 frames, then
@@ -370,7 +370,7 @@ public partial class BattleScreen : Control
                 var unit = _units[t].Unit;
                 int scale = unit.Scale == 0 ? 4096 : unit.Scale;
                 Effects.Glimmer(_content.EffectData(52), ((int)_at[t].X, 0, (int)_at[t].Z), unit.Radius * scale / 4096, unit.Height * scale / 4096);
-                LightAbout(actor, 48, 29, turning: true);
+                LightAbout(actor, partC: true);
                 break;
             }
             case 11400: Hurt(t); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
@@ -408,7 +408,8 @@ public partial class BattleScreen : Control
                     _shots.Steer((eye.X, eye.Y, eye.Z), (focus.X, focus.Y, focus.Z), 100, 100);
                     _shots.Snap();
                 }
-                Effects.LockOn(() => _shots.Eye, _content.Battle.HeadUpPage(), effect % 100);
+                // The user's targets (0x800B0F38 / 0x800B0F1C): here the one the event names, so a lock ends the search.
+                Effects.LockOn(() => _shots.Eye, _content.Battle.HeadUpPage(), effect % 100, () => _shots.Arrived, () => PlaySound(0x080075), () => _key);
                 break;
             }
             case 800:
@@ -497,7 +498,7 @@ public partial class BattleScreen : Control
                 // shooter's comes from its act motion, 0x800B12D4, taken as 28 too) and sets up its first camera; the
                 // shot (0x801CBD88) waits for that key.
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
-                if (MotionView && a >= 0) ShotCamera(a, t);
+                int record = MotionView && a >= 0 ? ShotCamera(a, t) : -1;
                 Effects.Over(ShotKey + 1, f =>
                 {
                     if (f != ShotKey) return;
@@ -505,7 +506,7 @@ public partial class BattleScreen : Control
                     PlaySound(0x080072);
                     Hurt(t);
                     Effects.Shot(_content.EffectData(1), PointOf(t, 1));
-                    if (MotionView) { _cameraEpoch++; _shots.Fire(() => Subject(actor), () => [Subject(target)], _cameraRandom); }
+                    if (record == 4 && a >= 0) FireCamera(a, t);
                 });
                 break;
             }
@@ -534,7 +535,8 @@ public partial class BattleScreen : Control
         int yaw = _facing[i];
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
         var p = PointOf(i, 6);
-        return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party);
+        int screenX = _camera.Project(x * 256, 0, z * 256) is { } at ? (int)at.X : 0;
+        return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party, screenX);
     }
 
     /// <summary>Draws for what is only shown or heard (an effect's sound or camera): the game's own generator stays with
@@ -1045,7 +1047,7 @@ public partial class BattleScreen : Control
     /// <summary>The stage and every standing unit at the current key (a fallen enemy is no longer drawn).</summary>
     /// <summary>Units Freeze holds in ice, and the texture window it draws them with: the target's +0xEC..+0xF4 words
     /// 0x7A000808, 0x002D0847 and 0x4708 (0x801CB950: colour table 0x7A00, page 0x2D, corners (8, 8), (0x47, 8), (8, 0x47);
-    /// the fourth corner, (0x47, 0x47), inferred).</summary>
+    /// every unit primitive is a triangle (kinds 0–3), so these three corners cover them all).</summary>
     private readonly HashSet<int> _frozen = new();
     private const ushort FrozenClut = 0x7A00, FrozenPage = 0x2D;
     private static readonly (byte, byte)[] FrozenWindow = [(8, 8), (0x47, 8), (8, 0x47), (0x47, 0x47)];
@@ -1054,28 +1056,40 @@ public partial class BattleScreen : Control
     private BattleLighting? _light;
 
     /// <summary>
-    /// Light 1 about the effect's user (Daphne's 3400: group 34, 0x801CBA48 then 0x801CB898 for 32 frames; 5200's part
-    /// C: 0x801CCBC0 then 0x801CCA8C for 48): each frame light 1's direction is the user's place moved by its radius + 200
-    /// against the sine and cosine of an angle (0x8009CE20: x − sin × r, its height, z − cos × r), the angle its facing
-    /// (5200's turning 0x100 a frame from it); its colour eases to (0, 0, 0x4000) over 8 frames (0x8009CCEC) and back to
-    /// black over 8 from frame <paramref name="until"/>. The point is taken as the direction as it is (its length
-    /// saturates the light; 3400's centre and radius are inferred from 5200's, which its program shares).
+    /// Light 1 for an effect (read as the user's allowed last resort). Daphne's 3400 (group 34, 0x801CBA48 then 0x801CB898
+    /// for 32 frames): on its first frame light 1's direction is set from its object's place (+0x68..+0x70, cleared by
+    /// the allocator's 0x8009E528) less the sine and cosine of an angle times +0x5C, which the overlay never writes and
+    /// a pool slot keeps zero from boot: (0, 0, 0); and its colour eases to (0, 0, 0x4000) over 8 frames; from frame 12
+    /// on, every frame starts an 8-frame ease to black again. 5200's part C (0x801CCBC0 then 0x801CCA8C for 48 frames):
+    /// its object holds the user's place (the model's +0x44..+0x4C), its radius + 200 (+0x5C) and its facing (+0x62,
+    /// 0x100 more each frame); on its first frame (count 1) light 1's direction is that place less sin and cos of the
+    /// angle times the reach, at the place's height, and its colour eases to blue over 8 frames; from frame 29 on, every
+    /// frame starts the ease to black. The direction is the point as it is (0x8009CE20 stores the vector unscaled).
     /// </summary>
-    private void LightAbout(Combatant user, int frames, int until, bool turning)
+    private void LightAbout(Combatant user, bool partC)
     {
         int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, user.Body ?? user));
         if (a < 0 || _light == null) return;
         var unit = _units[a].Unit;
         int scale = unit.Scale == 0 ? 4096 : unit.Scale, reach = unit.Radius * scale / 4096 + 200, angle = _facing[a];
+        int frames = partC ? 48 : 32, back = partC ? 29 : 12;
         Effects.Over(frames, f =>
         {
-            if (f == 0) _light.Ease(1, 8, 0, 0, 0x4000);
-            if (f == until) _light.Ease(1, 8, 0, 0, 0);
-            if (turning) angle += 0x100;
-            double r = (turning ? angle : _facing[a]) * Math.Tau / 4096;
-            var p = PointOf(a, 0);
-            _light.Direct(1, _at[a].X - Math.Sin(r) * reach, p.Y, _at[a].Z - Math.Cos(r) * reach);
-            if (f == frames - 1) _light.Direct(1, 0, 0, 0);
+            if (!partC)
+            {
+                if (f == 0) { _light.Direct(1, 0, 0, 0); _light.Ease(1, 8, 0, 0, 0x4000); }
+                else if (f >= back) _light.Ease(1, 8, 0, 0, 0);
+                return;
+            }
+            angle += 0x100;
+            int count = f + 1;
+            if (count == 1)
+            {
+                double r = angle * Math.Tau / 4096;
+                _light.Direct(1, _at[a].X - Math.Sin(r) * reach, 0, _at[a].Z - Math.Cos(r) * reach);
+                _light.Ease(1, 8, 0, 0, 0x4000);
+            }
+            else if (count >= back) _light.Ease(1, 8, 0, 0, 0);
         });
     }
 
@@ -1253,7 +1267,7 @@ void fragment() {
     /// out, at half its height, looking at its middle. Record 5: routine 3 beside the shooter looking at the target, at
     /// angle 0x182, 250 out, motion 0; the shot's wait turns its angle by −8 a frame (0x801CBDD0).
     /// </summary>
-    private void ShotCamera(int a, int t)
+    private int ShotCamera(int a, int t)
     {
         int epoch = ++_cameraEpoch;
         var unit = _units[a].Unit;
@@ -1264,15 +1278,38 @@ void fragment() {
             double r = (_facingGoal[a] + angles[_presentation.Next() % 10]) * Math.Tau / 4096;
             var (x, z) = (_at[a].X, _at[a].Z);
             _shots.Steer((x + Math.Sin(r) * (radius + 0x80), -height / 2.0, z + Math.Cos(r) * (radius + 0x80)), (x, -height / 2.0, z), 15, 30);
-            return;
+            return 4;
         }
         int angle = 0x182;
-        Effects.Over(ShotKey, _ =>
+        // The wait and the fire's frames (0x801CBDD0, 0x801CBBB4) both turn record 5's angle by −8 a frame, until a later
+        // camera takes over.
+        Effects.Over(600, _ =>
         {
             if (epoch != _cameraEpoch || a >= _units.Count || t >= _units.Count) return;
             _shots.Beside(() => Subject(_units[a].Fighter), PointOf(t, 6), angle, 250, 0);
             angle -= 8;
         });
+        return 5;
+    }
+
+    /// <summary>
+    /// The ARM's fire (group 1, 0x801CBE5C): record 4 is put, eye and focus at once, behind the target along the
+    /// shooter's facing goal (+0x36), the target's radius + 256 out and 50 above the floor, looking at the target at its
+    /// point 1's height. The fire's per-frame routine (0x801CBB6C) moves record 5's eye about the target (±0x30 a frame,
+    /// 5 farther), but the battle's frame runs the camera step (0x800C5650) after the effects (0x8009BE74, 0x8009BE94),
+    /// so record 5's routine 3 sets its eye again: only when record 4 is the one in use (the first camera's draw) does the
+    /// view change, to that fixed place.
+    /// </summary>
+    private void FireCamera(int a, int t)
+    {
+        ++_cameraEpoch;
+        var unit = _units[t].Unit;
+        int scale = unit.Scale == 0 ? 4096 : unit.Scale, reach = unit.Radius * scale / 4096 + 0x100;
+        double r = _facingGoal[a] * Math.Tau / 4096;
+        var point = PointOf(t, 1);
+        var (x, z) = (_at[t].X, _at[t].Z);
+        _shots.Steer((x + (int)(Math.Sin(r) * 4096) * reach / 4096, -50, z + (int)(Math.Cos(r) * 4096) * reach / 4096), (x, point.Y, z), 100, 100);
+        _shots.Snap();
     }
 
     private void FreezeCamera(int t)
