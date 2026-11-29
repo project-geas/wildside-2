@@ -70,6 +70,10 @@ public partial class BattleEffects : Node2D
     /// <summary>Effect 0's (0x800C9344, 0x800C942C, 0x800C9234).</summary>
     public static readonly HitStyle Strike = new(3, 32, 32, 2, 80, 64, 4);
 
+    /// <summary>11400 (group 114, BATLOVR record 169: 0x801CB070, 0x801CB180/0x801CB134, 0x801CB268/0x801CB21C): effect
+    /// 0's hit with sixteen-segment rings, the target shaken by 12 (not built).</summary>
+    public static readonly HitStyle Blow = new(3, 32, 16, 2, 80, 64, 4);
+
     /// <summary>Barghest's 3300 (group 33, BATLOVR record 88: 0x801CB2DC/0x801CB348, 0x801CB3F0/0x801CB458, 0x801CB500/0x801CB59C).</summary>
     public static readonly HitStyle Maul = new(6, 64, 100, 4, 160, 128, 8);
 
@@ -191,6 +195,31 @@ public partial class BattleEffects : Node2D
         public (int X, int Y, int Z) From, To;
         public int Width, Clut, Age, Life;
         public override bool Step() => ++Age < Life;
+    }
+
+    /// <summary>A jagged arc between two points, its six inner nodes thrown out afresh each frame (see <see cref="Lightning"/>).</summary>
+    private sealed class Arc : Task
+    {
+        public Func<((int X, int Y, int Z) From, (int X, int Y, int Z) To)?> Ends = null!;
+        public int Jitter;
+        public override bool Step() => Ends() != null;
+    }
+
+    /// <summary>Lock On's sight (see <see cref="LockOn"/>).</summary>
+    private sealed class Sight : Task
+    {
+        public int Age, Frames;
+        public override bool Step() => ++Age < Frames;
+    }
+
+    /// <summary>Vortex's funnel (see <see cref="Vortex"/>).</summary>
+    private sealed class Funnel : Task
+    {
+        public BattleEffectData Data = null!;
+        public (double X, double Z) At;
+        public int Grow, Age;
+        public Func<Funnel, bool> Steps = _ => true;
+        public override bool Step() => Steps(this);
     }
 
     /// <summary>Starts something over several frames: <see cref="Each"/> runs once a frame while <see cref="Frames"/> last.</summary>
@@ -747,6 +776,224 @@ public partial class BattleEffects : Node2D
         }
     }
 
+    /// <summary>
+    /// Blue Book's 5100 (group 51, BATLOVR record 106, 0x801CC3FC at the act's key, then 0x801CBF50 each frame): lightning.
+    /// For 8 frames sparks gather at the user's point 6 (0x801CB0D0: two sprites a frame within 80; set 1, sequence 0, played
+    /// once) under two arcs; then a bolt runs to the target's point 1 (0x801CB184) and for 32 frames the sparks and arcs
+    /// play there; then a last bolt, and a burst at the target as group 35's (sixteen frames of puffs, 0x801CBE08). The
+    /// arcs are drawn by 0x801CB76C (widths 10 and 5): here as two jagged camera-facing strips of the same widths, their
+    /// nodes thrown up to 100 aside, inferred from the drawer's arguments.
+    /// </summary>
+    public void Lightning(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to)
+    {
+        var spark = data.Sequence(1, 0);
+        var puffs = new[] { data.Sequence(1, 0), data.Sequence(1, 1) };
+        int clock = 0;
+        void Sparks((int X, int Y, int Z) at)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                var o = RandomOffset(80, 99);
+                _tasks.Add(new Sprite { Point = () => at, Data = data, Frames = spark, Left = spark.Count > 0 ? spark[0].Duration : 1, Once = true, At = (at.X + o.X, at.Y + o.Y, at.Z + o.Z) });
+            }
+        }
+        ((int, int, int), (int, int, int))? Bolt() => clock switch
+        {
+            < 8 => (from, from),
+            < 9 => (from, to),
+            < 41 => (to, to),
+            < 42 => (to, from),
+            _ => null,
+        };
+        foreach (int width in new[] { 10, 5 }) _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Jitter = width * 10 });
+        _tasks.Add(new Spawner
+        {
+            Point = () => to, Frames = 58,
+            Each = () =>
+            {
+                if (clock < 8) Sparks(from);
+                else if (clock >= 9 && clock < 41) Sparks(to);
+                else if (clock >= 42)
+                {
+                    var o = RandomOffset(80, 50);
+                    var frames = puffs[_random.Next() % 2];
+                    _tasks.Add(new Sprite { Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true, At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random.Next() & 0xFFF) });
+                }
+                clock++;
+            },
+        });
+    }
+
+    private void DrawArc(Arc arc)
+    {
+        if (arc.Ends() is not { } ends) return;
+        var (a, b) = ends;
+        int Px(double v) => (int)(v * 256);
+        var points = new List<Vector2>();
+        for (int i = 0; i <= 7; i++)
+        {
+            double f = i / 7.0;
+            int j = i == 0 || i == 7 ? 0 : arc.Jitter;
+            int Throw() => j > 0 ? _random.Next() % (2 * j + 1) - j : 0;
+            double x = a.X + (b.X - a.X) * f + Throw(), y = a.Y + (b.Y - a.Y) * f + Throw() / 2, z = a.Z + (b.Z - a.Z) * f + Throw();
+            if (_project(Px(x), Px(y), Px(z)) is { } p) points.Add(p);
+        }
+        if (points.Count < 2) return;
+        float width = arc.Jitter / 10f * _scale(Px(b.X), Px(b.Y), Px(b.Z)) / 2;
+        var colour = new Color(0.5f, 0.6f, 1f);
+        for (int i = 0; i + 1 < points.Count; i++)
+        {
+            var along = points[i + 1] - points[i];
+            if (along.LengthSquared() < 0.01f) continue;
+            var across = new Vector2(-along.Y, along.X).Normalized() * width;
+            DrawPolygon([points[i] - across, points[i] + across, points[i + 1] + across, points[i + 1] - across], [colour, colour, colour, colour]);
+        }
+    }
+
+    /// <summary>
+    /// Vortex (effect 500, group 5, BATLOVR record 60, 0x801CBF10 at the cast's key, then 0x801CB220 each frame for 32
+    /// frames): a funnel (0x801CB5D0) that moves from target to target, ten frames each; every target turns 0x180 a frame
+    /// (its +0x3E) and is shaken every sixth frame (not built); now and then a flat ring at the funnel's foot (one frame in
+    /// eight: the 0x800C6154 drawer, 10 segments, radius 50 growing 10) and every other frame a scrap (sprite set 1,
+    /// sequence 0) set off within 64 of the foot and up to 200 high, rising (acceleration −8), at a scale of ½ to 1½, for
+    /// 255 frames by the overlay's count (here faded out over 32; inferred).
+    /// The funnel is a 16 by 16 grid of shaded textured quads of the effect's page (palette 0, u 224–247, v 0–103) turned
+    /// 192 a frame, growing over its first 8 frames and darkening as the effect ages; its radius and height per level
+    /// here (16 + 12 a level, up to 400 high) are inferred from the drawer's shape, not traced to their last constant.
+    /// </summary>
+    public void Vortex(BattleEffectData data, IReadOnlyList<(int X, int Z)> places, Action<int> turnTarget)
+    {
+        if (places.Count == 0) return;
+        var scrap = data.Sequence(1, 0);
+        int clock = 0;
+        _tasks.Add(new Funnel
+        {
+            Point = () => (places[0].X, 0, places[0].Z), Data = data, At = places[0],
+            Steps = f =>
+            {
+                int k = Math.Min(clock / 10, places.Count - 1), n = Math.Min(k + 1, places.Count - 1);
+                double u = (clock % 10) / 10.0;
+                f.At = (places[k].X + (places[n].X - places[k].X) * u, places[k].Z + (places[n].Z - places[k].Z) * u);
+                f.Grow = Math.Min(8, f.Grow + 1);
+                f.Age = clock * 8;
+                for (int i = 0; i < places.Count; i++) turnTarget(i);
+                var foot = ((int)f.At.X, 0, (int)f.At.Z);
+                if ((_random.Next() & 7) == 0)
+                    _tasks.Add(new Disc
+                    {
+                        Point = () => foot, Segments = 10, Radius = 50, Grow = 10, FadeStep = 16, Bands = [127 / 255f, 175 / 255f, 1f],
+                        Colours = [Byte(0, 0, 0), Byte(127, 127, 0), Byte(0, 0, 255)], Turn = Basis.Identity,
+                    });
+                if ((_random.Next() & 1) == 0)
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => foot, Data = data, Frames = scrap, Left = scrap.Count > 0 ? scrap[0].Duration : 1,
+                        At = (f.At.X + _random.Next() % 128 - 64, -(_random.Next() % 200), f.At.Z + _random.Next() % 128 - 64),
+                        Acceleration = (0, -8, 0), Scale = 0x800 + (_random.Next() & 0xFFF), ColourStep = -4,
+                    });
+                return ++clock < 32;
+            },
+        });
+    }
+
+    /// <summary>
+    /// Freeze (effect 800, group 8, BATLOVR record 63, 0x801CBF7C at the cast's key; per target 0x801CB950 for 64
+    /// frames): in about one frame in three, two frost sprites (set 1, sequence 0) on opposite sides of the target, on
+    /// the floor at a radius of 32 + twice the frames left, rising (acceleration −8). Then the target is drawn in the
+    /// effect's ice texture for 15 frames (its +0xA7 = 3 with a fixed texture window; here a pale blue tint through
+    /// <paramref name="freeze"/>), and breaks: a shake (not built) and the shards of 0x801CB6B0, which fly out and fade
+    /// by 12 a frame. The shards' number and speeds are inferred.
+    /// </summary>
+    public void Freeze(BattleEffectData data, (int X, int Y, int Z) at, Action<bool> freeze)
+    {
+        var frost = data.Sequence(1, 0);
+        int left = 64, held = 15;
+        _tasks.Add(new Spawner
+        {
+            Point = () => at, Frames = 64 + 15 + 1,
+            Each = () =>
+            {
+                if (left > 0)
+                {
+                    if (_random.Next() % 3 == 0)
+                    {
+                        double a = (_random.Next() & 0xFFF) * Math.Tau / 4096;
+                        int r = 32 + 2 * left;
+                        foreach (int side in new[] { 1, -1 })
+                            _tasks.Add(new Sprite
+                            {
+                                Point = () => at, Data = data, Frames = frost, Left = frost.Count > 0 ? frost[0].Duration : 1,
+                                At = (at.X + side * Math.Sin(a) * r, 0, at.Z + side * Math.Cos(a) * r), Acceleration = (0, -8, 0), ColourStep = -4,
+                            });
+                    }
+                    if (--left == 0) freeze(true);
+                }
+                else if (held > 0 && --held == 0)
+                {
+                    freeze(false);
+                    for (int i = 0; i < 12; i++)
+                    {
+                        var o = RandomOffset(48, 0);
+                        _tasks.Add(new Sprite
+                        {
+                            Point = () => at, Data = data, Frames = frost, Left = frost.Count > 0 ? frost[0].Duration : 1,
+                            At = (at.X, at.Y, at.Z), Velocity = (o.X * 8, -Math.Abs(o.Y) * 8 - 64, o.Z * 8), Acceleration = (0, 12, 0),
+                            Colour = 0x80, ColourStep = -12 * 0x80 / 0xFF, Floor = true,
+                        });
+                    }
+                }
+            },
+        });
+    }
+
+    /// <summary>
+    /// Lock On (effect 2302, group 23, BATLOVR record 78, 0x801CC3BC at the act's key, then 0x801CC1BC): a sight on the
+    /// target, drawn over the screen by 0x801CB798 for the effect's run (16 frames after the act's signal, 0x801CB660),
+    /// its count +0x5C running from −6 to 6 as it closes in. The drawer's frame lines and its read-out in the system font
+    /// (0x801CB3F0) are not built: here four corner brackets closing on the target over those 12 frames and held, in a
+    /// colour taken from the drawer's constants (0x55, 0xEB, 0xA2; which channel each is, inferred).
+    /// </summary>
+    public void LockOn(Func<(int X, int Y, int Z)> target, int frames = 40) => _tasks.Add(new Sight { Point = target, Frames = frames });
+
+    private void DrawSight(Sight sight)
+    {
+        var at = sight.Point();
+        if (_project(at.X * 256, at.Y * 256, at.Z * 256) is not { } centre) return;
+        float closing = Math.Min(sight.Age, 12) / 12f;
+        float half = 64 - 40 * closing, arm = 12;
+        var colour = new Color(0x55 / 255f, 0xEB / 255f, 0xA2 / 255f, 0.4f + 0.6f * closing);
+        foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+        {
+            var corner = centre + new Vector2(sx * half, sy * half);
+            DrawLine(corner, corner - new Vector2(sx * arm, 0), colour, 2);
+            DrawLine(corner, corner - new Vector2(0, sy * arm), colour, 2);
+        }
+        if (sight.Age >= 12) { DrawLine(centre - new Vector2(6, 0), centre + new Vector2(6, 0), colour, 1); DrawLine(centre - new Vector2(0, 6), centre + new Vector2(0, 6), colour, 1); }
+    }
+
+    private void DrawFunnel(Funnel funnel)
+    {
+        const int N = 15;
+        var texture = PageOf(funnel.Data, 0x7A00);
+        double turn = funnel.Age / 8 * 192 * Math.Tau / 4096;
+        float shade = Math.Max(0, 256 - funnel.Age) / 256f;
+        var colour = new Color(shade, shade, shade);
+        Vector2? At(int level, int segment)
+        {
+            double r = (16 + 12 * level) * funnel.Grow / 8.0, a = turn + segment * Math.Tau / N, h = 400.0 * level / N * funnel.Grow / 8;
+            double wobble = Math.Sin(funnel.Age * 32 * Math.Tau / 4096 + level) * level;
+            int x = (int)((funnel.At.X + Math.Sin(a) * r + wobble) * 256), y = (int)(-h * 256), z = (int)((funnel.At.Z + Math.Cos(a) * r) * 256);
+            return _project(x, y, z);
+        }
+        for (int level = 0; level < N; level++)
+            for (int segment = 0; segment < N; segment++)
+            {
+                if (At(level, segment) is not { } p0 || At(level, segment + 1) is not { } p1 || At(level + 1, segment + 1) is not { } p2 || At(level + 1, segment) is not { } p3) continue;
+                float v0 = 103f * level / N / 256, v1 = 103f * (level + 1) / N / 256;
+                DrawPolygon([p0, p1, p2, p3], [colour, colour, colour, colour], [new(224 / 256f, v0), new(247 / 256f, v0), new(247 / 256f, v1), new(224 / 256f, v1)], texture);
+            }
+    }
+
     private void DrawRibbon(Ribbon ribbon)
     {
         int Px(double v) => (int)(v * 256);
@@ -802,6 +1049,9 @@ public partial class BattleEffects : Node2D
             if (task is Disc disc) { DrawDisc(disc); continue; }
             if (task is Whirlwind whirl) { DrawWhirl(whirl); continue; }
             if (task is Ribbon ribbon) { DrawRibbon(ribbon); continue; }
+            if (task is Arc arc) { DrawArc(arc); continue; }
+            if (task is Funnel funnel) { DrawFunnel(funnel); continue; }
+            if (task is Sight sight) { DrawSight(sight); continue; }
             if (task is Spawner or Fireball or Model) continue;
             var (x, y, z) = task.Point();
             if (_project(x << 8, y << 8, z << 8) is not { } centre) continue;

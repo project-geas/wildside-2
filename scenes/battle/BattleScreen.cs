@@ -344,6 +344,7 @@ public partial class BattleScreen : Control
             case 3800: Effects.Bite(_content.EffectData(38), PointOf(t, 1)); break;
             // Olivier's 5800 (group 58, BATLOVR record 113): the bite again, with its own sprite.
             case 5800: Effects.Bite(_content.EffectData(58), PointOf(t, 1)); break;
+            case 11400: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
             case 3700 or 5900: Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Claw); break;
             case 4000:
             {
@@ -364,6 +365,36 @@ public partial class BattleScreen : Control
                     var six = PointOf(a, 6);
                     Effects.Charge(_content.EffectData(28), ((int)_at[a].X, 0, (int)_at[a].Z), user.Radius * scale / 4096, user.Height * scale / 4096 / 2, six, PointOf(t, 1), six.Y);
                 }
+                break;
+            }
+            case 2302:
+            {
+                // The camera task (0x801CB358 through 0x800C59BC, routine 4): the eye at the user's point 6, looking at
+                // the target's point 1.
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a >= 0 && MotionView)
+                {
+                    var (eye, focus) = (PointOf(a, 6), PointOf(t, 1));
+                    _shots.Head((eye.X, eye.Y, eye.Z), (focus.X, focus.Y, focus.Z), 100, 100);
+                    _shots.Snap();
+                }
+                Effects.LockOn(() => PointOf(t, 1));
+                break;
+            }
+            case 800:
+                Effects.Freeze(_content.EffectData(8), PointOf(t, 1) with { Y = 0 }, frozen => { if (frozen) _frozen.Add(t); else _frozen.Remove(t); });
+                break;
+            case 500:
+            {
+                // Every target of the spell (the one this event names; the overlay lists up to 64) turns 0x180 a frame.
+                var places = new List<(int X, int Z)> { ((int)_at[t].X, (int)_at[t].Z) };
+                Effects.Vortex(_content.EffectData(5), places, _ => { if (t < _facingGoal.Count) _facingGoal[t] = (_facingGoal[t] - 0x180) & 0xFFF; });
+                break;
+            }
+            case 5100:
+            {
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a >= 0) Effects.Lightning(_content.EffectData(51), PointOf(a, 6), PointOf(t, 1));
                 break;
             }
             case 3900: Effects.Bite(_content.EffectData(39), PointOf(t, 1), 2, 0x3D - 0x32); break;
@@ -931,6 +962,13 @@ public partial class BattleScreen : Control
     }
 
     /// <summary>The stage and every standing unit at the current key (a fallen enemy is no longer drawn).</summary>
+    /// <summary>Units Freeze holds in ice, and the texture window it draws them with: the target's +0xEC..+0xF4 words
+    /// 0x7A000808, 0x002D0847 and 0x4708 (0x801CB950: colour table 0x7A00, page 0x2D, corners (8, 8), (0x47, 8), (8, 0x47);
+    /// the fourth corner, (0x47, 0x47), inferred).</summary>
+    private readonly HashSet<int> _frozen = new();
+    private const ushort FrozenClut = 0x7A00, FrozenPage = 0x2D;
+    private static readonly (byte, byte)[] FrozenWindow = [(8, 8), (0x47, 8), (8, 0x47), (0x47, 0x47)];
+
     private void Pose()
     {
         var vertices = new List<RoomVertex>(_stage.Vertices);
@@ -949,7 +987,10 @@ public partial class BattleScreen : Control
                 _playing[i] = playing = playing with { Motion = _stance[i], Start = _key, Loops = -1, Part = MotionPart };
                 at = 0;
             }
+            int first = primitives.Count;
             playing.Motion.Pose(unit, (int)_at[i].X, 0, (int)_at[i].Z, _facing[i], vertices, primitives, BattleMotion.BattleScale, at);
+            if (_frozen.Contains(i))
+                for (int k = first; k < primitives.Count; k++) primitives[k] = primitives[k].Retextured(FrozenClut, FrozenPage, FrozenWindow);
         }
         Effects.AddModels(vertices, primitives, BattleMotion.BattleScale);
         _view.Redraw(vertices, primitives);
