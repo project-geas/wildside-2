@@ -229,6 +229,7 @@ public partial class BossContracts : Node
             int autoStyle = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--auto=", StringComparison.Ordinal)) is { } autoArg ? int.Parse(autoArg["--auto=".Length..]) : 0;
             bool autoSet = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
+            bool fightListChecked = false, fightListCaptured = false;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
             int[]? cameraSweep = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camera-sweep=", StringComparison.Ordinal)) is { } sw ? sw["--camera-sweep=".Length..].Split(':').Select(int.Parse).ToArray() : null;
@@ -273,6 +274,14 @@ public partial class BossContracts : Node
             long awaiting = -1, naming = -1;
             int battles = 0, slotsAtBattle = 0;
             var slots = new List<int> { start.Slot };
+            // The Fight command's list holds the executable's commands in its order; the bot puts the cursor on one of
+            // them by the distance the cursor has to travel along the list.
+            static void MoveTo(Wol.Games.Wild2.Scenes.Battle.BattleScreen shown, Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice choice)
+            {
+                var list = shown.FightCommands;
+                if (shown.FightCursor is not { } at || list.IndexOf(choice) < 0) return;
+                shown.Move(list.IndexOf(choice) - list.IndexOf(at));
+            }
             for (long i = 0; i < frameLimit; i++)
             {
                 if (scene.Battle is { } shown)
@@ -331,8 +340,39 @@ public partial class BossContracts : Node
                                 if (!on || !off) throw new InvalidOperationException("the Auto command does not turn Auto Battle on and off");
                             }
                         }
+                        // --capture: the Fight command's list as it opens.
+                        if (capture != null && !fightListCaptured && shown.FightCursor != null)
+                        {
+                            fightListCaptured = true;
+                            for (int settle = 0; settle < 6; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            var picture = shown.GetViewport().GetTexture().GetImage();
+                            if (shown.GetViewport().UseHdr2D)
+                            {
+                                picture.Convert(Image.Format.Rgbaf);
+                                for (int y = 0; y < picture.GetHeight(); y++)
+                                    for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+                            }
+                            picture.Convert(Image.Format.Rgba8);
+                            System.IO.Directory.CreateDirectory(capture);
+                            string file = System.IO.Path.Combine(capture, "battle_fight_list.png");
+                            picture.SavePng(file);
+                            GD.Print($"BOSS_CAPTURE: {file}");
+                        }
                         if (shown.AwaitingCommand)
                         {
+                            // The Fight command's list: the executable's commands in its order (the plain names at
+                            // 0x8001E2D5 on) and the help line for the one under the cursor (the legends at 0x8001E1F4 on).
+                            if (!fightListChecked && shown.FightCursor != null)
+                            {
+                                fightListChecked = true;
+                                var list = shown.Overlay.ListLines;
+                                string[] names = list?.Select(line => line.Name).ToArray() ?? [];
+                                GD.Print($"BOSS_FIGHT_LIST: {string.Join(", ", names)}; help {string.Concat(shown.Overlay.HelpRuns?.Select(run => run.Text) ?? [])}");
+                                if (!names.SequenceEqual(new[] { "Attack", "Items", "Original Powers", "Custom Command", "Defend" }))
+                                    throw new InvalidOperationException($"the Fight list does not hold the executable's commands ({string.Join(", ", names)})");
+                                if (!string.Concat(shown.Overlay.HelpRuns?.Select(run => run.Text) ?? []).Contains("Attack with normal weapon"))
+                                    throw new InvalidOperationException("the help line does not name the command under the cursor");
+                            }
                             // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
                             // member's HP is under 40 %, otherwise attack the first enemy.
                             var member = shown.Commander;
@@ -351,7 +391,7 @@ public partial class BossContracts : Node
                             bool lockOn = armWanted != null && member?.Character == 1 && shown.State.CanForce(member, 0);
                             if (shown.ChoosingForce) { forces++; shown.Confirm(); }
                             else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack)
-                                shown._UnhandledInput(new InputEventAction { Action = "ps_up", Pressed = true });
+                                MoveTo(shown, Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Force);
                             else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Force) shown.Confirm();
                             else if (shown.ChoosingSpell && member?.Arms.Count > 0)
                             {
@@ -367,7 +407,7 @@ public partial class BossContracts : Node
                             }
                             else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && (wanted != null || armWanted != null)) shown.Move(2);
                             else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Powers && wanted == null && armWanted == null) shown.Move(-2);
-                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && low) { shown.Move(-1); heals++; }
+                            else if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack && low) { MoveTo(shown, Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Items); heals++; }
                             else { if (shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack) rounds++; shown.Confirm(); }
                         }
                         else if (shown.AwaitingResult) shown.Confirm();

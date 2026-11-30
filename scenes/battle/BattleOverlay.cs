@@ -9,16 +9,24 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 
 /// <summary>
 /// What the battle draws over its picture besides the command window, in the original screen's 320 by 240 layout: the
-/// top message window, the target window with the arrow over the chosen enemy, and the damage numbers.
+/// top message window, the target window with the arrow over the chosen enemy, the damage numbers, the command list
+/// and the help line.
 /// </summary>
 /// <remarks>
 /// <para><b>Measured on the footage</b> (longplay 535–558 s): the message window spans columns 8–311 and lines 13–42,
 /// one line of white text with yellow numbers; the target window spans columns 131–297 and names the enemy with its
 /// letter; a green arrow bobs over the target; a damage number is white outlined digits that bounce over the struck
 /// fighter and go after about a second.</para>
+/// <para><b>From the executable.</b> The battle's windows are laid out in a table of window groups in
+/// WILDARM2.EXE (0x8001174C on), which the main loop's screen setup (0x8007D7F8) turns into windows every frame
+/// (the maker 0x8007D83C); the battle's command screens have their own groups (0x80011A1C). The Fight command's
+/// group holds the command list's frame (132, 160, 166, 63) and the help line's strip (0, 136, 320, 24); the
+/// command window itself is the group's (0, 160, 320, 64). The footage puts the command window's marble at line 171,
+/// so the list and the strip are drawn here at that line.</para>
 /// <para>The spell window's gems and the cursor's row are drawn with plain shapes; their art is not decoded.</para>
 /// <para><b>Not established.</b> The target window's lines (here 140–166, above the command window), the arrow's and the
-/// numbers' exact art and motion: drawn here with the window font and plain shapes.</para>
+/// numbers' exact art and motion: drawn here with the window font and plain shapes. The command list's rows are 12
+/// lines apart, as the field menu's lists are; the executable draws its lists with its own code.</para>
 /// </remarks>
 public partial class BattleOverlay : Node2D
 {
@@ -26,6 +34,12 @@ public partial class BattleOverlay : Node2D
     /// <summary>The spell window over the command window's left part (footage, Lilka's prologue, longplay 4620 s: the
     /// spells one to a line, 12 lines apart from line 178, the cost right-aligned at column 150).</summary>
     public static readonly Rect2I SpellArea = new(0, 171, 154, 68);
+    /// <summary>The command list: the executable's frame for the Fight command's list (132, 160, 166, 63), drawn where
+    /// the footage puts the command window (line 171), over its right part.</summary>
+    public static readonly Rect2I CommandListArea = new(132, 171, 166, 63);
+    /// <summary>The help line's strip: the executable's (0, 136, 320, 24), above the command window.</summary>
+    public static readonly Rect2I HelpArea = new(0, 147, 320, 24);
+    public const int CommandListTop = 173, CommandListStep = 12, CommandListLeft = 140;
     public const int SpellLineTop = 177, SpellLineStep = 12, SpellCostRight = 148;
     public const double NumberSeconds = 1.0;
     private static readonly Color Yellow = new(248 / 255f, 186 / 255f, 0), ArrowGreen = new(114 / 255f, 209 / 255f, 119 / 255f),
@@ -66,6 +80,28 @@ public partial class BattleOverlay : Node2D
 
     /// <summary>Opens the target window on <paramref name="name"/> with the arrow at <paramref name="arrow"/>, or closes it.</summary>
     public void ShowTarget(string? name, Vector2? arrow) { _target = name; _arrow = arrow; QueueRedraw(); }
+
+    private IReadOnlyList<(string Name, string Help)>? _list;
+    private int _listCursor;
+    private IReadOnlyList<BattleTextRun>? _help;
+
+    /// <summary>Opens the command list on <paramref name="entries"/> (the name and the help line of each) with the cursor
+    /// on <paramref name="cursor"/>, or closes it.</summary>
+    public void ShowList(IReadOnlyList<(string Name, string Help)>? entries, int cursor = 0)
+    {
+        _list = entries; _listCursor = cursor;
+        QueueRedraw();
+    }
+
+    /// <summary>The command list's entries (null when it is closed) and the line under the cursor.</summary>
+    public IReadOnlyList<(string Name, string Help)>? ListLines => _list;
+    public int ListCursor => _listCursor;
+
+    /// <summary>Shows the help line (the executable's legend for the command under the cursor) or clears it.</summary>
+    public void ShowHelp(IReadOnlyList<BattleTextRun>? help) { _help = help; QueueRedraw(); }
+
+    /// <summary>The help line's runs (null when there is none).</summary>
+    public IReadOnlyList<BattleTextRun>? HelpRuns => _help;
 
     /// <summary>Starts a damage number of <paramref name="value"/> at <paramref name="at"/> (screen layout).</summary>
     public void AddNumber(int value, Vector2 at) { _numbers.Add((value, at, 0)); QueueRedraw(); }
@@ -113,6 +149,22 @@ public partial class BattleOverlay : Node2D
         {
             _art.DrawWindow(this, TargetArea);
             _art.Write(this, _target, TargetArea.Position.X + 12, TargetArea.Position.Y + 7, Colors.White);
+        }
+        if (_help is { Count: > 0 })
+        {
+            _art.DrawWindow(this, HelpArea);
+            int hx = HelpArea.Position.X + 8;
+            foreach (var run in _help) hx = _art.Write(this, run.Text, hx, HelpArea.Position.Y + 7, run.Colour == 1 ? Yellow : Colors.White);
+        }
+        if (_list is { } list)
+        {
+            _art.DrawWindow(this, CommandListArea);
+            for (int i = 0; i < list.Count; i++)
+            {
+                int y = CommandListTop + CommandListStep * i;
+                if (i == _listCursor) DrawRect(new Rect2(CommandListArea.Position.X + 6, y - 1, CommandListArea.Size.X - 12, CommandListStep), new Color(1, 1, 1, 0.26f));
+                _art.Write(this, list[i].Name, CommandListLeft, y, Colors.White);
+            }
         }
         if (_arrow is { } arrow)
         {
