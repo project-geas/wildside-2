@@ -21,7 +21,8 @@ volume. New Game asks its question, then plays the opening movie from disc 1 thr
 which reads the installed raw sectors directly (Start skips it), then CHARACTER SELECT: the cards of Ashley, Brad and
 Lilka on a turning ring over its background, all decoded from UTIL.OVR's picture pack (a palette and an LZSS 8-bit
 picture each). The chosen character's prologue start (event slot 70, 24 or 1, with its scenario words, read from
-WILDARM2.EXE) is the title sequence's result, and the field takes over with that slot. Load goes no further yet. The title, menu and
+WILDARM2.EXE) is the title sequence's result, and the field takes over with that slot. Load reads the card in slot 1, asks which of
+its saved games to load and goes on in the field with the saved game's slot and state. The title, menu and
 character select match retail footage.
 
 ## Build
