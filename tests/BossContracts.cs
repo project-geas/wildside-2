@@ -255,6 +255,9 @@ public partial class BossContracts : Node
             var chain = new Queue<Protagonist>((OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--chain=", StringComparison.Ordinal))?["--chain=".Length..]
                 .Split(',', StringSplitOptions.RemoveEmptyEntries) ?? []).Select(name => Enum.Parse<Protagonist>(name, ignoreCase: true)));
             bool chained = chain.Count > 0;
+            // The run begins in the first character's prologue, so that one's place in the chain is already done: the
+            // chain names the characters the prologues after it are played in.
+            if (chained && chain.Peek() == character) chain.Dequeue();
             Protagonist? chosenNext = null;
             long frameLimit = chained ? FrameLimit * 4 : FrameLimit;
             int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1;
