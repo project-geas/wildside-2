@@ -28,8 +28,21 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// (0x8009999C) takes the number from the field script interpreter (0x80031100, 0x80031388), keeps it when it is below
 /// twelve and calls the table at 0x80012238 (0x80099A18, 0x80099A2C, 0x80099AA0, 0x80099A48, 0x80099A64, 0x80099AA0,
 /// 0x80099AA0, 0x80099A84, 0x80099AA0, 0x80099AA8, 0x80099AA0, 0x80099AA0), each of which prepares the screen and then
-/// calls its handler, the function pointer in the screen's own record (the records at 0x80124350, eight bytes each, the
-/// handler at +4). The handler is a run-time pointer and the only module of the disc that refers to the records is
+/// calls its handler, the function pointer in the screen's own record (the records at 0x80124350, 0x30 bytes each, the
+/// handler at +4, the flags at +8, the screen's own number at +0x25 and the number of its windows at +0x27). The
+/// screens' windows lie in the executable's own table, the twelve lists at 0x80011B50 (a count and the windows as
+/// (x, y, width, height)): the first screen (0,4,320,24) (0,28,320,40) (0,68,320,148) (0,68,320,48) (75,134,170,52); the
+/// second (0,4,320,24) (0,28,160,164) (160,28,160,164) (0,28,180,44) (180,28,140,44) (0,72,320,120) (0,192,320,28)
+/// (0,150,52,42); the third (0,4,320,24) (0,28,320,166) (0,28,196,51) (196,28,124,51) (0,79,320,115) (0,194,320,28)
+/// (0,152,52,42); the fourth (0,4,320,24) (0,28,320,24) (0,52,144,68) (0,120,144,73) (144,52,176,117) (144,169,176,24)
+/// (144,52,176,141) (0,193,320,28) (0,151,56,42); the fifth (0,4,320,24) (0,28,156,24) (0,52,156,141) (156,28,164,47)
+/// (156,75,164,118) (0,193,320,28) (0,151,52,42) (0,119,156,24) (0,143,156,50); the sixth (0,4,320,24) (0,28,320,24)
+/// (0,52,192,164) (192,52,128,164) (180,180,108,36) (62,86,196,52); the seventh (0,4,320,24) (0,28,320,24) (0,52,192,164)
+/// (192,52,128,164) (180,180,108,36) (32,61,196,124) (32,185,196,24) (32,94,196,52) (32,146,196,24) (68,86,184,52); the
+/// eighth (0,4,320,24) (0,28,320,24) (0,52,320,104) (0,156,320,60) (74,80,172,63) (110,84,100,56); the ninth (0,4,320,24)
+/// (0,28,320,24) (0,52,142,167) (40,86,240,52); the tenth (105,32,110,160); the eleventh and the twelfth (0,4,320,24)
+/// (0,28,320,188). The executable's data is written little-endian (its code is big-endian), so the tables are read as
+/// they lie. The handler is a run-time pointer and the only module of the disc that refers to the records is
 /// SYS/UTIL.OVR (five times, twice passing their base to a routine of its own), so the screens' own code is there; what
 /// the twelve numbers stand for, and which of them a script opens, is in the disc's scripts and was not read.</para>
 /// </remarks>

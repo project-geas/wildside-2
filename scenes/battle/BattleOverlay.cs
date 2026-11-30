@@ -27,6 +27,11 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// <para><b>Not established.</b> The target window's lines (here 140–166, above the command window), the arrow's and the
 /// numbers' exact art and motion: drawn here with the window font and plain shapes. The command list's rows are 12
 /// lines apart, as the field menu's lists are; the executable draws its lists with its own code.</para>
+/// <para><b>The party status panel.</b> The executable's first battle record (the record at 0x80123B58, whose windows
+/// are the list at 0x8001177C) holds a panel on the right, (244, 4, 76, 170), a box under it (244, 174, 76, 23) and
+/// three boxes along the bottom of the screen, (0, 197, 98, 24), (98, 197, 111, 24) and (209, 197, 111, 24), with a
+/// fourth over the first two (0, 197, 209, 24). Which of them the battle draws is not established: the command window
+/// (<see cref="BattleWindow"/>) draws the member's name, HP and FP under the cross instead.</para>
 /// </remarks>
 public partial class BattleOverlay : Node2D
 {
