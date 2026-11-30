@@ -461,6 +461,31 @@ public sealed partial class FieldOverlay
     /// <summary>One axis of the touch test: the distance in whole map units below the box size less twelve.</summary>
     private static bool Slot3Inside(int leader, int at, byte box) => Math.Abs((leader >> 8) - (at >> 8)) - box + 12 < 0;
 
+    // ---- slot 3's task 4 (the picture's cover) -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 3's task 4 handler (0x80152520): an opaque rectangle over the whole field picture in the record's colour
+    /// (the low bytes of the record's halfwords at +0x04, +0x06 and +0x08), drawn as a monochrome quad (GP0 0x28) from
+    /// the picture's origin, 320 wide and 224 high. The task runs until it is stopped.
+    /// </summary>
+    /// <remarks>
+    /// <para>Established from the handler's code (the user's allowed last resort). The handler writes a 24-byte entry
+    /// into the field's primitive buffer (the field work's +0x6C) and advances that cursor by 24. The entry's first word
+    /// is 0x05000000 (the primitive's kind), its second the command word: 0x28 in the top byte and the record's colour
+    /// in the other three; its last four words are the rectangle's corners, the picture's origin, that origin plus 320
+    /// in x, that origin plus 224 in y, and both.</para>
+    /// <para>The origin is the field work's +0x68, a vertex whose halfwords +8 and +10 are the x and y of the picture's
+    /// corner: the picture is the 320 × 224 area the field is drawn in, and the repository's picture coordinates run
+    /// from its top left (the field scene places the picture eight lines down on the 240-line screen).</para>
+    /// </remarks>
+    [FieldTaskHandler("slot3.picture_cover", 0xb1d5f09366463021ul)]
+    internal bool Slot3CoverHandler(FieldWorld world, int record)
+    {
+        Draws.Add(new TaskPrimitive(TaskPrimitiveKind.Rectangle, 0, 0, 320, 224,
+            new ScreenColor((byte)RecordWords[record, 2], (byte)RecordWords[record, 3], (byte)RecordWords[record, 4]), null));
+        return true;
+    }
+
     // ---- slot 4's task 14 ----------------------------------------------------------------------------------------------
 
     /// <summary>Slot 4's block at 0x80159428 for task 14: the record index (+0), two words (+4, +8) and a halfword (+0x0C).</summary>

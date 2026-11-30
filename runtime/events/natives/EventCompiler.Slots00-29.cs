@@ -121,6 +121,16 @@ public sealed partial class EventCompiler
         actor.BoxOffsetX = 0; actor.BoxOffsetY = 0; actor.BoxOffsetZ = 0;
     });
 
+    /// <summary>
+    /// Slot 3's task toggle (0x801524B0; 2 sites, both (4, 0, 0, 0)): the record running that id is cleared; otherwise
+    /// the first free record takes the id and the three halfwords at +0x04, +0x06 and +0x08 (see
+    /// <see cref="FieldOverlay.ToggleSeeded"/>). The script toggles task 4, the picture's cover, around a screen fade:
+    /// slot 3 +0x07634 starts it and +0x07653 stops it again.
+    /// </summary>
+    [EventNative("slot3.task_toggle", 0x20ad8333a217bb4a)]
+    private void Slot3TaskToggle(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+        world.Overlay.ToggleSeeded(a[0], (short)a[1], (short)a[2], (short)a[3]));
+
     /// <summary>Slot 4's task 14 toggle (1 site, (14, 1, 60, 10)): see <see cref="FieldOverlay.ToggleSlot4Task"/>.</summary>
     [EventNative("slot4.task14_toggle", 0x0bc68a1986836a11)]
     private void Slot4Toggle(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.ToggleSlot4Task(a[0], a[1], a[2], a[3]));
