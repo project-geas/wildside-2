@@ -497,7 +497,7 @@ public partial class FieldMenu : Node2D
     }
 
     private void ListItems() =>
-        _carried = Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && !string.IsNullOrEmpty(_names[item])).ToList();
+        _carried = _world.CarriedItems().Where(item => !string.IsNullOrEmpty(_names[item])).ToList();
 
     private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
 
