@@ -25,7 +25,9 @@ namespace Wol.Games.Wild2.Battle;
 /// and, for Lilka, the item's own Mystic skill at record +0x1E instead, which no battle item has (−1). How Mystic then
 /// changes the item is not read: here the item reaches every member standing (inferred). The others (Combine, Access,
 /// ARM x 2, Extend, DualCast) are built as their own remarks say; Combine performs the worn Medium's technique
-/// (<see cref="Technique"/>); Access (Ashley's Knight Blazer) is not built.</para>
+/// (<see cref="Technique"/>). Access (Ashley's Knight Blazer) is not built: its action is the empty formula
+/// (<see cref="BattleState.EmptyFormula"/>), so it does nothing, and the screen its mode opens (mode 10, 0x80094F64,
+/// which sets the command's code 0x6A) is the menu module's, which is not built.</para>
 /// <para>What a force use costs is not established: the gate is read, but no routine found spends FP for it. Here it
 /// spends the 25 × (k + 1) FP the gate asks for (inferred).</para>
 /// </remarks>
@@ -115,7 +117,8 @@ public sealed partial class BattleState
 
     /// <summary>DualCast's combination (0x8009B038): two spells forming one of the pairs (in either order) make its spell
     /// when random % 100 + 1 is at most the combined action's +0x13 (100 for all eight) × the luck's percentage / 100;
-    /// otherwise null.</summary>
+    /// otherwise null. The pair of Heal and Hi-Heal makes the Critical Heal (0xC1, action 192), whose formula 54 gives
+    /// every member its missing HP back; the other seven pairs are the elemental ones, whose formula is 36.</summary>
     private BattleSpell? Combination(Combatant caster, BattleSpell first, BattleSpell second, Func<int> random)
     {
         for (int i = 0; i + 1 < _pairs.Length; i += 2)
@@ -123,8 +126,7 @@ public sealed partial class BattleState
             int a = BattleSpells.FirstSkill + first.Number, b = BattleSpells.FirstSkill + second.Number;
             if (!(_pairs[i] == a && _pairs[i + 1] == b || _pairs[i] == b && _pairs[i + 1] == a)) continue;
             int skill = FirstCombination + i / 2, action = _actions.SkillAction(skill);
-            // Critical Heal's formula 54 is not built: that pair is cast apart.
-            if (_actions[action].Formula is not (MagicDamageFormula or HealFormula)) return null;
+            if (_actions[action].Formula is not (MagicDamageFormula or HealFormula or MissingHpFormula)) return null;
             int luck = Math.Clamp(caster.Record.Stats[FieldCharacter.Luck].Current, 0, 4);
             int chance = _actions[action].StatusChance * _pairLuck[luck] / 100;
             if (random() % 100 + 1 > chance) return null;

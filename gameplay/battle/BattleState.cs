@@ -339,7 +339,20 @@ public sealed partial class BattleState
                     // DualCast: a matched pair may combine (0x8009B038); otherwise both are cast in turn.
                     if (command.Spell2 is { } second && Combination(fighter, spell, second, random) is { } combined)
                     {
-                        if (CanCast(fighter, combined)) Cast(fighter, combined, on, random, events);
+                        if (CanCast(fighter, combined))
+                        {
+                            // The Critical Heal's action reaches every member (its target class 4).
+                            if (_actions[combined.Action].TargetClass == 4)
+                            {
+                                bool paid = false;
+                                foreach (var member in _party.Where(member => member.Alive))
+                                {
+                                    Cast(fighter, combined, member, random, events, spread: paid);
+                                    paid = true;
+                                }
+                            }
+                            else Cast(fighter, combined, on, random, events);
+                        }
                     }
                     else
                     {
@@ -490,26 +503,36 @@ public sealed partial class BattleState
     /// × 10). The variance and then the target's elements (<see cref="BattleElements"/>) are applied as the value-applying
     /// routine does (0x800A9AE4); the FP a struck fighter gains is the attack's and the caster gains none (inferred).
     /// Footage (Lilka's prologue): Flame takes 18 HP from a Gohm, which halves fire; Heal restores 62 HP.
+    /// <para>Formula 54 (0x800A541C) is the target's missing HP, so Hi-Revive and bolt restore all of it, and formula
+    /// 66 (0x800A5D14) is empty, so the action it belongs to does nothing.</para>
     /// </summary>
     public void Cast(Combatant caster, BattleSpell spell, Combatant target, Func<int> random, List<BattleEvent> events, bool spread = false, int percent = 100)
     {
         // A spread spell (Extend) is paid once, for its first target.
         if (!spread) caster.Record.Fp -= SpellCost(caster, spell);
         var action = _actions[spell.Action];
-        int power = SkilledPower(action.Power * 10, caster, target, magic: true, damaging: action.Formula != HealFormula);
+        if (action.Formula == EmptyFormula)
+        {
+            // 0x800A5D14: the formula is empty, so the action leaves the target as it is.
+            Afflict(target, action, random, events);
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
+            return;
+        }
+        int power = SkilledPower(action.Power * 10, caster, target, magic: true, damaging: action.Formula is not (HealFormula or MissingHpFormula));
         var a = caster.Record; var t = target.Record;
         int sor = a.Stats[FieldCharacter.Sor].Current;
         int value = action.Formula switch
         {
             MagicDamageFormula => t.Stats[FieldCharacter.Mgr].Current - sor * power / 10,
             HealFormula => sor * power / 10,
+            MissingHpFormula => t.MaxHp - t.Hp,
             _ => throw new InvalidOperationException($"Spell {spell.Name} uses formula {action.Formula}, which is not built."),
         };
         value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
         value = target.Elements.Apply(value, action.Elements);
-        if (action.Formula == HealFormula)
+        if (action.Formula is HealFormula or MissingHpFormula)
         {
             int restored = Math.Clamp(value, 0, t.MaxHp - t.Hp);
             t.Hp += restored;
@@ -564,6 +587,10 @@ public sealed partial class BattleState
 
     /// <summary>The formulas the spells built here use: magic damage (Flame, Freeze) and healing (Heal).</summary>
     public const int MagicDamageFormula = 36, HealFormula = 39;
+    /// <summary>The formula that restores the target's missing HP (0x800A541C: the target's max HP less its HP, and
+    /// nothing else), which Hi-Revive, bolt and the Critical Heal combination use; and the empty one (0x800A5D14: it
+    /// returns at once), which does nothing at all, as Access's action does.</summary>
+    public const int MissingHpFormula = 54, EmptyFormula = 66;
 
     /// <summary>
     /// The FP a struck fighter gains (0x800AB534): damage × 40 / its max HP + 4, doubled while defending, in tenths;

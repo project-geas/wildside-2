@@ -487,6 +487,7 @@ public partial class BattleContracts : Node
         Expect(olivier.Name == "Olivier" && olivier.Elements == new BattleElements(0x20, 0, 0, 0x04) && gohmUnit.Elements == new BattleElements(0x04, 0, 0, 0x20)
             && new BattleElements(0x20, 0, 0, 0x04).Apply(-42, 0x04) == -126 && new BattleElements(0x04, 0, 0, 0x20).Apply(-35, 0x04) == -17,
             $"elements: Olivier is weak to fire (Flame 42 × 3 = the footage's 126) and the Gohm halves it ({olivier.Elements}, {gohmUnit.Elements})");
+        FormulaChecks(content);
     }
 
     internal static void DumpUnits(RetailContent content, string spec)
