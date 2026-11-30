@@ -709,8 +709,8 @@ public partial class BattleScreen : Control
         if (input is InputEventKey { Echo: true }) return;
         bool handled = true;
         if (_phase == Phase.Command && !FixedCommand && DirectionReleased(input)) Window.Selected = BattleWindow.FightIcon;
-        else if (_phase == Phase.Fight && input.IsActionPressed("ps_up")) { _fight = FightChoice.Force; ShowFight(); }
-        else if (_phase == Phase.Fight && input.IsActionPressed("ps_down") && _fight == FightChoice.Force) { _fight = FightChoice.Attack; ShowFight(); }
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_up")) Move(-1);
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_down")) Move(1);
         else if (_phase == Phase.Force && input.IsActionPressed("ps_up")) Move(-1);
         else if (_phase == Phase.Force && input.IsActionPressed("ps_down")) Move(1);
         else if (_phase == Phase.Command && input.IsActionPressed("ps_left")) Window.Selected = BattleWindow.AutoIcon;
@@ -739,7 +739,14 @@ public partial class BattleScreen : Control
         if (_phase == Phase.Defeated) { Continue?.Choose(step < 0 ? 0 : 1); return; }
         if (_phase == Phase.Command)
             Window.Selected = step > 0 ? BattleWindow.FleeIcon : BattleWindow.AutoIcon;
-        else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, HasPowers(_member!) ? 3 : 2); ShowFight(); }
+        else if (_phase == Phase.Fight)
+        {
+            // The Fight command's list: the executable's order (the names at 0x8001E2D5 on), the cursor moving along it.
+            var list = FightList();
+            int at = Math.Max(0, list.IndexOf(_fight));
+            _fight = list[(at + step + list.Count) % list.Count];
+            ShowFight();
+        }
         else if (_phase == Phase.Force) { _forceAt = (_forceAt + step + BattleState.ForceAbilities) % BattleState.ForceAbilities; ShowForce(); }
         else if (_phase == Phase.Spells) { int count = PowerCount(_member!); _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
         else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
@@ -928,7 +935,7 @@ public partial class BattleScreen : Control
             case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
             case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
-            case Phase.Fight: Overlay.ShowTarget(null, null); _force = -1; _phase = Phase.Command; break;
+            case Phase.Fight: Overlay.ShowTarget(null, null); Overlay.ShowList(null); Overlay.ShowHelp(null); _force = -1; _phase = Phase.Command; break;
         }
     }
 
@@ -936,6 +943,8 @@ public partial class BattleScreen : Control
     private void ShowForce()
     {
         Overlay.ShowTarget(null, null);
+        Overlay.ShowList(null);
+        Overlay.ShowHelp(null);
         var skills = State.ForceSkills(_member!.Character);
         Overlay.ShowSpells(Enumerable.Range(0, BattleState.ForceAbilities).Select(k => (skills[k] < 0 ? "" : _content.BattleActions.SkillName(skills[k]),
             BattleState.ForceCost(k), skills[k] >= 0 && State.CanForce(_member, k) && BattleState.ForceBuilt(skills[k]))).ToList(), _forceAt);
@@ -944,14 +953,53 @@ public partial class BattleScreen : Control
     private void ShowFight()
     {
         Overlay.ShowSpells(null);
-        uint line = _fight switch { FightChoice.Force => BattleText.CustomCommand, FightChoice.Items => BattleText.Items, FightChoice.Defend => BattleText.Defend, FightChoice.Powers => BattleText.OriginalPowers, _ => BattleText.Attack };
-        Overlay.ShowTarget(_text.Raw(line), null);
+        Overlay.ShowTarget(null, null);
+        var list = FightList();
+        int cursor = Math.Max(0, list.IndexOf(_fight));
+        Overlay.ShowList(list.Select(choice => (Name: _text.Raw(FightName(choice)), Help: _text.Raw(FightHelp(choice)))).ToList(), cursor);
+        Overlay.ShowHelp(_text.Format(FightHelp(_fight)));
     }
+
+    /// <summary>The commands the Fight list holds, in the executable's order (its command names at 0x8001E2D5 on): the
+    /// Fight command opens the executable's list window, which the command cross's table gives the frame (132, 160,
+    /// 166, 63). A member with no powers has no Original Powers.</summary>
+    public List<FightChoice> FightCommands => FightList();
+
+    private List<FightChoice> FightList()
+    {
+        var list = new List<FightChoice> { FightChoice.Attack, FightChoice.Items };
+        if (_member is { } member && HasPowers(member)) list.Add(FightChoice.Powers);
+        list.Add(FightChoice.Force);
+        list.Add(FightChoice.Defend);
+        return list;
+    }
+
+    /// <summary>The executable's name of a command of the Fight list.</summary>
+    private static uint FightName(FightChoice choice) => choice switch
+    {
+        FightChoice.Items => BattleText.Items,
+        FightChoice.Defend => BattleText.Defend,
+        FightChoice.Powers => BattleText.OriginalPowers,
+        FightChoice.Force => BattleText.CustomCommand,
+        _ => BattleText.Attack
+    };
+
+    /// <summary>The executable's help line of a command of the Fight list.</summary>
+    private static uint FightHelp(FightChoice choice) => choice switch
+    {
+        FightChoice.Items => BattleText.ItemsHelp,
+        FightChoice.Defend => BattleText.DefendHelp,
+        FightChoice.Powers => BattleText.OriginalPowersHelp,
+        FightChoice.Force => BattleText.CustomCommandHelp,
+        _ => BattleText.AttackHelp
+    };
 
     /// <summary>Opens the spell window with the cursor on the chosen spell (<see cref="BattleOverlay.ShowSpells"/>).</summary>
     private void ShowSpell()
     {
         Overlay.ShowTarget(null, null);
+        Overlay.ShowList(null);
+        Overlay.ShowHelp(null);
         // A member with ARMs (Ashley, Brad) lists them with their bullets; Lilka her spells with their FP cost.
         if (_member!.Arms.Count > 0) Overlay.ShowSpells(_member.Arms.Select(arm => (arm.Name, arm.Bullets, arm.Bullets > 0)).ToList(), _spellAt);
         else Overlay.ShowSpells(_member.Spells.Select(spell => (spell.Name, BattleState.SpellCost(_member, spell) / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
@@ -959,14 +1007,24 @@ public partial class BattleScreen : Control
 
     private void ShowItem()
     {
-        int item = _usable[_itemAt];
+        Overlay.ShowSpells(null);
+        Overlay.ShowTarget(null, null);
+        Overlay.ShowList(_usable.Select(item => (Name: ItemLine(item), Help: "")).ToList(), _itemAt);
+        Overlay.ShowHelp(null);
+    }
+
+    /// <summary>An item's line in the item list: its name and how many are carried.</summary>
+    private string ItemLine(int item)
+    {
         string name = new((_content.ItemNames[item] ?? $"Item {item}").Where(c => c >= ' ').ToArray());
-        Overlay.ShowTarget($"{name} x{State.Carried(item)}", null);
+        return $"{name} x{State.Carried(item)}";
     }
 
     private void ShowAlly()
     {
         Overlay.ShowSpells(null);
+        Overlay.ShowList(null);
+        Overlay.ShowHelp(null);
         var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
         Overlay.ShowTarget(ally.Name, Mark(ally));
     }
@@ -976,6 +1034,8 @@ public partial class BattleScreen : Control
     private void ShowTarget()
     {
         Overlay.ShowSpells(null);
+        Overlay.ShowList(null);
+        Overlay.ShowHelp(null);
         var enemy = State.Enemies[_target];
         Overlay.ShowTarget($"{enemy.Name} {enemy.Letter}", Mark(enemy));
     }
