@@ -28,19 +28,22 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// Equip, down Form) and the cursor returns to the middle when the direction is let go, as the executable's cross does
 /// (0x80091DF0: the direction bits 0x1 up, 0x2 down, 0x4 left, 0x8 right pick the codes 0 = Fight, 1 = Auto, 2 = Equip,
 /// 3 = Form, 4 = Escape); Auto turns the game's Auto Battle byte on and off, Equip and Form open the executable's own
-/// command screens and are not built. Left and right also move along the Fight cross (Items, Attack, Defend, named by the
+/// command screens (<see cref="EquipScreen"/> and <see cref="FormScreen"/>, the same screens the field menu opens).
+/// Left and right also move along the Fight cross (Items, Attack, Defend, named by the
 /// executable's command words), through the usable items, the allies and the living enemies; the cross confirms and the
 /// circle goes back. The Fight cross and the item list are shown in the target window (their own windows and icons are
 /// not built). Each result line waits for the cross. The action phase plays an attack in <see cref="EventSeconds"/>; the
-/// footage's camera moves, motions and named-skill windows are not built, and a fallen enemy is simply no longer drawn.</para>
+/// action's camera move (<see cref="ActionCamera"/>) and the skill's name window are built, and a fallen enemy is simply
+/// no longer drawn.</para>
 /// <para><b>The executable's refusals.</b> Confirming a command (the key bit 0x10) shows the command's legend (the table
 /// at 0x8001E0F0) in the help strip, or refuses the command: the battle's flags, a byte at gp+0x564 (0x800F6258), hold
 /// 0x01 "Time is halted", 0x02 "Cannot change places", 0x04 "Cannot change equipment" and 0x10 "Can't escape!"
 /// (0x80091F48), so Equip is refused with the third, Form with the second or the first, and Escape with the first or the
 /// fourth, and with "Can't run from this battle" when the escape check fails. The other key (0x200000) opens the command's
 /// own screen: Auto, Equip and Form have their records (0x80123BE8, 0x80123BB8, 0x80123C48), whose handlers are the
-/// function pointers of the executable's table at 0x800EBCF4 (0x80086A94, 0x80088BF4 and 0x8008A4FC), so what those
-/// screens show is still not established.</para>
+/// function pointers of the executable's table at 0x800EBCF4 (0x80086A94, 0x80088BF4 and 0x8008A4FC). The Equip and
+/// Form screens are built to the executable's own rules (their windows, the item list's per-slot rules and the
+/// Optimize command); Auto's screen is not built.</para>
 /// <para><b>The command records.</b> The cross's cursor is a halfword at the battle state +0x18 (0x80092090), and the
 /// codes pick the records: 1 Auto (0x80123BE8), 2 Equip (0x80123BB8), 3 Form (0x80123C48) (0x80092098-0x800920E8). The
 /// record's +4 is the screen's handler, called with the number 1 and the record (0x800920F4), and its +0x27 counts the
