@@ -446,6 +446,21 @@ public partial class BattleScreen : Control
                 // 0x801CB0D8 sets light 1's colour to black in one frame (0x8009CCEC).
                 Effects.Over(41, f => { if (f == 40) _light?.Ease(1, 1, 0, 0, 0); });
                 break;
+            case 2700:
+            {
+                // The flee (group 27, BATLOVR record 82: the handler 0x801CB314, the per-target routine 0x801CB2C8 and
+                // the library 0x801CB1C4): forty frames later the effect's own sound plays (the variant's word of the
+                // table at 0x801CB3A4, 0x40011 + the variant mod 6) and light 1 is eased to black in one frame
+                // (0x801CB0D8, 0x8009CCEC). Nothing is drawn: the object the library makes (type 12) has a draw
+                // routine of no account (0x801CB140).
+                Effects.Over(41, f =>
+                {
+                    if (f != 40) return;
+                    PlaySound(0x40011 + (effect % 100) % 6);
+                    _light?.Ease(1, 1, 0, 0, 0);
+                });
+                break;
+            }
             case 5200:
             {
                 var unit = _units[t].Unit;
@@ -538,8 +553,10 @@ public partial class BattleScreen : Control
                 if (a < 0) break;
                 var (mx, my, mz) = PointOf(a, 1);
                 double face = (_facing[a] + 0x9C0) * Math.Tau / 4096;
+                var camera = MotionView ? BazookaCamera(a, t) : null;
                 Effects.Bazooka(_content.EffectData(2), ((int)(mx + Math.Sin(face) * 30), my - 40, (int)(mz + Math.Cos(face) * 30)), PointOf(t, 1), () => { Hurt(t); PlaySound(0x40009); },
-                    MotionView ? BazookaCamera(a, t) : null);
+                    shot => { BazookaLight(shot); camera?.Invoke(shot); });
+                BazookaFlash();
                 break;
             }
             case 3000:
@@ -603,6 +620,30 @@ public partial class BattleScreen : Control
                 var unit = _units[t].Unit;
                 int scale = unit.Scale == 0 ? 4096 : unit.Scale;
                 Effects.Heal(_content.EffectData(10), ((int)_at[t].X, (int)_at[t].Z), unit.Height * scale / 4096, unit.Radius * scale / 4096);
+                HealLight(t);
+                break;
+            }
+            case 3600:
+            case 3601:
+            {
+                // Kalivos's 3600 and 3601 (group 36, BATLOVR record 91: the handler 0x801CC9F8, the actor setup
+                // 0x801CC498, the actor's per-frame routine 0x801CBEB4 and the per-target routine 0x801CC86C).
+                var data = _content.EffectData(36);
+                // The struck unit's own motion (0x801CC86C): the effect's motion section 2 for Kalivos (unit 331) and
+                // section 3 for Kuiper Core (453); any other unit takes the hurt path.
+                if (_units[t].Unit.Index == 331) PlayEffectMotion(t, data, 0);
+                else if (_units[t].Unit.Index == 453) PlayEffectMotion(t, data, 1);
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                Effects.Beam(data, a >= 0 ? PointOf(a, 1) : PointOf(t, 1), PointOf(t, 1), frame =>
+                {
+                    // The light (0x801CC24C): light 1's direction is the actor's point and its colour eases to blue
+                    // (0, 0, 0x4000) over 8 frames at the first frame and to black from the next (0x8009CCEC).
+                    if (frame == 0) BeamLight(a);
+                    else _light?.Ease(1, 8, 0, 0, 0);
+                    if (frame == 13) PlaySound(0x4000D);
+                    if (frame is 20 or 24 or 28) { PlaySound(0x40002); Hurt(t); }
+                    if (frame == 30) PlaySound(0x6000D);
+                });
                 break;
             }
             default:
@@ -1193,6 +1234,61 @@ public partial class BattleScreen : Control
     }
 
     /// <summary>
+    /// The Bazooka's flash (group 2's act key, 0x801CBEB0): at the firing key light 1's colour eases to red (0x4000, 0, 0)
+    /// in one frame (0x8009CCEC). The global flag 35 (0x23) holds the flash back when it is set; the battle does not read
+    /// the field's flags.
+    /// </summary>
+    private void BazookaFlash() => _light?.Ease(1, 1, 0x4000, 0, 0);
+
+    /// <summary>
+    /// The Bazooka's light on the shot (the shot's own per-frame routine, 0x801CBA08): light 1's direction is the shot's
+    /// place (the shot object's +0x68..+0x70, 0x8009CE20), which the shot keeps as it flies.
+    /// </summary>
+    private void BazookaLight((double X, double Y, double Z) shot) => _light?.Direct(1, shot.X, shot.Y, shot.Z);
+
+    /// <summary>
+    /// The Heal's light (group 10's per-target routine, 0x801CC1BC): light 1's direction is the target's place — the
+    /// unit's home (its record +0x80 and +0x88) and, for its height, the negative of the height the camera measures (its
+    /// record +0x76 taken × the scale, 0x8009E0F8), which the per-target setup puts in (0x801CC3DC) — and its colour
+    /// eases to the curve 0x801CB550(0x2000, 0x10, frame) over one frame (0x8009CCEC): 0x2000 × frame ÷ 8 while the
+    /// frame is under eight, 0x2000 from the eighth to the twentieth, then 0x2000 × (24 − frame) ÷ 4 down to the frame
+    /// before the twenty-fourth; the frame is the effect object's own counter, which starts at one. When the effect ends
+    /// the colour eases to black in one frame.
+    /// </summary>
+    private void HealLight(int t)
+    {
+        if (_light == null || t < 0 || t >= _units.Count) return;
+        var unit = _units[t].Unit;
+        int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+        double x = _at[t].X, y = -unit.Height * scale / 4096.0, z = _at[t].Z;
+        Effects.Over(24, f =>
+        {
+            int frame = f + 1;
+            int value = frame < 8 ? 0x2000 * frame / 8 : frame <= 20 ? 0x2000 : 0x2000 * (24 - frame) / 4;
+            _light!.Direct(1, x, y, z);
+            _light.Ease(1, 1, value, value, value);
+        });
+        Effects.Over(25, f => { if (f == 24) _light!.Ease(1, 1, 0, 0, 0); });
+    }
+
+    /// <summary>
+    /// The beam's light (group 36's actor, 0x801CC24C): light 1's direction is the actor's point, drawn back along its
+    /// facing by (the sine or the cosine × the unit's radius) ÷ 4096 (0x800DBE70 and 0x800DBF40, the model's +0x3E and
+    /// the radius the actor holds at +0x5C), and its colour eases to blue (0, 0, 0x4000) over 8 frames (0x8009CCEC).
+    /// </summary>
+    private void BeamLight(int a)
+    {
+        if (_light == null || a < 0 || a >= _units.Count) return;
+        var (x, y, z) = PointOf(a, 1);
+        double face = _facing[a] * Math.Tau / 4096;
+        int radius = _units[a].Unit.Radius;
+        int dx = ((int)(Math.Sin(face) * 4096) * radius) >> 12;
+        int dz = ((int)(Math.Cos(face) * 4096) * radius) >> 12;
+        _light.Direct(1, x - dx, y, z - dz);
+        _light.Ease(1, 8, 0, 0, 0x4000);
+    }
+
+    /// <summary>
     /// The drawn area (0x800CF6A4(frames, from, to), stepped each frame by 0x800CF54C): the screen rectangle (x, y, width,
     /// height, on the original 320 by 224 screen) the 3D picture is drawn into, eased from one to the other over the
     /// frames. 0x800CF6A4 sets flags 0x300000 at 0x800F5F1C: 0x200000 makes the area the drawing's and centres the
@@ -1508,6 +1604,14 @@ void fragment() {
     /// back to part 22 for a unit without it. <see cref="FallMotion"/>: a fallen member's, held (the turn's end,
     /// 0x800B1FB0, plays it once on status bit 1).
     /// </summary>
+    /// <remarks>
+    /// The unusual attack motion, part 31 (0x1F), which the action's step 12 plays (0x800B88CC), is not built: it
+    /// needs a fighter of the kind +0x6E = 1 — one built from the party's own characters but fighting on the other
+    /// side — whose unit is Lilka (2) and whose skill in play (0x80120504) is one of her own and not the plain attack
+    /// (0xE8); or a fighter of the unit 77 ("Fake Lilka 2") or 413 ("Fake Lilka") whose record holds a zero among the
+    /// halfwords at +0x52 to +0x5E (the word at 0x80110504, which nothing in the executable writes, is zero). Neither
+    /// happens in an ordinary battle.
+    /// </remarks>
     public const int ActMotion = 18, HitMotion = 27, FallMotion = 23;
 
     /// <summary>An act: the actor's act motion (the target's reaction comes from the effect, <see cref="Hurt"/>).</summary>
@@ -1516,9 +1620,15 @@ void fragment() {
     /// <summary>
     /// The struck unit's reaction, which the effects ask for at their moment of impact: 0x800B2704 and 0x800B270C(unit,
     /// 8, …) then (unit, −1) put a one-entry command list of kind 8 on it and start it (0x800B1FB0), whose step list
-    /// (0x800ECB54) is step 7, the hurt step (0x800B6B50): part 27 played once. (For a party member with its +0x7D4
-    /// bits 0x1000020 the step plays part 25 instead, and it shakes the party's window, 0x800B11C8; neither is built.)
+    /// (0x800ECB54) is step 7, the hurt step (0x800B6B50): part 27 played once.
     /// </summary>
+    /// <remarks>
+    /// The step plays part 25 (0x19) instead of part 27 (0x1B) only for a fighter of the kind +0x6E = 1 — one built
+    /// from the party's own characters but fighting on the other side (0x800AE540) — and with the bits 0x100020 of its
+    /// +0x7D4 (the guard command or the auto-guard). The window's shake (0x800B11C8, the magnitudes from the runtime
+    /// tables at 0x800FCB8C) is for that kind alone: it needs +0x6E = 1 and the battle flag 0x68BC clear. A party
+    /// member (kind 2) and an enemy (kind 0) both play part 27, and the window does not shake.
+    /// </remarks>
     private void Hurt(int i)
     {
         if (i < 0 || i >= _units.Count || !_units[i].Fighter.Alive) return;
