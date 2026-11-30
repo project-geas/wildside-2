@@ -402,13 +402,14 @@ public partial class FieldScene : Control
     /// (<see cref="PrologueStart.Remaining"/>): the footage goes from Ashley's save to CHARACTER SELECT with Brad and
     /// Lilka (longplay 29:25), and from Brad's prologue to it with Lilka. Every prologue's ending makes the request only
     /// when a started flag is clear (slot 70 +0x1709, slot 93 +0x1D72 test flags 1002..1004 and enter slot 94
-    /// otherwise). What the request does past the prologues is not built.
+    /// otherwise). When no prologue is left the game goes on: the ending's script enters slot 94, the main game, and the
+    /// field runs it.
     /// </summary>
     private void EndChapter()
     {
         var world = Host.World;
         var remaining = PrologueStart.Remaining(_content.Prologues, flag => world.Flags[flag] != 0);
-        if (remaining.Count == 0) { GD.PrintErr("FIELD_SCREEN: the chapter-end request after the prologues is not built yet; the field waits."); return; }
+        if (remaining.Count == 0) { GD.Print("FIELD_CHAPTER_END: no prologue is left; the ending's script goes on to the next slot."); return; }
         // A game saved on this ending's Save screen goes on at CHARACTER SELECT when loaded (inferred: the ending's
         // script makes this request right after its Save screen, and nothing of the ending is left to play).
         if (_savedBlock is int block && _card.Read(block) is { } saved) _card.Write(block, saved with { ResumeAtSelect = true });
