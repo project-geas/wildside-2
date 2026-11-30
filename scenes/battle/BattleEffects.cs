@@ -264,6 +264,29 @@ public partial class BattleEffects : Node2D
         }
     }
 
+    /// <summary>
+    /// Kalivos's beam (group 36, the actor 0x801CBEB4): its clock, the hundred sprites along the line and the eight
+    /// points of the line itself. The sprites stand on the points in turn and are hidden from the twentieth frame
+    /// (the slot's flag at +0x10 is cleared then, 0x801CC074).
+    /// </summary>
+    private sealed class Beamline : Task
+    {
+        public (double X, double Y, double Z)[] Points = [];
+        public IReadOnlyList<Sprite> Sprites = [];
+        /// <summary>The screen's light, sounds and hurt, and the effect's burst at the target.</summary>
+        public Action<int>? Phase, Burst;
+        public int Clock;
+        /// <summary>Whether the beam's own sprites are shown (they are from the twentieth frame no more).</summary>
+        public bool Lit => Clock < 20;
+        public override bool Step()
+        {
+            Phase?.Invoke(Clock);
+            Burst?.Invoke(Clock);
+            foreach (var sprite in Sprites) sprite.Hidden = !Lit;
+            return ++Clock < 40;
+        }
+    }
+
     private readonly List<Task> _tasks = new();
     private readonly List<(BattleEffectData Data, int Clut, ImageTexture Texture)> _pages = new();
     private readonly Random _random = new();
@@ -457,8 +480,9 @@ public partial class BattleEffects : Node2D
     /// Effect group 10, variant 0 (Heal; BATLOVR record 65, 0x801CC464 at the cast's key, per target 0x801CBD74): for 24
     /// frames three sparkles a frame (sprite set 0, sequence 0) set round the target at its radius and its height, a third
     /// of a turn apart and tinted (64, 64, 128), (128, 64, 64) and (64, 128, 64), the three turning by 0xAA a frame; each
-    /// falls 1, 2, 3… a frame, shrinks from 0xAAA by 0x80 a frame and ends on reaching the floor. The screen's tint
-    /// (0x9CCEC) is not built; its sound is the screen's (the effect's XA track).
+    /// falls 1, 2, 3… a frame, shrinks from 0xAAA by 0x80 a frame and ends on reaching the floor. The light it casts on
+    /// the target is the screen's (<see cref="BattleScreen"/>'s HealLight, 0x801CC1BC); its sound is the screen's (the
+    /// effect's XA track).
     /// </summary>
     public void Heal(BattleEffectData data, (int X, int Z) place, int height, int radius)
     {
@@ -494,7 +518,8 @@ public partial class BattleEffects : Node2D
     /// it lands sixteen fire sprites burst out (0x801CB284: set 1, sequence 0, 20–25 out, moving out at that much in
     /// 32nds a frame and rising, a scale of 1–2 growing by 1/64 and a colour of 255 darkening by 8 a frame; 0x801CB188).
     /// Its cameras (0x800C59BC) and the target's hurt (command kind 8) are the screen's (BattleScreen.BazookaCamera,
-    /// Hurt); the screen flash (0x801CB464) is not built.
+    /// Hurt); the flash and the light on the shot are the screen's too (BattleScreen.BazookaFlash: light 1 red at the
+    /// firing key; BattleScreen.BazookaLight: light 1 on the shot).
     /// </summary>
     public void Bazooka(BattleEffectData data, (int X, int Y, int Z) muzzle, (int X, int Y, int Z) target, Action? hurt = null,
         Action<(double X, double Y, double Z)>? flying = null)
@@ -1282,6 +1307,79 @@ public partial class BattleEffects : Node2D
         });
     }
 
+    /// <summary>
+    /// Kalivos's 3600 and 3601 (group 36, BATLOVR record 91: the handler 0x801CC9F8, the actor setup 0x801CC498, the
+    /// actor's per-frame routine 0x801CBEB4 and its draw 0x801CC374): a beam of a hundred sprites (sprite set 2, the
+    /// effect's section 1, sequence 0, at a scale of 0x1000) standing on the eight points between the actor's point 1
+    /// and the target's (0x801CC0BC: i ÷ 8 of the way each) with a fading gouraud line along them (0x801CB1D4), and
+    /// from the fourteenth frame sixteen sprites, one a frame, bursting at the target (0x801CBD5C: a random
+    /// offset 40 to 80 out, a scale of 0x1000 to 0x2000, a sequence of 0 or 1 at random). The sprites stop at the
+    /// twentieth frame. The light, the sounds and the hurt are the screen's: <paramref name="phase"/> is the frame.
+    /// </summary>
+    public void Beam(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to, Action<int> phase)
+    {
+        Uses(data);
+        // The beam's eight points (0x801CC0BC: the actor's point to the target's, i ÷ 8 of the way each).
+        var points = new (double X, double Y, double Z)[8];
+        for (int i = 0; i < points.Length; i++)
+            points[i] = (from.X + (to.X - from.X) * i / 8.0, from.Y + (to.Y - from.Y) * i / 8.0, from.Z + (to.Z - from.Z) * i / 8.0);
+        var frames = data.Sequence(1, 0);
+        var sprites = new Sprite[100];
+        for (int i = 0; i < sprites.Length; i++)
+        {
+            var at = points[i % points.Length];
+            sprites[i] = new Sprite
+            {
+                // The sprite plays its sequence once (twenty-four frames; the beam lasts twenty, so the slot's sprite
+                // is never replaced) and is hidden from the twentieth frame on.
+                Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, At = at, Scale = 0x1000, Once = true,
+            };
+            _tasks.Add(sprites[i]);
+        }
+        var sets = new[] { data.Sequence(1, 0), data.Sequence(1, 1) };
+        _tasks.Add(new Beamline
+        {
+            Point = () => to, Points = points, Sprites = sprites, Phase = phase,
+            // The burst at the target (0x801CBD5C): from the fourteenth frame sixteen sprites, one a frame (the actor's
+            // own count of 16).
+            Burst = frame =>
+            {
+                if (frame < 13 || frame > 28) return;
+                var burst = sets[_random.Next() % 2];
+                var o = RandomOffset(0x50, 0x32);
+                _tasks.Add(new Sprite
+                {
+                    Point = () => to, Data = data, Frames = burst, Left = burst.Count > 0 ? burst[0].Duration : 1, Once = true,
+                    At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random.Next() & 0xFFF),
+                });
+            },
+        });
+    }
+
+    /// <summary>
+    /// The beam's line (0x801CB1D4): a gouraud primitive of the kind 0x58 from each point to the next, its colour a
+    /// shade brighter at every point. The executable draws the kind as a thin textured line of the effect's page; the
+    /// repository has no such primitive, so the line is drawn here as a narrow untextured band across the screen.
+    /// </summary>
+    private void DrawBeam(Beamline beam)
+    {
+        if (!beam.Lit) return;
+        var screen = new Vector2?[beam.Points.Length];
+        for (int i = 0; i < beam.Points.Length; i++)
+            screen[i] = _project((int)(beam.Points[i].X * 256), (int)(beam.Points[i].Y * 256), (int)(beam.Points[i].Z * 256));
+        for (int i = 0; i + 1 < screen.Length; i++)
+        {
+            if (screen[i] is not { } a || screen[i + 1] is not { } b) continue;
+            float x = b.X - a.X, y = b.Y - a.Y, length = MathF.Sqrt(x * x + y * y);
+            if (length <= 0) continue;
+            var across = new Vector2(-y / length, x / length) * 2f;
+            float near = (i + 1) / 16f, far = (i + 2) / 16f;
+            var colour = new Color(near, near, near, 1);
+            var next = new Color(far, far, far, 1);
+            DrawPrimitive([a - across, a + across, b + across, b - across], [colour, colour, next, next], null);
+        }
+    }
+
     /// <summary>Keeps the effects' drawing inside the drawn area (x, y, width, height on the original screen), as the
     /// console draws only there; null for the whole screen.</summary>
     public void Clip((int X, int Y, int W, int H)? area)
@@ -1384,6 +1482,7 @@ public partial class BattleEffects : Node2D
             if (task is Whirlwind whirl) { DrawWhirl(whirl); continue; }
             if (task is Arc arc) { DrawArc(arc); continue; }
             if (task is Funnel funnel) { DrawFunnel(funnel); continue; }
+            if (task is Beamline beam) { DrawBeam(beam); continue; }
             if (task is Sight sight) { DrawSight(sight); continue; }
             if (task is Spawner or Fireball or Model) continue;
             var (x, y, z) = task.Point();
