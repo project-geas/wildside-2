@@ -69,7 +69,7 @@ public partial class FieldScene : Control
         SaveScreen.Pictures = _content.SystemPictures;
         SaveScreen.Saved += block => _savedBlock = block;
         Menu = new FieldMenu { Visible = false, Name = "Menu", Sound = Sound };
-        Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.SystemPictures, _content.Growth);
+        Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.ItemIcon, _content.Growth);
         Menu.ControllerDefaults = _content.ControllerDefaults;
         Menu.Pictures = _content.SystemPictures;
         Menu.Monsters = _content.EnemyNames;

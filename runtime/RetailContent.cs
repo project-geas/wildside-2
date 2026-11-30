@@ -228,6 +228,21 @@ public partial class RetailContent : Node
     /// <summary>The three prologue starts, read from the installed WILDARM2.EXE on first use.</summary>
     public IReadOnlyList<PrologueStart> Prologues => _prologues ??= PrologueStart.Decode(System.IO.File.ReadAllBytes(DiscFile(PrologueStart.File)));
 
+    private readonly Dictionary<int, Texture2D> _itemIcons = new();
+
+    /// <summary>
+    /// The item's picture (the executable's 0x80083B20: the 12 by 12 cell of SY0's picture 2 that the item number picks
+    /// out, in the item's own palette), as a texture; null for an unused item number. The pictures are kept, one per item.
+    /// </summary>
+    public Texture2D? ItemIcon(int item)
+    {
+        if (item < 0) return null;
+        if (_itemIcons.TryGetValue(item, out var texture)) return texture;
+        byte icon = ItemNames.Icon(item);
+        if (icon == ItemNames.Unused) return null;
+        return _itemIcons[item] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.ItemIcon(item, icon)));
+    }
+
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>
         Image.CreateFromData(picture.Width, picture.Height, false, Image.Format.Rgba8, picture.Pixels);
