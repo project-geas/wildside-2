@@ -78,16 +78,40 @@ public partial class MenuScreenContracts : Node
         screen.Confirm();
         Expect(world.Characters[0].Equipment(1) == item && world.ItemCounts[item] == 0,
             $"the item is on the member and has left the bag ({world.Characters[0].Equipment(1)})");
-        // The weapon cannot be taken off: the screen is back on the slots, and None is the last of the items.
+        // The gear can be taken off: the None row is the last of the items, and it puts the item back in the bag.
         Expect(screen.At == EquipScreen.Stage.Slot && screen.SlotAt == 1, $"the screen is back on the slots ({screen.At}, {screen.SlotAt})");
-        screen.Move(-1);
-        Expect(screen.SlotAt == 0, $"the slot under the cursor is the weapon ({screen.SlotAt})");
         screen.Confirm();
         screen.Move(screen.Wearable.Count - 1);
         Expect(screen.WearAt == screen.Wearable.Count - 1, $"the cursor is on None ({screen.WearAt})");
         screen.Confirm();
-        Expect(screen.Notice == content.MenuWords.CannotRemove && world.Characters[0].Equipment(0) == 112,
-            $"the weapon cannot be taken off (\"{screen.Notice}\")");
+        Expect(world.Characters[0].Equipment(1) == -1 && world.ItemCounts[item] == 1,
+            $"the gear is off the member and back in the bag ({world.Characters[0].Equipment(1)})");
+        // The weapon cannot be taken off: the executable's per-slot table (0x80011F68) gives the gear and the guard
+        // the None row and the weapon, the body and the head none.
+        screen.Move(-1);
+        Expect(screen.SlotAt == 0, $"the slot under the cursor is the weapon ({screen.SlotAt})");
+        foreach (int carried in Enumerable.Range(0, ItemNames.Count)) world.ItemCounts[carried] = 0;
+        screen.Confirm();
+        Expect(screen.At == EquipScreen.Stage.Item && screen.Wearable.Count == 0 && !screen.Wearable.Contains(-1),
+            $"the weapon has no None row and nothing to wear ({screen.Wearable.Count} entries)");
+        Expect(screen.CannotRemove, "the panel shows the Cannot remove word");
+        screen.Confirm();
+        Expect(screen.At == EquipScreen.Stage.Item && world.Characters[0].Equipment(0) == 112,
+            $"the choice is refused and the weapon stays on the member ({world.Characters[0].Equipment(0)})");
+        screen.Back();
+        // Optimize: the weapon with the best attack goes on the member (the executable's effect, 0x800872B0).
+        foreach (int carried in Enumerable.Range(0, ItemNames.Count)) world.ItemCounts[carried] = 0;
+        int best = Enumerable.Range(0, ItemNames.Count).Where(n => content.ItemStats.Wearable(n, 0, 0))
+            .OrderBy(n => content.ItemStats.Effect(n, Wol.Games.Wild2.Field.FieldCharacter.Atp)).Last();
+        world.ItemCounts[best] = 1;
+        while (screen.At != EquipScreen.Stage.Member) screen.Back();
+        screen.Back();
+        screen.Move(1);
+        Expect(screen.EquipChoice == 1, $"the choice is on Optimize ({screen.EquipChoice})");
+        screen.Confirm();
+        screen.Confirm();
+        Expect(world.Characters[0].Equipment(0) == best,
+            $"Optimize puts on the weapon with the best attack ({world.Characters[0].Equipment(0)}, best {best})");
     }
 
     /// <summary>The Form screen: Change Party trades the ranks, Change Places trades two members, and the forward rank

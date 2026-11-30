@@ -287,6 +287,7 @@ public partial class BattleScreen : Control
         _equip = new EquipScreen { Name = "Equip", Visible = false };
         _hud.AddChild(_equip);
         _equip.Setup(art, content.MenuWords, content.ItemStats, content.ItemNames);
+        _equip.Sound = Sound;
         _equip.Closed += CloseScreens;
         _form = new FormScreen { Name = "Form", Visible = false };
         _hud.AddChild(_form);

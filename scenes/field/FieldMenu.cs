@@ -67,7 +67,6 @@ public partial class FieldMenu : Node2D
     private CharacterGrowth _growth = null!;
     private List<int> _carried = new();
     private List<int> _members = new();
-    private string? _notice;
 
     public Stage At { get; private set; }
     /// <summary>The command under the cursor (its word number, <see cref="FieldMenuText"/>).</summary>
@@ -161,6 +160,7 @@ public partial class FieldMenu : Node2D
         _equip = new EquipScreen { Name = "Equip", Visible = false };
         AddChild(_equip);
         _equip.Setup(art, text, items, names);
+        _equip.Sound = Sound;
         _equip.Closed += CloseScreens;
         _form = new FormScreen { Name = "Form", Visible = false };
         AddChild(_form);
@@ -219,7 +219,7 @@ public partial class FieldMenu : Node2D
             _shown.Add(row);
         }
         if (world.Settings[FieldWorld.CursorSetting] == 0 || CommandAt >= _shown.Count) CommandAt = 0;
-        At = Stage.Commands; _notice = null;
+        At = Stage.Commands;
         Visible = true;
         QueueRedraw();
     }
@@ -295,7 +295,6 @@ public partial class FieldMenu : Node2D
 
     public void Move(int step)
     {
-        _notice = null;
         if (_equip.Visible) { _equip.Move(step); SyncScreen(); return; }
         if (_form.Visible) { _form.Move(step); SyncScreen(); return; }
         switch (At)
@@ -330,7 +329,6 @@ public partial class FieldMenu : Node2D
 
     public void Confirm()
     {
-        _notice = null;
         if (_equip.Visible) { _equip.Confirm(); SyncScreen(); return; }
         if (_form.Visible) { _form.Confirm(); SyncScreen(); return; }
         switch (At)
@@ -473,23 +471,8 @@ public partial class FieldMenu : Node2D
         QueueRedraw();
     }
 
-    /// <summary>
-    /// Puts <paramref name="item"/> (-1 for None) on <paramref name="character"/> in <paramref name="slot"/>: the item
-    /// leaves the bag and the one taken off returns to it; the weapon cannot be taken off ("Cannot remove").
-    /// </summary>
-    private void Wear(int character, int slot, int item)
-    {
-        var record = _world.Characters[character];
-        if (item < 0 && slot == 0) { _notice = _text.CannotRemove; return; }
-        if (item >= 0 && _world.RemoveItem(item) != 0) return;
-        int old = record.Equip(slot, item, _items);
-        if (old >= 0) _world.AddItem(old);
-        At = Stage.EquipSlot;
-    }
-
     public void Back()
     {
-        _notice = null;
         if (_equip.Visible) { _equip.Back(); SyncScreen(); return; }
         if (_form.Visible) { _form.Back(); SyncScreen(); return; }
         At = At switch
@@ -662,12 +645,6 @@ public partial class FieldMenu : Node2D
             case Stage.Status:
                 DrawStatus(_members[MemberAt]);
                 break;
-        }
-        if (_notice != null)
-        {
-            var area = new Rect2I(84, 200, 228, 24);
-            _art.DrawWindow(this, area);
-            _art.Write(this, _notice, area.Position.X + 8, area.Position.Y + 6, White);
         }
     }
 
