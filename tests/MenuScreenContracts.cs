@@ -67,7 +67,7 @@ public partial class MenuScreenContracts : Node
         Expect(screen.At == EquipScreen.Stage.Slot, $"the member is chosen and the slots come next ({screen.At})");
         // The gear slot (1) and an item Ashley can wear there.
         int item = Enumerable.Range(0, ItemNames.Count).First(n => content.ItemStats.Wearable(n, 0, 1));
-        world.ItemCounts[item] = 1;
+        world.AddItem(item);
         screen.Move(1);
         Expect(screen.SlotAt == 1, $"the slot under the cursor is the gear ({screen.SlotAt})");
         screen.Confirm();
@@ -90,7 +90,7 @@ public partial class MenuScreenContracts : Node
         // the None row and the weapon, the body and the head none.
         screen.Move(-1);
         Expect(screen.SlotAt == 0, $"the slot under the cursor is the weapon ({screen.SlotAt})");
-        foreach (int carried in Enumerable.Range(0, ItemNames.Count)) world.ItemCounts[carried] = 0;
+        foreach (int carried in world.CarriedItems()) world.RemoveItem(carried);
         screen.Confirm();
         Expect(screen.At == EquipScreen.Stage.Item && screen.Wearable.Count == 0 && !screen.Wearable.Contains(-1),
             $"the weapon has no None row and nothing to wear ({screen.Wearable.Count} entries)");
@@ -100,10 +100,10 @@ public partial class MenuScreenContracts : Node
             $"the choice is refused and the weapon stays on the member ({world.Characters[0].Equipment(0)})");
         screen.Back();
         // Optimize: the weapon with the best attack goes on the member (the executable's effect, 0x800872B0).
-        foreach (int carried in Enumerable.Range(0, ItemNames.Count)) world.ItemCounts[carried] = 0;
+        foreach (int carried in world.CarriedItems()) world.RemoveItem(carried);
         int best = Enumerable.Range(0, ItemNames.Count).Where(n => content.ItemStats.Wearable(n, 0, 0))
             .OrderBy(n => content.ItemStats.Effect(n, Wol.Games.Wild2.Field.FieldCharacter.Atp)).Last();
-        world.ItemCounts[best] = 1;
+        world.AddItem(best);
         while (screen.At != EquipScreen.Stage.Member) screen.Back();
         screen.Back();
         screen.Move(1);
@@ -112,6 +112,23 @@ public partial class MenuScreenContracts : Node
         screen.Confirm();
         Expect(world.Characters[0].Equipment(0) == best,
             $"Optimize puts on the weapon with the best attack ({world.Characters[0].Equipment(0)}, best {best})");
+        // The order of the items in the list: the executable's list builder walks the party's bag (0x8011ABE8), an item
+        // that is not carried yet taking the first empty slot (0x80036204), so the list stands in the order the items
+        // were taken and not in the order of their numbers. Two items for the gear, taken the other way round.
+        foreach (int carried in world.CarriedItems()) world.RemoveItem(carried);
+        var gear = Enumerable.Range(0, ItemNames.Count).Where(n => content.ItemStats.Wearable(n, 0, 1))
+            .Take(2).OrderByDescending(n => n).ToList();
+        world.AddItem(gear[0]);
+        world.AddItem(gear[1]);
+        while (screen.At != EquipScreen.Stage.Member) screen.Back();
+        screen.Back();
+        screen.Move(1);
+        screen.Confirm();
+        screen.Confirm();
+        screen.Move(1);
+        screen.Confirm();
+        Expect(screen.Wearable.Count >= 2 && screen.Wearable[0] == gear[0] && screen.Wearable[1] == gear[1],
+            $"the items stand in the order they were taken ({string.Join(", ", screen.Wearable)})");
         // The item icons: the sheet holds the items in their own order, 21 to a row. The three "Crest Cap" pictures
         // (items 25, 26 and 27) are one and the next item's is another; with twenty to a row the third of them would
         // fall on the next item's cell.

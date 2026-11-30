@@ -45,6 +45,11 @@ public sealed partial class FieldWorld
         foreach (uint cards in Cards) writer.Write(cards);
         writer.Write(Settings);
         writer.Write(Controller);
+        // The bag's slots, at the end of the file: the order the items were taken in (the executable's bag,
+        // 0x8011ABE8). A saved game written before this keeps no order, and the bag stands in the order of the item
+        // numbers.
+        writer.Write(_bag.Count);
+        foreach (int item in _bag) writer.Write(item);
     }
 
     /// <summary>Reads what <see cref="WriteSaved"/> wrote into this world.</summary>
@@ -57,6 +62,7 @@ public sealed partial class FieldWorld
         PlayFrames = reader.ReadInt64();
         if (reader.ReadInt32() != ItemCounts.Length) throw new InvalidDataException("The saved item list has another size.");
         for (int i = 0; i < ItemCounts.Length; i++) ItemCounts[i] = reader.ReadInt32();
+        PackBag();
         if (reader.ReadInt32() != Characters.Length) throw new InvalidDataException("The saved character records have another count.");
         foreach (var character in Characters) character.Read(reader);
         Scenario = reader.ReadInt32();
@@ -76,6 +82,19 @@ public sealed partial class FieldWorld
         for (int i = 0; i < Cards.Length; i++) Cards[i] = reader.ReadUInt32();
         if (reader.Read(Settings, 0, Settings.Length) != Settings.Length) throw new InvalidDataException("The saved game ends early.");
         if (reader.Read(Controller, 0, Controller.Length) != Controller.Length) throw new InvalidDataException("The saved game ends early.");
+        // The bag's slots, when the file holds them.
+        if (reader.BaseStream.Position < reader.BaseStream.Length)
+        {
+            int slots = reader.ReadInt32();
+            if (slots < 0 || slots > ItemKinds) throw new InvalidDataException("The saved bag has another size.");
+            _bag.Clear();
+            for (int i = 0; i < slots; i++)
+            {
+                int item = reader.ReadInt32();
+                if ((uint)item >= ItemNumbers) throw new InvalidDataException("The saved bag holds another item.");
+                _bag.Add(item);
+            }
+        }
     }
 
     private static void ReadExactly(BinaryReader reader, byte[] into)

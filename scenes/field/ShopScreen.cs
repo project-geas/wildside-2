@@ -114,7 +114,7 @@ public partial class ShopScreen : Node2D
                 At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse);
                 break;
             case Stage.Choose:
-                _list = Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && !string.IsNullOrEmpty(_names[item])).ToList();
+                _list = _world.CarriedItems().Where(item => !string.IsNullOrEmpty(_names[item])).ToList();
                 ListAt = 0;
                 At = Stage.SellList; _message = _shop.Line(ItemShop.SellWhat);
                 break;

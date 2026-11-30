@@ -53,8 +53,10 @@ namespace Wol.Games.Wild2.Scenes;
 /// <para><b>The item icons.</b> The executable draws the item's picture in the column at the left of the names
 /// (0x80083B20: the 12 by 12 cell of SY0's picture 2 that the item number picks out, at the row's own place). The names
 /// stand in the column after it (28), the icons being 12 wide.</para>
-/// <para><b>Not established.</b> The order of the items in the list (the executable sorts them by the key 0x80035334
-/// returns, but only in the Optimize command, 0x80035AB8).</para>
+/// <para><b>The order of the items.</b> The executable's list builder (0x80035980) walks the party's bag (0x8011ABE8),
+/// an item that is not carried yet taking the first empty slot (0x80036204), so the list stands in the order the
+/// items were taken and not in the order of their numbers. The executable sorts the list by the key 0x80035334 returns
+/// only in the Optimize command (0x80035AB8).</para>
 /// </remarks>
 public partial class EquipScreen : Node2D
 {
@@ -262,8 +264,7 @@ public partial class EquipScreen : Node2D
             int stat = slot == 0 ? FieldCharacter.Atp : FieldCharacter.Dfp;
             var record = _world.Characters[character];
             // The items the member can wear in the slot (the executable's list builder, 0x80035980).
-            var items = Enumerable.Range(0, ItemNames.Count)
-                .Where(item => _world.ItemCounts[item] > 0 && _items.Wearable(item, character, slot)).ToList();
+            var items = _world.CarriedItems().Where(item => _items.Wearable(item, character, slot)).ToList();
             if (items.Count == 0) continue;
             // The best one comes last (the executable sorts the list by the stat, 0x80035AB8).
             int best = items.OrderBy(item => _items.Effect(item, stat)).Last();
@@ -285,7 +286,7 @@ public partial class EquipScreen : Node2D
     {
         int character = _members[MemberAt];
         _wearable.Clear();
-        _wearable.AddRange(Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && _items.Wearable(item, character, SlotAt)));
+        _wearable.AddRange(_world.CarriedItems().Where(item => _items.Wearable(item, character, SlotAt)));
         _cannotRemove = false;
         if (CanRemove(SlotAt)) _wearable.Add(-1);
         else if (_wearable.Count == 0) _cannotRemove = true;

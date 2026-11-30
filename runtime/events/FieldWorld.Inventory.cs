@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Wol.Games.Wild2.Field;
 
@@ -12,6 +13,10 @@ namespace Wol.Games.Wild2.Events;
 /// the writes. Expression bank 0x26 is the scripts' view of the items: <c>cell26[n]</c> reads <see cref="Carries"/>.
 /// Expression bank 0x2A is the tools: <c>cell2A[n]</c> reads <see cref="HasTool"/>; the scripts only ever write
 /// <c>cell2A[-1]</c>.
+/// <para>The items' order. The executable keeps the party's items in a bag of slots (0x8011ABE8), an item that is not
+/// carried yet taking the first empty slot (0x80036204), and the lists it shows walk that bag (the equip list,
+/// 0x80035980; the items list, 0x80035758). The list of the items therefore stands in the order the items were taken,
+/// not in the order of their numbers.</para>
 /// </remarks>
 public sealed partial class FieldWorld
 {
@@ -29,6 +34,13 @@ public sealed partial class FieldWorld
     public readonly int[] ItemCounts = new int[ItemNumbers];
 
     /// <summary>
+    /// The bag's slots, in the order the executable keeps them: the item number in each slot. The executable's bag
+    /// (0x8011ABE8) holds the items the party carries, and an item that is not carried yet takes the first empty slot
+    /// (0x80036204), so the lists of the items stand in the order the items were taken.
+    /// </summary>
+    private readonly List<int> _bag = new();
+
+    /// <summary>
     /// <c>cell26[-1] = n</c>: one more of item n. Returns 0, or -1 when the bag cannot take it (99 already, or 384
     /// different items). The scripts test the result: <c>cell26[-1] = var[0]</c> then <c>if R == -1</c> (slot 0 +0x0AFA).
     /// </summary>
@@ -39,8 +51,41 @@ public sealed partial class FieldWorld
         Check(item);
         if (ItemCounts[item] == 0 && ItemCounts.Count(count => count > 0) >= ItemKinds) return -1;
         if (ItemCounts[item] >= MaximumItemCount) return -1;
+        if (ItemCounts[item] == 0) TakeSlot(item);
         ItemCounts[item]++;
         return 0;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="item"/> in a slot of the bag: the first empty one (the executable's 0x80036204), or a new
+    /// one at the end when the bag has no empty slot.
+    /// </summary>
+    private void TakeSlot(int item)
+    {
+        for (int at = 0; at < _bag.Count; at++)
+            if (ItemCounts[_bag[at]] == 0) { _bag[at] = item; return; }
+        if (_bag.Count < ItemKinds) _bag.Add(item);
+    }
+
+    /// <summary>
+    /// Fills the bag with the items the party carries, in the order of their numbers (the executable's new game packs
+    /// the bag the same way, 0x80055640).
+    /// </summary>
+    public void PackBag()
+    {
+        _bag.Clear();
+        for (int item = 0; item < ItemNumbers; item++) if (ItemCounts[item] > 0) _bag.Add(item);
+    }
+
+    /// <summary>
+    /// The items the party carries, in the bag's order (the executable's bag, 0x8011ABE8): the item numbers, the ones
+    /// that are not carried any more left out.
+    /// </summary>
+    public List<int> CarriedItems()
+    {
+        var carried = new List<int>(_bag.Count);
+        foreach (int item in _bag) if (ItemCounts[item] > 0) carried.Add(item);
+        return carried;
     }
 
     /// <summary>

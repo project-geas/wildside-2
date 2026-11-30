@@ -294,6 +294,9 @@ public sealed partial class FieldWorld
             Characters[c] = FieldCharacter.Begin(c, data.Levels[c], data.EquipmentOf(c), data.ToolsOf(c), growth, items, () => NextRandom(0x8000));
         data.PartyMembers.CopyTo(PartyMembers, 0);
         for (int i = 0; i < ItemCounts.Length && i < data.ItemCounts.Length; i++) ItemCounts[i] = data.ItemCounts[i];
+        // The executable's new game packs the bag with the items it starts with, in the order of their numbers
+        // (0x80055640).
+        PackBag();
         Gella = Math.Min(data.Gella, MaximumGella);
         data.Spells.CopyTo(Spells, 0);
         PartyRevision++;
