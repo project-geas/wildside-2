@@ -81,7 +81,9 @@ public sealed partial class EventCompiler
     /// <summary>Slot 43 routine(), 1 site: see <see cref="FieldOverlay.StopAllTasks"/>.</summary>
     [EventNative("overlay.stop_all", 0xf7a5975a3cf6dbf2,
         // slot 31's copy (partition R2)
-        0xdfbb97547cc57428)]
+        0xdfbb97547cc57428,
+        // slot 94's copy (the main game's opening)
+        0x0253d9045238edc8)]
     private void StopAllTasks(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.StopAllTasks());
 
     /// <summary>
