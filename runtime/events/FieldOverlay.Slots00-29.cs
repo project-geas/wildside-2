@@ -425,6 +425,42 @@ public sealed partial class FieldOverlay
         RecordWords[record, 2] = (short)start; RecordWords[record, 3] = (short)frames; RecordWords[record, 4] = (short)rising;
     }
 
+    // ---- slot 3's touch object -----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Slot 3's object handler 6 (0x80152840), the touch trigger: while nothing is pending
+    /// (<see cref="FieldWorld.FieldPending"/>) the leader standing inside the object's own box makes a hit.
+    /// </summary>
+    /// <remarks>
+    /// <para>The box is the object's own size (<see cref="FieldActor.BoxSizeX"/>, <see cref="FieldActor.BoxSizeZ"/> and
+    /// <see cref="FieldActor.BoxSizeY"/>, the bytes at +0x27, +0x29 and +0x28). Per axis the distance between the
+    /// leader's and the object's positions, in whole map units (each shifted right by 8), must be below the box size
+    /// less twelve: the retail takes the difference, its magnitude, subtracts the size and adds twelve, and the axis
+    /// counts as inside when the result is negative. The axes are x, z and y, in that order.</para>
+    /// <para>On a hit the object's +0x1E is cleared, so the retail does not run the handler for it again, and the running
+    /// slot's entry 143 is requested as the field's event (the service-table entry 0x60, with no flag to set and no
+    /// actor), unless story flag 1236 is set.</para>
+    /// <para>Established from the handler's code (the user's allowed last resort).</para>
+    /// </remarks>
+    [FieldTaskHandler("slot3.touch", 0x3f1e466e858919a8ul)]
+    internal bool Slot3TouchHandler(FieldWorld world, int record)
+    {
+        if (world.FieldPending != 0) return true;
+        var actor = world.Actors[record];
+        var leader = world.Leader.Position;
+        var at = actor.Position;
+        if (!Slot3Inside(leader.X, at.X, actor.BoxSizeX)) return true;
+        if (!Slot3Inside(leader.Z, at.Z, actor.BoxSizeZ)) return true;
+        if (!Slot3Inside(leader.Y, at.Y, actor.BoxSizeY)) return true;
+        actor.Word1E = 0;
+        if (world.Flags[1236] != 0) return true;
+        world.RequestEvent(143, -1, -1);
+        return true;
+    }
+
+    /// <summary>One axis of the touch test: the distance in whole map units below the box size less twelve.</summary>
+    private static bool Slot3Inside(int leader, int at, byte box) => Math.Abs((leader >> 8) - (at >> 8)) - box + 12 < 0;
+
     // ---- slot 4's task 14 ----------------------------------------------------------------------------------------------
 
     /// <summary>Slot 4's block at 0x80159428 for task 14: the record index (+0), two words (+4, +8) and a halfword (+0x0C).</summary>
