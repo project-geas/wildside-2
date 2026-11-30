@@ -25,7 +25,8 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// order the icons stand in here: the direction bits of the key word pick the code (0x1 up, 0x2 down, 0x4 left, 0x8 right,
 /// none the middle) and the released direction returns the cursor to the middle, unless the game is in its fixed command
 /// mode, where the edge bits (0x8000, 0x10000, 0x20000) move it instead. The key bit 0x400 toggles the game's Auto Battle
-/// byte (G+0x9B6, 0x8012B0A6) and confirms.</para>
+/// byte (G+0x9B6, 0x8011B0A6) and confirms; the command's own legend names it "Auto: 0: Direct actions in battle"
+/// (0x8001E175).</para>
 /// <para><b>Not established.</b> The icon boxes' colours, the text colours (yellow digits, green labels and slash) and
 /// the bar are measured on the footage; where the game takes them from is not established. The bar's fill (FP / 100) is
 /// drawn in the label green; the footage's blue bar and its four red Force segments are not drawn yet.</para>
@@ -60,9 +61,9 @@ public partial class BattleWindow : Node2D
     public int MaxHp => _maxHp;
     /// <summary>The icon the cursor is on (an index into <see cref="IconCells"/>), -1 for none.</summary>
     public int Selected { get => _selected; set { _selected = value; QueueRedraw(); } }
-    /// <summary>The icons the cursor can take: Fight and Flee (Auto, Equip and Form are not built; the retail's commands
-    /// are the codes 0 = Fight, 1 = Auto, 2 = Equip, 3 = Form and 4 = Escape, the cross's icons standing in that order).</summary>
-    public const int FightIcon = 0, FleeIcon = 1;
+    /// <summary>The icons the cursor can take: Fight, Flee (the retail's Escape), Auto, Equip and Form (the retail's
+    /// command codes 0 = Fight, 1 = Auto, 2 = Equip, 3 = Form and 4 = Escape, the cross's icons standing in that order).</summary>
+    public const int FightIcon = 0, FleeIcon = 1, AutoIcon = 2, EquipIcon = 3, FormIcon = 4;
 
     /// <summary>Shows the window for <paramref name="name"/> with its HP and FP.</summary>
     public void Setup(RetailContent content, string name, int hp, int maxHp, int fp)

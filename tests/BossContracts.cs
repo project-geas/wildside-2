@@ -290,7 +290,8 @@ public partial class BossContracts : Node
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
                         if (autoStyle > 0 && shown.AwaitingCommand) { GD.Print($"BOSS_AUTO_FAILED: {shown.Commander?.Name} was asked for a command"); autoStyle = 0; }
-                        // BattleCommand Neutral (the default): Flee only while right is held, the centre again on its release.
+                        // BattleCommand Neutral (the default): an icon only while its direction is held, the centre again
+                        // on the release; the Auto command turns the game's Auto Battle byte on and off.
                         if (!commandChecked && shown.ChoosingCommand && !shown.FixedCommand)
                         {
                             commandChecked = true;
@@ -300,6 +301,35 @@ public partial class BossContracts : Node
                             bool back = shown.Window.Selected == Wol.Games.Wild2.Scenes.Battle.BattleWindow.FightIcon;
                             GD.Print($"BOSS_COMMAND: BattleCommand Neutral: right held {held}, released {back}");
                             if (!held || !back) throw new InvalidOperationException("BattleCommand Neutral does not hold Flee only while right is held");
+                            foreach (var (action, icon) in new (string, int)[]
+                            {
+                                ("ps_left", Wol.Games.Wild2.Scenes.Battle.BattleWindow.AutoIcon),
+                                ("ps_up", Wol.Games.Wild2.Scenes.Battle.BattleWindow.EquipIcon),
+                                ("ps_down", Wol.Games.Wild2.Scenes.Battle.BattleWindow.FormIcon),
+                            })
+                            {
+                                shown._UnhandledInput(new InputEventAction { Action = action, Pressed = true });
+                                bool on = shown.Window.Selected == icon;
+                                shown._UnhandledInput(new InputEventAction { Action = action, Pressed = false });
+                                if (!on || shown.Window.Selected != Wol.Games.Wild2.Scenes.Battle.BattleWindow.FightIcon)
+                                    throw new InvalidOperationException($"BattleCommand Neutral does not hold {action} on its icon only while it is held");
+                            }
+                            GD.Print("BOSS_COMMAND: the cross holds Auto, Equip and Form while their direction is held");
+                            // The Auto command: the game's Auto Battle byte (G+0x9B6) turns on and off. A member with an
+                            // automatic style would act by it, so the check waits for one without.
+                            if (shown.Commander?.Record.AutoStyle == 0)
+                            {
+                                shown._UnhandledInput(new InputEventAction { Action = "ps_left", Pressed = true });
+                                shown._UnhandledInput(new InputEventAction { Action = "ps_cross", Pressed = true });
+                                bool on = shown.State.Auto;
+                                shown._UnhandledInput(new InputEventAction { Action = "ps_left", Pressed = false });
+                                shown._UnhandledInput(new InputEventAction { Action = "ps_left", Pressed = true });
+                                shown._UnhandledInput(new InputEventAction { Action = "ps_cross", Pressed = true });
+                                bool off = !shown.State.Auto;
+                                shown._UnhandledInput(new InputEventAction { Action = "ps_left", Pressed = false });
+                                GD.Print($"BOSS_COMMAND: the Auto command turns Auto Battle on {on} and off again {off}");
+                                if (!on || !off) throw new InvalidOperationException("the Auto command does not turn Auto Battle on and off");
+                            }
                         }
                         if (shown.AwaitingCommand)
                         {

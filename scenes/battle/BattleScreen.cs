@@ -23,12 +23,14 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// 2000 about (0, 0, 0) (<see cref="BattleStage"/>); everyone stands at its place of the formation's arrangement
 /// (<see cref="EnemyFormation.PlacesOf"/>: the Kobold's formation 50 puts it at (0, −270) and Ashley at (0, 450), within
 /// a few dozen units of where the footage was first fitted), facing each other (enemies yaw 0, the party yaw 2048).</para>
-/// <para><b>Input.</b> Left and right move the cursor between Fight and Flee (Auto, Equip and Form are not built), along
-/// the Fight cross (Items, Attack, Defend, named by the executable's command words), through the usable items, the
-/// allies and the living enemies; the cross confirms and the circle goes back. The Fight cross and the item list are
-/// shown in the target window (their own windows and icons are not built). Each result line waits for the cross. The
-/// action phase plays an attack in <see cref="EventSeconds"/>; the footage's camera moves, motions and named-skill
-/// windows are not built, and a fallen enemy is simply no longer drawn.</para>
+/// <para><b>Input.</b> The command cross's five icons: the direction buttons name them (left Auto, right Flee, up
+/// Equip, down Form) and the cursor returns to the middle when the direction is let go, as the executable's cross does
+/// (0x80091DF0); Auto turns the game's Auto Battle byte on and off, Equip and Form open the MENU module's screens and
+/// are not built. Left and right also move along the Fight cross (Items, Attack, Defend, named by the executable's
+/// command words), through the usable items, the allies and the living enemies; the cross confirms and the circle goes
+/// back. The Fight cross and the item list are shown in the target window (their own windows and icons are not built).
+/// Each result line waits for the cross. The action phase plays an attack in <see cref="EventSeconds"/>; the footage's
+/// camera moves, motions and named-skill windows are not built, and a fallen enemy is simply no longer drawn.</para>
 /// <para><b>Motion.</b> Each unit loops its first motion (part 1) one key a 30 Hz game frame: Ashley's 31 keys then loop
 /// in about a second, the period the footage shows for her (547.9–548.9 s). Neither the key timing nor that part 1 is the
 /// standing motion is established.</para>
@@ -706,11 +708,15 @@ public partial class BattleScreen : Control
     {
         if (input is InputEventKey { Echo: true }) return;
         bool handled = true;
-        if (_phase == Phase.Command && !FixedCommand && input.IsActionReleased("ps_right")) Window.Selected = BattleWindow.FightIcon;
+        if (_phase == Phase.Command && !FixedCommand && DirectionReleased(input)) Window.Selected = BattleWindow.FightIcon;
         else if (_phase == Phase.Fight && input.IsActionPressed("ps_up")) { _fight = FightChoice.Force; ShowFight(); }
         else if (_phase == Phase.Fight && input.IsActionPressed("ps_down") && _fight == FightChoice.Force) { _fight = FightChoice.Attack; ShowFight(); }
         else if (_phase == Phase.Force && input.IsActionPressed("ps_up")) Move(-1);
         else if (_phase == Phase.Force && input.IsActionPressed("ps_down")) Move(1);
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_left")) Window.Selected = BattleWindow.AutoIcon;
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_right")) Window.Selected = BattleWindow.FleeIcon;
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_up")) Window.Selected = BattleWindow.EquipIcon;
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_down")) Window.Selected = BattleWindow.FormIcon;
         else if (input.IsActionPressed("ps_left")) Move(-1);
         else if (input.IsActionPressed("ps_right")) Move(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
@@ -719,13 +725,20 @@ public partial class BattleScreen : Control
         if (handled) GetViewport().SetInputAsHandled();
     }
 
-    /// <summary>Moves the cursor: between Fight and Flee, along the Fight cross, the items, the allies, or the living
-    /// enemies.</summary>
+    /// <summary>
+    /// Whether a direction button was let go: the retail's cross returns to the middle (Fight) when the direction is
+    /// released, and the icon the direction points at is held only while it is down (0x80091E98).
+    /// </summary>
+    private static bool DirectionReleased(InputEvent input) => input.IsActionReleased("ps_up") || input.IsActionReleased("ps_down")
+        || input.IsActionReleased("ps_left") || input.IsActionReleased("ps_right");
+
+    /// <summary>Moves the cursor: on the command cross to the icon its direction names, along the Fight cross, the
+    /// items, the allies, or the living enemies.</summary>
     public void Move(int step)
     {
         if (_phase == Phase.Defeated) { Continue?.Choose(step < 0 ? 0 : 1); return; }
         if (_phase == Phase.Command)
-            Window.Selected = step > 0 ? BattleWindow.FleeIcon : BattleWindow.FightIcon;
+            Window.Selected = step > 0 ? BattleWindow.FleeIcon : BattleWindow.AutoIcon;
         else if (_phase == Phase.Fight) { _fight = (FightChoice)Math.Clamp((int)_fight + step, 0, HasPowers(_member!) ? 3 : 2); ShowFight(); }
         else if (_phase == Phase.Force) { _forceAt = (_forceAt + step + BattleState.ForceAbilities) % BattleState.ForceAbilities; ShowForce(); }
         else if (_phase == Phase.Spells) { int count = PowerCount(_member!); _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
@@ -759,6 +772,15 @@ public partial class BattleScreen : Control
                 if (!State.CanFlee) { Overlay.ShowMessage(_text.Format(BattleText.CannotEscape)); return; }
                 State.Command(_member!, new BattleCommand(BattleCommandKind.Flee));
                 NextCommand();
+                break;
+            case Phase.Command when Window.Selected == BattleWindow.AutoIcon:
+                // Auto Battle (G+0x9B6): the game's byte, which the cross's Auto command turns on and off (0x80091DFC).
+                // The member then takes no command when it has an auto style, and the round plays without it.
+                State.ToggleAuto();
+                NextCommand();
+                break;
+            case Phase.Command when Window.Selected is BattleWindow.EquipIcon or BattleWindow.FormIcon:
+                // Equip and Form open the MENU module's screens, which are not built.
                 break;
             case Phase.Command:
                 _phase = Phase.Fight;
