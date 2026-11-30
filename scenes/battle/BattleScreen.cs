@@ -37,16 +37,31 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// 0x01 "Time is halted", 0x02 "Cannot change places", 0x04 "Cannot change equipment" and 0x10 "Can't escape!"
 /// (0x80091F48), so Equip is refused with the third, Form with the second or the first, and Escape with the first or the
 /// fourth, and with "Can't run from this battle" when the escape check fails. The other key (0x200000) opens the command's
-/// own screen: Auto, Equip and Form have their records (0x80123BE8, 0x80123BB8, 0x80123C48) whose handlers are run-time
-/// function pointers that were not found, so what those screens show is not established.</para>
+/// own screen: Auto, Equip and Form have their records (0x80123BE8, 0x80123BB8, 0x80123C48), whose handlers are the
+/// function pointers of the executable's table at 0x800EBCF4 (0x80086A94, 0x80088BF4 and 0x8008A4FC), so what those
+/// screens show is still not established.</para>
 /// <para><b>The command records.</b> The cross's cursor is a halfword at the battle state +0x18 (0x80092090), and the
 /// codes pick the records: 1 Auto (0x80123BE8), 2 Equip (0x80123BB8), 3 Form (0x80123C48) (0x80092098-0x800920E8). The
 /// record's +4 is the screen's handler, called with the number 1 and the record (0x800920F4), and its +0x27 counts the
 /// windows the command shows, whose slots (0x18 bytes each: the Y at +0x02, the width and height 0x10 at +0x04 and
 /// +0x06, the X at +0x10) are copied into the record's own array (0x80092130). The records are 0x30 bytes each, the
-/// templates at 0x80123B58 and the ones in use at 0x80123B88 (0x8008DB40); the handler is written by code that was not
-/// found, and no module of the disc refers to the records but the executable, so what Equip and Form show is still not
-/// established.</para>
+/// templates at 0x80123B58 and the ones in use at 0x80123B88 (0x8008DB40).</para>
+/// <para><b>Where the records' handlers and windows come from.</b> One routine builds all seventeen records
+/// (0x80085280): it takes each record's handler from the executable's table at 0x800EBCF4 (a handler and the number of
+/// windows, eight bytes each) and its windows from the table at 0x80011750 (eleven window lists), and writes the
+/// handler into the record's +4 (0x8007D888), the number of windows into +0x27, the record's own number into +0x26 and
+/// the first window into +0x2C. The first ten records get the first ten lists; the last seven share the eleventh. The
+/// three command screens are Auto (the record at 0x80123BE8, the handler 0x80086A94, which opens the real one
+/// 0x80085D4C), Equip (the record at 0x80123BB8, the handler 0x80088BF4, opening 0x800873FC) and Form (the record at
+/// 0x80123C48, the handler 0x8008A4FC, opening 0x8008939C, the same function the field menu's Form command runs).
+/// Auto's screen is the whole area under the two top bars, (0,4,320,24), (0,28,320,24) and (0,52,320,172); Equip's
+/// holds a frame (0,52,212,166) with a panel on the left (0,52,160,166) and one on the right (212,52,108,166), and a
+/// list over the right (160,76,160,142) under a header (160,52,160,24); Form's holds two panels (0,52,160,172) and
+/// (160,52,160,172), two small boxes along the bottom (22,199,116,21) and (182,199,116,21) and a box in the middle
+/// (40,86,240,52). The executable's data is written little-endian (its code is big-endian), so the tables are read as
+/// they lie. Two of the table's entries lie in SYS/UTIL.OVR's range (the records numbered 4 and 7, 0x8018FF3C and
+/// 0x8019252C), though what stands at those addresses in the overlay was not established. What the three screens hold
+/// is not established.</para>
 /// <para><b>Motion.</b> Each unit loops its first motion (part 1) one key a 30 Hz game frame: Ashley's 31 keys then loop
 /// in about a second, the period the footage shows for her (547.9–548.9 s). Neither the key timing nor that part 1 is the
 /// standing motion is established.</para>
