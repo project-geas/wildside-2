@@ -523,6 +523,11 @@ public sealed partial class BattleState
     /// Footage (Lilka's prologue): Flame takes 18 HP from a Gohm, which halves fire; Heal restores 62 HP.
     /// <para>Formula 54 (0x800A541C) is the target's missing HP, so Hi-Revive and bolt restore all of it, and formula
     /// 66 (0x800A5D14) is empty, so the action it belongs to does nothing.</para>
+    /// <para>The stat formulas (MageWeapon, Shield, Protect, Quick, Air Screen and the rest) change the target's own
+    /// stats and write no value at all, so the spell neither wounds nor heals (<see cref="ShiftStats"/>); formula 97
+    /// (Revive: 0x800A7384) restores the target's vitality in tenths and formula 57 (Life Drain: 0x800A5668) gives the
+    /// damage of the target's own remaining HP. A formula that is not built yet is played as a plain attack, as the
+    /// enemies' unbuilt formulas are (<see cref="UnbuiltFormulas"/>).</para>
     /// </summary>
     public void Cast(Combatant caster, BattleSpell spell, Combatant target, Func<int> random, List<BattleEvent> events, bool spread = false, int percent = 100)
     {
@@ -536,21 +541,47 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
             return;
         }
-        int power = SkilledPower(action.Power * 10, caster, target, magic: true, damaging: action.Formula is not (HealFormula or MissingHpFormula));
+        // A stat formula changes the target's own stats and writes no value (0x800A3BE8 and the formulas after it).
+        if (ShiftStats(action.Formula, target) is { } changed)
+        {
+            Afflict(target, action, random, events);
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, changed, spell.Number));
+            return;
+        }
+        bool heals = action.Formula is HealFormula or MissingHpFormula or ReviveFormula;
+        int power = SkilledPower(action.Power * 10, caster, target, magic: true, damaging: !heals);
         var a = caster.Record; var t = target.Record;
         int sor = a.Stats[FieldCharacter.Sor].Current;
-        int value = action.Formula switch
+        int value;
+        switch (action.Formula)
         {
-            MagicDamageFormula => t.Stats[FieldCharacter.Mgr].Current - sor * power / 10,
-            HealFormula => sor * power / 10,
-            MissingHpFormula => t.MaxHp - t.Hp,
-            _ => throw new InvalidOperationException($"Spell {spell.Name} uses formula {action.Formula}, which is not built."),
-        };
+            case MagicDamageFormula:
+            case AbsoluteZeroFormula:
+                value = t.Stats[FieldCharacter.Mgr].Current - sor * power / 10;
+                break;
+            case HealFormula:
+                value = sor * power / 10;
+                break;
+            case MissingHpFormula:
+                value = t.MaxHp - t.Hp;
+                break;
+            case ReviveFormula:
+                value = t.Stats[FieldCharacter.Vit].Current * power / 10;
+                break;
+            case LifeDrainFormula:
+                value = -t.Hp;
+                break;
+            default:
+                // A formula that is not built yet is played as a plain attack, as the enemies' unbuilt formulas are.
+                UnbuiltFormulas.Add(action.Formula);
+                Attack(caster, target, random, events);
+                return;
+        }
         value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
         value = target.Elements.Apply(value, action.Elements);
-        if (action.Formula is HealFormula or MissingHpFormula)
+        if (heals)
         {
             int restored = Math.Clamp(value, 0, t.MaxHp - t.Hp);
             t.Hp += restored;
@@ -609,6 +640,88 @@ public sealed partial class BattleState
     /// nothing else), which Hi-Revive, bolt and the Critical Heal combination use; and the empty one (0x800A5D14: it
     /// returns at once), which does nothing at all, as Access's action does.</summary>
     public const int MissingHpFormula = 54, EmptyFormula = 66;
+
+    /// <summary>
+    /// The formulas that change the target's own stats and write no value (the executable's 0x800A3BE8 and the
+    /// formulas after it): MageWeapon, HypeWeapon, the ATP drop, Shield, Armor Down, Protect, Irresist, Quick,
+    /// Slowdown, Air Screen, Geyser and Might Body; and Lucky Word, which raises the luck by one (0x800A60A0).
+    /// </summary>
+    public const int MageWeaponFormula = 1, HypeWeaponFormula = 2, AtpDownFormula = 3, ShieldFormula = 5, ArmorDownFormula = 8,
+        ProtectFormula = 11, IrresistFormula = 14, QuickFormula = 17, SlowdownFormula = 19, AirScreenFormula = 20, GeyserFormula = 26,
+        MightBodyFormula = 77, LuckyWordFormula = 75;
+
+    /// <summary>
+    /// The formula that gives the target the damage of its own remaining HP (0x800A5668), which Life Drain uses; the
+    /// one that is magic damage with a global flag set beside it (0x800A4B54), which Absolute 0 uses; and the one that
+    /// restores the target's vitality in tenths (0x800A7384), which Revive uses.
+    /// </summary>
+    public const int LifeDrainFormula = 57, AbsoluteZeroFormula = 37, ReviveFormula = 97;
+
+    /// <summary>
+    /// Changes the target's own stats as the executable's stat formulas do (0x800A3BE8 and the formulas after it) and
+    /// returns the change's size, negative when a stat is lowered; null for a formula that changes no stat.
+    /// </summary>
+    /// <remarks>
+    /// Read from the executable's code (the user's allowed last resort). The formula routines read the target's own
+    /// record (0x1C of the battle unit the routine is given as its fifth argument) and change its stats' bonuses (the
+    /// record's +0x1A + 8k): by half a stat's base, rounded up, for MageWeapon, Quick, Slowdown, Geyser and Air Screen;
+    /// by a whole base for HypeWeapon; by a quarter for Shield, Armor Down, Protect, Irresist and the ATP drop; by a
+    /// tenth of ATP's and DFP's middles for Might Body; and by one for the luck for Lucky Word.
+    /// </remarks>
+    public static int? ShiftStats(int formula, Combatant target)
+    {
+        var record = target.Record;
+        switch (formula)
+        {
+            case MageWeaponFormula:
+                return Shift(target, FieldCharacter.Atp, Half(record.Stats[FieldCharacter.Atp].Base));
+            case HypeWeaponFormula:
+                return Shift(target, FieldCharacter.Atp, record.Stats[FieldCharacter.Atp].Base);
+            case AtpDownFormula:
+                return Shift(target, FieldCharacter.Atp, -Quarter(record.Stats[FieldCharacter.Atp].Base));
+            case ShieldFormula:
+                return Shift(target, FieldCharacter.Dfp, Quarter(record.Stats[FieldCharacter.Dfp].Base));
+            case ArmorDownFormula:
+                return Shift(target, FieldCharacter.Dfp, -Quarter(record.Stats[FieldCharacter.Dfp].Base));
+            case ProtectFormula:
+                return Shift(target, FieldCharacter.Mgr, Quarter(record.Stats[FieldCharacter.Mgr].Base));
+            case IrresistFormula:
+                return Shift(target, FieldCharacter.Mgr, -Quarter(record.Stats[FieldCharacter.Mgr].Base));
+            case QuickFormula:
+                return Shift(target, FieldCharacter.Res, Half(record.Stats[FieldCharacter.Res].Base))
+                     + Shift(target, FieldCharacter.Stat7, Half(record.Stats[FieldCharacter.Stat7].Base));
+            case SlowdownFormula:
+            case GeyserFormula:
+                return Shift(target, FieldCharacter.Res, -Half(record.Stats[FieldCharacter.Res].Base))
+                     + Shift(target, FieldCharacter.Stat7, -Half(record.Stats[FieldCharacter.Stat7].Base));
+            case AirScreenFormula:
+                // The stat 7's half, but never less than one.
+                return Shift(target, FieldCharacter.Stat7, Math.Max(1, Half(record.Stats[FieldCharacter.Stat7].Base)));
+            case MightBodyFormula:
+                return Shift(target, FieldCharacter.Atp, record.Stats[FieldCharacter.Atp].Middle / 10)
+                     + Shift(target, FieldCharacter.Dfp, record.Stats[FieldCharacter.Dfp].Middle / 10);
+            case LuckyWordFormula:
+                return Shift(target, FieldCharacter.Luck, 1);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Half a stat's base, rounded up (the executable's 0x800A3BE8: the base plus one, in two).</summary>
+    private static int Half(int baseValue) => (baseValue + 1) / 2;
+
+    /// <summary>A quarter of a stat's base (the executable's 0x800A3D04: the base times 27 in ten, plus nine, in ten).</summary>
+    private static int Quarter(int baseValue) => (baseValue * 27 / 10 + 9) / 10;
+
+    /// <summary>A stat's bonus moved for the battle (undone at its end).</summary>
+    private static int Shift(Combatant fighter, int stat, int step)
+    {
+        var record = fighter.Record;
+        record.Stats[stat].Bonus += step;
+        fighter.StatShifts[stat] += step;
+        record.Refresh();
+        return step;
+    }
 
     /// <summary>
     /// The FP a struck fighter gains (0x800AB534): damage × 40 / its max HP + 4, doubled while defending, in tenths;
