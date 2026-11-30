@@ -6,6 +6,7 @@ using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Runtime;
 
 namespace Wol.Games.Wild2.Scenes;
 
@@ -13,7 +14,8 @@ namespace Wol.Games.Wild2.Scenes;
 /// The Equip screen: the executable's own command screen (the battle's record at 0x80123BB8, the handler 0x80088BF4,
 /// which opens the real screen 0x800873FC), the very screen the field menu's Equip command opens (the field menu's
 /// record is the same one: the field menu opens the record at index (command word + 1) and Equip's word is 1, 0x8008DB88).
-/// It puts on a member, in a slot, an item of the bag the member can wear there; the weapon cannot be taken off.
+/// It puts on a member, in a slot, an item of the bag the member can wear there; only the gear and the guard can be
+/// taken off again.
 /// </summary>
 /// <remarks>
 /// <para><b>From the executable.</b> The screen's record holds the handler at +4 and the number of windows at +0x27, and
@@ -38,9 +40,19 @@ namespace Wol.Games.Wild2.Scenes;
 /// bounds (the shared list engine, 0x80081488, the count less the first place) keep it among the first five, so the
 /// Tools entry cannot be reached; the executable's code for a sixth slot (0x80087ABC) never runs, and no item carries
 /// the Tools slot's bit (the item records' third byte, 0x80014FC4), so its list would be empty in any case.</para>
-/// <para><b>Not established.</b> The Optimize command's effect (the scene effect 0x800872B0, the item scan 0x80035980),
-/// the order of the items in the list (the executable sorts them by the key 0x80035334 returns) and where the "None" and
-/// "Cannot remove" words stand in the item panel (the flags 0x800F6218 and the words at 0x80018BA1 and 0x80018BA8).</para>
+/// <para><b>The Optimize command.</b> The executable's scene effect (0x800872B0, the cases at 0x80011F08) puts on the
+/// weapon with the best attack (the stat 4) and the body and the head the item with the best defence (the stat 5),
+/// among the items the member can wear there; the gear and the guard are left alone. It sounds when it has put
+/// something on (0x80087B50) and refuses with a sound when it has not (0x80087904).</para>
+/// <para><b>The item list.</b> The executable's per-slot table (0x80011F68) sends the gear and the guard to
+/// 0x80087A98, which adds the "None" row to the list (the flag bit 1 at gp+0x524; the word at 0x80018BA1, drawn in
+/// the name column), and the weapon, the body and the head to 0x80087A48, which does not: what they wear cannot be
+/// taken off. When the member has nothing to wear in one of those three slots, the handler leaves the flag bit 0 set,
+/// and the panel shows the "Cannot remove" word (0x80018BA8) in the panel's first row instead of a list; the
+/// selection is then refused with a sound (0x80087C78). A worn item goes on with a sound (0x80087CFC).</para>
+/// <para><b>Not established.</b> The order of the items in the list (the executable sorts them by the key 0x80035334
+/// returns, but only in the Optimize command, 0x80035AB8) and the little pictures the executable draws in the panel's
+/// left column beside the names (0x80083B20).</para>
 /// </remarks>
 public partial class EquipScreen : Node2D
 {
@@ -77,6 +89,7 @@ public partial class EquipScreen : Node2D
     private readonly List<int> _members = new();
     private readonly List<int> _places = new();
     private readonly List<int> _wearable = new();
+    private bool _cannotRemove;
 
     /// <summary>The step the screen is on.</summary>
     public Stage At { get; private set; }
@@ -96,12 +109,15 @@ public partial class EquipScreen : Node2D
     public int SlotAt { get; private set; }
     /// <summary>The item under the cursor.</summary>
     public int WearAt { get; private set; }
-    /// <summary>The items the member can wear in the slot (the last one is None).</summary>
+    /// <summary>The items the member can wear in the slot (the last one is None, for the gear and the guard).</summary>
     public IReadOnlyList<int> Wearable => _wearable;
-    /// <summary>The line the screen shows below the lists ("Cannot remove"), null when there is none.</summary>
-    public string? Notice { get; private set; }
+    /// <summary>The panel shows the "Cannot remove" word instead of a list: the slot holds something that cannot be
+    /// taken off and the member has nothing to wear there (the executable's flag bit 0, 0x80087A48).</summary>
+    public bool CannotRemove => _cannotRemove;
     /// <summary>The screen closed itself (the circle at its first step): the host shows its own screen again.</summary>
     public event Action? Closed;
+    /// <summary>The field's sound player, for the screen's own sounds (the executable's refusals and changes).</summary>
+    public FieldSound? Sound { get; set; }
 
     /// <summary>Prepares the screen to draw.</summary>
     public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names)
@@ -114,7 +130,7 @@ public partial class EquipScreen : Node2D
     /// when it is -1).</summary>
     public void Open(FieldWorld world, int member = -1)
     {
-        _world = world; Notice = null; At = Stage.Member; EquipChoice = 0; SlotAt = 0; WearAt = 0;
+        _world = world; At = Stage.Member; EquipChoice = 0; SlotAt = 0; WearAt = 0;
         _members.Clear(); _places.Clear();
         int first = world.Scenario * FieldWorld.PartySize;
         for (int place = 0; place < FieldWorld.PartySize; place++)
@@ -136,7 +152,6 @@ public partial class EquipScreen : Node2D
     /// <summary>Moves the cursor: within the rank on the members, on the slots or on the items.</summary>
     public void Move(int step)
     {
-        Notice = null;
         switch (At)
         {
             case Stage.Member: Column = Wrap(Column, step, FieldWorld.RankSize); Clamp(); break;
@@ -150,7 +165,6 @@ public partial class EquipScreen : Node2D
     /// <summary>Moves the cursor between the ranks (the left and right directions).</summary>
     public void MoveRank(int step)
     {
-        Notice = null;
         if (At != Stage.Member) return;
         Rank = Wrap(Rank, step, 2);
         Clamp();
@@ -183,23 +197,28 @@ public partial class EquipScreen : Node2D
     /// <summary>The cross: the member, then the slot, then the item; the item goes on the member.</summary>
     public void Confirm()
     {
-        Notice = null;
         switch (At)
         {
             case Stage.Member when MemberAt >= 0 && EquipChoice == 0:
                 At = Stage.Slot; SlotAt = 0;
                 break;
             case Stage.Member when MemberAt >= 0:
-                // The retail runs the scene effect that puts on the best gear (0x800872B0, the effect cases at
-                // 0x80011F08); the effect's script is not read, so the command does nothing here.
                 Optimize();
                 break;
             case Stage.Slot:
                 ListWearable();
                 At = Stage.Item; WearAt = 0;
                 break;
+            case Stage.Item when _cannotRemove:
+                // The executable refuses the choice when the slot has nothing to wear (the flag bit 0, 0x80087C78).
+                Sound?.PlaySound(3, 0);
+                break;
             case Stage.Item when WearAt < _wearable.Count:
-                Wear(_members[MemberAt], SlotAt, _wearable[WearAt]);
+                if (Wear(_members[MemberAt], SlotAt, _wearable[WearAt]))
+                {
+                    At = Stage.Slot;
+                    Sound?.PlaySound(1, 0);
+                }
                 break;
             case Stage.Choice:
                 ConfirmChoice();
@@ -212,7 +231,6 @@ public partial class EquipScreen : Node2D
     /// choice), and out of the screen from the choice.</summary>
     public void Back()
     {
-        Notice = null;
         switch (At)
         {
             case Stage.Member: At = Stage.Choice; break;
@@ -223,34 +241,72 @@ public partial class EquipScreen : Node2D
         QueueRedraw();
     }
 
-    /// <summary>The retail's Optimize command: the scene effect that puts on the best gear (0x800872B0, the effect
-    /// cases at 0x80011F08). The effect's script is not read, so nothing happens here.</summary>
+    /// <summary>
+    /// The retail's Optimize command (the scene effect 0x800872B0, the cases at 0x80011F08): the weapon gets the
+    /// item with the best attack (the stat 4) and the body and the head the item with the best defence (the stat 5),
+    /// among the items the member can wear there; the gear and the guard are left alone. It sounds when it has put
+    /// something on (0x80087B50) and refuses with a sound when it has not (0x80087904).
+    /// </summary>
     private void Optimize()
     {
+        if (MemberAt < 0) return;
+        int character = _members[MemberAt];
+        bool changed = false;
+        foreach (int slot in new[] { 0, 2, 3 })
+        {
+            int stat = slot == 0 ? FieldCharacter.Atp : FieldCharacter.Dfp;
+            var record = _world.Characters[character];
+            // The items the member can wear in the slot (the executable's list builder, 0x80035980).
+            var items = Enumerable.Range(0, ItemNames.Count)
+                .Where(item => _world.ItemCounts[item] > 0 && _items.Wearable(item, character, slot)).ToList();
+            if (items.Count == 0) continue;
+            // The best one comes last (the executable sorts the list by the stat, 0x80035AB8).
+            int best = items.OrderBy(item => _items.Effect(item, stat)).Last();
+            // Only when it beats the one on the member (0x80087384).
+            if (_items.Effect(record.Equipment(slot), stat) >= _items.Effect(best, stat)) continue;
+            if (Wear(character, slot, best)) changed = true;
+        }
+        Sound?.PlaySound(changed ? 1 : 3, 0);
     }
 
     private static int Wrap(int value, int step, int count) => count == 0 ? 0 : (value + step + count) % count;
 
+    /// <summary>
+    /// The list of the items the member can wear in the slot (the executable's list builder, 0x80035980). The gear and
+    /// the guard get the "None" row (the executable's per-slot table, 0x80011F68); the weapon, the body and the head
+    /// do not, and when they have nothing to wear the panel shows the "Cannot remove" word instead of a list.
+    /// </summary>
     private void ListWearable()
     {
         int character = _members[MemberAt];
         _wearable.Clear();
         _wearable.AddRange(Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && _items.Wearable(item, character, SlotAt)));
-        _wearable.Add(-1);
+        _cannotRemove = false;
+        if (CanRemove(SlotAt)) _wearable.Add(-1);
+        else if (_wearable.Count == 0) _cannotRemove = true;
     }
 
     /// <summary>
-    /// Puts <paramref name="item"/> (-1 for None) on <paramref name="character"/> in <paramref name="slot"/>: the item
-    /// leaves the bag and the one taken off returns to it; the weapon cannot be taken off ("Cannot remove").
+    /// Whether what the member wears in <paramref name="slot"/> can be taken off: the gear and the guard can (the
+    /// executable's per-slot table at 0x80011F68 sends them to 0x80087A98, which adds the "None" row), the weapon,
+    /// the body and the head cannot (0x80087A48).
     /// </summary>
-    private void Wear(int character, int slot, int item)
+    private static bool CanRemove(int slot) => slot is 1 or 4;
+
+    /// <summary>
+    /// Puts <paramref name="item"/> (-1 for None) on <paramref name="character"/> in <paramref name="slot"/>: the item
+    /// leaves the bag and the one taken off returns to it (the executable's write-back, 0x800369BC, which returns the
+    /// old one to the bag first). Says whether the item went on.
+    /// </summary>
+    private bool Wear(int character, int slot, int item)
     {
         var record = _world.Characters[character];
-        if (item < 0 && slot == 0) { Notice = _text.CannotRemove; return; }
-        if (item >= 0 && _world.RemoveItem(item) != 0) return;
-        int old = record.Equip(slot, item, _items);
+        if (item >= 0 && _world.ItemCounts[item] == 0) return false;
+        int old = record.Equipment(slot);
         if (old >= 0) _world.AddItem(old);
-        At = Stage.Slot;
+        if (item >= 0) _world.RemoveItem(item);
+        record.Equip(slot, item, _items);
+        return true;
     }
 
     private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
@@ -268,12 +324,6 @@ public partial class EquipScreen : Node2D
         // The executable shows the member list and the slot list together, and the item panel alone (0x80087AF4).
         if (At == Stage.Item) DrawItems();
         else { DrawMembers(); DrawSlots(); }
-        if (Notice != null)
-        {
-            var area = new Rect2I(84, 200, 228, 24);
-            _art.DrawWindow(this, area);
-            _art.Write(this, Notice, area.Position.X + 8, area.Position.Y + 6, White);
-        }
     }
 
     /// <summary>The second bar's command: its word and the box around it, which the executable draws while the
@@ -340,14 +390,22 @@ public partial class EquipScreen : Node2D
         // The header: the item on the member in the slot under the cursor (0x80088B40).
         _art.DrawWindow(this, HeaderArea);
         _art.Write(this, ItemName(member.Equipment(SlotAt)), HeaderArea.Position.X + 60, HeaderArea.Position.Y + 6, White);
-        // The list of the items, ten rows at a time (0x80088974).
+        // The list of the items, ten rows at a time (0x80088974): the names in the panel's name column (28, the
+        // executable draws them at 0x80088A10), and the "Cannot remove" word in the column at their left (16,
+        // 0x80088898) when the slot has nothing to wear. The pictures the executable draws in that column (the
+        // item's icon, 0x80083B20) are not drawn here.
         _art.DrawWindow(this, ItemArea);
+        if (_cannotRemove)
+        {
+            _art.Write(this, _text.CannotRemove, ItemArea.Position.X + 16, ItemArea.Position.Y + 6, White);
+            return;
+        }
         int fits = (ItemArea.Size.Y - 8) / ItemLineStep, first = Math.Max(0, Math.Min(WearAt - fits / 2, _wearable.Count - fits));
         for (int line = 0; line < fits && first + line < _wearable.Count; line++)
         {
             int y = ItemArea.Position.Y + 6 + ItemLineStep * line;
             if (first + line == WearAt) DrawRect(new Rect2(ItemArea.Position.X + 4, y - 1, ItemArea.Size.X - 8, LineStep), Box);
-            _art.Write(this, ItemName(_wearable[first + line]), ItemArea.Position.X + 16, y, White);
+            _art.Write(this, ItemName(_wearable[first + line]), ItemArea.Position.X + 28, y, White);
         }
     }
 
