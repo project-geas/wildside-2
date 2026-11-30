@@ -19,6 +19,13 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// <para><b>From the disc.</b> The icons are SYS/SY0.BIN picture 1's first five 16 by 16 icons at (64, 0) (flame,
 /// runner, horn, vest, arrows), icon k in colour table 82 + k: of SY0's 208 tables those five, in that order, match the
 /// footage's icons best. The labels are the battle's number page (<see cref="BattleSystemArt"/>).</para>
+/// <para><b>From the executable.</b> The cross is the retail's state 101 (the dispatcher 0x80091CFC, the routine 0x80091DF0),
+/// its cursor a halfword at the battle state's +0x18 and the previous one at gp+0x566 (0x800F625A). The commands have the
+/// codes 0 = Fight (the middle), 1 = Auto (left), 2 = Equip (above), 3 = Form (below) and 4 = Escape (right), which is the
+/// order the icons stand in here: the direction bits of the key word pick the code (0x1 up, 0x2 down, 0x4 left, 0x8 right,
+/// none the middle) and the released direction returns the cursor to the middle, unless the game is in its fixed command
+/// mode, where the edge bits (0x8000, 0x10000, 0x20000) move it instead. The key bit 0x400 toggles the game's Auto Battle
+/// byte (G+0x9B6, 0x8012B0A6) and confirms.</para>
 /// <para><b>Not established.</b> The icon boxes' colours, the text colours (yellow digits, green labels and slash) and
 /// the bar are measured on the footage; where the game takes them from is not established. The bar's fill (FP / 100) is
 /// drawn in the label green; the footage's blue bar and its four red Force segments are not drawn yet.</para>
@@ -53,7 +60,8 @@ public partial class BattleWindow : Node2D
     public int MaxHp => _maxHp;
     /// <summary>The icon the cursor is on (an index into <see cref="IconCells"/>), -1 for none.</summary>
     public int Selected { get => _selected; set { _selected = value; QueueRedraw(); } }
-    /// <summary>The icons the cursor can take: Fight and Flee (Auto, Equip and Form are not built).</summary>
+    /// <summary>The icons the cursor can take: Fight and Flee (Auto, Equip and Form are not built; the retail's commands
+    /// are the codes 0 = Fight, 1 = Auto, 2 = Equip, 3 = Form and 4 = Escape, the cross's icons standing in that order).</summary>
     public const int FightIcon = 0, FleeIcon = 1;
 
     /// <summary>Shows the window for <paramref name="name"/> with its HP and FP.</summary>
