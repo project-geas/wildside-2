@@ -46,7 +46,7 @@ public partial class MenuScreenContracts : Node
     {
         var screen = new EquipScreen { Name = "Equip" };
         AddChild(screen);
-        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames);
+        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames, content.SystemPictures);
         screen.Open(world, 0);
         Expect(screen.At == EquipScreen.Stage.Member && screen.Member == 0, $"the Equip screen opens on the member ({screen.At}, {screen.Member})");
         // The circle reaches the command choice (0x80087914), and the cross there comes back to the member list
@@ -112,6 +112,22 @@ public partial class MenuScreenContracts : Node
         screen.Confirm();
         Expect(world.Characters[0].Equipment(0) == best,
             $"Optimize puts on the weapon with the best attack ({world.Characters[0].Equipment(0)}, best {best})");
+        // The item icons: the sheet holds the items in their own order, 21 to a row. The three "Crest Cap" pictures
+        // (items 25, 26 and 27) are one and the next item's is another; with twenty to a row the third of them would
+        // fall on the next item's cell.
+        var pictures = content.SystemPictures;
+        string Cell(int item)
+        {
+            var cell = new System.Text.StringBuilder();
+            for (int v = 0; v < SystemPictures.ItemIconSize; v++)
+                for (int u = 0; u < SystemPictures.ItemIconSize; u++)
+                    cell.Append(pictures.Index(SystemPictures.ItemIconPicture,
+                        item % SystemPictures.ItemIconColumns * SystemPictures.ItemIconSize + u,
+                        item / SystemPictures.ItemIconColumns * SystemPictures.ItemIconSize + v));
+            return cell.ToString();
+        }
+        Expect(Cell(25) == Cell(26) && Cell(26) == Cell(27) && Cell(27) != Cell(28),
+            "the item icons stand in the sheet in their own order, 21 to a row");
     }
 
     /// <summary>The Form screen: Change Party trades the ranks, Change Places trades two members, and the forward rank
