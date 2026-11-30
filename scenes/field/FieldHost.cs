@@ -307,8 +307,14 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// step lists end, and entry 0 runs (the init script is the slot's restart handler and does not run here: <see cref="InitIdle"/>). The actor table, the room and the camera stay as they
     /// are (a field entry changes those).
     /// </summary>
+    /// <remarks>
+    /// The field runs the new slot again: a chapter-end request leaves the field (<see cref="RequestChapterSave"/>),
+    /// which stops the old slot's script where it stands (slot 70 +0x173B goes on into the camp's scenes after
+    /// Ashley's chapter end), but the slot that takes over afterwards runs with the field going.
+    /// </remarks>
     private void Begin(EventSlot slot)
     {
+        Left = false;
         Slot = slot;
         World.SlotLoaded();
         Script = EventCompiler.Compile(slot);
