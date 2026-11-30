@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System;
+using System.Linq;
+using Godot;
+using Wol.Games.Wild2.Battle;
+using Wol.Games.Wild2.Events;
+using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Runtime;
+using Wol.Games.Wild2.Scenes;
+using Wol.Games.Wild2.Scenes.Battle;
+
+namespace Wol.Games.Wild2.Tests;
+
+/// <summary>
+/// The executable's own Equip and Form screens (the records at 0x80123BB8 and 0x80123C48, the handlers 0x80088BF4 and
+/// 0x8008A4FC), which the battle's command cross opens and the field menu opens as well: the Equip screen puts an item
+/// of the bag on a member, the Form screen changes the party's two ranks.
+/// </summary>
+public partial class MenuScreenContracts : Node
+{
+    private int _checks;
+
+    public override void _Ready()
+    {
+        var content = GetNode<RetailContent>("/root/RetailContent");
+        if (!content.Installed) { Fail(content.Failure); return; }
+        try
+        {
+            var world = new FieldWorld();
+            world.BeginNewGame(content.NewGame, content.Growth, content.ItemStats, content.Arms);
+            Equip(content, world);
+            Form(content, world);
+            Battle(content, world);
+            GD.Print($"MENU_SCREEN_CONTRACTS_OK: {_checks} checks; the Equip and Form screens put on an item and change the ranks, and the battle's cross opens them");
+        }
+        catch (Exception e)
+        {
+            Fail(e.Message);
+        }
+    }
+
+    /// <summary>The Equip screen: the member, then the slot, then the item; the item goes on the member and the one
+    /// taken off comes back to the bag; the weapon cannot be taken off.</summary>
+    private void Equip(RetailContent content, FieldWorld world)
+    {
+        var screen = new EquipScreen { Name = "Equip" };
+        AddChild(screen);
+        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames);
+        screen.Open(world, 0);
+        Expect(screen.At == EquipScreen.Stage.Member && screen.Member == 0, $"the Equip screen opens on the member ({screen.At}, {screen.Member})");
+        screen.Confirm();
+        Expect(screen.At == EquipScreen.Stage.Slot, $"the member is chosen and the slots come next ({screen.At})");
+        // The gear slot (1) and an item Ashley can wear there.
+        int item = Enumerable.Range(0, ItemNames.Count).First(n => content.ItemStats.Wearable(n, 0, 1));
+        world.ItemCounts[item] = 1;
+        screen.Move(1);
+        Expect(screen.SlotAt == 1, $"the slot under the cursor is the gear ({screen.SlotAt})");
+        screen.Confirm();
+        Expect(screen.At == EquipScreen.Stage.Item && screen.Wearable.Contains(item) && screen.Wearable[^1] == -1,
+            $"the items Ashley can wear in the gear are listed, and None is the last ({screen.Wearable.Count} entries)");
+        screen.Move(screen.Wearable.Count);
+        Expect(screen.WearAt == 0, $"the cursor is on the first item ({screen.WearAt})");
+        screen.Confirm();
+        Expect(world.Characters[0].Equipment(1) == item && world.ItemCounts[item] == 0,
+            $"the item is on the member and has left the bag ({world.Characters[0].Equipment(1)})");
+        // The weapon cannot be taken off: the screen is back on the slots, and None is the last of the items.
+        Expect(screen.At == EquipScreen.Stage.Slot && screen.SlotAt == 1, $"the screen is back on the slots ({screen.At}, {screen.SlotAt})");
+        screen.Move(-1);
+        Expect(screen.SlotAt == 0, $"the slot under the cursor is the weapon ({screen.SlotAt})");
+        screen.Confirm();
+        screen.Move(screen.Wearable.Count - 1);
+        Expect(screen.WearAt == screen.Wearable.Count - 1, $"the cursor is on None ({screen.WearAt})");
+        screen.Confirm();
+        Expect(screen.Notice == content.MenuWords.CannotRemove && world.Characters[0].Equipment(0) == 112,
+            $"the weapon cannot be taken off (\"{screen.Notice}\")");
+    }
+
+    /// <summary>The Form screen: Change Party trades the ranks, Change Places trades two members, and the forward rank
+    /// keeps a fighter.</summary>
+    private void Form(RetailContent content, FieldWorld world)
+    {
+        int first = world.Scenario * FieldWorld.PartySize;
+        // Ashley in the front rank and Brad in the back one: Change Party trades the ranks, and it is refused when
+        // the back rank has nobody who can fight.
+        for (int place = 0; place < FieldWorld.PartySize; place++) world.PartyMembers[first + place] = -1;
+        world.PartyMembers[first] = 0;
+        world.PartyMembers[first + FieldWorld.RankSize] = 1;
+        Expect(world.PartyMembers[first] == 0 && world.PartyMembers[first + FieldWorld.RankSize] == 1, $"the party is Ashley in front and Brad behind ({world.PartyMembers[first]}, {world.PartyMembers[first + FieldWorld.RankSize]})");
+        var screen = new FormScreen { Name = "Form" };
+        AddChild(screen);
+        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords);
+        screen.Open(world);
+        Expect(screen.At == FormScreen.Stage.Place && screen.PlaceAt == 0, $"the Form screen opens on the places ({screen.At}, {screen.PlaceAt})");
+        // The circle reaches the command choice.
+        screen.Back();
+        Expect(screen.At == FormScreen.Stage.Choice && screen.FormChoice == 0, $"the choice comes next ({screen.At}, {screen.FormChoice})");
+        screen.Move(1);
+        Expect(screen.FormChoice == 1, $"the choice moves to Change Party ({screen.FormChoice})");
+        // Change Party: the ranks trade places.
+        screen.Confirm();
+        Expect(world.PartyMembers[first] == 1 && world.PartyMembers[first + FieldWorld.RankSize] == 0,
+            $"Change Party puts Brad in front and Ashley behind ({world.PartyMembers[first]}, {world.PartyMembers[first + FieldWorld.RankSize]})");
+        // The cursor stays on Change Party, so the cross trades the ranks again.
+        screen.Confirm();
+        Expect(world.PartyMembers[first] == 0 && world.PartyMembers[first + FieldWorld.RankSize] == 1,
+            "and back again");
+        // Change Places: the first place and the one behind it trade.
+        screen.Move(1);
+        Expect(screen.FormChoice == 0, $"the choice is back on Change Places ({screen.FormChoice})");
+        screen.Confirm();
+        Expect(screen.At == FormScreen.Stage.Place, $"the places come next ({screen.At})");
+        screen.Confirm();
+        Expect(screen.At == FormScreen.Stage.Target && screen.FirstPlace == 0, $"the place that moves is chosen ({screen.At}, {screen.FirstPlace})");
+        screen.Move(3);
+        Expect(screen.PlaceAt == 3, $"the place it moves to is chosen ({screen.PlaceAt})");
+        screen.Confirm();
+        Expect(world.PartyMembers[first] == 1 && world.PartyMembers[first + 3] == 0,
+            $"the members of places 0 and 3 trade ({world.PartyMembers[first]}, {world.PartyMembers[first + 3]})");
+        Expect(screen.At == FormScreen.Stage.Place, "and the screen goes back to the places");
+    }
+
+    /// <summary>The battle's command cross opens the screens, and the battle's flags refuse them.</summary>
+    private void Battle(RetailContent content, FieldWorld world)
+    {
+        var ashley = FieldCharacter.Begin(0, content.NewGame.Levels[0], content.NewGame.EquipmentOf(0), content.NewGame.ToolsOf(0), content.Growth, content.ItemStats, () => 0);
+        var party = new Combatant { Side = BattleSide.Party, Record = ashley, Name = "Ashley", Unit = 0, Character = 0 };
+        var kobold = BattleUnit.Decode(content.Battle, 18);
+        var state = new BattleState([party], [kobold], content.BattleActions, content.Executable, canFlee: true, (int[])content.NewGame.ItemCounts.Clone(), content.ItemStats);
+        var screen = new BattleScreen { Name = "Battle", World = world };
+        AddChild(screen);
+        screen.Begin(content, 60, state, () => 0);
+        Expect(screen.ChoosingCommand, "the command cross is up");
+        screen.Window.Selected = BattleWindow.EquipIcon;
+        screen.Confirm();
+        Expect(screen.ChoosingEquip, "the Equip command opens the Equip screen");
+        screen.Back();
+        Expect(screen.ChoosingCommand, "and the circle closes it");
+        screen.Window.Selected = BattleWindow.FormIcon;
+        screen.Confirm();
+        Expect(screen.ChoosingForm, "the Form command opens the Form screen");
+        // The circle reaches the command choice, and the circle again leaves the screen.
+        screen.Back();
+        Expect(screen.ChoosingForm, "and the circle reaches the command choice");
+        screen.Back();
+        Expect(screen.ChoosingCommand, "and the circle again closes it");
+        // The battle's flags refuse the commands (the byte at gp+0x564).
+        state.CommandFlags = 0x04;
+        screen.Window.Selected = BattleWindow.EquipIcon;
+        screen.Confirm();
+        Expect(!screen.ChoosingEquip && screen.Overlay.MessageText != null, "the flag 0x04 refuses the Equip command");
+        state.CommandFlags = 0x02;
+        screen.Window.Selected = BattleWindow.FormIcon;
+        screen.Confirm();
+        Expect(!screen.ChoosingForm && screen.Overlay.MessageText != null, "the flag 0x02 refuses the Form command");
+        state.CommandFlags = 0;
+    }
+
+    private void Expect(bool condition, string what)
+    {
+        _checks++;
+        if (!condition) throw new InvalidOperationException(what);
+    }
+
+    private void Fail(string message)
+    {
+        GD.PrintErr("MENU_SCREEN_CONTRACTS_FAILED: " + message);
+        GetTree().Quit(1);
+    }
+}

@@ -195,6 +195,11 @@ public sealed partial class BattleState
     /// command and act by it when the round plays (0x800A17F8).</summary>
     public bool Auto { get; set; }
 
+    /// <summary>The battle's command flags (the byte at gp+0x564, 0x800F6258), which refuse a command (0x80091F48):
+    /// 0x01 "Time is halted", 0x02 "Cannot change places", 0x04 "Cannot change equipment" and 0x10 "Can't escape!".
+    /// The executable's own scripts set them; nothing sets them here yet.</summary>
+    public byte CommandFlags { get; set; }
+
     /// <summary>
     /// Turns Auto Battle on or off: the game's byte G+0x9B6 (0x8011B0A6), which the battle's Auto command toggles and
     /// which the System menu's Auto choice keeps (0x80091DFC).

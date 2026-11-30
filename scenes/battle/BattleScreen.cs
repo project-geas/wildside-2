@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Battle;
+using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Runtime;
 using Wol.Games.Wild2.Runtime.Field;
@@ -79,7 +80,7 @@ public partial class BattleScreen : Control
     /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
     public const int MarkHeight = 170;
 
-    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Force, Playing, Result, Defeated, Done }
+    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Force, Equip, Form, Playing, Result, Defeated, Done }
 
     /// <summary>The second cross under Fight, as the footage shows it: Items left, Attack in the middle, Defend right
     /// (Force above and the star below are not built).</summary>
@@ -183,7 +184,7 @@ public partial class BattleScreen : Control
     public bool ChoosingCommand => _phase == Phase.Command;
     /// <summary>A fighter is on a run (an attack's step 3).</summary>
     public bool Running => _runTo.Any(goal => goal != null);
-    public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells or Phase.Force;
+    public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells or Phase.Force or Phase.Equip or Phase.Form;
     /// <summary>Whether the spell window is open, and the spell under the cursor.</summary>
     public bool ChoosingSpell => _phase == Phase.Spells;
     public BattleSpell? SpellCursor => _phase == Phase.Spells && _member!.Arms.Count == 0 ? _member.Spells[_spellAt] : null;
@@ -191,6 +192,10 @@ public partial class BattleScreen : Control
     public FightChoice? FightCursor => _phase == Phase.Fight ? _fight : null;
     /// <summary>Whether the item list or the ally choice is open.</summary>
     public bool ChoosingItem => _phase == Phase.Items;
+    /// <summary>Whether the executable's own Equip screen is open.</summary>
+    public bool ChoosingEquip => _phase == Phase.Equip;
+    /// <summary>Whether the executable's own Form screen is open.</summary>
+    public bool ChoosingForm => _phase == Phase.Form;
     public bool ChoosingAlly => _phase == Phase.Ally;
     /// <summary>The member choosing now (null while the round plays).</summary>
     public Combatant? Commander => _member;
@@ -276,6 +281,17 @@ public partial class BattleScreen : Control
         Overlay = new BattleOverlay { Name = "Overlay" };
         _hud.AddChild(Overlay);
         Overlay.Setup(content);
+        // The executable's own command screens (the records at 0x80123BB8 and 0x80123C48, the handlers 0x80088BF4 and
+        // 0x8008A4FC): the field menu's screens, which the battle shares, so they work on the world's party and bag.
+        var art = new WindowArt(content.Title, content.MenuSkin);
+        _equip = new EquipScreen { Name = "Equip", Visible = false };
+        _hud.AddChild(_equip);
+        _equip.Setup(art, content.MenuWords, content.ItemStats, content.ItemNames);
+        _equip.Closed += CloseScreens;
+        _form = new FormScreen { Name = "Form", Visible = false };
+        _hud.AddChild(_form);
+        _form.Setup(art, content.MenuWords);
+        _form.Closed += CloseScreens;
         Resize();
         NextCommand();
     }
@@ -707,6 +723,19 @@ public partial class BattleScreen : Control
     /// <summary>The field's sound, which holds the battle's banks while it lasts (the field scene loads them).</summary>
     public Wol.Games.Wild2.Runtime.FieldSound? Sound { get; set; }
 
+    /// <summary>
+    /// The world the battle is fought in: the Equip and Form screens are the executable's own screens, which work on
+    /// the world's party and bag (the field menu's screens, which the battle shares). The screens cannot be opened
+    /// without it.
+    /// </summary>
+    public FieldWorld? World { get; set; }
+    /// <summary>The Equip screen (the executable's own, 0x80088BF4).</summary>
+    public EquipScreen Equip => _equip!;
+    /// <summary>The Form screen (the executable's own, 0x8008A4FC).</summary>
+    public FormScreen Form => _form!;
+    private EquipScreen _equip = null!;
+    private FormScreen _form = null!;
+
     /// <summary>Effect 0's hit sound (0x800C9568): a party member's from its character's word of 0x800ED39C, an enemy's
     /// 0x40000 + rand % 3.</summary>
     private int HitSound(Combatant actor)
@@ -795,6 +824,50 @@ public partial class BattleScreen : Control
             _target = State.Enemies.ToList().IndexOf(living[(at + step + living.Count) % living.Count]);
             ShowTarget();
         }
+        else if (_phase == Phase.Equip) _equip.Move(step);
+        else if (_phase == Phase.Form) _form.Move(step);
+    }
+
+    /// <summary>
+    /// The cross's Equip command opens the executable's own Equip screen (the record at 0x80123BB8, the handler
+    /// 0x80088BF4, which opens 0x800873FC), the same screen the field menu's Equip command opens. The battle's flags
+    /// refuse it: the bit 0x04 of the byte at gp+0x564 gives "Cannot change equipment" (0x80091F48).
+    /// </summary>
+    private void OpenEquip()
+    {
+        if ((State.CommandFlags & 0x04) != 0) { Overlay.ShowMessage(_text.Format(BattleText.CannotChangeEquipment)); return; }
+        if (World is not { } world) return;
+        _equip.Open(world, _member?.Character ?? -1);
+        _equip.Visible = true;
+        Window.Visible = false;
+        _phase = Phase.Equip;
+    }
+
+    /// <summary>
+    /// The cross's Form command opens the executable's own Form screen (the record at 0x80123C48, the handler
+    /// 0x8008A4FC, which opens 0x8008939C), the same screen the field menu's Form command opens. The screen opens on
+    /// the party's places and the circle reaches the command choice (Change Places, Change Party). The battle's flags
+    /// refuse it: the bit 0x02 of the byte at gp+0x564 gives "Cannot change places" and the bit 0x01 "Time is halted"
+    /// (0x80091F48).
+    /// </summary>
+    private void OpenForm()
+    {
+        if ((State.CommandFlags & 0x02) != 0) { Overlay.ShowMessage(_text.Format(BattleText.CannotChangePlaces)); return; }
+        if ((State.CommandFlags & 0x01) != 0) { Overlay.ShowMessage(_text.Format(BattleText.TimeIsHalted)); return; }
+        if (World is not { } world) return;
+        _form.Open(world);
+        _form.Visible = true;
+        Window.Visible = false;
+        _phase = Phase.Form;
+    }
+
+    /// <summary>The screen closes itself: the command cross comes back.</summary>
+    private void CloseScreens()
+    {
+        _equip.Visible = false;
+        _form.Visible = false;
+        Window.Visible = true;
+        _phase = Phase.Command;
     }
 
     /// <summary>The cross: Fight opens the target choice, Flee flees, a target attacks it, a result line goes on.</summary>
@@ -817,8 +890,11 @@ public partial class BattleScreen : Control
                 State.ToggleAuto();
                 NextCommand();
                 break;
-            case Phase.Command when Window.Selected is BattleWindow.EquipIcon or BattleWindow.FormIcon:
-                // Equip and Form open the MENU module's screens, which are not built.
+            case Phase.Command when Window.Selected == BattleWindow.EquipIcon:
+                OpenEquip();
+                break;
+            case Phase.Command when Window.Selected == BattleWindow.FormIcon:
+                OpenForm();
                 break;
             case Phase.Command:
                 _phase = Phase.Fight;
@@ -966,6 +1042,8 @@ public partial class BattleScreen : Control
             case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
             case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
+            case Phase.Equip: _equip.Back(); break;
+            case Phase.Form: _form.Back(); break;
             case Phase.Fight: Overlay.ShowTarget(null, null); Overlay.ShowList(null); Overlay.ShowHelp(null); _force = -1; _phase = Phase.Command; break;
         }
     }
