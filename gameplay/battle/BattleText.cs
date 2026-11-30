@@ -21,6 +21,17 @@ public sealed class BattleText
 {
     public const uint GotExp = 0x8001DCD6, AcquiredGella = 0x8001DCE4, AchievedLevel = 0x8001DC0E, RanAway = 0x8001DBF0,
         PartyRanAway = 0x8001DBFC, FailedToEscape = 0x8001DC91, CannotEscape = 0x8001E3A3, Attack = 0x8001E2D5, Items = 0x8001E2DC, OriginalPowers = 0x8001E2E2, CustomCommand = 0x8001E2F2, Defend = 0x8001E301;
+    /// <summary>The five commands' legends (the executable's table at 0x8001E0F0, the entries 1 to 5): "1Fight0: Start
+    /// attacking the enemy", "1Auto0: Direct actions in battle", "1Equip0: Change weapons &amp; armor", "1Form0: Change
+    /// formation" and "1Escape0: Escape from battle". The table's entries are the lines the command cross's help strip
+    /// shows (0x80091F3C picks the entry by the command's code, 0 Fight, 1 Auto, 2 Equip, 3 Form, 4 Escape).</summary>
+    public const uint FightLegend = 0x8001E150, AutoLegend = 0x8001E175, EquipLegend = 0x8001E198, FormLegend = 0x8001E1BA,
+        EscapeLegend = 0x8001E1D5;
+    /// <summary>The refusals (the same table's entries 11 and 17 to 24): the battle's command flags (the byte at
+    /// gp+0x564) refuse a command with these lines (0x80091F58, 0x80091F80 and 0x80091FC8 read the flags).</summary>
+    public const uint CannotRunFromThisBattle = 0x8001E2B6, TimeIsHalted = 0x8001E308, CannotChangePlaces = 0x8001E31B,
+        CannotChangeEquipment = 0x8001E334, AbilitiesBlocked = 0x8001E350, CannotUseNow = 0x8001E36A,
+        PowerHaltsMachines = 0x8001E37D, CannotUseBionicArm = 0x8001E3B5;
     /// <summary>The help lines the executable's command list shows for the line under the cursor (the table at
     /// 0x8001E0EC, the entries 6 to 10): "Attack: 0: Attack with normal weapon" and the rest.</summary>
     public const uint AttackHelp = 0x8001E1F4, ItemsHelp = 0x8001E21A, OriginalPowersHelp = 0x8001E23C,
