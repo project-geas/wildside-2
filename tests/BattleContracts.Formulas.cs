@@ -67,6 +67,78 @@ public partial class BattleContracts
             Expect(events.Count == 1 && events[0].Damage == 0 && record.Hp == 30, "the empty formula leaves the target as it is");
         }
 
+        // The stat formulas change the target's own stats and write no value (0x800A3BE8 and the formulas after it).
+        {
+            var record = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            var caster = new Combatant { Side = BattleSide.Party, Record = record, Name = "Lilka", Unit = 2, Character = 2 };
+            record.Fp = FieldCharacter.MaxFp;
+            var magic = new BattleState([caster], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            var events = new List<BattleEvent>();
+
+            // The quarter the retail's stat formulas use is a twenty-seventh, not a twenty-fifth (0x800A3D04: the base
+            // times 27 in ten, plus nine, in ten), so a base of 100 gives 27 and not 25.
+            record.Stats[FieldCharacter.Dfp].Base = 100; record.Stats[FieldCharacter.Dfp].Middle = 100;
+            record.Stats[FieldCharacter.Atp].Base = 100; record.Stats[FieldCharacter.Atp].Middle = 100;
+            record.Stats[FieldCharacter.Stat7].Base = 10; record.Stats[FieldCharacter.Stat7].Middle = 10;
+            record.Refresh();
+
+            // MageWeapon: the target's ATP bonus rises by half its ATP base, rounded up (0x800A3BE8).
+            int hp = record.Hp;
+            magic.Cast(caster, spells[9], caster, Random, events);
+            Expect(record.Stats[FieldCharacter.Atp].Bonus == 50 && record.Hp == hp
+                && events.Any(e => e.Kind == BattleEventKind.Spell && e.Damage == 50),
+                $"MageWeapon raises the ATP bonus by half its base ({record.Stats[FieldCharacter.Atp].Bonus} of 50)");
+
+            // Shield: the target's DFP bonus rises by a quarter of its DFP base (0x800A3D04).
+            magic.Cast(caster, spells[10], caster, Random, events);
+            Expect(record.Stats[FieldCharacter.Dfp].Bonus == 27,
+                $"Shield raises the DFP bonus by a twenty-seventh of its base ({record.Stats[FieldCharacter.Dfp].Bonus} of 27)");
+
+            // Armor Down: the same quarter, taken away (0x800A3E1C).
+            magic.Cast(caster, spells[26], caster, Random, events);
+            Expect(record.Stats[FieldCharacter.Dfp].Bonus == 0,
+                $"Armor Down takes the DFP bonus back ({record.Stats[FieldCharacter.Dfp].Bonus} of 0)");
+
+            // Air Screen: the stat 7's bonus rises by half its base, but never by less than one (0x800A4288).
+            magic.Cast(caster, spells[15], caster, Random, events);
+            Expect(record.Stats[FieldCharacter.Stat7].Bonus == 5,
+                $"Air Screen raises the stat 7's bonus by half its base ({record.Stats[FieldCharacter.Stat7].Bonus} of 5)");
+
+            // Quick: the RES and the stat 7 rise by half their bases (0x800A4164).
+            record.Stats[FieldCharacter.Res].Base = 20; record.Stats[FieldCharacter.Res].Middle = 20; record.Refresh();
+            magic.Cast(caster, spells[12], caster, Random, events);
+            Expect(record.Stats[FieldCharacter.Res].Bonus == 10 && record.Stats[FieldCharacter.Stat7].Bonus == 10,
+                $"Quick raises the RES and the stat 7 by half their bases ({record.Stats[FieldCharacter.Res].Bonus} and {record.Stats[FieldCharacter.Stat7].Bonus} of 10)");
+
+            // Revive: the target's vitality in tenths, as HP (0x800A7384).
+            record.Hp = 1;
+            int vitality = record.Stats[FieldCharacter.Vit].Current;
+            events.Clear();
+            magic.Cast(caster, spells[8], caster, Random, events);
+            int healed = record.Hp - 1;
+            Expect(healed > 0 && healed <= vitality * 3 && healed >= vitality * 3 - vitality * 3 / 10 - 2,
+                $"Revive restores the target's vitality in tenths ({healed} of {vitality * 3})");
+
+            // Life Drain: the damage of the target's own remaining HP (0x800A5668).
+            var foe = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            var enemy = new Combatant { Side = BattleSide.Enemies, Record = foe, Name = "Kobold", Unit = 18 };
+            foe.Hp = 40;
+            var drain = new BattleState([caster], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            var drainEvents = new List<BattleEvent>();
+            drain.Cast(caster, spells[52], enemy, Random, drainEvents);
+            Expect(foe.Hp == 0 && drainEvents.Any(e => e.Kind == BattleEventKind.Spell && e.Damage >= 40),
+                $"Life Drain takes the target's remaining HP ({foe.Hp} left of 40)");
+
+            // A formula that is not built yet is played as a plain attack and reported, not thrown (0x800EC528).
+            events.Clear();
+            magic.Cast(caster, spells[30], enemy, Random, events);
+            Expect(magic.UnbuiltFormulas.Contains(64) && events.Count > 0,
+                $"an unbuilt formula is played as a plain attack and reported ({string.Join(",", magic.UnbuiltFormulas)})");
+            GD.Print($"BATTLE_FORMULAS: MageWeapon gives half the ATP base, Shield a twenty-seventh of the DFP base, Air Screen half the stat 7, Quick half the RES and the stat 7; Revive restores the vitality in tenths and Life Drain takes the remaining HP; the unbuilt formulas are {string.Join(",", magic.UnbuiltFormulas)}");
+        }
+
         // The Critical Heal: Heal with Hi-Heal make it (the pair 7 of 0x800EC300), and it reaches every member.
         {
             var one = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);

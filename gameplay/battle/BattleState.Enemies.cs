@@ -28,13 +28,13 @@ public enum BattleAbilityResult { Used, Raised, Lowered, Fled, Joined, Drained }
 /// <para><b>Targets.</b> The ability's action (its record +0x12, low nibble) chooses the side: 1 one fighter of the
 /// other side by the slot's mode (0x800ED498: 0 a random living one, 1 the living one with the fewest HP; others as 0),
 /// 6 the user itself. Living: HP left and neither status 0x800 nor 0x800000.</para>
-/// <para><b>Formulas</b> built here: 30 (physical, <see cref="Attack"/>), 36 (magic: MGR less SOR × power / 10), 5 and
-/// 8 (the target's DFP bonus up or down by (DFP base × 25 / 10 + 9) / 10), 28 (ATP × power / 10 to the target and to
-/// the user), 54 (the target's missing HP, so the target is made whole), 71 (formula 30, then every enemy takes Hunting
-/// Time's mark), 78 (a drain: SOR × power / 10 less the target's MGR, at most its HP and the user's missing HP; reversed
-/// on the undead), 92 (the user flees), 94 (another of the user's kind joins), 95 (nothing), 96 (the user's charge +20,
-/// and an enemy's next value doubled). An ability with another formula is played as a plain attack and reported
-/// (<see cref="UnbuiltFormulas"/>).</para>
+/// <para><b>Formulas</b> built here: 30 (physical, <see cref="Attack"/>), 36 (magic: MGR less SOR × power / 10), the
+/// stat formulas (the target's own bonuses, <see cref="ShiftStats"/>), 28 (ATP × power / 10 to the target and to
+/// the user), 54 (the target's missing HP, so the target is made whole), 57 (the target's remaining HP as damage), 71
+/// (formula 30, then every enemy takes Hunting Time's mark), 78 (a drain: SOR × power / 10 less the target's MGR, at
+/// most its HP and the user's missing HP; reversed on the undead), 92 (the user flees), 94 (another of the user's kind
+/// joins), 95 (nothing), 96 (the user's charge +20, and an enemy's next value doubled). An ability with another formula
+/// is played as a plain attack and reported (<see cref="UnbuiltFormulas"/>).</para>
 /// </remarks>
 public sealed partial class BattleState
 {
@@ -161,6 +161,12 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Missed, user, target));
             return;
         }
+        // A stat formula changes the target's own stats and writes no value (0x800A3BE8 and the formulas after it).
+        if (ShiftStats(action.Formula, target) is { } changed)
+        {
+            events.Add(new BattleEvent(BattleEventKind.Ability, user, target, Math.Abs(changed), (int)(changed > 0 ? BattleAbilityResult.Raised : BattleAbilityResult.Lowered), ability));
+            return;
+        }
         switch (action.Formula)
         {
             case PhysicalFormulaNumber:
@@ -199,14 +205,6 @@ public sealed partial class BattleState
                 int damage = Math.Max(0, u.Stats[FieldCharacter.Atp].Current * action.Power * 10 / 10);
                 Strike(user, target, ability, -damage, events);
                 if (user.Alive) Strike(user, user, -1, -damage, events);
-                return;
-            }
-            case 5 or 8:
-            {
-                var dfp = t.Stats[FieldCharacter.Dfp];
-                int step = (dfp.Base * 25 / 10 + 9) / 10 * (action.Formula == 5 ? 1 : -1);
-                Shift(target, FieldCharacter.Dfp, step);
-                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, Math.Abs(step), (int)(step > 0 ? BattleAbilityResult.Raised : BattleAbilityResult.Lowered), ability));
                 return;
             }
             case 78:
@@ -288,15 +286,6 @@ public sealed partial class BattleState
             part.Swept = true;
             events.Add(new BattleEvent(BattleEventKind.Defeated, part));
         }
-    }
-
-    /// <summary>A stat's bonus moved for the battle (undone at its end).</summary>
-    private static void Shift(Combatant fighter, int stat, int step)
-    {
-        var record = fighter.Record;
-        record.Stats[stat].Bonus += step;
-        fighter.StatShifts[stat] += step;
-        record.Refresh();
     }
 
     /// <summary>The battle is over (won, lost, fled): the stat changes it made to the party are undone, as the game's
