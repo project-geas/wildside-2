@@ -89,14 +89,13 @@ public partial class EquipScreen : Node2D
     private FieldMenuText _text = null!;
     private ItemStats _items = null!;
     private ItemNames _names = null!;
-    private SystemPictures _pictures = null!;
+    /// <summary>The item's picture (the executable's 0x80083B20), asked of the content that owns it.</summary>
+    private Func<int, Texture2D?>? _icons;
     private FieldWorld _world = null!;
     private readonly List<int> _members = new();
     private readonly List<int> _places = new();
     private readonly List<int> _wearable = new();
     private bool _cannotRemove;
-    /// <summary>The item pictures, cut from SY0's picture 2 and kept, one texture per item.</summary>
-    private readonly Dictionary<int, Texture2D> _icons = new();
 
     /// <summary>The step the screen is on.</summary>
     public Stage At { get; private set; }
@@ -127,9 +126,9 @@ public partial class EquipScreen : Node2D
     public FieldSound? Sound { get; set; }
 
     /// <summary>Prepares the screen to draw.</summary>
-    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, SystemPictures pictures)
+    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons)
     {
-        _art = art; _text = text; _items = items; _names = names; _pictures = pictures;
+        _art = art; _text = text; _items = items; _names = names; _icons = icons;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -321,14 +320,7 @@ public partial class EquipScreen : Node2D
     /// The item's picture (the executable's 0x80083B20): the 12 by 12 cell of SY0's picture 2 that the item number picks
     /// out, in the item's own palette. Null for the "None" row and for an item number the sheet does not hold.
     /// </summary>
-    private Texture2D? Icon(int item)
-    {
-        if (item < 0) return null;
-        if (_icons.TryGetValue(item, out var texture)) return texture;
-        byte icon = _names.Icon(item);
-        if (icon == ItemNames.Unused) return null;
-        return _icons[item] = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(_pictures.ItemIcon(item, icon)));
-    }
+    private Texture2D? Icon(int item) => item < 0 || _icons is null ? null : _icons(item);
 
     public override void _Draw()
     {

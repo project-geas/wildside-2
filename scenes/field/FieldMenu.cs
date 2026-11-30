@@ -65,6 +65,8 @@ public partial class FieldMenu : Node2D
     private ItemStats _items = null!;
     private ItemNames _names = null!;
     private CharacterGrowth _growth = null!;
+    /// <summary>The item's picture (the executable's 0x80083B20), asked of the content that owns it.</summary>
+    private Func<int, Texture2D?> _icons = null!;
     private List<int> _carried = new();
     private List<int> _members = new();
 
@@ -151,15 +153,15 @@ public partial class FieldMenu : Node2D
     /// <summary>The Call command was chosen.</summary>
     public event Action? CallRequested;
 
-    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, SystemPictures pictures, CharacterGrowth growth)
+    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons, CharacterGrowth growth)
     {
-        _art = art; _text = text; _items = items; _names = names; _growth = growth;
+        _art = art; _text = text; _items = items; _names = names; _icons = icons; _growth = growth;
         TextureFilter = TextureFilterEnum.Nearest;
         // The executable's own Equip and Form screens (the records at 0x80123BB8 and 0x80123C48, the handlers
         // 0x80088BF4 and 0x8008A4FC), which the battle opens as well.
         _equip = new EquipScreen { Name = "Equip", Visible = false };
         AddChild(_equip);
-        _equip.Setup(art, text, items, names, pictures);
+        _equip.Setup(art, text, items, names, icons);
         _equip.Sound = Sound;
         _equip.Closed += CloseScreens;
         _form = new FormScreen { Name = "Form", Visible = false };
