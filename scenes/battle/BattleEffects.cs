@@ -267,7 +267,8 @@ public partial class BattleEffects : Node2D
     /// <summary>
     /// Kalivos's beam (group 36, the actor 0x801CBEB4): its clock, the hundred sprites along the line and the eight
     /// points of the line itself. The sprites stand on the points in turn and are hidden from the twentieth frame
-    /// (the slot's flag at +0x10 is cleared then, 0x801CC074).
+    /// (the slot's flag at +0x10 is cleared then, 0x801CC074). The hundred sprites are the executable's hundred entries
+    /// (the table at 0x801CCB24, the entries 68 bytes each), which the line's own primitive is drawn at.
     /// </summary>
     private sealed class Beamline : Task
     {
@@ -1311,7 +1312,8 @@ public partial class BattleEffects : Node2D
     /// Kalivos's 3600 and 3601 (group 36, BATLOVR record 91: the handler 0x801CC9F8, the actor setup 0x801CC498, the
     /// actor's per-frame routine 0x801CBEB4 and its draw 0x801CC374): a beam of a hundred sprites (sprite set 2, the
     /// effect's section 1, sequence 0, at a scale of 0x1000) standing on the eight points between the actor's point 1
-    /// and the target's (0x801CC0BC: i ÷ 8 of the way each) with a fading gouraud line along them (0x801CB1D4), and
+    /// and the target's (0x801CC0BC: i ÷ 8 of the way each) with the line's own gouraud primitive at each of them
+    /// (0x801CB1D4) and a band along them (the trail, 0x801CBD5C), and
     /// from the fourteenth frame sixteen sprites, one a frame, bursting at the target (0x801CBD5C: a random
     /// offset 40 to 80 out, a scale of 0x1000 to 0x2000, a sequence of 0 or 1 at random). The sprites stop at the
     /// twentieth frame. The light, the sounds and the hurt are the screen's: <paramref name="phase"/> is the frame.
@@ -1357,13 +1359,20 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>
-    /// The beam's line (0x801CB1D4): a gouraud primitive of the kind 0x58 from each point to the next, its colour a
-    /// shade brighter at every point. The executable draws the kind as a thin textured line of the effect's page; the
-    /// repository has no such primitive, so the line is drawn here as a narrow untextured band across the screen.
+    /// The beam's line (0x801CB1D4). For every one of the hundred entries the effect keeps the executable draws a
+    /// gouraud polyline (the kind 0x58) at the entry's own point: three points a pixel wide — the entry's screen
+    /// position (SX, SY), (SX + 1, SY) and (SX + 1, SY + 1) — the first coloured blue (0x0000FF), the second a dim
+    /// grey (0x3F3F3F) and the third a grey (0x555555). The primitive carries no texture of its own and is not
+    /// semi-transparent: the kind 0x5A, which the same routine uses for a point above the screen's top, is not used
+    /// here, its argument being 0xFF. The effects' page is in mode 1, so the colours add. The primitive is sorted
+    /// among the stage's own by its depth (the GTE's SZ3 divided by eight, kept between 1 and 2039); the effects are
+    /// drawn over the stage here, so no depth is kept.
     /// </summary>
     private void DrawBeam(Beamline beam)
     {
         if (!beam.Lit) return;
+        // The band along the eight points: the trail the executable draws along them (the trail object 0x801CBD5C),
+        // which the repository draws as an untextured band of the ramp's greys.
         var screen = new Vector2?[beam.Points.Length];
         for (int i = 0; i < beam.Points.Length; i++)
             screen[i] = _project((int)(beam.Points[i].X * 256), (int)(beam.Points[i].Y * 256), (int)(beam.Points[i].Z * 256));
@@ -1378,7 +1387,20 @@ public partial class BattleEffects : Node2D
             var next = new Color(far, far, far, 1);
             DrawPrimitive([a - across, a + across, b + across, b - across], [colour, colour, next, next], null);
         }
+        // The line's own primitive: a gouraud polyline a pixel wide at each entry's point.
+        foreach (var sprite in beam.Sprites)
+        {
+            var at = sprite.At;
+            if (_project((int)(at.X * 256), (int)(at.Y * 256), (int)(at.Z * 256)) is not { } p) continue;
+            int sx = (int)p.X, sy = (int)p.Y;
+            DrawPrimitive([new Vector2(sx, sy), new Vector2(sx + 1, sy), new Vector2(sx + 1, sy + 1)],
+                [LineBlue, LineDim, LineGrey], null);
+        }
     }
+
+    /// <summary>The line primitive's three vertex colours (0x801CB2F8, 0x801CB314 and 0x801CB2E8): blue, a dim grey
+    /// and a grey.</summary>
+    private static readonly Color LineBlue = Byte(0, 0, 255), LineDim = Byte(63, 63, 63), LineGrey = Byte(85, 85, 85);
 
     /// <summary>Keeps the effects' drawing inside the drawn area (x, y, width, height on the original screen), as the
     /// console draws only there; null for the whole screen.</summary>
