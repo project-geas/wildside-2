@@ -487,6 +487,19 @@ public partial class BattleContracts : Node
         Expect(olivier.Name == "Olivier" && olivier.Elements == new BattleElements(0x20, 0, 0, 0x04) && gohmUnit.Elements == new BattleElements(0x04, 0, 0, 0x20)
             && new BattleElements(0x20, 0, 0, 0x04).Apply(-42, 0x04) == -126 && new BattleElements(0x04, 0, 0, 0x20).Apply(-35, 0x04) == -17,
             $"elements: Olivier is weak to fire (Flame 42 × 3 = the footage's 126) and the Gohm halves it ({olivier.Elements}, {gohmUnit.Elements})");
+        // Auto Battle: the game's byte (G+0x9B6, which the battle's Auto command turns on and off) lets a member with
+        // an automatic style act by it; the member then takes no command.
+        {
+            var record = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
+            record.AutoStyle = FieldCharacter.AutoAttack;
+            var member = new Combatant { Side = BattleSide.Party, Record = record, Name = "Ashley", Unit = 0, Character = 0 };
+            var auto = new BattleState([member], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, (int[])data.ItemCounts.Clone(), items);
+            Expect(auto.NextCommander == member && !auto.Auto, "without Auto Battle the member is asked for a command");
+            auto.ToggleAuto();
+            Expect(auto.Auto && auto.NextCommander is null, "Auto Battle takes the automatic member's command away");
+            auto.ToggleAuto();
+            Expect(!auto.Auto && auto.NextCommander == member, "and turns it off again");
+        }
         FormulaChecks(content);
     }
 

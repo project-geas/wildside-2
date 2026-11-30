@@ -186,7 +186,13 @@ public sealed partial class BattleState
 
     /// <summary>Auto Battle (G+0x9B6): members with an auto style (<see cref="FieldCharacter.AutoStyle"/>) take no
     /// command and act by it when the round plays (0x800A17F8).</summary>
-    public bool Auto { get; init; }
+    public bool Auto { get; set; }
+
+    /// <summary>
+    /// Turns Auto Battle on or off: the game's byte G+0x9B6 (0x8011B0A6), which the battle's Auto command toggles and
+    /// which the System menu's Auto choice keeps (0x80091DFC).
+    /// </summary>
+    public void ToggleAuto() => Auto = !Auto;
 
     /// <summary>The formation's arrangement (<see cref="EnemyFormation.Layout"/>), which places the fighters.</summary>
     public int Layout { get; init; }

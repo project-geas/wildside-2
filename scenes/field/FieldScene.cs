@@ -264,6 +264,9 @@ public partial class FieldScene : Control
         var world = Host.World;
         // The battle's stat changes to the party end with it (the game's battle records are copies).
         Battle.State.EndBattle();
+        // Auto Battle is the game's byte G+0x9B6: the battle's Auto command turned it on or off, and the System menu's
+        // Auto choice reads it afterwards.
+        world.Settings[FieldWorld.AutoSetting] = Battle.State.Auto ? (byte)1 : (byte)0;
         if (outcome == BattleOutcome.Continued && _beforeBattle is { } before && _battleRequest is { } again)
         {
             Battle.QueueFree();
