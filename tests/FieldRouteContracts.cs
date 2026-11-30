@@ -51,6 +51,12 @@ public partial class FieldRouteContracts : Node
     private string _capture = "";
     private int _checks;
 
+    /// <summary>
+    /// The Withered Ruins' theme as the field's music command: 0x1D 0x040000, track 0 of the field's music entry (entry 9,
+    /// which slot 70 +0x1E0F loads before the ruins), the command slot 23's entry 0 begins with.
+    /// </summary>
+    private const int RuinsTheme = 0x040000;
+
     public override void _Ready()
     {
         foreach (string argument in OS.GetCmdlineUserArgs())
@@ -89,6 +95,7 @@ public partial class FieldRouteContracts : Node
                 var exit = scene.Room.Room.Markers.First(marker => marker.Record == step.Exit);
                 Expect(host.Slot.Records[step.Exit].Trigger == EventTrigger.Touch, $"record {step.Exit} of field {from} is a touch area");
                 int music = scene.Sound.MusicHandle;
+                int theme = scene.Sound.MusicCommand;
                 bool playing = scene.Driver.Playing(music); long ticks = scene.Driver.Ticks;
                 var change = WalkTo(scene, exit, step.Exit, ref battle);
                 var room = scene.Room.Room!;
@@ -99,7 +106,7 @@ public partial class FieldRouteContracts : Node
                 GD.Print($"ROUTE_ROOM: {leg} field {from} -> {room.Index} by record {step.Exit} (footage {step.Footage:0.00} s, {step.Room}): " +
                     $"walked {change.Walked} game frames, darkened {change.Darken}, black {change.Black}, brightened {change.Brighten}; " +
                     $"leader at {at} facing {leader.Facing.Direction}, camera pitch {camera.PitchApplied} yaw {camera.YawApplied} distance {camera.DistanceApplied}; actors [{string.Join(", ", actors)}]; " +
-                    $"music handle {scene.Sound.MusicHandle} (was {music}) playing {scene.Driver.Playing(scene.Sound.MusicHandle)}");
+                    $"music handle {scene.Sound.MusicHandle} (was {music}) command 0x{scene.Sound.MusicCommand:X} (was 0x{theme:X}) playing {scene.Driver.Playing(scene.Sound.MusicHandle)}, peak {change.Peak}");
                 Expect(host.Slot.Index == 23, $"leg {leg}: slot 23 runs on ({host.Slot.Index})");
                 Expect(room.Index == step.Field, $"leg {leg}: record {step.Exit} leads to field {step.Field} (entered {room.Index})");
                 Expect(at.Item1 == step.X && at.Item3 == step.Z && Math.Abs(at.Item2 - step.Y) <= 16, $"leg {leg}: the leader enters at ({step.X}, {step.Y}, {step.Z}) ({at})");
@@ -110,6 +117,9 @@ public partial class FieldRouteContracts : Node
                 Expect(camera.FocusApplied.X == leader.Position.X && camera.FocusApplied.Z == leader.Position.Z, $"leg {leg}: the camera is on the leader");
                 Expect(scene.Actors.Shown(leader), $"leg {leg}: the leader is shown");
                 Expect(music >= 0 && scene.Sound.MusicHandle == music && scene.Driver.Playing(music), $"leg {leg}: the ruins theme plays on through the change (handle {music}, playing {playing} at {ticks} ticks; now {scene.Sound.MusicHandle} at {scene.Driver.Ticks}, current entry {scene.Sound.MusicEntry}, driver failure '{scene.Driver.Failure}')");
+                Expect(theme == RuinsTheme && scene.Sound.MusicCommand == RuinsTheme,
+                    $"leg {leg}: the music that plays on is the ruins theme, 0x1D 0x{RuinsTheme:X} (was 0x{theme:X}, now 0x{scene.Sound.MusicCommand:X}; entry {scene.Sound.MusicEntry})");
+                Expect(change.Peak > 1000, $"leg {leg}: the theme is audible through the change (peak {change.Peak})");
                 Expect(host.HasControl && host.Fault == null, $"leg {leg}: the player has control in field {room.Index}");
                 foreach (var marker in room.Markers)
                 {
@@ -731,8 +741,17 @@ public partial class FieldRouteContracts : Node
         GD.Print($"ROUTE_FIGHT: won in {rounds} rounds; {string.Join(" | ", lines)}; Ashley {world.Characters[0].Hp}/{world.Characters[0].MaxHp} HP, FP {world.Characters[0].Fp / 10}, EXP {world.Characters[0].Exp}; {world.Gella} Gella");
     }
 
-    /// <summary>What one room change took, in game frames, and the facing the leader walked out with.</summary>
-    private readonly record struct Change(int Walked, int Darken, int Black, int Brighten, int Facing);
+    /// <summary>What one room change took, in game frames, the facing the leader walked out with and the loudest sample the
+    /// sound driver rendered on the way.</summary>
+    private readonly record struct Change(int Walked, int Darken, int Black, int Brighten, int Facing, int Peak);
+
+    /// <summary>The loudest sample of the driver's rendered output (the 16-bit stereo pairs it returns).</summary>
+    private static int Peak(byte[] pcm)
+    {
+        int peak = 0;
+        for (int at = 0; at + 1 < pcm.Length; at += 2) peak = Math.Max(peak, Math.Abs((int)(short)(pcm[at] | pcm[at + 1] << 8)));
+        return peak;
+    }
 
     /// <summary>
     /// Walks the leader by the pad into <paramref name="exit"/>'s area, along the shortest way over the room's ground
@@ -744,7 +763,7 @@ public partial class FieldRouteContracts : Node
         var host = scene.Host;
         var room = scene.Room.Room!;
         var path = Path(scene, exit, record);
-        int next = 0, walked = 0, darken = 0, black = 0, brighten = 0, facing = -1, field = room.Index;
+        int next = 0, walked = 0, darken = 0, black = 0, brighten = 0, facing = -1, field = room.Index, peak = 0;
         long awaiting = -1;
         bool loaded = false;
         void Loaded(int _) => loaded = true;
@@ -771,7 +790,8 @@ public partial class FieldRouteContracts : Node
                 for (int half = 0; half < 2; half++)
                 {
                     host.Frame();
-                    scene.Driver.Advance();  // the sound driver keeps time with the game
+                    byte[] pcm = scene.Driver.Advance();  // the sound driver keeps time with the game
+                    peak = Math.Max(peak, Peak(pcm));
                     if (host.Fault != null) throw new InvalidOperationException($"the field faulted in field {room.Index}: {host.Fault.Message}");
                     if (battle is { } request)
                         throw new InvalidOperationException($"ROUTE_STOP: a battle was requested ({request}) in field {scene.Room.Room!.Index} at frame {host.Frames}; there is no battle system yet");
@@ -788,7 +808,7 @@ public partial class FieldRouteContracts : Node
                 else if (loaded)
                 {
                     if (brighten > 0) brighten++;  // the frame the overlay went
-                    if (host.HasControl) return new Change(walked, darken + 1, black, brighten, facing);
+                    if (host.HasControl) return new Change(walked, darken + 1, black, brighten, facing, peak);
                 }
                 else if (walked > 400)
                     throw new InvalidOperationException($"the leader did not reach record {record}'s area in field {field} (at {host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}, {host.Movement.Blocked}; last touch {host.LastTouch}; path {string.Join(" ", path)})");

@@ -80,6 +80,13 @@ public sealed class FieldSound : IFieldSound
     /// <summary>The playing music's handle on the driver, or -1.</summary>
     public int MusicHandle => _track >= 0 ? _handle : -1;
 
+    /// <summary>
+    /// The last 0x1D command that played a track (the game's current music, G+0x14, which the return from a battle plays
+    /// again), or -1. Its low byte is the track and its bit 0x040000 the field's music entry, so the command names the
+    /// theme that plays.
+    /// </summary>
+    public int MusicCommand => _current;
+
     /// <summary>True once 0x22's loads have completed (<see cref="Load"/> completes them before it returns).</summary>
     public bool Loaded => !_loading;
 
