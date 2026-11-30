@@ -39,6 +39,14 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// fourth, and with "Can't run from this battle" when the escape check fails. The other key (0x200000) opens the command's
 /// own screen: Auto, Equip and Form have their records (0x80123BE8, 0x80123BB8, 0x80123C48) whose handlers are run-time
 /// function pointers that were not found, so what those screens show is not established.</para>
+/// <para><b>The command records.</b> The cross's cursor is a halfword at the battle state +0x18 (0x80092090), and the
+/// codes pick the records: 1 Auto (0x80123BE8), 2 Equip (0x80123BB8), 3 Form (0x80123C48) (0x80092098-0x800920E8). The
+/// record's +4 is the screen's handler, called with the number 1 and the record (0x800920F4), and its +0x27 counts the
+/// windows the command shows, whose slots (0x18 bytes each: the Y at +0x02, the width and height 0x10 at +0x04 and
+/// +0x06, the X at +0x10) are copied into the record's own array (0x80092130). The records are 0x30 bytes each, the
+/// templates at 0x80123B58 and the ones in use at 0x80123B88 (0x8008DB40); the handler is written by code that was not
+/// found, and no module of the disc refers to the records but the executable, so what Equip and Form show is still not
+/// established.</para>
 /// <para><b>Motion.</b> Each unit loops its first motion (part 1) one key a 30 Hz game frame: Ashley's 31 keys then loop
 /// in about a second, the period the footage shows for her (547.9–548.9 s). Neither the key timing nor that part 1 is the
 /// standing motion is established.</para>
