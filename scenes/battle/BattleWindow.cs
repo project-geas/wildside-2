@@ -26,7 +26,9 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// none the middle) and the released direction returns the cursor to the middle, unless the game is in its fixed command
 /// mode, where the edge bits (0x8000, 0x10000, 0x20000) move it instead. The key bit 0x400 toggles the game's Auto Battle
 /// byte (G+0x9B6, 0x8011B0A6) and confirms; the command's own legend names it "Auto: 0: Direct actions in battle"
-/// (0x8001E175).</para>
+/// (0x8001E175). The icons and their labels stand in a table of 16-byte records at 0x800EC048 (ten of them, the five
+/// commands twice: x, y, an index, 0, the label's x, 0, 16, 16), its icon cells the cross (16,16), (0,16), (16,0), (16,32)
+/// and (32,16) of 16 by 16 pixels.</para>
 /// <para><b>Not established.</b> The icon boxes' colours, the text colours (yellow digits, green labels and slash) and
 /// the bar are measured on the footage; where the game takes them from is not established. The bar's fill (FP / 100) is
 /// drawn in the label green; the footage's blue bar and its four red Force segments are not drawn yet.</para>
