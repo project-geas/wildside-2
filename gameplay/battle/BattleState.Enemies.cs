@@ -30,10 +30,11 @@ public enum BattleAbilityResult { Used, Raised, Lowered, Fled, Joined, Drained }
 /// 6 the user itself. Living: HP left and neither status 0x800 nor 0x800000.</para>
 /// <para><b>Formulas</b> built here: 30 (physical, <see cref="Attack"/>), 36 (magic: MGR less SOR × power / 10), 5 and
 /// 8 (the target's DFP bonus up or down by (DFP base × 25 / 10 + 9) / 10), 28 (ATP × power / 10 to the target and to
-/// the user), 71 (formula 30, then every enemy takes Hunting Time's mark), 78 (a drain: SOR × power / 10 less the
-/// target's MGR, at most its HP and the user's missing HP; reversed on the undead), 92 (the user flees), 94 (another of
-/// the user's kind joins), 95 (nothing), 96 (the user's charge +20, and an enemy's next value doubled). An ability with
-/// another formula is played as a plain attack and reported (<see cref="UnbuiltFormulas"/>).</para>
+/// the user), 54 (the target's missing HP, so the target is made whole), 71 (formula 30, then every enemy takes Hunting
+/// Time's mark), 78 (a drain: SOR × power / 10 less the target's MGR, at most its HP and the user's missing HP; reversed
+/// on the undead), 92 (the user flees), 94 (another of the user's kind joins), 95 (nothing), 96 (the user's charge +20,
+/// and an enemy's next value doubled). An ability with another formula is played as a plain attack and reported
+/// (<see cref="UnbuiltFormulas"/>).</para>
 /// </remarks>
 public sealed partial class BattleState
 {
@@ -185,6 +186,14 @@ public sealed partial class BattleState
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, restored, (int)BattleAbilityResult.Raised, ability));
                 return;
             }
+            case MissingHpFormula:
+            {
+                // 0x800A541C: the target's missing HP, varied and kept to it.
+                int restored = Math.Clamp(Vary(t.MaxHp - t.Hp, random, target, action), 0, t.MaxHp - t.Hp);
+                t.Hp += restored;
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, restored, (int)BattleAbilityResult.Raised, ability));
+                return;
+            }
             case 28:
             {
                 int damage = Math.Max(0, u.Stats[FieldCharacter.Atp].Current * action.Power * 10 / 10);
@@ -233,7 +242,7 @@ public sealed partial class BattleState
                 // The target's remaining HP (0x800A5668).
                 Strike(user, target, ability, -t.Hp, events);
                 return;
-            case 95 or 0:
+            case 95 or 0 or EmptyFormula:
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
             default:
