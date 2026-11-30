@@ -201,14 +201,23 @@ public sealed partial class FieldWorld
     }
 
     /// <summary>Form's Change Places: the members of places <paramref name="a"/> and <paramref name="b"/> trade places
-    /// (an empty place may be one). Refused (false) when the forward rank would be left without a fighter.</summary>
+    /// (an empty place may be one). The retail refuses the trade when it would leave the forward rank without a
+    /// fighter (the gate at 0x80089A9C) and the screen then sounds the refusal (0x80089B00).</summary>
     public bool SwapPlaces(int a, int b)
     {
+        if (a / RankSize != b / RankSize)
+        {
+            // A trade between the ranks: the forward rank must keep a fighter. Either another of its members can
+            // still fight (the retail's scan of the rank, 0x800892C4) or the member that comes into it can (the
+            // member's own check, 0x8008921C). A trade inside one rank is always allowed (0x80089A9C).
+            int leaving = a / RankSize == 0 ? a : b, arriving = a / RankSize == 0 ? b : a;
+            bool another = Enumerable.Range(0, RankSize).Any(p => p != leaving % RankSize && CanFight(p));
+            if (!another && !CanFight(arriving)) return false;
+        }
         int at = Scenario * PartySize;
         (PartyMembers[at + a], PartyMembers[at + b]) = (PartyMembers[at + b], PartyMembers[at + a]);
-        if (RankCanFight(0)) { PartyRevision++; return true; }
-        (PartyMembers[at + a], PartyMembers[at + b]) = (PartyMembers[at + b], PartyMembers[at + a]);
-        return false;
+        PartyRevision++;
+        return true;
     }
 
     /// <summary>Form's Change Party: the forward and back ranks trade places, when the back rank has a fighter.</summary>

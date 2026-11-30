@@ -291,6 +291,7 @@ public partial class BattleScreen : Control
         _form = new FormScreen { Name = "Form", Visible = false };
         _hud.AddChild(_form);
         _form.Setup(art, content.MenuWords);
+        _form.Sound = Sound;
         _form.Closed += CloseScreens;
         Resize();
         NextCommand();

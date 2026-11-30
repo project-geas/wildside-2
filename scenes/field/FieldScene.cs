@@ -68,7 +68,7 @@ public partial class FieldScene : Control
         SaveScreen.GameToSave = () => SavedGame.Of(Host.World, Host.Slot.Index, Room.Room?.Index ?? 0);
         SaveScreen.Pictures = _content.SystemPictures;
         SaveScreen.Saved += block => _savedBlock = block;
-        Menu = new FieldMenu { Visible = false, Name = "Menu" };
+        Menu = new FieldMenu { Visible = false, Name = "Menu", Sound = Sound };
         Menu.Setup(_art, _content.MenuWords, _content.ItemStats, _content.ItemNames, _content.Growth);
         Menu.ControllerDefaults = _content.ControllerDefaults;
         Menu.Pictures = _content.SystemPictures;
