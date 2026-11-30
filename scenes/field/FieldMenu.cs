@@ -151,7 +151,7 @@ public partial class FieldMenu : Node2D
     /// <summary>The Call command was chosen.</summary>
     public event Action? CallRequested;
 
-    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, CharacterGrowth growth)
+    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, SystemPictures pictures, CharacterGrowth growth)
     {
         _art = art; _text = text; _items = items; _names = names; _growth = growth;
         TextureFilter = TextureFilterEnum.Nearest;
@@ -159,7 +159,7 @@ public partial class FieldMenu : Node2D
         // 0x80088BF4 and 0x8008A4FC), which the battle opens as well.
         _equip = new EquipScreen { Name = "Equip", Visible = false };
         AddChild(_equip);
-        _equip.Setup(art, text, items, names);
+        _equip.Setup(art, text, items, names, pictures);
         _equip.Sound = Sound;
         _equip.Closed += CloseScreens;
         _form = new FormScreen { Name = "Form", Visible = false };

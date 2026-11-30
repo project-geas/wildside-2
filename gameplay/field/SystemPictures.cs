@@ -72,11 +72,15 @@ public sealed class SystemPictures
         return (_pictures[picture][(y * Size + x) / 2] >> (x % 2 * 4)) & 0xF;
     }
 
-    /// <summary>Picture 2's item icons: item n's 12 by 12 cell at (n mod 20, n ÷ 20), in palette 32 + its icon byte
-    /// (<see cref="ItemNames.Icon"/>). Found in SCR.BIN's unused module 1 (0x80179AE4: cell and colour table column
-    /// (byte + 17) × 16, row 480), the palette by inspection: of palette 32 + byte and 32 + 16 × byte, only the first leaves
-    /// every icon's ground clear.</summary>
-    public const int ItemIconPicture = 2, ItemIconSize = 12, ItemIconColumns = 20, ItemIconPalette = 32;
+    /// <summary>Picture 2's item icons: item n's 12 by 12 cell at (n mod 21, n ÷ 21), in palette 32 + its icon byte
+    /// (<see cref="ItemNames.Icon"/>). The palette was found in SCR.BIN's unused module 1 (0x80179AE4: the colour table
+    /// column (byte + 17) × 16, row 480) and by inspection: of palette 32 + byte and 32 + 16 × byte, only the first leaves
+    /// every icon's ground clear. The grid's width is settled by the data: the sheet's art runs the whole 252 by 252 of the
+    /// picture (21 cells of 12), and the items stand in it in their own order — the three berries (0, 1, 2) share one
+    /// picture, the "Lucky Card" (19) has a card's, the three crests (20, 21, 22) have three of their own and the four
+    /// "Crest Cap" (24–27) one, with the next item's picture after them. Twenty cells to a row would put the crests and
+    /// the caps on one another's cells.</summary>
+    public const int ItemIconPicture = 2, ItemIconSize = 12, ItemIconColumns = 21, ItemIconPalette = 32;
 
     public RasterImage ItemIcon(int item, byte icon) =>
         Cut(ItemIconPicture, item % ItemIconColumns * ItemIconSize, item / ItemIconColumns * ItemIconSize, ItemIconSize, ItemIconSize, ItemIconPalette + icon);

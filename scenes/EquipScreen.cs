@@ -50,9 +50,11 @@ namespace Wol.Games.Wild2.Scenes;
 /// taken off. When the member has nothing to wear in one of those three slots, the handler leaves the flag bit 0 set,
 /// and the panel shows the "Cannot remove" word (0x80018BA8) in the panel's first row instead of a list; the
 /// selection is then refused with a sound (0x80087C78). A worn item goes on with a sound (0x80087CFC).</para>
+/// <para><b>The item icons.</b> The executable draws the item's picture in the column at the left of the names
+/// (0x80083B20: the 12 by 12 cell of SY0's picture 2 that the item number picks out, at the row's own place). The names
+/// stand in the column after it (28), the icons being 12 wide.</para>
 /// <para><b>Not established.</b> The order of the items in the list (the executable sorts them by the key 0x80035334
-/// returns, but only in the Optimize command, 0x80035AB8) and the little pictures the executable draws in the panel's
-/// left column beside the names (0x80083B20).</para>
+/// returns, but only in the Optimize command, 0x80035AB8).</para>
 /// </remarks>
 public partial class EquipScreen : Node2D
 {
@@ -85,11 +87,14 @@ public partial class EquipScreen : Node2D
     private FieldMenuText _text = null!;
     private ItemStats _items = null!;
     private ItemNames _names = null!;
+    private SystemPictures _pictures = null!;
     private FieldWorld _world = null!;
     private readonly List<int> _members = new();
     private readonly List<int> _places = new();
     private readonly List<int> _wearable = new();
     private bool _cannotRemove;
+    /// <summary>The item pictures, cut from SY0's picture 2 and kept, one texture per item.</summary>
+    private readonly Dictionary<int, Texture2D> _icons = new();
 
     /// <summary>The step the screen is on.</summary>
     public Stage At { get; private set; }
@@ -120,9 +125,9 @@ public partial class EquipScreen : Node2D
     public FieldSound? Sound { get; set; }
 
     /// <summary>Prepares the screen to draw.</summary>
-    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names)
+    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, SystemPictures pictures)
     {
-        _art = art; _text = text; _items = items; _names = names;
+        _art = art; _text = text; _items = items; _names = names; _pictures = pictures;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -311,6 +316,19 @@ public partial class EquipScreen : Node2D
 
     private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
 
+    /// <summary>
+    /// The item's picture (the executable's 0x80083B20): the 12 by 12 cell of SY0's picture 2 that the item number picks
+    /// out, in the item's own palette. Null for the "None" row and for an item number the sheet does not hold.
+    /// </summary>
+    private Texture2D? Icon(int item)
+    {
+        if (item < 0) return null;
+        if (_icons.TryGetValue(item, out var texture)) return texture;
+        byte icon = _names.Icon(item);
+        if (icon == ItemNames.Unused) return null;
+        return _icons[item] = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(_pictures.ItemIcon(item, icon)));
+    }
+
     public override void _Draw()
     {
         if (_art is null || _world is null) return;
@@ -390,10 +408,9 @@ public partial class EquipScreen : Node2D
         // The header: the item on the member in the slot under the cursor (0x80088B40).
         _art.DrawWindow(this, HeaderArea);
         _art.Write(this, ItemName(member.Equipment(SlotAt)), HeaderArea.Position.X + 60, HeaderArea.Position.Y + 6, White);
-        // The list of the items, ten rows at a time (0x80088974): the names in the panel's name column (28, the
-        // executable draws them at 0x80088A10), and the "Cannot remove" word in the column at their left (16,
-        // 0x80088898) when the slot has nothing to wear. The pictures the executable draws in that column (the
-        // item's icon, 0x80083B20) are not drawn here.
+        // The list of the items, ten rows at a time (0x80088974): the pictures in the panel's first column (16) and the
+        // names in the column after them (28, the executable draws them at 0x80088A10); the "Cannot remove" word
+        // stands in the first column when the slot has nothing to wear (0x80088898).
         _art.DrawWindow(this, ItemArea);
         if (_cannotRemove)
         {
@@ -405,7 +422,9 @@ public partial class EquipScreen : Node2D
         {
             int y = ItemArea.Position.Y + 6 + ItemLineStep * line;
             if (first + line == WearAt) DrawRect(new Rect2(ItemArea.Position.X + 4, y - 1, ItemArea.Size.X - 8, LineStep), Box);
-            _art.Write(this, ItemName(_wearable[first + line]), ItemArea.Position.X + 28, y, White);
+            int item = _wearable[first + line];
+            if (Icon(item) is { } icon) DrawTexture(icon, new Vector2(ItemArea.Position.X + 16, y));
+            _art.Write(this, ItemName(item), ItemArea.Position.X + 28, y, White);
         }
     }
 
