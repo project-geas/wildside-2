@@ -21,9 +21,12 @@ public sealed class FieldMenuText
     /// labels (LV, HP, FP, EXP, NXT, "/", Gella, Continue, BLT), through the pointer tables at <see cref="SlotTable"/>,
     /// <see cref="StatTable"/> and <see cref="LabelTable"/>; the Items words None and "Cannot remove" (length-prefixed).</summary>
     public const uint SlotTable = 0x8001869C, StatTable = 0x800186B4, LabelTable = 0x80018728, NonePointer = 0x80018B88, CannotRemoveText = 0x80018BA8;
-    // The retail's slot table holds six names, the sixth being "Tools" (the character's field tools, which the game
-    // keeps apart from the five equipment slots); only the five equipment slots are read here, because what the
-    // sixth entry opens in the Equip screen is not established.
+    // The Equip screen's second bar holds the two commands "Equip" and "Optimize" (the table at 0x80018B80, the
+    // fourth and third entries are the None and "Cannot remove" words).
+    public const uint OptimizePointer = 0x80018B84;
+    // The retail's slot table holds six names, the sixth being "Tools"; the Equip screen's cursor keeps among the
+    // first five (the shared list engine's bounds, 0x80081488), so the sixth entry cannot be reached and the five
+    // equipment slots are the ones read here.
     public const int Slots = 5, Stats = 9, Labels = 9;
     /// <summary>The labels' places: LV, HP, FP, EXP, NXT, the HP's "/", Gella, Continue, BLT.</summary>
     public const int Lv = 0, Hp = 1, Fp = 2, Exp = 3, Next = 4, Gella = 6, Continue = 7, Bullets = 8;
@@ -86,6 +89,8 @@ public sealed class FieldMenuText
     public string[] StatNames { get; private init; } = [];
     public string[] LabelNames { get; private init; } = [];
     public string None { get; private init; } = "";
+    /// <summary>The Equip screen's second command, "Optimize" (the pointer at 0x80018B84).</summary>
+    public string Optimize { get; private init; } = "";
     /// <summary>The shops' words through the pointer table at <see cref="ShopTable"/>: Buy, Sell, Gella, No. items,
     /// No. owned (UTIL.OVR's shop reads it).</summary>
     public string[] ShopWords { get; private init; } = [];
@@ -145,6 +150,7 @@ public sealed class FieldMenuText
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
             ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), FormWords = Table(executable, FormTable, FormWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
+            Optimize = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, OptimizePointer, 4))),
         };
     }
 }

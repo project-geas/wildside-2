@@ -3,6 +3,7 @@ using System;
 using Godot;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Runtime;
 
 namespace Wol.Games.Wild2.Scenes;
 
@@ -73,6 +74,8 @@ public partial class FormScreen : Node2D
     public int FirstPlace { get; private set; }
     /// <summary>The screen closed itself (the circle at the command choice): the host shows its own screen again.</summary>
     public event Action? Closed;
+    /// <summary>The field's sound player, for the screen's own sounds (the executable's refusals and changes).</summary>
+    public FieldSound? Sound { get; set; }
 
     /// <summary>Prepares the screen to draw.</summary>
     public void Setup(WindowArt art, FieldMenuText text)
@@ -137,17 +140,42 @@ public partial class FormScreen : Node2D
                 FirstPlace = PlaceAt; At = Stage.Target;
                 break;
             case Stage.Target:
-                if (PlaceAt != FirstPlace) _world.SwapPlaces(FirstPlace, PlaceAt);
-                At = Stage.Place;
+                ChangePlaces();
                 break;
             case Stage.Choice when FormChoice == FieldMenuText.ChangePlaces:
                 At = Stage.Place;
                 break;
             case Stage.Choice:
-                _world.SwapRanks();
+                ChangeParty();
                 break;
         }
         QueueRedraw();
+    }
+
+    /// <summary>
+    /// The place that moves trades with the place under the cursor (the executable's state 103, 0x80089AEC). The
+    /// trade is refused when the forward rank would keep no fighter, and the refusal sounds (0x80089B00); a trade
+    /// sounds as it happens (0x80089CAC). A refused trade leaves the cursor on the place that moves (0x80089CD4).
+    /// </summary>
+    private void ChangePlaces()
+    {
+        if (PlaceAt == FirstPlace) { Sound?.PlaySound(4, 0); At = Stage.Place; return; }
+        if (_world.SwapPlaces(FirstPlace, PlaceAt)) { Sound?.PlaySound(4, 0); At = Stage.Place; return; }
+        Sound?.PlaySound(3, 0);
+        Rank = FirstPlace / FieldWorld.RankSize; Column = FirstPlace % FieldWorld.RankSize;
+        At = Stage.Place;
+    }
+
+    /// <summary>
+    /// The ranks trade places (the executable's state 101, 0x800896C8). The trade is refused when the back rank holds
+    /// no fighter, and the refusal sounds (0x800897DC); a trade sounds as it happens (0x800896F0). The screen returns
+    /// to the place list either way (0x8008984C).
+    /// </summary>
+    private void ChangeParty()
+    {
+        if (_world.SwapRanks()) Sound?.PlaySound(1, 0); else Sound?.PlaySound(3, 0);
+        Clamp();
+        At = Stage.Place;
     }
 
     /// <summary>The circle: from the place it moves to back to the place that moves, from there to the command choice,

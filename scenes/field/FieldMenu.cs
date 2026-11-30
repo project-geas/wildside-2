@@ -7,6 +7,7 @@ using Godot;
 using Wol.Games.Wild2.Battle;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
+using Wol.Games.Wild2.Runtime;
 
 namespace Wol.Games.Wild2.Scenes.Field;
 
@@ -48,7 +49,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
-    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Screensaver, ScreensaverChoice, ScreensaverTime, Album, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget }
+    public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Screensaver, ScreensaverChoice, ScreensaverTime, Album, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget, EquipChoice }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -146,6 +147,8 @@ public partial class FieldMenu : Node2D
 
     /// <summary>The menu closed: the field goes on.</summary>
     public event Action? Closed;
+    /// <summary>The field's sound player, for the screens' own sounds (the executable's refusals and changes).</summary>
+    public FieldSound? Sound { get; set; }
     /// <summary>The Call command was chosen.</summary>
     public event Action? CallRequested;
 
@@ -162,6 +165,7 @@ public partial class FieldMenu : Node2D
         _form = new FormScreen { Name = "Form", Visible = false };
         AddChild(_form);
         _form.Setup(art, text);
+        _form.Sound = Sound;
         _form.Closed += CloseScreens;
     }
 
@@ -180,6 +184,7 @@ public partial class FieldMenu : Node2D
         {
             EquipScreen.Stage.Member => Stage.EquipMember,
             EquipScreen.Stage.Slot => Stage.EquipSlot,
+            EquipScreen.Stage.Choice => Stage.EquipChoice,
             _ => Stage.EquipItem,
         };
         else if (_form.Visible) At = _form.At switch

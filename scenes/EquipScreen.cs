@@ -17,34 +17,54 @@ namespace Wol.Games.Wild2.Scenes;
 /// </summary>
 /// <remarks>
 /// <para><b>From the executable.</b> The screen's record holds the handler at +4 and the number of windows at +0x27, and
-/// its windows are the list at 0x8001183C: a bar over the whole screen (0, 4, 320, 24), a second bar (0, 28, 320, 24),
-/// a frame over the left (0, 52, 212, 166) with the member list inside it (0, 52, 160, 166), the slot list on the right
-/// (212, 52, 108, 166) and, over that, a header (160, 52, 160, 24) and the item list (160, 76, 160, 142). The open
-/// routine (0x800873FC) looks the current member up (the place lookup 0x80081B28) and takes the two counts it gathers
-/// (0x80081D28) as the screen's first step.</para>
+/// its windows are the list at 0x80011840: the title (0, 4, 320, 24), the second bar (0, 28, 320, 24), the member list
+/// (0, 52, 212, 166), the item detail (0, 52, 160, 166), the slot list (212, 52, 108, 166), the item list
+/// (160, 76, 160, 142) and the item panel's header (160, 52, 160, 24). The draw routine (0x800880F0) prepares them in
+/// the order 0, 4, 1, 3, 2, 5, 6 and fills them: the title, the two commands "Equip" and "Optimize" in the second bar
+/// (at 10 and 55, each in a box, 0x800881E8), the member list in two columns of three (the name and the health,
+/// 0x800882C8), the slot list with the slot's name over the item on the member (0x800884D4), the item's detail (the
+/// member's name, the health and the item's effect on each of the nine stats, 0x80082F2C), the items in the list (ten
+/// rows at a time, 0x80088974) and the item on the member in the header (0x80088B40). The open routine (0x800873FC)
+/// looks the current member up (the place lookup 0x80081B28) and takes the two counts it gathers (0x80081D28) as the
+/// screen's first step.</para>
 /// <para><b>The screen's states.</b> The tick (0x80087574) dispatches the byte at the record's +0x0A through the table
 /// at 0x80011F20 (nine entries, the states 100 to 108): 100 (0x800875F4) opens on the member list and clears the
-/// choice, 101 (0x8008764C) leaves the screen, 102 (0x80087778) is the member list (the cursor, the record's +0x1A,
-/// walks the members; the cross goes to the slot list, 103, and the circle leaves the member list) and 103
-/// (0x80087940) is the slot list (the cursor, the record's +0x1C, walks six slots, the names at 0x8001869C).</para>
-/// <para><b>Not established.</b> Which of the seven windows holds which of the three lists, the cursor's exact rules
-/// (the state machine at 0x80087574 works on the window group's cursors and on the three bytes at 0x80123AF0), and the
-/// order the items are listed in: the lists are drawn here as the field menu's lists are (the members in the party's
-/// order, the items by item number). The retail's slot list has six names, the sixth being "Tools" (the character's
-/// field tools, which the game keeps apart from the five equipment slots); what that entry opens is not established, so
-/// the five equipment slots are listed here.</para>
+/// choice, 101 (0x8008764C) is the command choice, 102 (0x80087778) is the member list (the cursor, the record's +0x1A,
+/// walks the members; the cross goes to the slot list, 103, or runs the chosen command; the circle goes back to the
+/// command choice), 103 (0x80087940) is the slot list (the cursor, the record's +0x1C, walks the five slots, the names at
+/// 0x8001869C), 105 (0x80087BD8) is the item list (the cursor, the record's +0x1E, walks the items; the cross puts the
+/// item on the member, 0x800369BC), 106 (0x80087EC8) goes back to the slot list and 108 (0x80087F2C) closes the screen.</para>
+/// <para><b>The slots.</b> The slot names at 0x8001869C are Weapon, Gear, Body, Head, Guard and Tools, but the cursor's
+/// bounds (the shared list engine, 0x80081488, the count less the first place) keep it among the first five, so the
+/// Tools entry cannot be reached; the executable's code for a sixth slot (0x80087ABC) never runs, and no item carries
+/// the Tools slot's bit (the item records' third byte, 0x80014FC4), so its list would be empty in any case.</para>
+/// <para><b>Not established.</b> The Optimize command's effect (the scene effect 0x800872B0, the item scan 0x80035980),
+/// the order of the items in the list (the executable sorts them by the key 0x80035334 returns) and where the "None" and
+/// "Cannot remove" words stand in the item panel (the flags 0x800F6218 and the words at 0x80018BA1 and 0x80018BA8).</para>
 /// </remarks>
 public partial class EquipScreen : Node2D
 {
-    /// <summary>The screen's three steps: the member, the slot, the item.</summary>
-    public enum Stage { Member, Slot, Item }
+    /// <summary>The screen's four steps: the member, the slot, the item and the command choice (the executable's
+    /// states 102, 103, 105 and 101).</summary>
+    public enum Stage { Member, Slot, Item, Choice }
 
-    /// <summary>The record's windows (the list at 0x8001183C).</summary>
+    /// <summary>The record's windows (the list at 0x80011840): the title, the second bar, the member list, the item
+    /// detail, the slot list, the item list and the item panel's header.</summary>
     public static readonly Rect2I TitleArea = new(0, 4, 320, 24), BarArea = new(0, 28, 320, 24),
-        FrameArea = new(0, 52, 212, 166), MemberArea = new(0, 52, 160, 166), SlotArea = new(212, 52, 108, 166),
+        MemberArea = new(0, 52, 212, 166), DetailArea = new(0, 52, 160, 166), SlotArea = new(212, 52, 108, 166),
         HeaderArea = new(160, 52, 160, 24), ItemArea = new(160, 76, 160, 142);
     /// <summary>The lists' lines are 12 apart, as the field menu's are.</summary>
     public const int LineStep = 12;
+    /// <summary>Where the second bar's two commands stand (the draw routine at 0x800881E8: the first at 10, the
+    /// second at 12 + the first command's width, which is 55).</summary>
+    public const int CommandX = 10, OptimizeX = 55;
+    /// <summary>The member list's cells: two columns of three, the columns 100 apart and the rows 52 (the draw
+    /// routine at 0x800882C8).</summary>
+    public const int MemberColumnStep = 100, MemberRowStep = 52;
+    /// <summary>The slot list's rows are 26 apart, the slot's name over the item on the member (0x800884D4).</summary>
+    public const int SlotRowStep = 26;
+    /// <summary>The item list's rows are 13 apart (0x80088974).</summary>
+    public const int ItemLineStep = 13;
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -60,6 +80,8 @@ public partial class EquipScreen : Node2D
 
     /// <summary>The step the screen is on.</summary>
     public Stage At { get; private set; }
+    /// <summary>The command under the cursor (0 Equip, 1 Optimize): the record's +0x18.</summary>
+    public int EquipChoice { get; private set; }
     /// <summary>The rank under the cursor: 0 the forward rank, 1 the back rank (the retail's row, the byte at
     /// 0x80123AF2; the left and right directions choose it).</summary>
     public int Rank { get; private set; }
@@ -92,7 +114,7 @@ public partial class EquipScreen : Node2D
     /// when it is -1).</summary>
     public void Open(FieldWorld world, int member = -1)
     {
-        _world = world; Notice = null; At = Stage.Member; SlotAt = 0; WearAt = 0;
+        _world = world; Notice = null; At = Stage.Member; EquipChoice = 0; SlotAt = 0; WearAt = 0;
         _members.Clear(); _places.Clear();
         int first = world.Scenario * FieldWorld.PartySize;
         for (int place = 0; place < FieldWorld.PartySize; place++)
@@ -120,6 +142,7 @@ public partial class EquipScreen : Node2D
             case Stage.Member: Column = Wrap(Column, step, FieldWorld.RankSize); Clamp(); break;
             case Stage.Slot: SlotAt = Wrap(SlotAt, step, FieldMenuText.Slots); break;
             case Stage.Item: WearAt = Wrap(WearAt, step, _wearable.Count); break;
+            case Stage.Choice: EquipChoice ^= 1; break;
         }
         QueueRedraw();
     }
@@ -131,6 +154,17 @@ public partial class EquipScreen : Node2D
         if (At != Stage.Member) return;
         Rank = Wrap(Rank, step, 2);
         Clamp();
+        QueueRedraw();
+    }
+
+    /// <summary>
+    /// The cross at the command choice: the member list comes back, whichever command is chosen (0x800876E4); the
+    /// command itself runs when the cross comes on the member (0x800878C0).
+    /// </summary>
+    public void ConfirmChoice()
+    {
+        if (At != Stage.Choice) return;
+        At = Stage.Member;
         QueueRedraw();
     }
 
@@ -152,8 +186,13 @@ public partial class EquipScreen : Node2D
         Notice = null;
         switch (At)
         {
-            case Stage.Member when MemberAt >= 0:
+            case Stage.Member when MemberAt >= 0 && EquipChoice == 0:
                 At = Stage.Slot; SlotAt = 0;
+                break;
+            case Stage.Member when MemberAt >= 0:
+                // The retail runs the scene effect that puts on the best gear (0x800872B0, the effect cases at
+                // 0x80011F08); the effect's script is not read, so the command does nothing here.
+                Optimize();
                 break;
             case Stage.Slot:
                 ListWearable();
@@ -162,18 +201,32 @@ public partial class EquipScreen : Node2D
             case Stage.Item when WearAt < _wearable.Count:
                 Wear(_members[MemberAt], SlotAt, _wearable[WearAt]);
                 break;
+            case Stage.Choice:
+                ConfirmChoice();
+                break;
         }
         QueueRedraw();
     }
 
-    /// <summary>The circle: one step back (the item to the slot, the slot to the member), and out of the screen from
-    /// the member.</summary>
+    /// <summary>The circle: one step back (the item to the slot, the slot to the member, the member to the command
+    /// choice), and out of the screen from the choice.</summary>
     public void Back()
     {
         Notice = null;
-        if (At == Stage.Member) { Closed?.Invoke(); return; }
-        At = At == Stage.Item ? Stage.Slot : Stage.Member;
+        switch (At)
+        {
+            case Stage.Member: At = Stage.Choice; break;
+            case Stage.Slot: At = Stage.Member; break;
+            case Stage.Item: At = Stage.Slot; break;
+            case Stage.Choice: Closed?.Invoke(); return;
+        }
         QueueRedraw();
+    }
+
+    /// <summary>The retail's Optimize command: the scene effect that puts on the best gear (0x800872B0, the effect
+    /// cases at 0x80011F08). The effect's script is not read, so nothing happens here.</summary>
+    private void Optimize()
+    {
     }
 
     private static int Wrap(int value, int step, int count) => count == 0 ? 0 : (value + step + count) % count;
@@ -207,23 +260,14 @@ public partial class EquipScreen : Node2D
         if (_art is null || _world is null) return;
         _art.DrawWindow(this, TitleArea);
         _art.Write(this, _text.CommandNames[FieldMenuText.EquipCommand], TitleArea.Position.X + 8, TitleArea.Position.Y + 6, White);
+        // The second bar: the two commands, "Equip" and "Optimize" (the table at 0x80018B80), each in a box; the
+        // boxes show while the choice is up (the draw routine at 0x800881E8).
         _art.DrawWindow(this, BarArea);
-        DrawList(MemberArea, _members.Select(member =>
-        {
-            var record = _world.Characters[member];
-            return (FieldWorld.NameText(_world.CharacterNames[member]), $"{record.Hp}/{record.MaxHp}");
-        }).ToList(), At == Stage.Member ? MemberAt : -1);
-        if (At == Stage.Slot)
-        {
-            var record = _world.Characters[_members[MemberAt]];
-            DrawList(SlotArea, Enumerable.Range(0, FieldMenuText.Slots).Select(slot => (_text.SlotNames[slot], ItemName(record.Equipment(slot)))).ToList(), SlotAt);
-        }
-        else if (At == Stage.Item)
-        {
-            _art.DrawWindow(this, HeaderArea);
-            _art.Write(this, _text.SlotNames[SlotAt], HeaderArea.Position.X + 8, HeaderArea.Position.Y + 6, White);
-            DrawList(ItemArea, _wearable.Select(item => (ItemName(item), item < 0 ? "" : _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture))).ToList(), WearAt);
-        }
+        Command(0, _text.CommandNames[FieldMenuText.EquipCommand], CommandX);
+        Command(1, _text.Optimize, OptimizeX);
+        // The executable shows the member list and the slot list together, and the item panel alone (0x80087AF4).
+        if (At == Stage.Item) DrawItems();
+        else { DrawMembers(); DrawSlots(); }
         if (Notice != null)
         {
             var area = new Rect2I(84, 200, 228, 24);
@@ -232,18 +276,79 @@ public partial class EquipScreen : Node2D
         }
     }
 
-    private void DrawList(Rect2I area, IReadOnlyList<(string Left, string Right)> lines, int cursor)
+    /// <summary>The second bar's command: its word and the box around it, which the executable draws while the
+    /// choice is up (0x800881E8).</summary>
+    private void Command(int index, string label, int x)
     {
-        _art.DrawWindow(this, area);
-        int fits = (area.Size.Y - 8) / LineStep;
-        int first = Math.Max(0, Math.Min(cursor - fits / 2, lines.Count - fits));
-        for (int line = 0; line < fits && first + line < lines.Count; line++)
+        if (At == Stage.Choice)
+            DrawRect(new Rect2(BarArea.Position.X + x - 4, BarArea.Position.Y + 6, _art.Measure(label) + 8, LineStep), Box);
+        _art.Write(this, label, BarArea.Position.X + x, BarArea.Position.Y + 6, EquipChoice == index ? White : Grey);
+    }
+
+    /// <summary>The member list (the first window): two columns of three, the member's name and health (the draw
+    /// routine at 0x800882C8).</summary>
+    private void DrawMembers()
+    {
+        _art.DrawWindow(this, MemberArea);
+        for (int i = 0; i < _members.Count; i++)
         {
-            var (left, right) = lines[first + line];
-            int top = area.Position.Y + 6 + LineStep * line;
-            if (first + line == cursor) DrawRect(new Rect2(area.Position.X + 4, top - 1, area.Size.X - 8, LineStep), Box);
-            _art.Write(this, left, area.Position.X + 8, top, White);
-            _art.Write(this, right, area.End.X - 8 - _art.Measure(right), top, Grey);
+            int x = MemberArea.Position.X + 8 + MemberColumnStep * (i / FieldWorld.RankSize);
+            int y = MemberArea.Position.Y + 6 + MemberRowStep * (i % FieldWorld.RankSize);
+            if (At == Stage.Member && i == MemberAt)
+                DrawRect(new Rect2(x - 2, y - 1, MemberColumnStep - 8, LineStep), Box);
+            var record = _world.Characters[_members[i]];
+            _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[i]]), x + 2, y, White);
+            _art.Write(this, $"{record.Hp}/{record.MaxHp}", x + 32, y, Grey);
         }
     }
+
+    /// <summary>The slot list (the third window): the slot's name over the item on the member (0x800884D4).</summary>
+    private void DrawSlots()
+    {
+        _art.DrawWindow(this, SlotArea);
+        if (MemberAt < 0) return;
+        var member = _world.Characters[_members[MemberAt]];
+        for (int slot = 0; slot < FieldMenuText.Slots; slot++)
+        {
+            int y = SlotArea.Position.Y + 6 + SlotRowStep * slot;
+            if (At == Stage.Slot && slot == SlotAt)
+                DrawRect(new Rect2(SlotArea.Position.X + 4, y - 1, SlotArea.Size.X - 8, SlotRowStep), Box);
+            _art.Write(this, _text.SlotNames[slot], SlotArea.Position.X + 8, y, White);
+            _art.Write(this, ItemName(member.Equipment(slot)), SlotArea.Position.X + 20, y + 13, Grey);
+        }
+    }
+
+    /// <summary>The item panel: the detail column (the second window), the header (the sixth) and the list of the
+    /// items (the fifth), the three the executable shows while the items are chosen.</summary>
+    private void DrawItems()
+    {
+        if (MemberAt < 0) return;
+        var member = _world.Characters[_members[MemberAt]];
+        // The detail: the member's name and health, and the item's effect on each of the nine stats (0x80082F2C).
+        _art.DrawWindow(this, DetailArea);
+        _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[MemberAt]]), DetailArea.Position.X + 10, DetailArea.Position.Y + 10, White);
+        _art.Write(this, $"{member.Hp}/{member.MaxHp}", DetailArea.Position.X + 40, DetailArea.Position.Y + 10, Grey);
+        if (WearAt < _wearable.Count && _wearable[WearAt] >= 0)
+            for (int stat = 0; stat < _text.StatNames.Length; stat++)
+            {
+                int effect = _items.Effect(_wearable[WearAt], stat);
+                if (effect == 0) continue;
+                int y = DetailArea.Position.Y + 48 + LineStep * stat;
+                _art.Write(this, _text.StatNames[stat], DetailArea.Position.X + 8, y, White);
+                _art.Write(this, effect > 0 ? $"+{effect}" : effect.ToString(CultureInfo.InvariantCulture), DetailArea.Position.X + 60, y, Grey);
+            }
+        // The header: the item on the member in the slot under the cursor (0x80088B40).
+        _art.DrawWindow(this, HeaderArea);
+        _art.Write(this, ItemName(member.Equipment(SlotAt)), HeaderArea.Position.X + 60, HeaderArea.Position.Y + 6, White);
+        // The list of the items, ten rows at a time (0x80088974).
+        _art.DrawWindow(this, ItemArea);
+        int fits = (ItemArea.Size.Y - 8) / ItemLineStep, first = Math.Max(0, Math.Min(WearAt - fits / 2, _wearable.Count - fits));
+        for (int line = 0; line < fits && first + line < _wearable.Count; line++)
+        {
+            int y = ItemArea.Position.Y + 6 + ItemLineStep * line;
+            if (first + line == WearAt) DrawRect(new Rect2(ItemArea.Position.X + 4, y - 1, ItemArea.Size.X - 8, LineStep), Box);
+            _art.Write(this, ItemName(_wearable[first + line]), ItemArea.Position.X + 16, y, White);
+        }
+    }
+
 }

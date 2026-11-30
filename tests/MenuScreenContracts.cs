@@ -32,6 +32,7 @@ public partial class MenuScreenContracts : Node
             Form(content, world);
             Battle(content, world);
             GD.Print($"MENU_SCREEN_CONTRACTS_OK: {_checks} checks; the Equip and Form screens put on an item and change the ranks, and the battle's cross opens them");
+            GetTree().Quit(0);
         }
         catch (Exception e)
         {
@@ -48,6 +49,20 @@ public partial class MenuScreenContracts : Node
         screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames);
         screen.Open(world, 0);
         Expect(screen.At == EquipScreen.Stage.Member && screen.Member == 0, $"the Equip screen opens on the member ({screen.At}, {screen.Member})");
+        // The circle reaches the command choice (0x80087914), and the cross there comes back to the member list
+        // (0x800876E4); the command itself runs on the member (0x800878C0).
+        screen.Back();
+        Expect(screen.At == EquipScreen.Stage.Choice && screen.EquipChoice == 0,
+            $"the command choice comes next ({screen.At}, {screen.EquipChoice})");
+        screen.Move(1);
+        Expect(screen.EquipChoice == 1, $"the choice moves to Optimize ({screen.EquipChoice})");
+        screen.Confirm();
+        Expect(screen.At == EquipScreen.Stage.Member, $"the member list comes back ({screen.At})");
+        screen.Back();
+        screen.Move(1);
+        Expect(screen.EquipChoice == 0, $"the choice is back on Equip ({screen.EquipChoice})");
+        screen.Confirm();
+        Expect(screen.At == EquipScreen.Stage.Member, $"and the member list again ({screen.At})");
         screen.Confirm();
         Expect(screen.At == EquipScreen.Stage.Slot, $"the member is chosen and the slots come next ({screen.At})");
         // The gear slot (1) and an item Ashley can wear there.
@@ -106,11 +121,16 @@ public partial class MenuScreenContracts : Node
         screen.Confirm();
         Expect(world.PartyMembers[first] == 1 && world.PartyMembers[first + FieldWorld.RankSize] == 0,
             $"Change Party puts Brad in front and Ashley behind ({world.PartyMembers[first]}, {world.PartyMembers[first + FieldWorld.RankSize]})");
-        // The cursor stays on Change Party, so the cross trades the ranks again.
+        // The screen goes back to the places (0x8008984C), so the circle reaches the choice again.
+        Expect(screen.At == FormScreen.Stage.Place, $"the places come back ({screen.At})");
+        screen.Back();
+        Expect(screen.At == FormScreen.Stage.Choice && screen.FormChoice == 1,
+            $"the choice is still Change Party ({screen.At}, {screen.FormChoice})");
         screen.Confirm();
         Expect(world.PartyMembers[first] == 0 && world.PartyMembers[first + FieldWorld.RankSize] == 1,
             "and back again");
         // Change Places: the first place and the one behind it trade.
+        screen.Back();
         screen.Move(1);
         Expect(screen.FormChoice == 0, $"the choice is back on Change Places ({screen.FormChoice})");
         screen.Confirm();
@@ -123,6 +143,16 @@ public partial class MenuScreenContracts : Node
         Expect(world.PartyMembers[first] == 1 && world.PartyMembers[first + 3] == 0,
             $"the members of places 0 and 3 trade ({world.PartyMembers[first]}, {world.PartyMembers[first + 3]})");
         Expect(screen.At == FormScreen.Stage.Place, "and the screen goes back to the places");
+        // The gate (0x80089A9C): a trade between the ranks is refused when the forward rank would keep no fighter,
+        // and a trade inside one rank is always allowed.
+        int brad = world.Characters[1].Hp, ashley = world.Characters[0].Hp;
+        world.Characters[1].Hp = 0; world.Characters[0].Hp = 0;
+        Expect(!world.SwapPlaces(0, 3), "a trade that would leave the forward rank without a fighter is refused");
+        Expect(world.PartyMembers[first] == 1 && world.PartyMembers[first + 3] == 0, "and the party is unchanged");
+        world.PartyMembers[first + 1] = 2;
+        Expect(world.SwapPlaces(0, 1), "a trade inside one rank is allowed");
+        world.Characters[1].Hp = brad; world.Characters[0].Hp = ashley;
+        world.PartyMembers[first] = 1; world.PartyMembers[first + 1] = -1; world.PartyMembers[first + 3] = 0;
     }
 
     /// <summary>The battle's command cross opens the screens, and the battle's flags refuse them.</summary>
@@ -139,8 +169,11 @@ public partial class MenuScreenContracts : Node
         screen.Window.Selected = BattleWindow.EquipIcon;
         screen.Confirm();
         Expect(screen.ChoosingEquip, "the Equip command opens the Equip screen");
+        // The circle reaches the command choice (0x80087914), and the circle again leaves the screen (0x80087710).
         screen.Back();
-        Expect(screen.ChoosingCommand, "and the circle closes it");
+        Expect(screen.ChoosingEquip, "and the circle reaches the command choice");
+        screen.Back();
+        Expect(screen.ChoosingCommand, "and the circle again closes it");
         screen.Window.Selected = BattleWindow.FormIcon;
         screen.Confirm();
         Expect(screen.ChoosingForm, "the Form command opens the Form screen");
