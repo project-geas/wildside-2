@@ -90,7 +90,13 @@ public partial class MenuScreenContracts : Node
         AddChild(screen);
         screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords);
         screen.Open(world);
-        Expect(screen.At == FormScreen.Stage.Place && screen.PlaceAt == 0, $"the Form screen opens on the places ({screen.At}, {screen.PlaceAt})");
+        Expect(screen.At == FormScreen.Stage.Place && screen.Rank == 0 && screen.Column == 0,
+            $"the Form screen opens on the places ({screen.At}, {screen.Rank}, {screen.Column})");
+        // The left and right directions choose the rank, the up and down ones the place within it.
+        screen.MoveRank(1);
+        Expect(screen.Rank == 1 && screen.PlaceAt == 3, $"the cursor moves to the back rank ({screen.Rank}, {screen.PlaceAt})");
+        screen.MoveRank(-1);
+        Expect(screen.Rank == 0 && screen.PlaceAt == 0, $"and back to the forward rank ({screen.Rank}, {screen.PlaceAt})");
         // The circle reaches the command choice.
         screen.Back();
         Expect(screen.At == FormScreen.Stage.Choice && screen.FormChoice == 0, $"the choice comes next ({screen.At}, {screen.FormChoice})");
@@ -111,7 +117,7 @@ public partial class MenuScreenContracts : Node
         Expect(screen.At == FormScreen.Stage.Place, $"the places come next ({screen.At})");
         screen.Confirm();
         Expect(screen.At == FormScreen.Stage.Target && screen.FirstPlace == 0, $"the place that moves is chosen ({screen.At}, {screen.FirstPlace})");
-        screen.Move(3);
+        screen.MoveRank(1);
         Expect(screen.PlaceAt == 3, $"the place it moves to is chosen ({screen.PlaceAt})");
         screen.Confirm();
         Expect(world.PartyMembers[first] == 1 && world.PartyMembers[first + 3] == 0,

@@ -777,6 +777,8 @@ public partial class BattleScreen : Control
         else if (_phase == Phase.Command && input.IsActionPressed("ps_right")) Window.Selected = BattleWindow.FleeIcon;
         else if (_phase == Phase.Command && input.IsActionPressed("ps_up")) Window.Selected = BattleWindow.EquipIcon;
         else if (_phase == Phase.Command && input.IsActionPressed("ps_down")) Window.Selected = BattleWindow.FormIcon;
+        else if (_phase is Phase.Equip or Phase.Form && input.IsActionPressed("ps_left")) MoveRank(-1);
+        else if (_phase is Phase.Equip or Phase.Form && input.IsActionPressed("ps_right")) MoveRank(1);
         else if (input.IsActionPressed("ps_left")) Move(-1);
         else if (input.IsActionPressed("ps_right")) Move(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
@@ -826,6 +828,13 @@ public partial class BattleScreen : Control
         }
         else if (_phase == Phase.Equip) _equip.Move(step);
         else if (_phase == Phase.Form) _form.Move(step);
+    }
+
+    /// <summary>Moves the cursor between the ranks of the open screen (the left and right directions).</summary>
+    public void MoveRank(int step)
+    {
+        if (_phase == Phase.Equip) _equip.MoveRank(step);
+        else if (_phase == Phase.Form) _form.MoveRank(step);
     }
 
     /// <summary>

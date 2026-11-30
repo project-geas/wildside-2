@@ -187,6 +187,19 @@ public sealed partial class FieldWorld
     /// <summary>Whether rank <paramref name="rank"/> has a member who can fight (0x80089340 for the back rank).</summary>
     public bool RankCanFight(int rank) => Enumerable.Range(rank * RankSize, RankSize).Any(CanFight);
 
+    /// <summary>
+    /// The number of members in the party's rank <paramref name="rank"/> (0x80081D28 counts the places of the rank that
+    /// hold a member; the two counts are kept at 0x80123AF0 and 0x80123AF1). The Form screen's cursor stays inside
+    /// them.
+    /// </summary>
+    public int RankMembers(int rank)
+    {
+        int first = Scenario * PartySize + rank * RankSize;
+        int members = 0;
+        for (int place = 0; place < RankSize; place++) if (PartyMembers[first + place] >= 0) members++;
+        return members;
+    }
+
     /// <summary>Form's Change Places: the members of places <paramref name="a"/> and <paramref name="b"/> trade places
     /// (an empty place may be one). Refused (false) when the forward rank would be left without a fighter.</summary>
     public bool SwapPlaces(int a, int b)

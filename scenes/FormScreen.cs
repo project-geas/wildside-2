@@ -28,10 +28,10 @@ namespace Wol.Games.Wild2.Scenes;
 /// closing. The circle goes from the place list to the command choice (0x80089980) and from the command choice closes
 /// the screen (0x800897EC); the cross runs the command: Change Places returns to the place list (0x80089698) and
 /// Change Party trades the ranks (0x800896C8).</para>
-/// <para><b>Not established.</b> The retail moves the cursor on two axes: the rank (the byte at gp+0x534, the up and
-/// down directions, the back rank only when it holds a member) and the column within it (the record's +0x1A and
-/// +0x1C), so that a place is 3 × rank + column. The cursor here is the flat place number 0–5 the field menu already
-/// used, which reaches the same places in the same order; the two axes are not separated.</para>
+/// <para><b>The cursor.</b> The retail moves the cursor on two axes: the rank (the byte at gp+0x534, the left and
+/// right directions, the back rank only when it holds a member) and the column within it (the record's +0x1A and
+/// +0x1C, the up and down directions), so that a place is 3 × rank + column (0x800899A0). The column is kept inside
+/// the rank's members (the counts at 0x80123AF0 and 0x80123AF1, 0x80088D4C).</para>
 /// </remarks>
 public partial class FormScreen : Node2D
 {
@@ -61,8 +61,14 @@ public partial class FormScreen : Node2D
     public Stage At { get; private set; }
     /// <summary>The choice under the cursor (0 Change Places, 1 Change Party).</summary>
     public int FormChoice { get; private set; }
-    /// <summary>The place under the cursor (0–5).</summary>
-    public int PlaceAt { get; private set; }
+    /// <summary>The rank under the cursor: 0 the forward rank, 1 the back rank (the retail's row, the byte at
+    /// gp+0x534; the left and right directions choose it).</summary>
+    public int Rank { get; private set; }
+    /// <summary>The place within the rank under the cursor (0–2; the retail's column, the record's +0x1A; the up and
+    /// down directions move it).</summary>
+    public int Column { get; private set; }
+    /// <summary>The place under the cursor (0–5): the retail's 3 × rank + column.</summary>
+    public int PlaceAt => Rank * FieldWorld.RankSize + Column;
     /// <summary>The place the change starts from.</summary>
     public int FirstPlace { get; private set; }
     /// <summary>The screen closed itself (the circle at the command choice): the host shows its own screen again.</summary>
@@ -75,22 +81,50 @@ public partial class FormScreen : Node2D
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
-    /// <summary>Opens the screen on the party's places (the executable's state 102).</summary>
+    /// <summary>Opens the screen on the party's places (the executable's state 102), the cursor on the leader's
+    /// place (the place lookup 0x80081B28).</summary>
     public void Open(FieldWorld world)
     {
-        _world = world; At = Stage.Place; FormChoice = 0; PlaceAt = 0; FirstPlace = 0;
+        _world = world; At = Stage.Place; FormChoice = 0; FirstPlace = 0;
+        Rank = 0; Column = 0;
+        int leader = world.PartyLeaders[world.Scenario];
+        for (int place = 0; place < FieldWorld.PartySize; place++)
+            if (world.PartyMembers[world.Scenario * FieldWorld.PartySize + place] == leader)
+            {
+                Rank = place / FieldWorld.RankSize; Column = place % FieldWorld.RankSize;
+                break;
+            }
+        Clamp();
         QueueRedraw();
     }
 
-    /// <summary>Moves the cursor: on the places or on the command choice.</summary>
+    /// <summary>Moves the cursor within the rank (the up and down directions), or on the command choice.</summary>
     public void Move(int step)
     {
-        switch (At)
-        {
-            case Stage.Place or Stage.Target: PlaceAt = Wrap(PlaceAt, step, FieldWorld.PartySize); break;
-            case Stage.Choice: FormChoice ^= 1; break;
-        }
+        if (At == Stage.Choice) FormChoice ^= 1;
+        else Column = Wrap(Column, step, FieldWorld.RankSize);
+        Clamp();
         QueueRedraw();
+    }
+
+    /// <summary>Moves the cursor between the ranks (the left and right directions).</summary>
+    public void MoveRank(int step)
+    {
+        if (At == Stage.Choice) return;
+        Rank = Wrap(Rank, step, 2);
+        Clamp();
+        QueueRedraw();
+    }
+
+    /// <summary>The cursor stays inside the party: the back rank only when it holds a member, and the column inside
+    /// the rank's members (the retail's clamps at 0x80089888 and 0x800898B0).</summary>
+    private void Clamp()
+    {
+        if (_world is null) return;
+        if (Rank == 1 && _world.RankMembers(1) == 0) Rank = 0;
+        int members = _world.RankMembers(Rank);
+        if (Column > members - 1) Column = members - 1;
+        if (Column < 0) Column = 0;
     }
 
     /// <summary>The cross: the place that moves, the place it moves to, or the chosen command.</summary>

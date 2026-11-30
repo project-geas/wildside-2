@@ -55,11 +55,20 @@ public partial class EquipScreen : Node2D
     private ItemNames _names = null!;
     private FieldWorld _world = null!;
     private readonly List<int> _members = new();
+    private readonly List<int> _places = new();
     private readonly List<int> _wearable = new();
 
     /// <summary>The step the screen is on.</summary>
     public Stage At { get; private set; }
-    /// <summary>The member under the cursor (its place among the party).</summary>
+    /// <summary>The rank under the cursor: 0 the forward rank, 1 the back rank (the retail's row, the byte at
+    /// 0x80123AF2; the left and right directions choose it).</summary>
+    public int Rank { get; private set; }
+    /// <summary>The place within the rank under the cursor (0–2; the retail's column, the record's +0x1A; the up and
+    /// down directions move it).</summary>
+    public int Column { get; private set; }
+    /// <summary>The place under the cursor (0–5): the retail's 3 × rank + column.</summary>
+    public int Place => Rank * FieldWorld.RankSize + Column;
+    /// <summary>The member under the cursor (its place among the party), -1 when the place holds nobody.</summary>
     public int MemberAt { get; private set; }
     /// <summary>The slot under the cursor.</summary>
     public int SlotAt { get; private set; }
@@ -84,29 +93,57 @@ public partial class EquipScreen : Node2D
     public void Open(FieldWorld world, int member = -1)
     {
         _world = world; Notice = null; At = Stage.Member; SlotAt = 0; WearAt = 0;
-        _members.Clear();
+        _members.Clear(); _places.Clear();
         int first = world.Scenario * FieldWorld.PartySize;
         for (int place = 0; place < FieldWorld.PartySize; place++)
-            if (world.PartyMembers[first + place] is var who and >= 0) _members.Add(who);
-        if (_members.Count == 0) _members.Add(world.PartyLeaders[world.Scenario]);
-        MemberAt = member >= 0 ? Math.Max(0, _members.IndexOf(member)) : 0;
+            if (world.PartyMembers[first + place] is var who and >= 0)
+            {
+                _members.Add(who); _places.Add(place);
+            }
+        if (_members.Count == 0) { _members.Add(world.PartyLeaders[world.Scenario]); _places.Add(0); }
+        Rank = 0; Column = 0;
+        int at = member >= 0 ? _members.IndexOf(member) : 0;
+        if (at >= 0) { Rank = _places[at] / FieldWorld.RankSize; Column = _places[at] % FieldWorld.RankSize; }
+        Clamp();
         QueueRedraw();
     }
 
     /// <summary>The member the screen is on.</summary>
-    public int Member => _members.Count == 0 ? -1 : _members[Math.Min(MemberAt, _members.Count - 1)];
+    public int Member => MemberAt < 0 || MemberAt >= _members.Count ? -1 : _members[MemberAt];
 
-    /// <summary>Moves the cursor: on the members, the slots or the items.</summary>
+    /// <summary>Moves the cursor: within the rank on the members, on the slots or on the items.</summary>
     public void Move(int step)
     {
         Notice = null;
         switch (At)
         {
-            case Stage.Member: MemberAt = Wrap(MemberAt, step, _members.Count); break;
+            case Stage.Member: Column = Wrap(Column, step, FieldWorld.RankSize); Clamp(); break;
             case Stage.Slot: SlotAt = Wrap(SlotAt, step, FieldMenuText.Slots); break;
             case Stage.Item: WearAt = Wrap(WearAt, step, _wearable.Count); break;
         }
         QueueRedraw();
+    }
+
+    /// <summary>Moves the cursor between the ranks (the left and right directions).</summary>
+    public void MoveRank(int step)
+    {
+        Notice = null;
+        if (At != Stage.Member) return;
+        Rank = Wrap(Rank, step, 2);
+        Clamp();
+        QueueRedraw();
+    }
+
+    /// <summary>The cursor stays inside the party: the back rank only when it holds a member, and the column inside
+    /// the rank's members (the retail's clamps at 0x800877A0 and 0x800877D4).</summary>
+    private void Clamp()
+    {
+        if (_world is null) return;
+        if (Rank == 1 && _world.RankMembers(1) == 0) Rank = 0;
+        int members = _world.RankMembers(Rank);
+        if (Column > members - 1) Column = members - 1;
+        if (Column < 0) Column = 0;
+        MemberAt = _places.IndexOf(Place);
     }
 
     /// <summary>The cross: the member, then the slot, then the item; the item goes on the member.</summary>
@@ -115,7 +152,7 @@ public partial class EquipScreen : Node2D
         Notice = null;
         switch (At)
         {
-            case Stage.Member when MemberAt < _members.Count:
+            case Stage.Member when MemberAt >= 0:
                 At = Stage.Slot; SlotAt = 0;
                 break;
             case Stage.Slot:

@@ -278,6 +278,8 @@ public partial class FieldMenu : Node2D
         }
         if (input.IsActionPressed("ps_up")) Move(-1);
         else if (input.IsActionPressed("ps_down")) Move(1);
+        else if (input.IsActionPressed("ps_left")) MoveRank(-1);
+        else if (input.IsActionPressed("ps_right")) MoveRank(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
         else if (input.IsActionPressed("ps_circle") || input.IsActionPressed("ps_triangle")) Back();
         else return false;
@@ -311,6 +313,14 @@ public partial class FieldMenu : Node2D
             case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
         }
         QueueRedraw();
+    }
+
+    /// <summary>Moves the cursor between the ranks of the open screen (the left and right directions; the
+    /// executable's two rank panels stand side by side).</summary>
+    public void MoveRank(int step)
+    {
+        if (_equip.Visible) { _equip.MoveRank(step); SyncScreen(); return; }
+        if (_form.Visible) { _form.MoveRank(step); SyncScreen(); return; }
     }
 
     public void Confirm()
