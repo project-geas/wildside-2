@@ -932,7 +932,7 @@ public partial class BossContracts : Node
                     // Form: with Brad added, Lilka goes to the back rank, then the ranks trade places.
                     host.World.JoinParty(1);
                     string Party() => string.Join(",", Enumerable.Range(0, 6).Select(p => host.World.PartyMembers[host.World.Scenario * 6 + p]));
-                    To(menu, Wol.Games.Wild2.Field.FieldMenuText.FormCommand); menu.Confirm(); menu.Confirm();
+                    To(menu, Wol.Games.Wild2.Field.FieldMenuText.FormCommand); menu.Confirm();
                     menu.Confirm(); menu.Move(3); menu.Confirm();
                     GD.Print($"BOSS_MENU_TOUR: Form Change Places 0 and 3: party {Party()}");
                     await Shot("field_menu_form.png");

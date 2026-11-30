@@ -66,7 +66,6 @@ public partial class FieldMenu : Node2D
     private CharacterGrowth _growth = null!;
     private List<int> _carried = new();
     private List<int> _members = new();
-    private List<int> _wearable = new();
     private string? _notice;
 
     public Stage At { get; private set; }
@@ -77,9 +76,9 @@ public partial class FieldMenu : Node2D
     /// <summary>The screen rows (0–7) of the commands shown.</summary>
     private readonly List<int> _shown = new();
     public int ItemAt { get; private set; }
-    public int MemberAt { get; private set; }
-    public int SlotAt { get; private set; }
-    public int WearAt { get; private set; }
+    /// <summary>The member under the cursor: the Equip screen's own while it is open.</summary>
+    public int MemberAt { get => _equip.Visible ? _equip.MemberAt : _memberAt; private set => _memberAt = value; }
+    private int _memberAt;
     public int SystemAt { get; private set; }
     /// <summary>The word under the cursor while a System setting is chosen (0 or 1).</summary>
     public int SettingChoice { get; private set; }
@@ -126,10 +125,16 @@ public partial class FieldMenu : Node2D
         0 => "L2", 1 => "R2", 2 => "L1", 3 => "R1", 4 => "Triangle", 5 => "Circle", 6 => "Cross", 7 => "Square", 8 => "Select", 11 => "Start", _ => "",
     };
     /// <summary>Form's choice (0 Change Places, 1 Change Party), the place under the cursor (0–5) and the place
-    /// chosen first.</summary>
-    public int FormChoice { get; private set; }
-    public int PlaceAt { get; private set; }
-    public int FirstPlace { get; private set; }
+    /// chosen first: the Form screen's own (<see cref="FormScreen"/>).</summary>
+    public int FormChoice => _form.FormChoice;
+    public int PlaceAt => _form.PlaceAt;
+    public int FirstPlace => _form.FirstPlace;
+    /// <summary>The Equip and Form screens: the executable's own (the records at 0x80123BB8 and 0x80123C48), which the
+    /// battle opens as well.</summary>
+    public EquipScreen Equip => _equip;
+    public FormScreen Form => _form;
+    private EquipScreen _equip = null!;
+    private FormScreen _form = null!;
 
     /// <summary>The word a two-word System item shows now (0 or 1).</summary>
     public int SettingShown(int item) => FieldMenuText.Toggle(item) is { } toggle
@@ -148,13 +153,53 @@ public partial class FieldMenu : Node2D
     {
         _art = art; _text = text; _items = items; _names = names; _growth = growth;
         TextureFilter = TextureFilterEnum.Nearest;
+        // The executable's own Equip and Form screens (the records at 0x80123BB8 and 0x80123C48, the handlers
+        // 0x80088BF4 and 0x8008A4FC), which the battle opens as well.
+        _equip = new EquipScreen { Name = "Equip", Visible = false };
+        AddChild(_equip);
+        _equip.Setup(art, text, items, names);
+        _equip.Closed += CloseScreens;
+        _form = new FormScreen { Name = "Form", Visible = false };
+        AddChild(_form);
+        _form.Setup(art, text);
+        _form.Closed += CloseScreens;
+    }
+
+    /// <summary>The screen closed itself: the menu's commands come back.</summary>
+    private void CloseScreens()
+    {
+        _equip.Visible = false;
+        _form.Visible = false;
+        At = Stage.Commands;
+    }
+
+    /// <summary>The menu's stage follows the screen's own step.</summary>
+    private void SyncScreen()
+    {
+        if (_equip.Visible) At = _equip.At switch
+        {
+            EquipScreen.Stage.Member => Stage.EquipMember,
+            EquipScreen.Stage.Slot => Stage.EquipSlot,
+            _ => Stage.EquipItem,
+        };
+        else if (_form.Visible) At = _form.At switch
+        {
+            FormScreen.Stage.Choice => Stage.Form,
+            FormScreen.Stage.Place => Stage.FormPlace,
+            _ => Stage.FormTarget,
+        };
     }
 
     /// <summary>The items listed (item numbers), the members offered (character numbers) and the items the equip list
     /// offers (-1 for None), for the checks.</summary>
     public IReadOnlyList<int> Carried => _carried;
     public IReadOnlyList<int> Members => _members;
-    public IReadOnlyList<int> Wearable => _wearable;
+    /// <summary>The items the equip list offers (-1 for None): the Equip screen's own.</summary>
+    public IReadOnlyList<int> Wearable => _equip.Wearable;
+    /// <summary>The slot under the cursor in the equip list: the Equip screen's own.</summary>
+    public int SlotAt => _equip.SlotAt;
+    /// <summary>The item under the cursor in the equip list: the Equip screen's own.</summary>
+    public int WearAt => _equip.WearAt;
 
     public void Open(FieldWorld world)
     {
@@ -244,13 +289,13 @@ public partial class FieldMenu : Node2D
     public void Move(int step)
     {
         _notice = null;
+        if (_equip.Visible) { _equip.Move(step); SyncScreen(); return; }
+        if (_form.Visible) { _form.Move(step); SyncScreen(); return; }
         switch (At)
         {
             case Stage.Commands: CommandAt = Wrap(CommandAt, step, _shown.Count); break;
             case Stage.Items: ItemAt = Wrap(ItemAt, step, _carried.Count); break;
-            case Stage.ItemMember or Stage.StatusMember or Stage.Status or Stage.EquipMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
-            case Stage.EquipSlot: SlotAt = Wrap(SlotAt, step, FieldMenuText.Slots); break;
-            case Stage.EquipItem: WearAt = Wrap(WearAt, step, _wearable.Count); break;
+            case Stage.ItemMember or Stage.StatusMember or Stage.Status: MemberAt = Wrap(MemberAt, step, _members.Count); break;
             case Stage.System: SystemAt = Wrap(SystemAt, step, FieldMenuText.SystemItemCount); break;
             case Stage.Setting: SettingChoice ^= 1; break;
             case Stage.Controller: ControllerAt = Wrap(ControllerAt, step, ControllerRows); break;
@@ -264,8 +309,6 @@ public partial class FieldMenu : Node2D
             case Stage.ControllerButton: ButtonAt = Wrap(ButtonAt, step, Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length + 1); break;
             case Stage.Auto or Stage.AutoStyle: AutoChoice ^= 1; break;
             case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
-            case Stage.Form: FormChoice ^= 1; break;
-            case Stage.FormPlace or Stage.FormTarget: PlaceAt = Wrap(PlaceAt, step, FieldWorld.PartySize); break;
         }
         QueueRedraw();
     }
@@ -273,6 +316,8 @@ public partial class FieldMenu : Node2D
     public void Confirm()
     {
         _notice = null;
+        if (_equip.Visible) { _equip.Confirm(); SyncScreen(); return; }
+        if (_form.Visible) { _form.Confirm(); SyncScreen(); return; }
         switch (At)
         {
             case Stage.Commands when Command == FieldMenuText.ItemsCommand:
@@ -301,19 +346,10 @@ public partial class FieldMenu : Node2D
                 At = Stage.AutoMember;
                 break;
             case Stage.Commands when Command == FieldMenuText.FormCommand:
-                FormChoice = 0; At = Stage.Form;
-                break;
-            case Stage.Form when FormChoice == FieldMenuText.ChangePlaces:
-                PlaceAt = 0; At = Stage.FormPlace;
-                break;
-            case Stage.Form:
-                _world.SwapRanks();
-                break;
-            case Stage.FormPlace when _world.PartyMembers[_world.Scenario * FieldWorld.PartySize + PlaceAt] >= 0:
-                FirstPlace = PlaceAt; At = Stage.FormTarget;
-                break;
-            case Stage.FormTarget:
-                if (PlaceAt != FirstPlace) _world.SwapPlaces(FirstPlace, PlaceAt);
+                // The executable's Form screen opens on the party's places (its state 102), the command choice
+                // behind the circle.
+                _form.Open(_world);
+                _form.Visible = true;
                 At = Stage.FormPlace;
                 break;
             case Stage.Commands when Command == FieldMenuText.CallCommand:
@@ -399,7 +435,9 @@ public partial class FieldMenu : Node2D
                 LoadChosen?.Invoke();
                 break;
             case Stage.Commands when Command == FieldMenuText.EquipCommand:
-                ListMembers(); At = Stage.EquipMember;
+                _equip.Open(_world, _world.PartyLeaders[_world.Scenario]);
+                _equip.Visible = true;
+                At = Stage.EquipMember;
                 break;
             case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
                 ListMembers(); At = Stage.ItemMember;
@@ -415,16 +453,6 @@ public partial class FieldMenu : Node2D
                 break;
             case Stage.StatusMember when MemberAt < _members.Count:
                 At = Stage.Status;
-                break;
-            case Stage.EquipMember when MemberAt < _members.Count:
-                At = Stage.EquipSlot; SlotAt = 0;
-                break;
-            case Stage.EquipSlot:
-                ListWearable();
-                At = Stage.EquipItem; WearAt = 0;
-                break;
-            case Stage.EquipItem when WearAt < _wearable.Count:
-                Wear(_members[MemberAt], SlotAt, _wearable[WearAt]);
                 break;
         }
         QueueRedraw();
@@ -447,6 +475,8 @@ public partial class FieldMenu : Node2D
     public void Back()
     {
         _notice = null;
+        if (_equip.Visible) { _equip.Back(); SyncScreen(); return; }
+        if (_form.Visible) { _form.Back(); SyncScreen(); return; }
         At = At switch
         {
             Stage.ItemMember => Stage.Items,
@@ -460,12 +490,8 @@ public partial class FieldMenu : Node2D
             Stage.DesignCorner => Stage.Design,
             Stage.DesignColour => Stage.DesignCorner,
             Stage.Controller => Stage.System,
-            Stage.Auto or Stage.AutoMember or Stage.Form => Stage.Commands,
-            Stage.FormPlace => Stage.Form,
-            Stage.FormTarget => Stage.FormPlace,
+            Stage.Auto or Stage.AutoMember => Stage.Commands,
             Stage.AutoStyle => Stage.AutoMember,
-            Stage.EquipSlot => Stage.EquipMember,
-            Stage.EquipItem => Stage.EquipSlot,
             _ => Stage.Closed,
         };
         if (At == Stage.Closed) { Close(); return; }
@@ -474,6 +500,8 @@ public partial class FieldMenu : Node2D
 
     private void ListItems() =>
         _carried = Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && !string.IsNullOrEmpty(_names[item])).ToList();
+
+    private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
 
     private void ListMembers()
     {
@@ -484,18 +512,11 @@ public partial class FieldMenu : Node2D
         MemberAt = Math.Min(MemberAt, _members.Count - 1);
     }
 
-    private void ListWearable()
-    {
-        int character = _members[MemberAt];
-        _wearable = Enumerable.Range(0, ItemNames.Count).Where(item => _world.ItemCounts[item] > 0 && _items.Wearable(item, character, SlotAt)).ToList();
-        _wearable.Add(-1);
-    }
-
-    private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
-
     public override void _Draw()
     {
         if (At == Stage.Closed || _art == null) return;
+        // The executable's Equip and Form screens replace the menu's windows; they draw themselves.
+        if (_equip.Visible || _form.Visible) return;
         _art.DrawWindow(this, CommandArea);
         for (int i = 0; i < FieldMenuText.Commands; i++)
         {
@@ -626,14 +647,6 @@ public partial class FieldMenu : Node2D
             case Stage.Status:
                 DrawStatus(_members[MemberAt]);
                 break;
-            case Stage.EquipSlot or Stage.EquipItem:
-            {
-                var record = _world.Characters[_members[MemberAt]];
-                DrawList(ListArea, Enumerable.Range(0, FieldMenuText.Slots).Select(slot => (_text.SlotNames[slot], ItemName(record.Equipment(slot)), true)).ToList(), SlotAt);
-                if (At == Stage.EquipItem)
-                    DrawList(MemberArea, _wearable.Select(item => (ItemName(item), item < 0 ? "" : _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture), true)).ToList(), WearAt);
-                break;
-            }
         }
         if (_notice != null)
         {

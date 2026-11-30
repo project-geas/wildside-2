@@ -213,7 +213,7 @@ public partial class FieldScene : Control
             world.BattleMusicImage >= 0 ? _content.BattleSound.Image(world.BattleMusicImage) : null);
         int loadMusic = world.Variables[FieldWorld.BattleLoadMusicVariable];
         Sound.PlayBattleMusic((loadMusic & 0x040000) != 0 ? loadMusic : world.Variables[FieldWorld.BattleMusicVariable]);
-        Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle", Sound = Sound };
+        Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle", Sound = Sound, World = world };
         AddChild(Battle);
         Battle.Finished += EndBattle;
         Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));

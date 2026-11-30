@@ -21,6 +21,9 @@ public sealed class FieldMenuText
     /// labels (LV, HP, FP, EXP, NXT, "/", Gella, Continue, BLT), through the pointer tables at <see cref="SlotTable"/>,
     /// <see cref="StatTable"/> and <see cref="LabelTable"/>; the Items words None and "Cannot remove" (length-prefixed).</summary>
     public const uint SlotTable = 0x8001869C, StatTable = 0x800186B4, LabelTable = 0x80018728, NonePointer = 0x80018B88, CannotRemoveText = 0x80018BA8;
+    // The retail's slot table holds six names, the sixth being "Tools" (the character's field tools, which the game
+    // keeps apart from the five equipment slots); only the five equipment slots are read here, because what the
+    // sixth entry opens in the Equip screen is not established.
     public const int Slots = 5, Stats = 9, Labels = 9;
     /// <summary>The labels' places: LV, HP, FP, EXP, NXT, the HP's "/", Gella, Continue, BLT.</summary>
     public const int Lv = 0, Hp = 1, Fp = 2, Exp = 3, Next = 4, Gella = 6, Continue = 7, Bullets = 8;
