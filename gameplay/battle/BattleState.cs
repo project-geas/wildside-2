@@ -137,6 +137,13 @@ public readonly record struct LevelGain(Combatant Member, int Level);
 /// when more than 4 below, 70 % otherwise, times the luck table (<see cref="EscapeLuck"/>) at the party's best luck.
 /// When in the round it is tried, and that a failure costs the party its turn, are not established; here it is tried
 /// first.</para>
+/// <para><b>The refusal.</b> The executable refuses the Escape command in this order (0x80091FC4): the battle's flags, a
+/// byte at gp+0x564 (0x800F6258), with the bit 0x01 give "Time is halted" and the bit 0x10 give "Can't escape!"; the
+/// bit 0x10 is set as the battle starts and cleared only when a party member carries the ability that lets the party
+/// flee (0x8008FE10 reads the member's word and its bits 0xF80), so a battle whose members may not flee is refused with
+/// "Can't escape!"; then the game flag 1011 (the game's flag test, 0x800797B4) gives "Can't run from this battle"
+/// (0x8001E2B6) when it is clear. <see cref="CanFlee"/> stands for the first of these: the battle is one the party may
+/// not flee from.</para>
 /// <para><b>Items</b> (the item command, 0x800B8A24, and the item effect 0x80037470 it shares with the field): one of the
 /// party's stock is spent and its HP, FP and stat effects apply to the chosen member (<see cref="FieldCharacter.UseItem"/>)
 /// when the user's turn comes; a fallen target takes it on the user instead (not established). Items whose effect is
