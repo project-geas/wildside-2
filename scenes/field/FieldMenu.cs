@@ -24,6 +24,14 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// list's order (here by item number), what the Status screen shows beyond the executable's labels and how, and what the
 /// other five commands do: the executable's menu code (SYS/MENU.OVR, loaded at 0x80188C00, with the screens in
 /// WILDARM2.EXE from 0x8007E000) was not read beyond the item use, and no footage of the menu was measured.
+/// <para><b>The menu module's screens.</b> The executable's menu code chooses a screen by its number: the dispatcher
+/// (0x8009999C) takes the number from the field script interpreter (0x80031100, 0x80031388), keeps it when it is below
+/// twelve and calls the table at 0x80012238 (0x80099A18, 0x80099A2C, 0x80099AA0, 0x80099A48, 0x80099A64, 0x80099AA0,
+/// 0x80099AA0, 0x80099A84, 0x80099AA0, 0x80099AA8, 0x80099AA0, 0x80099AA0), each of which prepares the screen and then
+/// calls its handler, the function pointer in the screen's own record (the records at 0x80124350, eight bytes each, the
+/// handler at +4). The handler is a run-time pointer and the only module of the disc that refers to the records is
+/// SYS/UTIL.OVR (five times, twice passing their base to a routine of its own), so the screens' own code is there; what
+/// the twelve numbers stand for, and which of them a script opens, is in the disc's scripts and was not read.</para>
 /// </remarks>
 public partial class FieldMenu : Node2D
 {
