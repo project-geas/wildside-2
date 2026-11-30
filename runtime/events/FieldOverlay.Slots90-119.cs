@@ -223,6 +223,106 @@ public sealed partial class FieldOverlay
         }
     }
 
+    /// <summary>
+    /// The picture task's own words: 0x8014B370 (its scroll, +64 a frame) and 0x8014B3C0 (its count, -256 a frame), and
+    /// the word its spin writes at 0x8015B57E.
+    /// </summary>
+    public int Slot94Scroll, Slot94Count, Slot94Spin;
+
+    /// <summary>
+    /// Slot 94's task 2 handler (0x80149004), the picture task: the state machine over the mode its launcher stored
+    /// (<see cref="Slot94Mode"/>, the global word at 0x8015AF28) and over the picture's own words.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The picture.</b> It is the field's variables block (the pointer at 0x8015AE78 + 0x24): its first word is
+    /// the picture's flag (the script waits for it: the ending's program sets var[0] and spins until the task clears
+    /// it), its second word says that the picture is ready, and the words at +0x44 and +0x48 (var[17] and var[18]) are
+    /// its x and y offsets, which the field's mesh renderer adds to every effect mesh's position.</para>
+    /// <para><b>Mode 0</b> (C0377(task, 0)): fifteen frames of waiting, then 136 frames in which the task's block words
+    /// move (-256 and +64) and the record's +0x08 grows by 64; every frame the picture's x offset becomes the
+    /// sign-extended low byte of the record's +0x08 (the retail's word write). Past the 136 frames the task ends and the
+    /// picture's flag is cleared.</para>
+    /// <para><b>Mode 1</b> (C0377(task, 1)): while the record's +0x04 is 0 the task spins (the word at 0x8015B57E takes
+    /// the record's +0x06 in 512ths, up to 43) and then claims one of the ten entries (the first whose first byte is
+    /// clear); once the record's +0x04 has grown every frame each entry's colour byte falls by 8 and the entries whose
+    /// byte has wrapped below 9 are freed.</para>
+    /// <para><b>Mode 2</b> (C0377(task, 2)): the picture's x offset grows by 3 and its y offset by 2 a frame for 65
+    /// frames, then the picture's flag is cleared. The task keeps running: the retail ends it only when the script
+    /// stops it.</para>
+    /// <para><b>Not established.</b> The retail draws the picture in modes 1 and 2 through three routines (0x801486F4
+    /// with the block 0x8014B580, 0x80148A48 with 0x8014B578 and 0x80147FC8 with the record), which build the picture's
+    /// own primitives through the GTE and the FPU; the repository draws none of them, so the picture task's sparks, its
+    /// ring and its fades are missing.</para>
+    /// </remarks>
+    [FieldTaskHandler("slot94.picture_task", 0xfc69fddccdffe848ul)]
+    internal bool Slot94PictureTaskHandler(FieldWorld world, int record)
+    {
+        // The picture's ready word: the task takes the picture's own mode over and the word is cleared.
+        if (world.Variables[1] == 1)
+        {
+            RecordWords[record, 2] = 0;
+            RecordWords[record, 3] = 0;
+            RecordWords[record, 4] = (short)((ushort)world.Variables[18] << 8);
+            world.Variables[1] = 0;
+            Slot94Mode = 2;
+        }
+        switch (Slot94Mode)
+        {
+            case 0:
+            {
+                if (RecordWords[record, 3] < 15) { RecordWords[record, 3]++; return true; }
+                bool ended = false;
+                if (RecordWords[record, 2] < 136)
+                {
+                    Slot94Count -= 256;
+                    Slot94Scroll += 64;
+                    RecordWords[record, 4] += 64;
+                    RecordWords[record, 2]++;
+                }
+                else
+                {
+                    Tasks[record] = 0;
+                    world.Variables[0] = 0;
+                    ended = true;
+                }
+                world.Variables[17] = (sbyte)(RecordWords[record, 4] & 0xFF);
+                return !ended;
+            }
+            case 1:
+                if (RecordWords[record, 2] == 0)
+                {
+                    if (RecordWords[record, 3] < 43) { Slot94Spin = RecordWords[record, 3] << 9; RecordWords[record, 3]++; }
+                    else { RecordWords[record, 2]++; Slot94Spin = 22016; }
+                    if (RecordWords[record, 4] < 3)
+                    {
+                        foreach (var entry in Slot94Entries) if (entry.Byte0 == 0) { entry.Byte0 = 1; break; }
+                        RecordWords[record, 4] = 0;
+                    }
+                    else RecordWords[record, 4]++;
+                }
+                else if (RecordWords[record, 2] > 0)
+                {
+                    foreach (var entry in Slot94Entries)
+                    {
+                        entry.Byte1 = (byte)(entry.Byte1 - 8);
+                        if (entry.Byte1 < 9) entry.Byte0 = 0;
+                    }
+                }
+                return true;
+            case 2:
+                if (RecordWords[record, 2] < 65)
+                {
+                    world.Variables[17] += 3;
+                    world.Variables[18] += 2;
+                    RecordWords[record, 2]++;
+                }
+                else world.Variables[0] = 0;
+                return true;
+            default:
+                return true;
+        }
+    }
+
     /// <summary>Slot 97's task 9 mode (0x80151CC0, s16).</summary>
     public short Slot97Mode;
 
