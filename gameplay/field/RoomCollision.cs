@@ -34,7 +34,7 @@ public sealed class RoomCollision
     /// <summary>The reach the movement probes use: a face up to 32 units above the point still counts as ground.</summary>
     public const int MoveReach = 32;
 
-    private readonly int _columns, _rows;
+    private readonly int _columns, _rows, _originColumn, _originRow;
     private readonly List<Face>[] _cells;
 
     /// <summary>One collidable face: its outline (3 or 4 corners) and its plane, a·x + b·y + c·z + d = 0.</summary>
@@ -52,6 +52,7 @@ public sealed class RoomCollision
     public RoomCollision(RoomMesh mesh, bool everyFace = false)
     {
         _columns = mesh.Columns; _rows = mesh.Rows;
+        _originColumn = mesh.OriginColumn; _originRow = mesh.OriginRow;
         _cells = new List<Face>[_columns * _rows];
         for (int i = 0; i < _cells.Length; i++) _cells[i] = new List<Face>();
         foreach (var primitive in mesh.Primitives)
@@ -122,7 +123,7 @@ public sealed class RoomCollision
             if (solid.Top >= y - reach) { if (best is not int known || solid.Top < known) best = solid.Top; }
             else if (solid.Base > y - reach) return null;
         }
-        int column = Cell(x), row = Cell(z);
+        int column = Cell(x) - _originColumn, row = Cell(z) - _originRow;
         int nextColumn = Near(x), nextRow = Near(z);
         for (int dr = 0; dr < 2; dr++)
         for (int dc = 0; dc < 2; dc++)

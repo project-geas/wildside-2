@@ -16,7 +16,7 @@ namespace Wol.Games.Wild2.Field;
 /// <remarks>
 /// Established from the executable's code (the user's allowed last resort) and the data. The terrain loader
 /// (0x800317AC) reads unit n at n · 7 · 4096. The world map's set-up (0x80037AD8) builds the 16 × 16 table the lookup
-/// (0x800383CC and others) reads as tile = table[row mod 16][column mod 16]: entry (r, c) = r + 16 c; then (8, 11) =
+/// (0x8003B0A0 and the five beside it) reads as tile = table[row mod 16][column mod 16]: entry (r, c) = r + 16 c; then (8, 11) =
 /// 259 when flag 532 is set, (4, 9) = 258 with flag 766, (12, 7) = 256 and (12, 8) = 257 with flag 767; with flag 456
 /// set, 260 is added to every entry. The data agrees: with this layout every tile's edge heights meet its neighbours'
 /// (mean difference 0.1 unit over 450 edges; read in file order the land edges miss by 19 units).
@@ -69,17 +69,20 @@ public sealed class WorldMap : IDisposable
 
     /// <summary>
     /// The tiles within <paramref name="radius"/> tiles of the one holding (<paramref name="x"/>, <paramref name="z"/>)
-    /// as one mesh in world units, its cells on the world's 160 × 160 grid of 128 (tiles off the world's edge are left
-    /// out: the world's wrap is not built).
+    /// as one mesh in world units. The world wraps: the tile at column c is the one at c mod 16 (<see cref="TileAt"/>),
+    /// and a tile past the world's edge is drawn where it lies, so the terrain runs on without a gap (the executable
+    /// keeps the unwrapped place, 0x800379CC, and reads the tile table modulo 16, 0x8003B080). The mesh's grid
+    /// reaches past the world's edge to hold those tiles.
     /// </summary>
     public RoomMesh Around(int x, int z, int radius, Func<int, bool> flag)
     {
-        int column = Math.Clamp(x / TileSize, 0, Side - 1), row = Math.Clamp(z / TileSize, 0, Side - 1);
+        int column = x / TileSize, row = z / TileSize;
         var parts = new List<(RoomMesh, int, int)>();
         for (int c = column - radius; c <= column + radius; c++)
             for (int r = row - radius; r <= row + radius; r++)
-                if (c >= 0 && r >= 0 && c < Side && r < Side) parts.Add((Tile(TileAt(c, r, flag)), c * TileSize, r * TileSize));
-        return RoomMesh.Join(parts, Side * TileSize / RoomMesh.CellSize, Side * TileSize / RoomMesh.CellSize);
+                parts.Add((Tile(TileAt(c, r, flag)), c * TileSize, r * TileSize));
+        int margin = radius * TileSize / RoomMesh.CellSize, cells = (Side + 2 * radius) * TileSize / RoomMesh.CellSize;
+        return RoomMesh.Join(parts, cells, cells, -margin, -margin);
     }
     /// <summary>Where the map's tint zones lie in the running executable, and how many there are.</summary>
     public const uint TintZoneAddress = 0x800EB4C8;

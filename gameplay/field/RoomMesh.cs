@@ -37,11 +37,17 @@ public sealed class RoomMesh
     public int LowestY { get; }
     public IReadOnlyList<RoomVertex> Vertices { get; }
     public IReadOnlyList<RoomPrimitive> Primitives { get; }
+    /// <summary>The grid's first cell in the world's cells: the world map's grid reaches past the world's edge, where
+    /// the tiles that wrap round are drawn (<see cref="WorldMap.Around"/>).</summary>
+    public int OriginColumn { get; }
+    public int OriginRow { get; }
 
-    private RoomMesh(int columns, int rows, int width, int depth, int lowest, RoomVertex[] vertices, List<RoomPrimitive> primitives)
+    private RoomMesh(int columns, int rows, int width, int depth, int lowest, RoomVertex[] vertices, List<RoomPrimitive> primitives,
+        int originColumn = 0, int originRow = 0)
     {
         Columns = columns; Rows = rows; Width = width; Depth = depth; LowestY = lowest;
         Vertices = vertices; Primitives = primitives;
+        OriginColumn = originColumn; OriginRow = originRow;
     }
 
     /// <summary>
@@ -49,7 +55,8 @@ public sealed class RoomMesh
     /// placed on a grid of <paramref name="columns"/> × <paramref name="rows"/> cells of <see cref="CellSize"/> from (0, 0)
     /// (a part's cell c is its column c mod its columns, row c / its columns).
     /// </summary>
-    public static RoomMesh Join(IReadOnlyList<(RoomMesh Mesh, int OriginX, int OriginZ)> parts, int columns, int rows)
+    public static RoomMesh Join(IReadOnlyList<(RoomMesh Mesh, int OriginX, int OriginZ)> parts, int columns, int rows,
+        int originColumn = 0, int originRow = 0)
     {
         var vertices = new List<RoomVertex>();
         var primitives = new List<RoomPrimitive>();
@@ -61,12 +68,13 @@ public sealed class RoomMesh
             int baseColumn = x / CellSize, baseRow = z / CellSize;
             foreach (var primitive in mesh.Primitives)
             {
-                int cell = (baseRow + primitive.Cell / mesh.Columns) * columns + baseColumn + primitive.Cell % mesh.Columns;
+                int cell = (baseRow + primitive.Cell / mesh.Columns - originRow) * columns + baseColumn + primitive.Cell % mesh.Columns - originColumn;
                 primitives.Add(primitive.Shifted(offset).InCell(cell));
             }
             lowest = Math.Min(lowest, mesh.LowestY);
         }
-        return new RoomMesh(columns, rows, columns * CellSize, rows * CellSize, lowest, vertices.ToArray(), primitives);
+        return new RoomMesh(columns, rows, columns * CellSize, rows * CellSize, lowest, vertices.ToArray(), primitives,
+            originColumn, originRow);
     }
 
     /// <summary>Decodes a decompressed mesh section. Throws <see cref="InvalidDataException"/> when it does not hold together.</summary>
