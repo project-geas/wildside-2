@@ -412,7 +412,11 @@ public partial class EquipScreen : Node2D
         }
     }
 
-    /// <summary>The slot list (the third window): the slot's name over the item on the member (0x800884D4).</summary>
+    /// <summary>
+    /// The slot list (the third window): the slot's name over the item on the member (0x800884D4). The executable
+    /// writes the slot's name in the dimmer colour (the colour 5) and the item's picture at the cell's +8, +13 and
+    /// its name at the +20, +13 in the white one, and writes nothing of the item when the slot is empty.
+    /// </summary>
     private void DrawSlots()
     {
         _art.DrawWindow(this, SlotArea);
@@ -421,10 +425,15 @@ public partial class EquipScreen : Node2D
         for (int slot = 0; slot < FieldMenuText.Slots; slot++)
         {
             int y = SlotArea.Position.Y + 6 + SlotRowStep * slot;
+            // The frame round the slot under the cursor stands on the item's row: the window's width less twelve by
+            // twelve, six pixels before the row (0x800885F0).
             if (At == Stage.Slot && slot == SlotAt)
-                DrawRect(new Rect2(SlotArea.Position.X + 4, y - 1, SlotArea.Size.X - 8, SlotRowStep), Box);
-            _art.Write(this, _text.SlotNames[slot], SlotArea.Position.X + 8, y, White);
-            _art.Write(this, ItemName(member.Equipment(slot)), SlotArea.Position.X + 20, y + 13, Grey);
+                DrawRect(new Rect2(SlotArea.Position.X + 6, y + 13, SlotArea.Size.X - 12, LineStep), Box);
+            _art.Write(this, _text.SlotNames[slot], SlotArea.Position.X + 8, y, Grey);
+            int item = member.Equipment(slot);
+            if (item < 0) continue;
+            if (Icon(item) is { } icon) DrawTexture(icon, new Vector2(SlotArea.Position.X + 8, y + 13));
+            _art.Write(this, ItemName(item), SlotArea.Position.X + 20, y + 13, White);
         }
     }
 
