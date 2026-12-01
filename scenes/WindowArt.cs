@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Collections.Generic;
 using Godot;
+using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Title;
 
 namespace Wol.Games.Wild2.Scenes;
@@ -23,6 +25,10 @@ public sealed class WindowArt
 {
     private readonly TitleArt _art;
     private readonly Texture2D _skin, _font;
+    /// <summary>The field's small font (SYS/SY0.BIN's picture 0), the one the field's own numbers are written in, and
+    /// its sheets in the colours of the palettes they are drawn with.</summary>
+    private SystemPictures? _small;
+    private readonly Dictionary<int, Texture2D> _smallSheets = new();
 
     /// <summary>
     /// System's WindowDesign (G+0x9B4; MENU.OVR's list: Custom, Type A–D): the skin every window takes, 0 Custom (skin 0:
@@ -68,6 +74,36 @@ public sealed class WindowArt
         }
         return x;
     }
+
+    /// <summary>Gives the artist the field's small font, the one the field's numbers and short labels are written in.</summary>
+    public void UseSmallFont(SystemPictures pictures) => _small = pictures;
+
+    /// <summary>
+    /// Writes <paramref name="text"/> in the field's small font with the colours of <paramref name="palette"/> (the ink
+    /// the palette holds at the colour 8 and the shadow under the glyph at the colour 4), its glyph cells' top-left at
+    /// (<paramref name="x"/>, <paramref name="top"/>); returns the x after it.
+    /// </summary>
+    public int WriteSmall(CanvasItem canvas, string text, int x, int top, int palette)
+    {
+        if (_small is null) return x;
+        foreach (char code in text)
+        {
+            if (code != ' ')
+            {
+                var (gx, gy) = SystemPictures.SmallGlyph(code);
+                canvas.DrawTextureRectRegion(SmallSheet(palette),
+                    new Rect2(x, top, SystemPictures.SmallFontWidth, SystemPictures.SmallFontHeight),
+                    new Rect2(gx, gy, SystemPictures.SmallFontWidth, SystemPictures.SmallFontHeight));
+            }
+            x += SystemPictures.SmallFontAdvance;
+        }
+        return x;
+    }
+
+    /// <summary>The field's small font's sheet in the colours of <paramref name="palette"/>.</summary>
+    private Texture2D SmallSheet(int palette) => _smallSheets.TryGetValue(palette, out var sheet) ? sheet
+        : _smallSheets[palette] = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(
+            _small!.Cut(SystemPictures.SmallFontPicture, 0, 0, SystemPictures.Size, SystemPictures.Size, palette)));
 
     /// <summary>A window: the skin's background tiled over <paramref name="area"/>, then its edges.</summary>
     public void DrawWindow(CanvasItem canvas, Rect2I area)

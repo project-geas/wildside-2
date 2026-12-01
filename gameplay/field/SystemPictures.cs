@@ -136,6 +136,39 @@ public sealed class SystemPictures
     public RasterImage ToolIcon(int tool) => Cut(ToolIconPicture, ToolIconSize * (tool / ToolIconColumns),
         ToolIconRow + ToolIconSize * (tool % ToolIconColumns), ToolIconSize, ToolIconSize, ToolIconPalette + tool);
 
+    /// <summary>
+    /// The field's small font: SYS/SY0.BIN's picture 0 carries the game's own glyphs at its bottom, the marks and the
+    /// digits in the row at y 236 and the letters in the row at y 248, each cell six by eight pixels. The executable's
+    /// glyph drawer (0x8007F37C) picks the cells of the two rows: the marks and the digits six pixels apart from
+    /// x 184 ('-' at 184, the point at 190 and the digits from 196 to 250) and the letters six pixels apart from
+    /// x 0 ('A' at 0, 'Z' at 150, '%' at 156, the cell of a sign it has no glyph for at 174, '(' at 240 and ')' at 246).
+    /// </summary>
+    /// <remarks>
+    /// The drawer counts the letters twice the cell's place (twelve times the index, half a texel a step) and the digits
+    /// once (six pixels a step from 184); the sheet's cells are the ones above, which the drawer's own places name.
+    /// </remarks>
+    public const int SmallFontPicture = 0, SmallFontWidth = 6, SmallFontHeight = 8;
+    /// <summary>How far the small font moves on after a character: the retail's advance (the global at 0x800F5D14, six
+    /// for the party panel's rows).</summary>
+    public const int SmallFontAdvance = 6;
+    /// <summary>The system's palettes the field's small font is written in: the green of the labels (9), the gold of a
+    /// full HP (13), the red of a low one (11) and the white of the other numbers (14). Each of them holds its ink at
+    /// the colour 8 and the shadow the sheet carries under the glyphs at the colour 4.</summary>
+    public const int LabelPalette = 9, HpFullPalette = 13, HpLowPalette = 11, ValuePalette = 14;
+
+    /// <summary>The cell of <paramref name="code"/> in the field's small font.</summary>
+    public static (int X, int Y) SmallGlyph(char code) => code switch
+    {
+        '-' or '.' => (184, 236),
+        '/' => (190, 236),
+        >= '0' and <= '9' => (184 + 6 * (code - '.'), 236),
+        >= 'A' and <= 'Z' => (6 * (code - 'A'), 248),
+        '%' => (156, 248),
+        '(' => (240, 248),
+        ')' => (246, 248),
+        _ => (174, 248),
+    };
+
     /// <summary>Character <paramref name="character"/>'s face (0..7), 32 by 32.</summary>
     public RasterImage Face(int character)
     {
