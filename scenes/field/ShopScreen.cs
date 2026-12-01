@@ -283,7 +283,9 @@ public partial class ShopScreen : Node2D
                 string right = (buying ? _items.Price(item) : _world.ItemCounts[item]).ToString(CultureInfo.InvariantCulture);
                 var colour = buying ? (_items.Price(item) <= _world.Gella ? White : Grey) : White;
                 _art.Write(this, name, ListArea.Position.X + ListNameX, top, colour);
-                _art.Write(this, right, ListArea.Position.X + ListPriceX + ListPriceWidth - _art.Measure(right), top, colour);
+                // The price stands in a six-character field a hundred from the window's left: the retail prints it with
+                // "%6d" (the string at 0x8001865A), so the number is right-aligned in the field's six characters.
+                _art.Write(this, right, ListArea.Position.X + ListPriceX + _art.Measure(right.PadLeft(ListPriceWidth)) - _art.Measure(right), top, colour);
             }
         }
         if (At is Stage.BuyCount or Stage.SellCount)
