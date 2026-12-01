@@ -42,6 +42,18 @@ public sealed class WindowArt
     public static Func<int, WindowSkin>? Skins { get; set; }
     private static readonly Texture2D?[] Designed = new Texture2D?[WindowSkin.Count];
 
+    /// <summary>
+    /// The field's text colours, as the disc's palettes hold them: the executable's colour table (the live one at
+    /// 0x800FB1E8, its first copy in the file at 0x800EB1E8) sends the colour 0 to the palette 14, the colour 1 to the
+    /// 13, the colour 3 to the 11, the colour 4 to the 10 and the colour 5 to the 9 of SYS/SY0.BIN, and each of them
+    /// holds its ink at the colour 8. The field's words are written in them by the executable's writer 0x8007F5C8.
+    /// </summary>
+    public static readonly Color Ink0 = new(238 / 255f, 238 / 255f, 230 / 255f),
+        Ink1 = new(255 / 255f, 197 / 255f, 0 / 255f), Ink3 = new(180 / 255f, 65 / 255f, 65 / 255f),
+        Ink4 = new(164 / 255f, 164 / 255f, 164 / 255f), Ink5 = new(131 / 255f, 255 / 255f, 131 / 255f);
+    /// <summary>The frame the executable's selection routine (0x80084D20) draws round the chosen one.</summary>
+    public static readonly Color Box = new(1, 1, 1, 0.26f);
+
     private Texture2D Skin => DesignSkin is { } skin && Skins != null
         ? Designed[skin] ??= ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(Skins(skin).Picture))
         : _skin;

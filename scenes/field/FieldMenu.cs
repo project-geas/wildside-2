@@ -62,8 +62,11 @@ public partial class FieldMenu : Node2D
 {
     public enum Stage { Closed, Commands, Items, ItemMember, StatusMember, Status, EquipMember, EquipSlot, EquipItem, System, Setting, ScreenLocation, Controller, ControllerButton, Design, DesignCorner, DesignColour, IconDesign, Screensaver, ScreensaverChoice, ScreensaverTime, Album, Auto, AutoMember, AutoStyle, Form, FormPlace, FormTarget, EquipChoice }
 
-    private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
-        Box = new(1, 1, 1, 0.26f);
+    /// <summary>The field's words stand in the colours the disc's palettes hold them in (the window art's inks); the
+    /// commands that are not built stand in the title menu's grey, the retail's own colour for them not being
+    /// established.</summary>
+    private static readonly Color White = WindowArt.Ink0, Gold = WindowArt.Ink1, Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
+        Box = WindowArt.Box;
     /// <summary>The main menu's windows, as the executable's module of the menu lays them out (the layout table at
     /// 0x8001177C): the command column on the right, the box of the played time under it and the three cells of the
     /// bottom bar.</summary>
@@ -73,6 +76,17 @@ public partial class FieldMenu : Node2D
     /// screens, which take its place.</summary>
     private static readonly Rect2I PartyArea = new(0, 4, 244, 193), ListArea = new(0, 4, 240, 160),
         MemberArea = new(0, 164, 240, 60), StatusArea = new(0, 4, 240, 224);
+    /// <summary>The Auto screen's three windows (the executable's group of three at 0x80011888): the bar the member
+    /// stands in, the bar the two words stand in and the grid's own.</summary>
+    private static readonly Rect2I AutoTitleArea = new(0, 4, 320, 24), AutoBarArea = new(0, 28, 320, 24),
+        AutoGridArea = new(0, 52, 320, 172);
+    /// <summary>How far the words and the members' cells stand from the top of their own window (the executable draws
+    /// both six below the window's top).</summary>
+    private const int AutoWordTop = 6, AutoCellTop = 6;
+    /// <summary>The Auto screen's grid: two columns of three, the columns 156 apart and the rows 54, and the frames
+    /// round the member under the cursor and round his style (the executable's draw at 0x80086594).</summary>
+    public const int AutoColumnStep = 156, AutoRowStep = 54, AutoFrameWidth = 152, AutoFrameHeight = 52,
+        AutoStyleFrameWidth = 104, AutoStyleFrameHeight = 10;
     private const int LineStep = 12, ListLines = 12;
     /// <summary>The command column's rows, as the executable draws them (the module of the menu, the routine
     /// 0x8008DF44): the rows twenty apart, the command's word at the column's +30 and nine below its top.</summary>
@@ -147,8 +161,11 @@ public partial class FieldMenu : Node2D
     public int SystemAt { get; private set; }
     /// <summary>The word under the cursor while a System setting is chosen (0 or 1).</summary>
     public int SettingChoice { get; private set; }
-    /// <summary>Auto's choice: 0 Auto Battle on, 1 off; then a member's style: 0 Attack, 1 Original powers.</summary>
+    /// <summary>Auto's choice: 0 Auto Battle on, 1 off.</summary>
     public int AutoChoice { get; private set; }
+    /// <summary>The style under the cursor in the Auto screen's grid (the executable's record +0x1C): 0 Manual,
+    /// 1 Normal and 2 the character's own.</summary>
+    public int AutoStyleAt { get; private set; }
     /// <summary>ScreenLocation's place as it was when its screen opened (Cancel puts it back).</summary>
     private Vector2I _screenBefore;
     /// <summary>Controller: the row (an action, then Restore defaults, Save and quit, Cancel), the button row chosen and
@@ -178,6 +195,8 @@ public partial class FieldMenu : Node2D
     private Texture2D[] _toolIcons = [];
     /// <summary>The characters' faces, the party panel's portraits (the system pictures' picture 3).</summary>
     private Texture2D[] _faces = [];
+    /// <summary>The Auto screen's checkbox, the ticked one and the empty one (the system pictures' picture 1).</summary>
+    private Texture2D _autoTicked = null!, _autoEmpty = null!;
     public const int CursorPicture = 1, CursorTop = 192, CursorPalette = 16, CursorSize = 16;
     public Wol.Games.Wild2.Field.SystemPictures Pictures
     {
@@ -193,6 +212,8 @@ public partial class FieldMenu : Node2D
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.ToolIcon(t)))).ToArray();
             _faces = Enumerable.Range(0, Wol.Games.Wild2.Field.SystemPictures.Faces).Select(f => (Texture2D)ImageTexture.CreateFromImage(
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Face(f)))).ToArray();
+            _autoTicked = ImageTexture.CreateFromImage(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.AutoMarker(true)));
+            _autoEmpty = ImageTexture.CreateFromImage(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.AutoMarker(false)));
             // The field's own small font, the one the panel's labels and numbers are written in.
             _art.UseSmallFont(value);
         }
@@ -400,7 +421,8 @@ public partial class FieldMenu : Node2D
             case Stage.DesignCorner: CornerAt = Wrap(CornerAt, step, 4); break;
             case Stage.DesignColour: ColourAt = Wrap(ColourAt, step, 3); break;
             case Stage.ControllerButton: ButtonAt = Wrap(ButtonAt, step, Wol.Games.Wild2.Field.ControllerAssignment.Buttons.Length + 1); break;
-            case Stage.Auto or Stage.AutoStyle: AutoChoice ^= 1; break;
+            case Stage.Auto: AutoChoice ^= 1; break;
+            case Stage.AutoStyle: AutoStyleAt = Wrap(AutoStyleAt, step, 3); break;
             case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
         }
         QueueRedraw();
@@ -436,19 +458,19 @@ public partial class FieldMenu : Node2D
             case Stage.Commands when Command == FieldMenuText.AutoCommand:
                 AutoChoice = _world.Settings[FieldWorld.AutoSetting] != 0 ? 0 : 1; At = Stage.Auto;
                 break;
-            // 0x80085FEC: on sets G+0x9B6 and goes on to the members' styles, off clears it.
+            // 0x80085FEC: on sets G+0x9B6 and goes on to the members' styles, off clears it and stays on the words.
             case Stage.Auto when AutoChoice == 0:
                 _world.Settings[FieldWorld.AutoSetting] = 1;
                 ListMembers(); At = Stage.AutoMember;
                 break;
             case Stage.Auto:
-                _world.Settings[FieldWorld.AutoSetting] = 0; At = Stage.Commands;
+                _world.Settings[FieldWorld.AutoSetting] = 0;
                 break;
             case Stage.AutoMember when MemberAt < _members.Count:
-                AutoChoice = _world.Characters[_members[MemberAt]].AutoStyle == FieldCharacter.AutoPowers ? 1 : 0; At = Stage.AutoStyle;
+                AutoStyleAt = _world.Characters[_members[MemberAt]].AutoStyle; At = Stage.AutoStyle;
                 break;
             case Stage.AutoStyle:
-                _world.Characters[_members[MemberAt]].AutoStyle = AutoChoice == 0 ? FieldCharacter.AutoAttack : FieldCharacter.AutoPowers;
+                _world.Characters[_members[MemberAt]].AutoStyle = AutoStyleAt;
                 At = Stage.AutoMember;
                 break;
             case Stage.Commands when Command == FieldMenuText.FormCommand:
@@ -732,19 +754,8 @@ public partial class FieldMenu : Node2D
             case Stage.ScreenLocation:
                 DrawList(MemberArea, Enumerable.Range(FieldMenuText.AdjustWord, 4).Select(w => (_text.OptionWords[w], "", true)).ToList(), -1);
                 break;
-            case Stage.Auto:
-                DrawList(ListArea, [(_text.SkillWords[FieldMenuText.AutoOn], "", true), (_text.SkillWords[FieldMenuText.AutoOff], "", true)], AutoChoice);
-                break;
-            case Stage.AutoMember or Stage.AutoStyle:
-                DrawList(ListArea, _members.Select(member => (FieldWorld.NameText(_world.CharacterNames[member]),
-                    _world.Characters[member].AutoStyle switch
-                    {
-                        FieldCharacter.AutoAttack => _text.SkillWords[FieldMenuText.AttackWord],
-                        FieldCharacter.AutoPowers => _text.SkillWords[FieldMenuText.OriginalPowers],
-                        _ => "",
-                    }, true)).ToList(), MemberAt);
-                if (At == Stage.AutoStyle)
-                    DrawList(MemberArea, [(_text.SkillWords[FieldMenuText.AttackWord], "", true), (_text.SkillWords[FieldMenuText.OriginalPowers], "", true)], AutoChoice);
+            case Stage.Auto or Stage.AutoMember or Stage.AutoStyle:
+                DrawAuto();
                 break;
             case Stage.System or Stage.Setting:
                 DrawList(ListArea, _text.SystemItems.Select((name, i) => (name,
@@ -961,6 +972,57 @@ public partial class FieldMenu : Node2D
             var record = _world.Characters[member];
             return (FieldWorld.NameText(_world.CharacterNames[member]), $"{record.Hp}/{record.MaxHp}", true);
         }).ToList(), MemberAt);
+
+    /// <summary>
+    /// The Auto screen (the executable's screen group 1, the draw at 0x80086594): the two words in the bar under the
+    /// member's own bar and the members on the two by three grid below them, every cell with the member's portrait,
+    /// his name and his three styles. The executable draws the words and the grid in one go, so the two always stand
+    /// together; only the frames and the checkboxes tell which of them the cursor is on.
+    /// </summary>
+    private void DrawAuto()
+    {
+        _art.DrawWindow(this, AutoTitleArea);
+        _art.DrawWindow(this, AutoBarArea);
+        _art.DrawWindow(this, AutoGridArea);
+        // The words: the first at the x 22 and the second at the x 138, each with its checkbox at the x 10 and the
+        // x 126 and its frame at the x 6 and the x 122, twelve high and as wide as the word.
+        string on = _text.SkillWords[FieldMenuText.AutoOn], off = _text.SkillWords[FieldMenuText.AutoOff];
+        int top = AutoBarArea.Position.Y + AutoWordTop;
+        _art.Write(this, on, 22, top, White);
+        _art.Write(this, off, 138, top, White);
+        // The box of the word the setting stands in is ticked, the other is empty.
+        DrawTexture(AutoChoice == 0 ? _autoTicked : _autoEmpty, new Vector2(AutoChoice == 0 ? 10 : 126, top));
+        DrawRect(new Rect2(AutoChoice == 0 ? 6 : 122, top, 7 * (AutoChoice == 0 ? on.Length : off.Length) + 16, 12), Box);
+        // The members' grid: the portrait at the cell's +2, +2, the name at the +34, +2 and the three styles at the
+        // +54, +14, +26 and +38, each with its box at the +42.
+        int first = _world.Scenario * FieldWorld.PartySize, chosen = MemberAt < _members.Count ? _members[MemberAt] : -1;
+        for (int slot = 0; slot < PartySlots; slot++)
+        {
+            int member = _world.PartyMembers[first + slot];
+            if (member < 0 || member >= _world.Characters.Length) continue;
+            int x = 8 + AutoColumnStep * (slot / 3), y = AutoGridArea.Position.Y + AutoCellTop + AutoRowStep * (slot % 3);
+            if (member < _faces.Length && _faces[member] != null) DrawTexture(_faces[member], new Vector2(x + 2, y + 2));
+            _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), x + 34, y + 2, White);
+            int style = _world.Characters[member].AutoStyle;
+            for (int choice = 0; choice < 3; choice++)
+            {
+                // The styles' names: the executable's own table (0x80024494) holds "Manual", "Normal" and, for each
+                // character, his own ("Balanced" in this build).
+                string name = choice == 2 ? _text.AutoStyleNames[2 + member] : _text.AutoStyleNames[choice];
+                // The style the member stands in now is written in the gold, the others in the white (the executable
+                // writes the one that matches the character's own style byte with its colour 1 and the rest with 0).
+                _art.Write(this, name, x + 54, y + 14 + 12 * choice, choice == style ? Gold : White);
+                DrawTexture(choice == style ? _autoTicked : _autoEmpty, new Vector2(x + 42, y + 14 + 12 * choice));
+            }
+            if (member != chosen) continue;
+            // The frame round the member under the cursor, and the one round his style (the executable draws the
+            // member's frame in the states 102 and 103 and the style's one only in the state 103).
+            if (At is not (Stage.AutoMember or Stage.AutoStyle)) continue;
+            DrawRect(new Rect2(x - 2, y, AutoFrameWidth, AutoFrameHeight), Box);
+            if (At == Stage.AutoStyle)
+                DrawRect(new Rect2(x + 40, y + 12 * (AutoStyleAt + 1) + 3, AutoStyleFrameWidth, AutoStyleFrameHeight), Box);
+        }
+    }
 
     private void DrawStatus(int character)
     {

@@ -101,9 +101,8 @@ public partial class EquipScreen : Node2D
     /// one at 0x800FB1E8, its first copy in the file at 0x800EB1E8) sends the colour 0 to the palette 14, the colour 1
     /// to the 13, the colour 4 to the 10 and the colour 5 to the 9 of SYS/SY0.BIN, and each of them holds its ink at
     /// the colour 8.</summary>
-    private static readonly Color White = new(238 / 255f, 238 / 255f, 230 / 255f),
-        Green = new(131 / 255f, 255 / 255f, 131 / 255f), Gold = new(255 / 255f, 197 / 255f, 0 / 255f),
-        Grey = new(164 / 255f, 164 / 255f, 164 / 255f), Box = new(1, 1, 1, 0.26f);
+    private static readonly Color White = WindowArt.Ink0, Green = WindowArt.Ink5, Gold = WindowArt.Ink1,
+        Grey = WindowArt.Ink4, Box = WindowArt.Box;
 
     private WindowArt _art = null!;
     private FieldMenuText _text = null!;

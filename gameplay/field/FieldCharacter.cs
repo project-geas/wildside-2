@@ -146,7 +146,10 @@ public sealed class FieldCharacter
     /// (0x800A17F8): 0 not at all (the player chooses), 1 attacks (0x800D0F58), 2 its original powers first (0x800D1744).
     /// The field menu's Auto sets it.</summary>
     public int AutoStyle { get => Words[5] & 0xFF; set => Words[5] = (short)((Words[5] & 0xFF00) | (value & 0xFF)); }
-    public const int AutoAttack = 1, AutoPowers = 2;
+    /// <summary>The auto battle styles (the executable's own names at 0x80024494 and their descriptions at
+    /// 0x80024518): 0 Manual, the character acts as directed by the player, 1 Normal, he does only normal attacks,
+    /// and 2 his own, he acts like himself.</summary>
+    public const int AutoManual = 0, AutoAttack = 1, AutoPowers = 2;
 
     /// <summary>The three tool places start at <see cref="Words"/> byte 12 (record +0x6A).</summary>
     public const int ToolPlaces = 3, ToolByte = 12;

@@ -96,6 +96,18 @@ public sealed class SystemPictures
         Cut(ItemIconPicture, item % ItemIconColumns * ItemIconSize, item / ItemIconColumns * ItemIconSize, ItemIconSize, ItemIconSize, ItemIconPalette + icon);
 
     /// <summary>
+    /// The Auto screen's checkbox: the executable's marker routine (0x800838CC) draws a twelve by twelve sprite of
+    /// picture 1 at the u 72, the v 224 when the box is ticked and the v 236 when it is empty, in the palette 0x1F5
+    /// (the system's palette 53).
+    /// </summary>
+    public const int AutoMarkerPicture = 1, AutoMarkerSize = 12, AutoMarkerColumn = 72, AutoMarkerRow = 224,
+        AutoMarkerPalette = 53;
+
+    /// <summary>The Auto screen's checkbox, ticked or empty.</summary>
+    public RasterImage AutoMarker(bool ticked) => Cut(AutoMarkerPicture, AutoMarkerColumn,
+        AutoMarkerRow + (ticked ? 0 : AutoMarkerSize), AutoMarkerSize, AutoMarkerSize, AutoMarkerPalette);
+
+    /// <summary>
     /// The main menu's command icons: picture 1's 16 by 16 cells in the row 16, the cell of the command at
     /// (64 + 16·index, 16), and the same pictures in the row 140 as 20 by 20 cells, the cell of the command at
     /// (20·index, 140). Each icon has a palette of its own, 48 + index.
