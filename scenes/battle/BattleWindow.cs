@@ -18,7 +18,8 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// on line 188, the HP value ends at column 225 and the FP bar spans columns 276–311.</para>
 /// <para><b>From the disc.</b> The icons are SYS/SY0.BIN picture 1's first five 16 by 16 icons at (64, 0) (flame,
 /// runner, horn, vest, arrows), icon k in colour table 82 + k: of SY0's 208 tables those five, in that order, match the
-/// footage's icons best. The labels are the battle's number page (<see cref="BattleSystemArt"/>).</para>
+/// footage's icons best. The sheet holds each of them a second time, larger, in a 20 by 20 cell at (index * 20, 120);
+/// that is the chosen command's icon. The labels are the battle's number page (<see cref="BattleSystemArt"/>).</para>
 /// <para><b>From the executable.</b> The cross is the retail's state 101 (the dispatcher 0x80091CFC, the routine 0x80091DF0),
 /// its cursor a halfword at the battle state's +0x18 and the previous one at gp+0x566 (0x800F625A). The commands have the
 /// codes 0 = Fight (the middle), 1 = Auto (left), 2 = Equip (above), 3 = Form (below) and 4 = Escape (right), which is the
@@ -27,8 +28,11 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// mode, where the edge bits (0x8000, 0x10000, 0x20000) move it instead. The key bit 0x400 toggles the game's Auto Battle
 /// byte (G+0x9B6, 0x8011B0A6) and confirms; the command's own legend names it "Auto: 0: Direct actions in battle"
 /// (0x8001E175). The icons and their labels stand in a table of 16-byte records at 0x800EC048 (ten of them, the five
-/// commands twice: x, y, an index, 0, the label's x, 0, 16, 16), its icon cells the cross (16,16), (0,16), (16,0), (16,32)
-/// and (32,16) of 16 by 16 pixels.</para>
+/// commands twice: x, y, an index, the icon's x, 0, 16, 16), its icon cells the cross (16,16), (0,16), (16,0), (16,32)
+/// and (32,16) of 16 by 16 pixels. The chosen command's icon is drawn from the same table's larger drawing: the
+/// executable draws it as a 20 by 20 sprite from (index * 20, 120) two pixels up and left of the cell (0x800929A4:
+/// the source is the index times 20, the row 120, the size 20), and the other four from the 16 by 16 cell at
+/// (64 + index * 16, 0) (0x80092A18); it skips the chosen one in that loop (0x80092AE8).</para>
 /// <para><b>Not established.</b> The icon boxes' colours, the text colours (yellow digits, green labels and slash) and
 /// the bar are measured on the footage; where the game takes them from is not established. The bar's fill (FP / 100) is
 /// drawn in the label green; the footage's blue bar and its four red Force segments are not drawn yet.</para>
@@ -41,6 +45,9 @@ public partial class BattleWindow : Node2D
     /// <summary>The icons' cells: Fight, Flee, Auto, Equip, Form (SY0 icon order).</summary>
     public static readonly Vector2I[] IconCells = [new(24, 197), new(40, 197), new(8, 197), new(24, 181), new(24, 213)];
     public const int IconPicture = 1, IconX = 64, IconSize = 16, IconPalette = 82;
+    /// <summary>The chosen command's icon is the larger drawing of the same sheet: a 20 by 20 cell at
+    /// (index * 20, 120), drawn two pixels up and left of its cell.</summary>
+    public const int IconBigSize = 20, IconBigY = 120, IconBigOffset = 2;
     public const int NameX = 60, TextTop = 188, HpRight = 226, FpRight = 268;
     public static readonly Vector2I HpLabelAt = new(174, 179), FpLabelAt = new(250, 179);
     public static readonly Rect2I FpBar = new(276, 189, 36, 5);
@@ -51,7 +58,7 @@ public partial class BattleWindow : Node2D
     private static Color Rgb(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f);
 
     private WindowArt? _art;
-    private ImageTexture[] _icons = [];
+    private ImageTexture[] _icons = [], _bigIcons = [];
     private ImageTexture? _hpLabel, _fpLabel;
     private string _name = "";
     private int _hp, _maxHp, _fp;
@@ -73,8 +80,12 @@ public partial class BattleWindow : Node2D
         _art = new WindowArt(content.Title, content.MenuSkin);
         var pictures = content.SystemPictures;
         _icons = new ImageTexture[IconCells.Length];
+        _bigIcons = new ImageTexture[IconCells.Length];
         for (int k = 0; k < _icons.Length; k++)
+        {
             _icons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconX + IconSize * k, 0, IconSize, IconSize, IconPalette + k)));
+            _bigIcons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconBigSize * k, IconBigY, IconBigSize, IconBigSize, IconPalette + k)));
+        }
         var art = BattleSystemArt.Decode(content.Battle);
         _hpLabel = Label(art, BattleSystemArt.HpLabel);
         _fpLabel = Label(art, BattleSystemArt.FpLabel);
@@ -107,7 +118,9 @@ public partial class BattleWindow : Node2D
             var cell = new Rect2(IconCells[k], new Vector2(IconSize, IconSize));
             DrawPolygon([cell.Position, cell.Position + new Vector2(IconSize, 0), cell.End, cell.Position + new Vector2(0, IconSize)],
                 [BoxTop, BoxTop, BoxBottom, BoxBottom]);
-            DrawTexture(_icons[k], IconCells[k]);
+            // The chosen command's icon is the larger drawing of the same sheet, put two pixels up and left.
+            if (k == _selected) DrawTexture(_bigIcons[k], IconCells[k] - new Vector2I(IconBigOffset, IconBigOffset));
+            else DrawTexture(_icons[k], IconCells[k]);
             DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
         }
         _art.Write(this, _name, NameX, TextTop, Colors.White);
