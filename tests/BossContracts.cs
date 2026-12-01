@@ -84,7 +84,9 @@ public partial class BossContracts : Node
             if (overlay.Tasks[record] == 0) continue;
             int id = overlay.RecordWords[record, 2];
             var actor = host.World.Actors.FirstOrDefault(a => a.Id == id);
-            parts.Add($"task {overlay.Tasks[record]} record {record} param {id}" + (actor == null ? "" : $" actor frame {actor.AnimationByte21}/{actor.AnimationByte22}"));
+            string handler = Wol.Games.Wild2.Events.FieldOverlay.TaskHandlerFingerprint(host.Slot, overlay.Tasks[record]) is { } known
+                ? Wol.Games.Wild2.Events.FieldOverlay.TaskHandlerName(known) ?? "?" : "?";
+            parts.Add($"task {overlay.Tasks[record]} record {record} param {id} ({handler})" + (actor == null ? "" : $" actor frame {actor.AnimationByte21}/{actor.AnimationByte22}"));
         }
         return string.Join(", ", parts);
     }
