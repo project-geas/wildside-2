@@ -38,28 +38,16 @@ public sealed class TitleArt
     public static (int X, int Y) Glyph(char code) => ((code & 31) * GlyphWidth, GlyphTop + (code >> 5) * GlyphHeight);
 
     /// <summary>
-    /// How far the menu font moves on after <paramref name="code"/>: the glyph's inked width and one blank column, and 5
-    /// for a space, as retail footage of the start menu shows.
+    /// How far the menu font moves on after a character: seven pixels, the advance the game gives this font. The
+    /// executable's field text writer (0x8007F5C8) adds the advance it keeps at 0x800F5D14 after every character it
+    /// draws, and the sixty-five places that write in this font set that advance to eight, which the writer turns into
+    /// seven; the sheet holds no widths of its own, so the font steps by that much whatever the glyph. The manual's
+    /// party panel agrees: the widths of its three names fit a fixed seven a letter and not the ink's own width.
     /// </summary>
-    public int Advance(char code)
-    {
-        if (code == ' ') return SpaceAdvance;
-        var (gx, gy) = Glyph(code);
-        for (int x = GlyphWidth - 1; x >= 0; x--)
-            for (int y = 0; y < GlyphHeight; y++)
-                if (Font.Pixel(gx + x, gy + y) != Transparent) return x + 2;
-        return SpaceAdvance;
-    }
+    public const int AdvanceWidth = 7;
 
     /// <summary>The width <paramref name="text"/> takes in the menu font.</summary>
-    public int Measure(string text)
-    {
-        int width = 0;
-        foreach (char code in text) width += Advance(code);
-        return width;
-    }
-
-    private const int SpaceAdvance = 5;
+    public int Measure(string text) => text.Length * AdvanceWidth;
     private static readonly Rgba32 Transparent = new(0, 0, 0, 0);
 
     /// <summary>Decodes the pictures from the verified OPENING.EXE. Throws <see cref="InvalidDataException"/> when they do not decode.</summary>

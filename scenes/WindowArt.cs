@@ -10,8 +10,8 @@ namespace Wol.Games.Wild2.Scenes;
 /// <summary>
 /// The one owner of drawing the game's windows and their words on the PlayStation's 320 by 240 screen: a window is a
 /// <see cref="WindowSkin"/> (SYS/WICON.BIN) background tiled over its rectangle with the skin's border pieces round it,
-/// and words are the title's gothic font (<see cref="TitleArt"/>: the OPENING.EXE font's bit-2 plane, an advance of the
-/// glyph's ink and one blank column, 5 for a space). The start menu (<c>StartMenu</c>) and the field's message window
+/// and words are the title's gothic font (<see cref="TitleArt"/>: the OPENING.EXE font's bit-2 plane, seven pixels a
+/// character, the advance the game's own writer gives it). The start menu (<c>StartMenu</c>) and the field's message window
 /// (<c>MessageWindow</c>) both draw through it; each canvas that uses it is drawn at twice its size with nearest
 /// filtering.
 /// </summary>
@@ -53,9 +53,6 @@ public sealed class WindowArt
         _font = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(art.Font));
     }
 
-    /// <summary>How far the font moves on after <paramref name="code"/>.</summary>
-    public int Advance(char code) => _art.Advance(code);
-
     /// <summary>The width <paramref name="text"/> takes in the font.</summary>
     public int Measure(string text) => _art.Measure(text);
 
@@ -70,7 +67,7 @@ public sealed class WindowArt
                 canvas.DrawTextureRectRegion(_font, new Rect2(x, top, TitleArt.GlyphWidth, TitleArt.GlyphHeight),
                     new Rect2(gx, gy, TitleArt.GlyphWidth, TitleArt.GlyphHeight), colour);
             }
-            x += _art.Advance(code);
+            x += TitleArt.AdvanceWidth;
         }
         return x;
     }
