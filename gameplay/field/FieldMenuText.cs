@@ -91,6 +91,19 @@ public sealed class FieldMenuText
     public string None { get; private init; } = "";
     /// <summary>The Equip screen's second command, "Optimize" (the pointer at 0x80018B84).</summary>
     public string Optimize { get; private init; } = "";
+    /// <summary>The item screen's three commands ("Use", "Reorder", "Organize") and the three kinds the Organize
+    /// command offers ("Commonly-Used Items", "Event Items", "Equipped Items"), through one pointer table of six
+    /// words at <see cref="ItemTable"/> (0x80018B18): the commands first, the kinds after them. The executable's
+    /// item screen reads the three commands at 0x8008C110 and the three kinds at 0x8008C798.</summary>
+    public string[] ItemCommands { get; private init; } = [];
+    public string[] ItemCategories { get; private init; } = [];
+    /// <summary>The pointer table of the item screen's words: three commands, then three kinds.</summary>
+    public const uint ItemTable = 0x80018B18;
+    public const uint ItemCommandTable = ItemTable;
+    public const uint ItemCategoryTable = ItemTable + 12;
+    public const int ItemCommandCount = 3, ItemCategoryCount = 3;
+    /// <summary>The kinds, in the executable's order: the commonly used, the event and the equipped items.</summary>
+    public const int CommonItems = 0, EventItems = 1, EquippedItems = 2;
     /// <summary>The shops' words through the pointer table at <see cref="ShopTable"/>: Buy, Sell, Gella, No. items,
     /// No. owned (UTIL.OVR's shop reads it).</summary>
     public string[] ShopWords { get; private init; } = [];
@@ -151,6 +164,8 @@ public sealed class FieldMenuText
             ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), FormWords = Table(executable, FormTable, FormWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
             Optimize = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, OptimizePointer, 4))),
+            ItemCommands = Table(executable, ItemCommandTable, ItemCommandCount),
+            ItemCategories = Table(executable, ItemCategoryTable, ItemCategoryCount),
         };
     }
 }

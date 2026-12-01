@@ -56,6 +56,20 @@ public partial class FieldMenu : Node2D
     private static readonly Rect2I CommandArea = new(8, 8, 72, 8 + 12 * FieldMenuText.Commands),
         ListArea = new(84, 8, 228, 160), MemberArea = new(84, 172, 228, 60), StatusArea = new(84, 8, 228, 224);
     private const int LineStep = 12, ListLines = 12;
+    /// <summary>The item screen's windows, as the executable's module of the item list lays them out (the layout
+    /// table at 0x800117BC): the title bar, the bar of the three item commands and the list panel.</summary>
+    private static readonly Rect2I ItemTitleArea = new(0, 4, 320, 24), ItemCommandArea = new(0, 28, 320, 24),
+        ItemPanelArea = new(0, 52, 320, 167);
+    /// <summary>The grid in the list panel (the executable's 0x8008C038): two columns of twelve rows, the column 140
+    /// and the row 13 apart; the item's picture (12 by 12) at the cell's +2, the name at +14, the count at +98 (right
+    /// aligned in two cells) and the selection frame 116 by 12 at the cell's left edge.</summary>
+    public const int ItemColumns = 2, ItemRows = 12, ItemColumnStep = 140, ItemRowStep = 13, ItemCellWidth = 116,
+        ItemCellLeft = 22, ItemIconOffset = 2, ItemNameOffset = 14, ItemCountOffset = 98;
+    /// <summary>The title's word and the three item commands' places, as the executable writes them (the item screen
+    /// 0x8008C038: the title's word at the window's +24, the commands at the bar's +10, +41 and +100, each word's
+    /// place a tenth past the last one's end plus the word's own length in sevens).</summary>
+    private const int ItemTitleX = 24;
+    private static readonly int[] ItemCommandX = [10, 41, 100];
     /// <summary>The Gimel Coin, whose count the Status screen shows as Continue.</summary>
     private const int GimelCoin = 47;
 
@@ -69,6 +83,9 @@ public partial class FieldMenu : Node2D
     private Func<int, Texture2D?> _icons = null!;
     private List<int> _carried = new();
     private List<int> _members = new();
+    /// <summary>The first item the grid shows: the retail's list scrolls with the cursor (the panel shows two columns
+    /// of twelve rows).</summary>
+    private int _itemScroll;
 
     public Stage At { get; private set; }
     /// <summary>The command under the cursor (its word number, <see cref="FieldMenuText"/>).</summary>
@@ -283,8 +300,10 @@ public partial class FieldMenu : Node2D
             QueueRedraw();
             return true;
         }
-        if (input.IsActionPressed("ps_up")) Move(-1);
-        else if (input.IsActionPressed("ps_down")) Move(1);
+        // The item list is a grid of two columns: up and down move a row, left and right a column.
+        int row = At == Stage.Items || At == Stage.ItemMember ? ItemColumns : 1;
+        if (input.IsActionPressed("ps_up")) Move(-row);
+        else if (input.IsActionPressed("ps_down")) Move(row);
         else if (input.IsActionPressed("ps_left")) MoveRank(-1);
         else if (input.IsActionPressed("ps_right")) MoveRank(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
@@ -302,7 +321,7 @@ public partial class FieldMenu : Node2D
         switch (At)
         {
             case Stage.Commands: CommandAt = Wrap(CommandAt, step, _shown.Count); break;
-            case Stage.Items: ItemAt = Wrap(ItemAt, step, _carried.Count); break;
+            case Stage.Items: ItemAt = Wrap(ItemAt, step, _carried.Count); ScrollToItem(); break;
             case Stage.ItemMember or Stage.StatusMember or Stage.Status: MemberAt = Wrap(MemberAt, step, _members.Count); break;
             case Stage.System: SystemAt = Wrap(SystemAt, step, FieldMenuText.SystemItemCount); break;
             case Stage.Setting: SettingChoice ^= 1; break;
@@ -327,6 +346,12 @@ public partial class FieldMenu : Node2D
     {
         if (_equip.Visible) { _equip.MoveRank(step); SyncScreen(); return; }
         if (_form.Visible) { _form.MoveRank(step); SyncScreen(); return; }
+        if (At == Stage.Items || At == Stage.ItemMember)
+        {
+            ItemAt = Wrap(ItemAt, step, _carried.Count);
+            ScrollToItem();
+            QueueRedraw();
+        }
     }
 
     public void Confirm()
@@ -337,7 +362,7 @@ public partial class FieldMenu : Node2D
         {
             case Stage.Commands when Command == FieldMenuText.ItemsCommand:
                 ListItems();
-                At = Stage.Items; ItemAt = 0;
+                At = Stage.Items; ItemAt = 0; _itemScroll = 0;
                 break;
             case Stage.Commands when Command == FieldMenuText.StatusCommand:
                 ListMembers(); At = Stage.StatusMember;
@@ -517,6 +542,14 @@ public partial class FieldMenu : Node2D
         if (At == Stage.Closed || _art == null) return;
         // The executable's Equip and Form screens replace the menu's windows; they draw themselves.
         if (_equip.Visible || _form.Visible) return;
+        if (At == Stage.Items || At == Stage.ItemMember)
+        {
+            // The item screen takes the whole screen: the title bar, the bar of the three item commands and the
+            // list panel with the grid of the carried items.
+            DrawItems();
+            if (At == Stage.ItemMember) DrawItemMembers();
+            return;
+        }
         _art.DrawWindow(this, CommandArea);
         for (int i = 0; i < FieldMenuText.Commands; i++)
         {
@@ -530,10 +563,6 @@ public partial class FieldMenu : Node2D
         }
         switch (At)
         {
-            case Stage.Items or Stage.ItemMember:
-                DrawList(ListArea, _carried.Select(item => (ItemName(item), _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture), _items.FieldUsable(item))).ToList(), ItemAt);
-                if (At == Stage.ItemMember) DrawMembers();
-                break;
             case Stage.StatusMember or Stage.EquipMember:
                 DrawMembers();
                 break;
@@ -648,6 +677,61 @@ public partial class FieldMenu : Node2D
                 DrawStatus(_members[MemberAt]);
                 break;
         }
+    }
+
+    /// <summary>The item screen, as the executable draws it (the module of the item list, the routine 0x8008C038):
+    /// the title bar with the command's name, the bar of the three item commands and the list panel with the grid of
+    /// the carried items: two columns of twelve rows, each cell with the item's picture, its name and the count.</summary>
+    private void DrawItems()
+    {
+        _art.DrawWindow(this, ItemTitleArea);
+        _art.DrawWindow(this, ItemCommandArea);
+        _art.DrawWindow(this, ItemPanelArea);
+        _art.Write(this, _text.CommandNames[FieldMenuText.ItemsCommand], ItemTitleX, ItemTitleArea.Position.Y + 6, White);
+        // The three commands are all written in the same colour (the executable gives the text writer colour zero
+        // for each of them); the cursor's command is marked with a frame, which the retail draws round the word.
+        for (int i = 0; i < _text.ItemCommands.Length; i++)
+            _art.Write(this, _text.ItemCommands[i], ItemCommandArea.Position.X + ItemCommandX[i],
+                ItemCommandArea.Position.Y + 6, White);
+        for (int slot = 0; slot < ItemColumns * ItemRows; slot++)
+        {
+            int index = _itemScroll + slot;
+            if (index >= _carried.Count) break;
+            int item = _carried[index];
+            int column = slot % ItemColumns, row = slot / ItemColumns;
+            int x = ItemPanelArea.Position.X + ItemCellLeft + ItemColumnStep * column;
+            int y = ItemPanelArea.Position.Y + 6 + ItemRowStep * row;
+            bool usable = _items.FieldUsable(item);
+            // The selection frame (116 by 12) round the chosen cell.
+            if (index == ItemAt) DrawRect(new Rect2(x, y, ItemCellWidth, ItemRowStep - 1), Box);
+            var icon = _icons(item);
+            if (icon != null) DrawTexture(icon, new Vector2(x + ItemIconOffset, y));
+            _art.Write(this, ItemName(item), x + ItemNameOffset, y, usable ? White : Grey);
+            // The count stands eighty-four past the name's own place (the executable's 0x80083CE4), and is written
+            // from there to the right, its digits in their own column.
+            string count = _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture);
+            _art.Write(this, count, x + ItemCountOffset, y, usable ? White : Grey);
+        }
+    }
+
+    /// <summary>The item screen's member list: the party the item can be used on, in the list panel's place.</summary>
+    private void DrawItemMembers() =>
+        DrawList(ItemPanelArea, _members.Select(member =>
+        {
+            var record = _world.Characters[member];
+            return (FieldWorld.NameText(_world.CharacterNames[member]), $"{record.Hp}/{record.MaxHp}", true);
+        }).ToList(), MemberAt);
+
+    /// <summary>Keeps the cursor's row in the grid's window: the retail's list scrolls a row at a time.</summary>
+    private void ScrollToItem()
+    {
+        int slots = ItemColumns * ItemRows;
+        if (ItemAt < _itemScroll) _itemScroll = ItemAt;
+        else if (ItemAt >= _itemScroll + slots) _itemScroll = ItemAt - slots + 1;
+        _itemScroll &= ~1;
+        int last = Math.Max(0, (_carried.Count - 1) / ItemColumns * ItemColumns);
+        if (_itemScroll > last) _itemScroll = last;
+        _itemScroll &= ~1;
     }
 
     private void DrawList(Rect2I area, IReadOnlyList<(string Left, string Right, bool Bright)> lines, int cursor)
