@@ -30,9 +30,16 @@ public sealed partial class FieldActor
     public bool BoxFromShape;
     /// <summary>Model +0x00 (s16): what actor_set_motion writes.</summary>
     public short Motion;
-    /// <summary>Model +0x02 (s16): what actor_set_anim writes.</summary>
+    /// <summary>
+    /// Model +0x02 (s16): what actor_set_anim writes: the number of the animation the model plays. Its bit 0x8000
+    /// freezes the model (it never advances again) and its bit 0x4000 makes the animation stop on its last frame
+    /// instead of looping (the model's animation update 0x800641B0).
+    /// </summary>
     public short Animation;
-    /// <summary>Model +0x21: cleared by actor_set_anim; its meaning is not established.</summary>
+    /// <summary>
+    /// Model +0x21: the animation's current frame, cleared by actor_set_anim and advanced once a field tick by the
+    /// model's animation update (0x800641B0) while it is below the frame count less one.
+    /// </summary>
     public byte AnimationByte21;
     /// <summary>Model +0x08, +0x0A, +0x0C (s16): the rotation actor_set_rotation writes, in 4096ths of a turn.</summary>
     public short RotationX, RotationY, RotationZ;
@@ -82,7 +89,14 @@ public sealed partial class FieldActor
         RotationX = (short)packed; RotationY = (short)(packed >> 16); RotationZ = (short)z;
     }
 
-    /// <summary>actor_set_anim(actor, anim): stores the animation and clears <see cref="AnimationByte21"/>.</summary>
+    /// <summary>
+    /// actor_set_anim(actor, anim): stores the animation and clears <see cref="AnimationByte21"/>. The retail's native
+    /// routine (slot 23, 0x8014D63C) does exactly that and nothing more: it writes the number at the model's +0x02 and
+    /// clears the model's +0x21, and leaves the frame count (+0x22) stale. The animation starts on the next field tick,
+    /// when the model's animation update (0x800641B0) sees the cleared frame and resolves the animation's block again
+    /// (0x800641E0: the table the loader 0x8002ECF8 gives for the id 0xDA, its entry a 32-bit offset added to the
+    /// table's base; the block's first byte the number of frames and the frame list after it).
+    /// </summary>
     public void SetAnimation(int animation) { Animation = (short)animation; AnimationByte21 = 0; }
 
     /// <summary>
@@ -478,9 +492,10 @@ public sealed partial class FieldActor
     public short Word4A;
 
     /// <summary>
-    /// Model +0x22: compared with <see cref="AnimationByte21"/> by the animation-end task
-    /// (<see cref="FieldOverlay.AnimationEndHandler"/>), which ends when byte 0x21 equals this less one; so 0x21 reads as
-    /// the current frame and 0x22 as the frame count. Not otherwise established.
+    /// Model +0x22: the number of frames of the animation the model plays, compared with <see cref="AnimationByte21"/> by
+    /// the animation-end task (<see cref="FieldOverlay.AnimationEndHandler"/>), which ends when byte 0x21 equals this less
+    /// one; so 0x21 reads as the current frame and 0x22 as the frame count. The count is the animation block's first byte
+    /// (the model's animation update 0x800641E0), so it is stale until the next tick after an actor_set_anim.
     /// </summary>
     public byte AnimationByte22;
 

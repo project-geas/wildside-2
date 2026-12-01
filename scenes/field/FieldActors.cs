@@ -273,7 +273,11 @@ public partial class FieldActors : Node2D, IFieldActors
             Choose(actor, view, yaw);
             if (actor.MotionOffset is { } offset && view.Clock is { } offsetClock) { offsetClock.Offset(offset); actor.MotionOffset = null; }
             // The actor's frame bytes follow the motion as the executable's actor update keeps them: +0x21 the key within
-            // the sequence, +0x22 the sequence's key count (the animation-end task waits for the last key).
+            // the sequence, +0x22 the sequence's key count (the animation-end task waits for the last key). The retail
+            // keeps them from the model's ANIMATION instead (0x800641B0: the frame advances once a field tick while it
+            // is below the frame count less one, and the count is the animation block's first byte), which the
+            // repository cannot do yet: the animation's block is in the table the loader 0x8002ECF8 gives for the id
+            // 0xDA, whose disc source is not established.
             if (view.Clock is { } shown)
             {
                 var sequence = shown.Set.Sequences[shown.Sequence];
