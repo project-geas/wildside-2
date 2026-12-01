@@ -24,6 +24,9 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// field a hundred (the executable prints it with "%6d"), and the frame round the chosen row stands four pixels left of
 /// the name and is as wide as the name's letters take plus eight (the selection frame is drawn by 0x80084D20, style 2).
 /// The Buy and Sell words stand ten and forty-four pixels from their window's left, on its first line (0x8017B7B4).</para>
+/// <para>The list is written in the game's own gothic font, the one the field's words use, and not in the field's small
+/// font: the executable's row code (0x8018D138) writes the name with the font's own mode (zero) and its advance (eight,
+/// which the writer turns into seven pixels a character) and writes the price the same way (0x8018D17C).</para>
 /// <para><b>Not established.</b> The windows' places and sizes: the shop's windows are set up at run time (the code reads
 /// them from 0x8011B080) and no footage of a shop was measured, so the windows here keep the places they had.</para>
 /// </remarks>
