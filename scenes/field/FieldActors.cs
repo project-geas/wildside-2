@@ -272,13 +272,18 @@ public partial class FieldActors : Node2D, IFieldActors
             if (view.Clock is { } running && !view.Paused) for (int step = 0; step < view.Steps; step++) running.Advance();
             Choose(actor, view, yaw);
             if (actor.MotionOffset is { } offset && view.Clock is { } offsetClock) { offsetClock.Offset(offset); actor.MotionOffset = null; }
-            // The actor's frame bytes follow the motion as the executable's actor update keeps them: +0x21 the key within
-            // the sequence, +0x22 the sequence's key count (the animation-end task waits for the last key). The retail
-            // keeps them from the model's ANIMATION instead (0x800641B0: the frame advances once a field tick while it
-            // is below the frame count less one, and the count is the animation block's first byte), which the
-            // repository cannot do yet: the animation's block is in the table the loader 0x8002ECF8 gives for the id
-            // 0xDA, whose disc source is not established.
-            if (view.Clock is { } shown)
+            // The actor's frame bytes follow the ANIMATION as the executable's actor update keeps them (0x800641B0:
+            // the frame advances once a field tick while it is below the frame count less one, and the count is the
+            // animation block's first byte); the animation-end task waits for the last frame. The executable's
+            // animation lives on the model and is started by the script (actor_set_anim, C0020); the animation's block
+            // is in the table the loader 0x8002ECF8 gives for the id 0xDA, whose disc source is not established, so
+            // the repository cannot read the frame count. The animation the script's motion (opcode 0x1A) plays stands
+            // in for it: the field's own poses - the leader's standing, walking and running, which the field picks as
+            // the camera turns - are not the model's animation, so an actor without a motion the script chose has no
+            // animation running and its animation is over. (Taking the frame from the field's poses would hold it at
+            // the first key for ever, as the poses change every few frames: the main game's slot 3 waits for the
+            // leader's animation to end, and its leader only ever stands.)
+            if (view.Motion != null && view.Clock is { } shown)
             {
                 var sequence = shown.Set.Sequences[shown.Sequence];
                 actor.AnimationByte22 = (byte)sequence.KeyCount;
