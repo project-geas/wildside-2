@@ -780,20 +780,26 @@ public partial class FieldMenu : Node2D
             // and the EXP to the next level at +40, +41 with its number at +64. The labels and the numbers stand in the
             // field's own small font (SYS/SY0.BIN's picture 0); the number of the EXP to the next level is the one the
             // retail writes in the gothic font.
+            // The numbers stand in the fields the retail writes them in, each of a fixed width: the HP in four
+            // characters (the executable's HP writer 0x80082658 writes it with "%4d"), the FP and the largest FP in
+            // three (the FP writer 0x80082908 writes both with "%3d") and the level in two (the level writer
+            // 0x80082388 writes it with "%2d"), so that every number in the panel stands in its own column.
             _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Hp], x + 40, y + 14, SystemPictures.LabelPalette);
-            _art.WriteSmall(this, record.Hp.ToString(CultureInfo.InvariantCulture), x + 58, y + 14, HpPalette(record));
+            _art.WriteSmall(this, record.Hp.ToString(CultureInfo.InvariantCulture).PadLeft(4), x + 58, y + 14, HpPalette(record));
             _art.WriteSmall(this, "/", x + 82, y + 14, SystemPictures.LabelPalette);
             _art.WriteSmall(this, record.MaxHp.ToString(CultureInfo.InvariantCulture), x + 88, y + 14, HpPalette(record));
             _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Fp], x + 40, y + 23, SystemPictures.LabelPalette);
-            _art.WriteSmall(this, (record.Fp / 10).ToString(CultureInfo.InvariantCulture), x + 64, y + 23, SystemPictures.ValuePalette);
+            _art.WriteSmall(this, (record.Fp / 10).ToString(CultureInfo.InvariantCulture).PadLeft(3), x + 64, y + 23, SystemPictures.ValuePalette);
             _art.WriteSmall(this, "/", x + 82, y + 23, SystemPictures.LabelPalette);
-            _art.WriteSmall(this, (FieldCharacter.MaxFp / 10).ToString(CultureInfo.InvariantCulture), x + 88, y + 23, SystemPictures.ValuePalette);
+            _art.WriteSmall(this, (FieldCharacter.MaxFp / 10).ToString(CultureInfo.InvariantCulture).PadLeft(3), x + 88, y + 23, SystemPictures.ValuePalette);
             _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Lv], x + 4, y + 35, SystemPictures.LabelPalette);
-            _art.WriteSmall(this, (record.Level + 1).ToString(CultureInfo.InvariantCulture), x + 22, y + 35, SystemPictures.ValuePalette);
+            _art.WriteSmall(this, (record.Level + 1).ToString(CultureInfo.InvariantCulture).PadLeft(2), x + 22, y + 35, SystemPictures.ValuePalette);
             _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Next], x + 40, y + 41, SystemPictures.LabelPalette);
             int level = record.Level;
             int next = level + 1 < CharacterGrowth.Levels ? Math.Max(0, _growth.Step(member, level + 1).Exp - record.Exp) : 0;
-            _art.Write(this, next.ToString(CultureInfo.InvariantCulture), x + 64, y + 41, White);
+            // The EXP still to be won stands in the seven characters the retail writes it in (the executable's writer
+            // 0x80082BB8 writes it with "%7d"), in the gothic font.
+            _art.Write(this, next.ToString(CultureInfo.InvariantCulture).PadLeft(7), x + 64, y + 41, White);
             // The bar of the EXP the level has won: from the level's own EXP to the next level's.
             int span = _growth.Step(member, level + 1).Exp - _growth.Step(member, level).Exp;
             int won = span > 0 ? Math.Clamp(record.Exp - _growth.Step(member, level).Exp, 0, span) : 0;
@@ -879,9 +885,11 @@ public partial class FieldMenu : Node2D
             var icon = _icons(item);
             if (icon != null) DrawTexture(icon, new Vector2(x + ItemIconOffset, y));
             _art.Write(this, ItemName(item), x + ItemNameOffset, y, usable ? White : Grey);
-            // The count stands eighty-four past the name's own place (the executable's 0x80083CE4), and is written
-            // from there to the right, its digits in their own column.
-            string count = _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture);
+            // The count stands eighty-four past the name's own place (the executable's 0x80083CE4) and is written
+            // there in the same font as the name, as the two characters the retail's own format gives it: the count is
+            // written with "%2d" (the format string at 0x8001861F, the table's pointer at 0x800185CC), so a single
+            // digit stands in the second character and the numbers line up in one column.
+            string count = _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture).PadLeft(2);
             _art.Write(this, count, x + ItemCountOffset, y, usable ? White : Grey);
         }
         DrawItemScrollbar();
