@@ -46,7 +46,7 @@ public partial class MenuScreenContracts : Node
     {
         var screen = new EquipScreen { Name = "Equip" };
         AddChild(screen);
-        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames, content.ItemIcon);
+        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames, content.ItemIcon, content.Face);
         screen.Open(world, 0);
         Expect(screen.At == EquipScreen.Stage.Member && screen.Member == 0, $"the Equip screen opens on the member ({screen.At}, {screen.Member})");
         // The circle reaches the command choice (0x80087914), and the cross there comes back to the member list

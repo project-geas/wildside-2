@@ -243,6 +243,19 @@ public partial class RetailContent : Node
         return _itemIcons[item] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.ItemIcon(item, icon)));
     }
 
+    private readonly Dictionary<int, Texture2D> _faces = new();
+
+    /// <summary>
+    /// The character's portrait (the system pictures' picture 3, the 32 by 32 cell that holds the character's face), as
+    /// a texture; null for a character the sheet does not hold. The pictures are kept, one per character.
+    /// </summary>
+    public Texture2D? Face(int character)
+    {
+        if (character < 0 || character >= SystemPictures.Faces) return null;
+        if (_faces.TryGetValue(character, out var texture)) return texture;
+        return _faces[character] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.Face(character)));
+    }
+
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>
         Image.CreateFromData(picture.Width, picture.Height, false, Image.Format.Rgba8, picture.Pixels);

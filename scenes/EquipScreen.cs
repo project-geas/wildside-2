@@ -23,8 +23,8 @@ namespace Wol.Games.Wild2.Scenes;
 /// (0, 52, 212, 166), the item detail (0, 52, 160, 166), the slot list (212, 52, 108, 166), the item list
 /// (160, 76, 160, 142) and the item panel's header (160, 52, 160, 24). The draw routine (0x800880F0) prepares them in
 /// the order 0, 4, 1, 3, 2, 5, 6 and fills them: the title, the two commands "Equip" and "Optimize" in the second bar
-/// (at 10 and 55, each in a box, 0x800881E8), the member list in two columns of three (the name and the health,
-/// 0x800882C8), the slot list with the slot's name over the item on the member (0x800884D4), the item's detail (the
+/// (at 10 and 55, each in a box, 0x800881E8), the member list in two columns of three (the member's portrait and
+/// his name, 0x800882C8), the slot list with the slot's name over the item on the member (0x800884D4), the item's detail (the
 /// member's name, the health and the item's effect on each of the nine stats, 0x80082F2C), the items in the list (ten
 /// rows at a time, 0x80088974) and the item on the member in the header (0x80088B40). The open routine (0x800873FC)
 /// looks the current member up (the place lookup 0x80081B28) and takes the two counts it gathers (0x80081D28) as the
@@ -77,10 +77,20 @@ public partial class EquipScreen : Node2D
     /// <summary>The member list's cells: two columns of three, the columns 100 apart and the rows 52 (the draw
     /// routine at 0x800882C8).</summary>
     public const int MemberColumnStep = 100, MemberRowStep = 52;
+    /// <summary>What stands in a member's cell: the portrait at the cell's +2, +4 and the name at its +32, +4 (the
+    /// draw routine at 0x800882C8 draws the portrait with the party's portrait writer 0x80081F34 and the name with
+    /// the name writer 0x8008201C, which writes it in the gothic font).</summary>
+    public const int MemberPortraitX = 2, MemberPortraitY = 4, MemberNameX = 32, MemberNameY = 4;
+    /// <summary>The frame round the member under the cursor: 100 by 50, its left two pixels before the cell (the
+    /// selection frame 0x80084D20, which the executable draws in the member list with its style 4).</summary>
+    public const int MemberFrameWidth = 100, MemberFrameHeight = 50;
     /// <summary>The slot list's rows are 26 apart, the slot's name over the item on the member (0x800884D4).</summary>
     public const int SlotRowStep = 26;
     /// <summary>The item list's rows are 13 apart (0x80088974).</summary>
     public const int ItemLineStep = 13;
+    /// <summary>The two stats the executable writes in their own way (the detail writer 0x80082F2C): the parry as a
+    /// percentage and the luck as a grade.</summary>
+    public const int ParryStat = 7, LuckStat = 8;
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
@@ -91,6 +101,9 @@ public partial class EquipScreen : Node2D
     private ItemNames _names = null!;
     /// <summary>The item's picture (the executable's 0x80083B20), asked of the content that owns it.</summary>
     private Func<int, Texture2D?>? _icons;
+    /// <summary>The characters' portraits, the member list's faces (the system pictures' picture 3), asked of the
+    /// content that owns them.</summary>
+    private Func<int, Texture2D?>? _faces;
     private FieldWorld _world = null!;
     private readonly List<int> _members = new();
     private readonly List<int> _places = new();
@@ -126,9 +139,10 @@ public partial class EquipScreen : Node2D
     public FieldSound? Sound { get; set; }
 
     /// <summary>Prepares the screen to draw.</summary>
-    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons)
+    public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons,
+        Func<int, Texture2D?> faces)
     {
-        _art = art; _text = text; _items = items; _names = names; _icons = icons;
+        _art = art; _text = text; _items = items; _names = names; _icons = icons; _faces = faces;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -317,6 +331,39 @@ public partial class EquipScreen : Node2D
     private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
 
     /// <summary>
+    /// The member's gear total for a stat (the executable's 0x80035434, which sums the effects of the five equipped
+    /// items into the array at 0x800F6848 and writes it in the item panel). The health and the force are not in it:
+    /// the executable's array holds the nine stats only.
+    /// </summary>
+    private int GearStat(int character, int stat)
+    {
+        var record = _world.Characters[character];
+        int total = 0;
+        for (int slot = 0; slot < FieldMenuText.Slots; slot++)
+        {
+            int item = record.Equipment(slot);
+            if (item >= 0) total += _items.Effect(item, stat);
+        }
+        return total;
+    }
+
+    /// <summary>
+    /// The stat's value as the executable writes it (the detail writer 0x80082F2C): the parry as a percentage
+    /// ("%2d%%"), the luck as its grade (the executable's table at 0x800186FC) and the rest as a number in three
+    /// characters ("%3d").
+    /// </summary>
+    private string StatValue(int stat, int value)
+    {
+        if (stat == ParryStat) return value.ToString(CultureInfo.InvariantCulture).PadLeft(2) + "%";
+        if (stat == LuckStat && _text.LockGrades.Length > 0)
+        {
+            int grade = Math.Clamp(value, 0, _text.LockGrades.Length - 1);
+            return _text.LockGrades[grade];
+        }
+        return value.ToString(CultureInfo.InvariantCulture).PadLeft(3);
+    }
+
+    /// <summary>
     /// The item's picture (the executable's 0x80083B20): the 12 by 12 cell of SY0's picture 2 that the item number picks
     /// out, in the item's own palette. Null for the "None" row and for an item number the sheet does not hold.
     /// </summary>
@@ -346,8 +393,9 @@ public partial class EquipScreen : Node2D
         _art.Write(this, label, BarArea.Position.X + x, BarArea.Position.Y + 6, EquipChoice == index ? White : Grey);
     }
 
-    /// <summary>The member list (the first window): two columns of three, the member's name and health (the draw
-    /// routine at 0x800882C8).</summary>
+    /// <summary>The member list (the first window): two columns of three, each member's portrait and his name (the
+    /// draw routine at 0x800882C8). The health is not in this list: the executable draws the portrait and the name
+    /// and nothing else, and the member's health is shown in the item's detail instead (0x80082F2C).</summary>
     private void DrawMembers()
     {
         _art.DrawWindow(this, MemberArea);
@@ -356,10 +404,11 @@ public partial class EquipScreen : Node2D
             int x = MemberArea.Position.X + 8 + MemberColumnStep * (i / FieldWorld.RankSize);
             int y = MemberArea.Position.Y + 6 + MemberRowStep * (i % FieldWorld.RankSize);
             if (At == Stage.Member && i == MemberAt)
-                DrawRect(new Rect2(x - 2, y - 1, MemberColumnStep - 8, LineStep), Box);
-            var record = _world.Characters[_members[i]];
-            _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[i]]), x + 2, y, White);
-            _art.Write(this, $"{record.Hp}/{record.MaxHp}", x + 32, y, Grey);
+                DrawRect(new Rect2(x - 2, y, MemberFrameWidth, MemberFrameHeight), Box);
+            int member = _members[i];
+            if (_faces is not null && _faces(member) is { } face)
+                DrawTexture(face, new Vector2(x + MemberPortraitX, y + MemberPortraitY));
+            _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), x + MemberNameX, y + MemberNameY, White);
         }
     }
 
@@ -384,23 +433,25 @@ public partial class EquipScreen : Node2D
     private void DrawItems()
     {
         if (MemberAt < 0) return;
-        var member = _world.Characters[_members[MemberAt]];
-        // The detail: the member's name and health, and the item's effect on each of the nine stats (0x80082F2C).
+        int member = _members[MemberAt];
+        var record = _world.Characters[member];
+        // The detail (the executable's 0x80082F2C and the panel's own code at 0x800886C8): the member's portrait at
+        // the panel's +10, +10 and his name at its +40, +10; then the nine stats, twelve pixels apart from the +48:
+        // the stat's name at the +8 and the member's gear total for it at the +92. The panel does not show the
+        // member's health: the executable draws the portrait and the name, and the health is not in it.
         _art.DrawWindow(this, DetailArea);
-        _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[MemberAt]]), DetailArea.Position.X + 10, DetailArea.Position.Y + 10, White);
-        _art.Write(this, $"{member.Hp}/{member.MaxHp}", DetailArea.Position.X + 40, DetailArea.Position.Y + 10, Grey);
-        if (WearAt < _wearable.Count && _wearable[WearAt] >= 0)
-            for (int stat = 0; stat < _text.StatNames.Length; stat++)
-            {
-                int effect = _items.Effect(_wearable[WearAt], stat);
-                if (effect == 0) continue;
-                int y = DetailArea.Position.Y + 48 + LineStep * stat;
-                _art.Write(this, _text.StatNames[stat], DetailArea.Position.X + 8, y, White);
-                _art.Write(this, effect > 0 ? $"+{effect}" : effect.ToString(CultureInfo.InvariantCulture), DetailArea.Position.X + 60, y, Grey);
-            }
+        if (_faces is not null && _faces(member) is { } face)
+            DrawTexture(face, new Vector2(DetailArea.Position.X + 10, DetailArea.Position.Y + 10));
+        _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), DetailArea.Position.X + 40, DetailArea.Position.Y + 10, White);
+        for (int stat = 0; stat < _text.StatNames.Length; stat++)
+        {
+            int y = DetailArea.Position.Y + 48 + LineStep * stat;
+            _art.Write(this, _text.StatNames[stat], DetailArea.Position.X + 8, y, Grey);
+            _art.Write(this, StatValue(stat, GearStat(member, stat)), DetailArea.Position.X + 92, y, White);
+        }
         // The header: the item on the member in the slot under the cursor (0x80088B40).
         _art.DrawWindow(this, HeaderArea);
-        _art.Write(this, ItemName(member.Equipment(SlotAt)), HeaderArea.Position.X + 60, HeaderArea.Position.Y + 6, White);
+        _art.Write(this, ItemName(record.Equipment(SlotAt)), HeaderArea.Position.X + 60, HeaderArea.Position.Y + 6, White);
         // The list of the items, ten rows at a time (0x80088974): the pictures in the panel's first column (16) and the
         // names in the column after them (28, the executable draws them at 0x80088A10); the "Cannot remove" word
         // stands in the first column when the slot has nothing to wear (0x80088898).
