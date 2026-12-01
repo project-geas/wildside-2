@@ -16,17 +16,34 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// equipment the party already has (carried or worn) asks first; one bought can be put on a member at once. The circle
 /// goes back; from the first choice it says the farewell and closes.
 /// </summary>
-/// <remarks><b>Not established.</b> The windows' places and sizes and how the counts are chosen: the shop's drawing code
-/// in UTIL.OVR was not read beyond its rules, and no footage of a shop was measured.</remarks>
+/// <remarks>
+/// <para><b>From the executable.</b> The three shops are the same code in SYS/UTIL.OVR's segments 4, 5 and 6, each with
+/// its own 4756-byte data block (the shop's lines). The item shop's main routine is 0x8017B66C and the item list's rows
+/// are laid out by the code at 0x8017B8C0: ten rows to a page, thirteen apart, the first six below the window's top. A
+/// row holds the item's icon eight pixels from the window's left, the name twenty and the price in a six-character
+/// field a hundred (the executable prints it with "%6d"), and the frame round the chosen row stands four pixels left of
+/// the name and is as wide as the name's letters take plus eight (the selection frame is drawn by 0x80084D20, style 2).
+/// The Buy and Sell words stand ten and forty-four pixels from their window's left, on its first line (0x8017B7B4).</para>
+/// <para><b>Not established.</b> The windows' places and sizes: the shop's windows are set up at run time (the code reads
+/// them from 0x8011B080) and no footage of a shop was measured, so the windows here keep the places they had.</para>
+/// </remarks>
 public partial class ShopScreen : Node2D
 {
     public enum Stage { Closed, Choose, BuyList, BuyAsk, BuyCount, BuyConfirm, EquipAsk, EquipWho, SellList, SellCount, SellConfirm, Farewell, Notice }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
-    private static readonly Rect2I MessageArea = new(8, 8, 304, 28), ChoiceArea = new(8, 40, 72, 32), ListArea = new(84, 40, 228, 150),
-        GellaArea = new(8, 196, 120, 24), AskArea = new(84, 194, 228, 40);
+    private static readonly Rect2I MessageArea = new(8, 8, 304, 28), ChoiceArea = new(8, 40, 80, 20), ListArea = new(88, 40, 224, 150),
+        GellaArea = new(8, 196, 72, 24), AskArea = new(84, 194, 228, 40);
     private const int LineStep = 12;
+    /// <summary>The item list's rows: ten of them, thirteen apart, the first six below the window's top.</summary>
+    public const int ListRows = 10, ListStep = 13, ListTop = 6;
+    /// <summary>A row's places in the list's window: the icon, the name and the price's six-character field.</summary>
+    public const int ListIconX = 8, ListNameX = 20, ListPriceX = 100, ListPriceWidth = 6;
+    /// <summary>The Buy and Sell words' places in their window's left.</summary>
+    public const int BuyX = 10, SellX = 44;
+    /// <summary>The frame round the chosen word or row: four to the left, the letters' width plus eight, twelve high.</summary>
+    public const int FrameLeft = 4, FrameHeight = 12;
 
     private WindowArt _art = null!;
     private FieldMenuText _words = null!;
@@ -37,6 +54,8 @@ public partial class ShopScreen : Node2D
     private ItemShop _shop = null!;
     private List<int> _list = new();
     private List<int> _members = new();
+    private Func<int, Texture2D?> _icons = null!;
+    private int _scroll;
     private Stage _after;
     private string _message = "";
 
@@ -53,9 +72,10 @@ public partial class ShopScreen : Node2D
     public IReadOnlyList<int> Listed => _list;
     public string Message => _message;
 
-    public void Setup(WindowArt art, FieldMenuText words, Wol.Games.Wild2.Title.MenuText menuText, ItemStats items, ItemNames names)
+    public void Setup(WindowArt art, FieldMenuText words, Wol.Games.Wild2.Title.MenuText menuText, ItemStats items, ItemNames names,
+        Func<int, Texture2D?> icons)
     {
-        _art = art; _words = words; _menuText = menuText; _items = items; _names = names;
+        _art = art; _words = words; _menuText = menuText; _items = items; _names = names; _icons = icons;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -88,7 +108,7 @@ public partial class ShopScreen : Node2D
         switch (At)
         {
             case Stage.Choose: Choice = Wrap(Choice, step, 2); break;
-            case Stage.BuyList or Stage.SellList: ListAt = Wrap(ListAt, step, _list.Count); break;
+            case Stage.BuyList or Stage.SellList: ListAt = Wrap(ListAt, step, _list.Count); ScrollToList(); break;
             case Stage.BuyCount: Count = Math.Clamp(Count - step, 1, Math.Max(1, MostBuyable())); break;
             case Stage.SellCount: Count = Math.Clamp(Count - step, 1, Math.Max(1, _world.ItemCounts[_list[ListAt]])); break;
             case Stage.BuyAsk or Stage.BuyConfirm or Stage.EquipAsk or Stage.SellConfirm: Yes = !Yes; break;
@@ -98,6 +118,15 @@ public partial class ShopScreen : Node2D
     }
 
     private int Item => _list[ListAt];
+
+    /// <summary>Keeps the chosen row in the list's window: the retail's list scrolls a row at a time.</summary>
+    private void ScrollToList()
+    {
+        if (ListAt < _scroll) _scroll = ListAt;
+        else if (ListAt >= _scroll + ListRows) _scroll = ListAt - ListRows + 1;
+        if (_scroll > Math.Max(0, _list.Count - ListRows)) _scroll = Math.Max(0, _list.Count - ListRows);
+        if (_scroll < 0) _scroll = 0;
+    }
 
     private int MostBuyable() => ItemShop.MostAffordable(_items, Item, _world.Gella, _world.ItemCounts[Item]);
 
@@ -110,12 +139,12 @@ public partial class ShopScreen : Node2D
         switch (At)
         {
             case Stage.Choose when Choice == 0:
-                _list = _shop.Goods.ToList(); ListAt = 0;
+                _list = _shop.Goods.ToList(); ListAt = 0; _scroll = 0;
                 At = Stage.BuyList; _message = _shop.Line(ItemShop.Browse);
                 break;
             case Stage.Choose:
                 _list = _world.CarriedItems().Where(item => !string.IsNullOrEmpty(_names[item])).ToList();
-                ListAt = 0;
+                ListAt = 0; _scroll = 0;
                 At = Stage.SellList; _message = _shop.Line(ItemShop.SellWhat);
                 break;
             case Stage.BuyList when _list.Count > 0:
@@ -223,11 +252,14 @@ public partial class ShopScreen : Node2D
         _art.DrawWindow(this, MessageArea);
         _art.Write(this, _message, MessageArea.Position.X + 8, MessageArea.Position.Y + 9, White);
         _art.DrawWindow(this, ChoiceArea);
+        string[] choices = [_words.ShopWords[FieldMenuText.Buy], _words.ShopWords[FieldMenuText.Sell]];
+        int[] places = [BuyX, SellX];
         for (int i = 0; i < 2; i++)
         {
-            int top = ChoiceArea.Position.Y + 4 + LineStep * i;
-            if (At == Stage.Choose && i == Choice) DrawRect(new Rect2(ChoiceArea.Position.X + 4, top - 1, ChoiceArea.Size.X - 8, LineStep), Box);
-            _art.Write(this, _words.ShopWords[i == 0 ? FieldMenuText.Buy : FieldMenuText.Sell], ChoiceArea.Position.X + 8, top, White);
+            int x = ChoiceArea.Position.X + places[i], top = ChoiceArea.Position.Y + 6;
+            if (At == Stage.Choose && i == Choice)
+                DrawRect(new Rect2(x - FrameLeft, top - 1, choices[i].Length * 8 + 8, FrameHeight), Box);
+            _art.Write(this, choices[i], x, top, White);
         }
         _art.DrawWindow(this, GellaArea);
         string gella = _world.Gella.ToString(CultureInfo.InvariantCulture);
@@ -239,16 +271,19 @@ public partial class ShopScreen : Node2D
         if (buying || selling)
         {
             _art.DrawWindow(this, ListArea);
-            int fits = (ListArea.Size.Y - 8) / LineStep;
-            int first = Math.Max(0, Math.Min(ListAt - fits / 2, _list.Count - fits));
-            for (int line = 0; line < fits && first + line < _list.Count; line++)
+            for (int line = 0; line < ListRows && _scroll + line < _list.Count; line++)
             {
-                int item = _list[first + line], top = ListArea.Position.Y + 6 + LineStep * line;
-                if (first + line == ListAt) DrawRect(new Rect2(ListArea.Position.X + 4, top - 1, ListArea.Size.X - 8, LineStep), Box);
+                int item = _list[_scroll + line], top = ListArea.Position.Y + ListTop + ListStep * line;
+                string name = ItemName(item);
+                // The frame round the chosen row: four to the left of the name, as wide as the name's letters plus eight.
+                if (_scroll + line == ListAt)
+                    DrawRect(new Rect2(ListArea.Position.X + ListNameX - FrameLeft, top - 1, name.Length * 8 + 8, FrameHeight), Box);
+                var icon = _icons(item);
+                if (icon != null) DrawTexture(icon, new Vector2(ListArea.Position.X + ListIconX, top));
                 string right = (buying ? _items.Price(item) : _world.ItemCounts[item]).ToString(CultureInfo.InvariantCulture);
                 var colour = buying ? (_items.Price(item) <= _world.Gella ? White : Grey) : White;
-                _art.Write(this, ItemName(item), ListArea.Position.X + 8, top, colour);
-                _art.Write(this, right, ListArea.End.X - 8 - _art.Measure(right), top, colour);
+                _art.Write(this, name, ListArea.Position.X + ListNameX, top, colour);
+                _art.Write(this, right, ListArea.Position.X + ListPriceX + ListPriceWidth - _art.Measure(right), top, colour);
             }
         }
         if (At is Stage.BuyCount or Stage.SellCount)
