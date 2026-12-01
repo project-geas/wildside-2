@@ -50,6 +50,11 @@ namespace Wol.Games.Wild2.Scenes;
 /// taken off. When the member has nothing to wear in one of those three slots, the handler leaves the flag bit 0 set,
 /// and the panel shows the "Cannot remove" word (0x80018BA8) in the panel's first row instead of a list; the
 /// selection is then refused with a sound (0x80087C78). A worn item goes on with a sound (0x80087CFC).</para>
+/// <para><b>The item's detail.</b> The detail writer (0x80082F2C) writes the nine stats twelve pixels apart from the
+/// panel's +48: the stat's name at the +8 in the green (the colour 5), the member's own gear total at the +84 in the
+/// white (the colour 0) and, where the item under the cursor counts for something else, the item's own number at the
+/// +120, in the gold (the colour 1) when the item lifts the stat and in the grey (the colour 4) when it takes from
+/// it.</para>
 /// <para><b>The item icons.</b> The executable draws the item's picture in the column at the left of the names
 /// (0x80083B20: the 12 by 12 cell of SY0's picture 2 that the item number picks out, at the row's own place). The names
 /// stand in the column after it (28), the icons being 12 wide.</para>
@@ -92,8 +97,13 @@ public partial class EquipScreen : Node2D
     /// percentage and the luck as a grade.</summary>
     public const int ParryStat = 7, LuckStat = 8;
 
-    private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
-        Box = new(1, 1, 1, 0.26f);
+    /// <summary>The field's text colours, as the disc's palettes hold them: the executable's colour table (the live
+    /// one at 0x800FB1E8, its first copy in the file at 0x800EB1E8) sends the colour 0 to the palette 14, the colour 1
+    /// to the 13, the colour 4 to the 10 and the colour 5 to the 9 of SYS/SY0.BIN, and each of them holds its ink at
+    /// the colour 8.</summary>
+    private static readonly Color White = new(238 / 255f, 238 / 255f, 230 / 255f),
+        Green = new(131 / 255f, 255 / 255f, 131 / 255f), Gold = new(255 / 255f, 197 / 255f, 0 / 255f),
+        Grey = new(164 / 255f, 164 / 255f, 164 / 255f), Box = new(1, 1, 1, 0.26f);
 
     private WindowArt _art = null!;
     private FieldMenuText _text = null!;
@@ -384,13 +394,13 @@ public partial class EquipScreen : Node2D
         else { DrawMembers(); DrawSlots(); }
     }
 
-    /// <summary>The second bar's command: its word and the box around it, which the executable draws while the
-    /// choice is up (0x800881E8).</summary>
+    /// <summary>The second bar's command: its word, in the white the executable writes it in, and the box round the
+    /// chosen one, which the executable draws whatever step the screen is on (0x800881E8).</summary>
     private void Command(int index, string label, int x)
     {
-        if (At == Stage.Choice)
+        if (EquipChoice == index)
             DrawRect(new Rect2(BarArea.Position.X + x - 4, BarArea.Position.Y + 6, _art.Measure(label) + 8, LineStep), Box);
-        _art.Write(this, label, BarArea.Position.X + x, BarArea.Position.Y + 6, EquipChoice == index ? White : Grey);
+        _art.Write(this, label, BarArea.Position.X + x, BarArea.Position.Y + 6, White);
     }
 
     /// <summary>The member list (the first window): two columns of three, each member's portrait and his name (the
@@ -429,7 +439,7 @@ public partial class EquipScreen : Node2D
             // twelve, six pixels before the row (0x800885F0).
             if (At == Stage.Slot && slot == SlotAt)
                 DrawRect(new Rect2(SlotArea.Position.X + 6, y + 13, SlotArea.Size.X - 12, LineStep), Box);
-            _art.Write(this, _text.SlotNames[slot], SlotArea.Position.X + 8, y, Grey);
+            _art.Write(this, _text.SlotNames[slot], SlotArea.Position.X + 8, y, Green);
             int item = member.Equipment(slot);
             if (item < 0) continue;
             if (Icon(item) is { } icon) DrawTexture(icon, new Vector2(SlotArea.Position.X + 8, y + 13));
@@ -452,11 +462,21 @@ public partial class EquipScreen : Node2D
         if (_faces is not null && _faces(member) is { } face)
             DrawTexture(face, new Vector2(DetailArea.Position.X + 10, DetailArea.Position.Y + 10));
         _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), DetailArea.Position.X + 40, DetailArea.Position.Y + 10, White);
+        // The item under the cursor and its effect on each of the nine stats (the executable's detail writer
+        // 0x80082F2C): the member's own gear total stands at the +92 and the item's effect at the +128, in the gold
+        // when the item lifts the stat and in the grey when it takes from it; the column stays empty when the item's
+        // number is the member's own, and the luck has no second column at all.
+        int wearing = WearAt < _wearable.Count ? _wearable[WearAt] : -1;
         for (int stat = 0; stat < _text.StatNames.Length; stat++)
         {
             int y = DetailArea.Position.Y + 48 + LineStep * stat;
-            _art.Write(this, _text.StatNames[stat], DetailArea.Position.X + 8, y, Grey);
-            _art.Write(this, StatValue(stat, GearStat(member, stat)), DetailArea.Position.X + 92, y, White);
+            _art.Write(this, _text.StatNames[stat], DetailArea.Position.X + 8, y, Green);
+            int own = GearStat(member, stat);
+            _art.Write(this, StatValue(stat, own), DetailArea.Position.X + 92, y, White);
+            if (stat == LuckStat) continue;
+            int effect = _items.Effect(wearing, stat);
+            if (effect == own) continue;
+            _art.Write(this, StatValue(stat, effect), DetailArea.Position.X + 128, y, effect > own ? Gold : Grey);
         }
         // The header: the item on the member in the slot under the cursor (0x80088B40).
         _art.DrawWindow(this, HeaderArea);

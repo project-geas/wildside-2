@@ -155,6 +155,11 @@ public sealed class SystemPictures
     /// full HP (13), the red of a low one (11) and the white of the other numbers (14). Each of them holds its ink at
     /// the colour 8 and the shadow the sheet carries under the glyphs at the colour 4.</summary>
     public const int LabelPalette = 9, HpFullPalette = 13, HpLowPalette = 11, ValuePalette = 14;
+    /// <summary>The palettes the field's colour table sends its colours to: the executable's table (its first copy in
+    /// the file at 0x800EB1E8, the live one at 0x800FB1E8) holds the palette 14 for the colour 0, the 13 for the 1, the
+    /// 12 for the 2, the 11 for the 3, the 10 for the 4, the 9 for the 5 and the 8 for the 6. The grey of the colour 4
+    /// and the near-black of the colour 6 are the two the other constants do not name.</summary>
+    public const int GreyPalette = 10, EmptyPalette = 8;
 
     /// <summary>The cell of <paramref name="code"/> in the field's small font.</summary>
     public static (int X, int Y) SmallGlyph(char code) => code switch
