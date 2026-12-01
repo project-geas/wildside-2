@@ -93,7 +93,7 @@ public partial class FieldScene : Control
         LoadScreen.Closed += Menu.QueueRedraw;
         LoadScreen.LoadChosen += game => { LoadScreen.Visible = false; Menu.Close(); Resume(game); };
         Shop = new ShopScreen { Visible = false, Name = "Shop" };
-        Shop.Setup(_art, _content.MenuWords, _content.MenuText, _content.ItemStats, _content.ItemNames);
+        Shop.Setup(_art, _content.MenuWords, _content.MenuText, _content.ItemStats, _content.ItemNames, _content.ItemIcon);
         Host.Windows.AddChild(Shop);
         Shop.Closed += Host.CloseSystemScreen;
         ArmShop = new ArmShopScreen { Visible = false, Name = "ArmShop" };
