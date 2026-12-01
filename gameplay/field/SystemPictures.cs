@@ -51,7 +51,16 @@ public sealed class SystemPictures
         return new SystemPictures(pictures, palettes);
     }
 
-    /// <summary>A rectangle of picture <paramref name="picture"/> drawn with palette <paramref name="palette"/>; colour 0 transparent.</summary>
+    /// <summary>A rectangle of picture <paramref name="picture"/> drawn with palette <paramref name="palette"/>; the
+    /// texels of colour index 0 are not drawn.</summary>
+    /// <remarks>
+    /// The PlayStation does not draw the texels of colour index 0 of a four-bit texture, and the system pictures are
+    /// four-bit: the menu's command icons show the window's marble between their colours and the portraits of the
+    /// party panel melt into it (the manual's photograph of the menu, page 18). The palettes also keep bit 15 of every
+    /// colour, the PlayStation's semi-transparent flag, which these graphics do not use: the item icons of the shop
+    /// and the portraits are drawn opaque in the retail (the manual's photographs of both screens), so the colour is
+    /// the low fifteen bits.
+    /// </remarks>
     public RasterImage Cut(int picture, int x, int y, int width, int height, int palette)
     {
         var image = new RasterImage(width, height);
@@ -60,7 +69,8 @@ public sealed class SystemPictures
             for (int u = 0; u < width; u++)
             {
                 int px = x + u, index = (_pictures[picture][((y + v) * Size + px) / 2] >> (px % 2 * 4)) & 0xF;
-                image.SetPixel(u, v, FieldVram.Colour(colours[index]));
+                image.SetPixel(u, v, index == 0 ? FieldVram.Colour(0)
+                    : FieldVram.Colour((ushort)(colours[index] & 0x7FFF)));
             }
         return image;
     }
@@ -84,6 +94,28 @@ public sealed class SystemPictures
 
     public RasterImage ItemIcon(int item, byte icon) =>
         Cut(ItemIconPicture, item % ItemIconColumns * ItemIconSize, item / ItemIconColumns * ItemIconSize, ItemIconSize, ItemIconSize, ItemIconPalette + icon);
+
+    /// <summary>
+    /// The main menu's command icons: picture 1's 16 by 16 cells in the row 16, the cell of the command at
+    /// (64 + 16·index, 16), and the same pictures in the row 140 as 20 by 20 cells, the cell of the command at
+    /// (20·index, 140). Each icon has a palette of its own, 48 + index.
+    /// </summary>
+    /// <remarks>
+    /// Read from the executable's module of the menu (the routine 0x8008DF44): the command's icon is drawn as a sprite
+    /// of 16 by 16 at u = 64 + 16·index, v = 16, in the palette 0x1F0 + index, or as one of 20 by 20 at u = 20·index,
+    /// v = 140 in the same palette; the index is the command's own word number (the order table at 0x800EBF94), so
+    /// the commands show the bag, the vest, the horn, the heart, the arrows, the horn, the book and the controller.
+    /// The palette is the one the boot puts at the icons' colour column (the executable's 0x80030434 puts the
+    /// system's palette 48 at VRAM 288, 480, the column 18 the icon's colour 0x1F0 + index names), and the manual's
+    /// photograph of the menu (page 18) agrees: the heart and the horn are the ones of the palettes 51 and 53.
+    /// </remarks>
+    public const int CommandIconPicture = 1, CommandIconSize = 16, CommandIconBigSize = 20, CommandIconRow = 16,
+        CommandIconBigRow = 140, CommandIconColumn = 64, CommandIconPalette = 48;
+
+    /// <summary>The main menu's command icon <paramref name="index"/>: the 16 by 16 cell, or the 20 by 20 one.</summary>
+    public RasterImage CommandIcon(int index, bool big) => big
+        ? Cut(CommandIconPicture, CommandIconBigSize * index, CommandIconBigRow, CommandIconBigSize, CommandIconBigSize, CommandIconPalette + index)
+        : Cut(CommandIconPicture, CommandIconColumn + CommandIconSize * index, CommandIconRow, CommandIconSize, CommandIconSize, CommandIconPalette + index);
 
     /// <summary>Character <paramref name="character"/>'s face (0..7), 32 by 32.</summary>
     public RasterImage Face(int character)
