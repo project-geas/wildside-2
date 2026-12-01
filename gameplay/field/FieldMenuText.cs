@@ -28,6 +28,10 @@ public sealed class FieldMenuText
     // first five (the shared list engine's bounds, 0x80081488), so the sixth entry cannot be reached and the five
     // equipment slots are the ones read here.
     public const int Slots = 5, Stats = 9, Labels = 9;
+    /// <summary>The sixth name of the slot table, "Tools": the word the main menu's middle cell shows (the executable
+    /// writes it at the cell's +24, six below the cell's top, 0x8008E518).</summary>
+    public string Tools { get; private init; } = "";
+    public const int SlotTableNames = 6;
     /// <summary>The labels' places: LV, HP, FP, EXP, NXT, the HP's "/", Gella, Continue, BLT.</summary>
     public const int Lv = 0, Hp = 1, Fp = 2, Exp = 3, Next = 4, Gella = 6, Continue = 7, Bullets = 8;
     /// <summary>The commands by their word: Equip, Auto, Status, Form, Call, Album, System.</summary>
@@ -161,6 +165,7 @@ public sealed class FieldMenuText
         {
             CommandOrder = GameExecutable.At(executable, OrderTable, Commands).ToArray(),
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
+            Tools = Table(executable, SlotTable, SlotTableNames)[SlotTableNames - 1],
             ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), FormWords = Table(executable, FormTable, FormWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
             Optimize = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, OptimizePointer, 4))),

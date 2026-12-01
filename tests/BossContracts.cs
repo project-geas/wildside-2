@@ -946,6 +946,7 @@ public partial class BossContracts : Node
                     }
                     scene.OpenMenu();
                     static void To(Wol.Games.Wild2.Scenes.Field.FieldMenu menu, int command) { for (int i = 0; i < 8 && menu.Command != command; i++) menu.Move(1); }
+                    await Shot("field_menu_main.png");
                     // The item screen: the executable's grid of two columns of twelve rows. The party is given some
                     // items to show it with (the item numbers are the executable's: Heal Berry, Big Berry, Mega Berry,
                     // Mini Carrot, Gimel Coin, Antidote, Medicine, Bullet Load, STR Apple, Map Scope, Moonstone, Crest).

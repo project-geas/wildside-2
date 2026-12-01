@@ -21,7 +21,18 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// goes back to the bag), or None; the weapon cannot be removed. Up and Down move, the cross chooses, the circle goes back.
 /// </summary>
 /// <remarks>
-/// <b>Not established.</b> The button that opens the menu (here Triangle), the windows' places and sizes, the item
+/// <para><b>The main menu.</b> The executable's module of the menu (the handler 0x8008E664, the routine that draws it
+/// 0x8008DF44) lays its windows out in the table at 0x8001177C: the command column (244, 4, 76, 170), the box of the
+/// played time under it (244, 174, 76, 23) and the three cells of the bottom bar (0, 197, 98, 24) (98, 197, 111, 24)
+/// (209, 197, 111, 24). The party panel is a module of its own (the handler 0x80086D60, the routine that draws it
+/// 0x80086B78) with one window, (0, 4, 244, 193), and six slots: the slot i at x = 8 + 116·(i / 3) and
+/// y = 6 + 61·(i % 3), the portrait at the slot's +4, +2, the name at +40, +2, the HP at +40, +14, the FP at +40, +23,
+/// the level at +4, +35, the EXP to the next level at +40, +41 and the bar of the EXP, 52 wide, at +58, +32. The
+/// commands are twenty apart and their words stand at the column's +30. The retail writes the party panel's labels and
+/// numbers in the field's own small font (SYS/SY0.BIN's picture 0) and the names and the commands in the gothic one;
+/// this runtime draws them all in the gothic font, so the panel's rows are twelve apart instead of the retail's nine
+/// and the words are a little wider than the retail's.</para>
+/// <para><b>Not established.</b> The button that opens the menu (here Triangle), the windows' places and sizes, the item
 /// list's order (here by item number), what the Status screen shows beyond the executable's labels and how, and what the
 /// other five commands do: the executable's menu code (SYS/MENU.OVR, loaded at 0x80188C00, with the screens in
 /// WILDARM2.EXE from 0x8007E000) was not read beyond the item use, and no footage of the menu was measured.
@@ -53,9 +64,27 @@ public partial class FieldMenu : Node2D
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
-    private static readonly Rect2I CommandArea = new(8, 8, 72, 8 + 12 * FieldMenuText.Commands),
-        ListArea = new(84, 8, 228, 160), MemberArea = new(84, 172, 228, 60), StatusArea = new(84, 8, 228, 224);
+    /// <summary>The main menu's windows, as the executable's module of the menu lays them out (the layout table at
+    /// 0x8001177C): the command column on the right, the box of the played time under it and the three cells of the
+    /// bottom bar.</summary>
+    private static readonly Rect2I CommandArea = new(244, 4, 76, 170), TimeArea = new(244, 174, 76, 23),
+        ContinueArea = new(0, 197, 98, 24), ToolsArea = new(98, 197, 111, 24), GellaArea = new(209, 197, 111, 24);
+    /// <summary>The party panel's own window (the layout table at 0x800119C0) and the lists of the menu's other
+    /// screens, which take its place.</summary>
+    private static readonly Rect2I PartyArea = new(0, 4, 244, 193), ListArea = new(0, 4, 240, 160),
+        MemberArea = new(0, 164, 240, 60), StatusArea = new(0, 4, 240, 224);
     private const int LineStep = 12, ListLines = 12;
+    /// <summary>The command column's rows, as the executable draws them (the module of the menu, the routine
+    /// 0x8008DF44): the rows twenty apart, the command's word at the column's +30 and nine below its top.</summary>
+    private const int CommandRowStep = 20, CommandWordX = 30, CommandWordY = 9;
+    /// <summary>The party panel's six slots, as the executable's module of the party lays them out (the routine
+    /// 0x80086B78): the slot i at x = 8 + 116·(i / 3) and y = 6 + 61·(i % 3), the portrait at the slot's +4, +2, the
+    /// name at +40, +2, the HP at +40, +14, the FP at +40, +23, the level at +4, +35, the EXP to the next level at
+    /// +40, +41 and the EXP bar, 52 wide, at +58, +32.</summary>
+    public const int PartySlots = 6, PartyColumnStep = 116, PartyRowStep = 61, PartyPortrait = 32;
+    /// <summary>The party panel's EXP bar: its trough and the fill the EXP of the level has won.</summary>
+    private static readonly Color ExpTrough = new(28 / 255f, 20 / 255f, 32 / 255f),
+        ExpFill = new(178 / 255f, 78 / 255f, 106 / 255f);
     /// <summary>The item screen's windows, as the executable's module of the item list lays them out (the layout
     /// table at 0x800117BC): the title bar, the bar of the three item commands and the list panel.</summary>
     private static readonly Rect2I ItemTitleArea = new(0, 4, 320, 24), ItemCommandArea = new(0, 28, 320, 24),
@@ -125,11 +154,18 @@ public partial class FieldMenu : Node2D
     /// each in palette 16 + type (the boot puts SY0's palettes 16–31 at colour rows 0x1F0–0x1FF, 0x80030384, and MENU.OVR
     /// draws type t with row 0x1F0 + t, 0x8018C4E8).</summary>
     private Texture2D[] _cursors = [];
+    /// <summary>The characters' faces, the party panel's portraits (the system pictures' picture 3).</summary>
+    private Texture2D[] _faces = [];
     public const int CursorPicture = 1, CursorTop = 192, CursorPalette = 16, CursorSize = 16;
     public Wol.Games.Wild2.Field.SystemPictures Pictures
     {
-        set => _cursors = Enumerable.Range(0, 4).Select(t => (Texture2D)ImageTexture.CreateFromImage(
-            Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Cut(CursorPicture, t * CursorSize, CursorTop, CursorSize, CursorSize, CursorPalette + t)))).ToArray();
+        set
+        {
+            _cursors = Enumerable.Range(0, 4).Select(t => (Texture2D)ImageTexture.CreateFromImage(
+                Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Cut(CursorPicture, t * CursorSize, CursorTop, CursorSize, CursorSize, CursorPalette + t)))).ToArray();
+            _faces = Enumerable.Range(0, Wol.Games.Wild2.Field.SystemPictures.Faces).Select(f => (Texture2D)ImageTexture.CreateFromImage(
+                Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Face(f)))).ToArray();
+        }
     }
     public int ColourAt { get; private set; }
     public int ButtonAt { get; private set; }
@@ -553,13 +589,19 @@ public partial class FieldMenu : Node2D
         _art.DrawWindow(this, CommandArea);
         for (int i = 0; i < FieldMenuText.Commands; i++)
         {
-            int top = CommandArea.Position.Y + 6 + LineStep * i;
             if (!_shown.Contains(i)) continue;
-            if (i == _shown[CommandAt]) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 1, CommandArea.Size.X - 8, LineStep), Box);
+            int top = CommandArea.Position.Y + CommandWordY + CommandRowStep * i;
+            if (i == _shown[CommandAt]) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 4, CommandArea.Size.X - 8, 18), Box);
             int word = _text.CommandOrder[i];
             bool built = word is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand or FieldMenuText.SystemCommand
                 or FieldMenuText.AutoCommand or FieldMenuText.FormCommand;
-            _art.Write(this, _text.CommandNames[word], CommandArea.Position.X + 8, top, built ? White : Grey);
+            _art.Write(this, _text.CommandNames[word], CommandArea.Position.X + CommandWordX, top, built ? White : Grey);
+        }
+        if (At == Stage.Commands)
+        {
+            // The main menu itself: the party panel on the left and the bottom bar under it.
+            DrawParty();
+            DrawBottomBar();
         }
         switch (At)
         {
@@ -678,6 +720,66 @@ public partial class FieldMenu : Node2D
                 break;
         }
     }
+
+    /// <summary>The party panel, as the executable's module of the party draws it (the routine 0x80086B78): the six
+    /// slots of the running scenario's party, each with the character's face, name, HP, FP, level, the EXP to the next
+    /// level and the bar of the EXP the level has won.</summary>
+    private void DrawParty()
+    {
+        _art.DrawWindow(this, PartyArea);
+        int first = _world.Scenario * FieldWorld.PartySize;
+        for (int slot = 0; slot < PartySlots; slot++)
+        {
+            int member = _world.PartyMembers[first + slot];
+            if (member < 0 || member >= _world.Characters.Length) continue;
+            int x = 8 + PartyColumnStep * (slot / 3), y = 6 + PartyRowStep * (slot % 3);
+            var record = _world.Characters[member];
+            if (member < _faces.Length && _faces[member] != null) DrawTexture(_faces[member], new Vector2(x + 4, y + 2));
+            _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), x + 40, y + 2, White);
+            // The values stand after their labels, as the retail's own rows write them.
+            string hp = _text.LabelNames[FieldMenuText.Hp], fp = _text.LabelNames[FieldMenuText.Fp], lv = _text.LabelNames[FieldMenuText.Lv];
+            _art.Write(this, hp, x + 40, y + 14, White);
+            _art.Write(this, $"{record.Hp}/{record.MaxHp}", x + 40 + _art.Measure(hp) + 2, y + 14, White);
+            _art.Write(this, fp, x + 40, y + 26, White);
+            _art.Write(this, $"{record.Fp / 10}/{FieldCharacter.MaxFp / 10}", x + 40 + _art.Measure(fp) + 2, y + 26, White);
+            _art.Write(this, lv, x + 4, y + 38, White);
+            _art.Write(this, (record.Level + 1).ToString(CultureInfo.InvariantCulture), x + 4 + _art.Measure(lv) + 2, y + 38, White);
+            _art.Write(this, _text.LabelNames[FieldMenuText.Next], x + 40, y + 50, White);
+            int level = record.Level;
+            int next = level + 1 < CharacterGrowth.Levels ? Math.Max(0, _growth.Step(member, level + 1).Exp - record.Exp) : 0;
+            WriteRight(next.ToString(CultureInfo.InvariantCulture), x + 112, y + 50);
+            // The bar of the EXP the level has won: from the level's own EXP to the next level's.
+            int span = _growth.Step(member, level + 1).Exp - _growth.Step(member, level).Exp;
+            int won = span > 0 ? Math.Clamp(record.Exp - _growth.Step(member, level).Exp, 0, span) : 0;
+            DrawRect(new Rect2(x + 58, y + 38, 52, 6), ExpTrough);
+            DrawRect(new Rect2(x + 58, y + 38, span > 0 ? 52 * won / span : 0, 6), ExpFill);
+        }
+    }
+
+    /// <summary>The bottom bar of the main menu: the Gimel Coins (the continues the party has), the Tools cell and the
+    /// Gella the party owns; the time the game has been played stands in the box under the commands.</summary>
+    private void DrawBottomBar()
+    {
+        _art.DrawWindow(this, ContinueArea);
+        _art.Write(this, _text.LabelNames[FieldMenuText.Continue], ContinueArea.Position.X + 8, ContinueArea.Position.Y + 6, White);
+        _art.Write(this, _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture),
+            ContinueArea.Position.X + 64, ContinueArea.Position.Y + 6, White);
+        _art.DrawWindow(this, ToolsArea);
+        _art.Write(this, _text.Tools, ToolsArea.Position.X + 24, ToolsArea.Position.Y + 6, White);
+        _art.DrawWindow(this, GellaArea);
+        _art.Write(this, _text.LabelNames[FieldMenuText.Gella], GellaArea.Position.X + 8, GellaArea.Position.Y + 6, White);
+        string gella = _world.Gella.ToString(CultureInfo.InvariantCulture);
+        // The retail writes the money in a field of seven characters, so it stands at the right of its cell.
+        _art.Write(this, gella, GellaArea.Position.X + 40 + _art.Measure(gella.PadLeft(7)) - _art.Measure(gella),
+            GellaArea.Position.Y + 6, White);
+        _art.DrawWindow(this, TimeArea);
+        long minutes = _world.PlayFrames / 3600;
+        string time = $"{minutes / 60}:{minutes % 60:00}";
+        _art.Write(this, time, TimeArea.End.X - 8 - _art.Measure(time), TimeArea.Position.Y + 6, White);
+    }
+
+    /// <summary>Writes <paramref name="text"/> with its last glyph's right edge at <paramref name="right"/>.</summary>
+    private void WriteRight(string text, int right, int top) => _art.Write(this, text, right - _art.Measure(text), top, White);
 
     /// <summary>The item screen, as the executable draws it (the module of the item list, the routine 0x8008C038):
     /// the title bar with the command's name, the bar of the three item commands and the list panel with the grid of
