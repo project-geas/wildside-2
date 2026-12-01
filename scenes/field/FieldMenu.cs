@@ -30,8 +30,8 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// the level at +4, +35, the EXP to the next level at +40, +41 and the bar of the EXP, 52 wide, at +58, +32. The
 /// commands are twenty apart and their words stand at the column's +30. The retail writes the party panel's labels and
 /// numbers in the field's own small font (SYS/SY0.BIN's picture 0) and the names and the commands in the gothic one;
-/// this runtime draws them all in the gothic font, so the panel's rows are twelve apart instead of the retail's nine
-/// and the words are a little wider than the retail's.</para>
+/// the small font's glyph cells are six by eight pixels and its advance six, so the panel's rows stand nine apart as
+/// the retail writes them.</para>
 /// <para><b>Not established.</b> The button that opens the menu (here Triangle), the windows' places and sizes, the item
 /// list's order (here by item number), what the Status screen shows beyond the executable's labels and how, and what the
 /// other five commands do: the executable's menu code (SYS/MENU.OVR, loaded at 0x80188C00, with the screens in
@@ -193,6 +193,8 @@ public partial class FieldMenu : Node2D
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.ToolIcon(t)))).ToArray();
             _faces = Enumerable.Range(0, Wol.Games.Wild2.Field.SystemPictures.Faces).Select(f => (Texture2D)ImageTexture.CreateFromImage(
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Face(f)))).ToArray();
+            // The field's own small font, the one the panel's labels and numbers are written in.
+            _art.UseSmallFont(value);
         }
     }
     public int ColourAt { get; private set; }
@@ -773,25 +775,40 @@ public partial class FieldMenu : Node2D
             var record = _world.Characters[member];
             if (member < _faces.Length && _faces[member] != null) DrawTexture(_faces[member], new Vector2(x + 4, y + 2));
             _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), x + 40, y + 2, White);
-            // The values stand after their labels, as the retail's own rows write them.
-            string hp = _text.LabelNames[FieldMenuText.Hp], fp = _text.LabelNames[FieldMenuText.Fp], lv = _text.LabelNames[FieldMenuText.Lv];
-            _art.Write(this, hp, x + 40, y + 14, White);
-            _art.Write(this, $"{record.Hp}/{record.MaxHp}", x + 40 + _art.Measure(hp) + 2, y + 14, White);
-            _art.Write(this, fp, x + 40, y + 26, White);
-            _art.Write(this, $"{record.Fp / 10}/{FieldCharacter.MaxFp / 10}", x + 40 + _art.Measure(fp) + 2, y + 26, White);
-            _art.Write(this, lv, x + 4, y + 38, White);
-            _art.Write(this, (record.Level + 1).ToString(CultureInfo.InvariantCulture), x + 4 + _art.Measure(lv) + 2, y + 38, White);
-            _art.Write(this, _text.LabelNames[FieldMenuText.Next], x + 40, y + 50, White);
+            // The rows of the panel, as the retail's own party panel (0x80086B78) writes them: the HP at +40, +14 with
+            // its number at +58, the level at +4, +35 with its number at +22, the FP at +40, +23 with its number at +64
+            // and the EXP to the next level at +40, +41 with its number at +64. The labels and the numbers stand in the
+            // field's own small font (SYS/SY0.BIN's picture 0); the number of the EXP to the next level is the one the
+            // retail writes in the gothic font.
+            _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Hp], x + 40, y + 14, SystemPictures.LabelPalette);
+            _art.WriteSmall(this, record.Hp.ToString(CultureInfo.InvariantCulture), x + 58, y + 14, HpPalette(record));
+            _art.WriteSmall(this, "/", x + 82, y + 14, SystemPictures.LabelPalette);
+            _art.WriteSmall(this, record.MaxHp.ToString(CultureInfo.InvariantCulture), x + 88, y + 14, HpPalette(record));
+            _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Fp], x + 40, y + 23, SystemPictures.LabelPalette);
+            _art.WriteSmall(this, (record.Fp / 10).ToString(CultureInfo.InvariantCulture), x + 64, y + 23, SystemPictures.ValuePalette);
+            _art.WriteSmall(this, "/", x + 82, y + 23, SystemPictures.LabelPalette);
+            _art.WriteSmall(this, (FieldCharacter.MaxFp / 10).ToString(CultureInfo.InvariantCulture), x + 88, y + 23, SystemPictures.ValuePalette);
+            _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Lv], x + 4, y + 35, SystemPictures.LabelPalette);
+            _art.WriteSmall(this, (record.Level + 1).ToString(CultureInfo.InvariantCulture), x + 22, y + 35, SystemPictures.ValuePalette);
+            _art.WriteSmall(this, _text.LabelNames[FieldMenuText.Next], x + 40, y + 41, SystemPictures.LabelPalette);
             int level = record.Level;
             int next = level + 1 < CharacterGrowth.Levels ? Math.Max(0, _growth.Step(member, level + 1).Exp - record.Exp) : 0;
-            WriteRight(next.ToString(CultureInfo.InvariantCulture), x + 112, y + 50);
+            _art.Write(this, next.ToString(CultureInfo.InvariantCulture), x + 64, y + 41, White);
             // The bar of the EXP the level has won: from the level's own EXP to the next level's.
             int span = _growth.Step(member, level + 1).Exp - _growth.Step(member, level).Exp;
             int won = span > 0 ? Math.Clamp(record.Exp - _growth.Step(member, level).Exp, 0, span) : 0;
-            DrawRect(new Rect2(x + 58, y + 38, 52, 6), ExpTrough);
-            DrawRect(new Rect2(x + 58, y + 38, span > 0 ? 52 * won / span : 0, 6), ExpFill);
+            DrawRect(new Rect2(x + 58, y + 32, 52, 6), ExpTrough);
+            DrawRect(new Rect2(x + 58, y + 32, span > 0 ? 52 * won / span : 0, 6), ExpFill);
         }
     }
+
+    /// <summary>
+    /// The palette the HP's number stands in: the retail's 0x8003703C gives a full HP its own colour (the gold), an HP
+    /// above a third of the maximum another (the green) and less than that a third one (the red); an HP of nothing takes
+    /// the colour of a healthy one, as the executable gives it.
+    /// </summary>
+    private static int HpPalette(FieldCharacter record) => record.Hp == record.MaxHp ? SystemPictures.HpFullPalette
+        : record.Hp == 0 || record.Hp * 3 > record.MaxHp ? SystemPictures.LabelPalette : SystemPictures.HpLowPalette;
 
     /// <summary>The bottom bar of the main menu: the Gimel Coins (the continues the party has), the Tools cell and the
     /// Gella the party owns; the time the game has been played stands in the box under the commands.</summary>
@@ -830,7 +847,6 @@ public partial class FieldMenu : Node2D
     }
 
     /// <summary>Writes <paramref name="text"/> with its last glyph's right edge at <paramref name="right"/>.</summary>
-    private void WriteRight(string text, int right, int top) => _art.Write(this, text, right - _art.Measure(text), top, White);
 
     /// <summary>The item screen, as the executable draws it (the module of the item list, the routine 0x8008C038):
     /// the title bar with the command's name, the bar of the three item commands and the list panel with the grid of
