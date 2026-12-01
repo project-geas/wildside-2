@@ -101,6 +101,18 @@ public partial class FieldMenu : Node2D
     /// 0x8008C038: the title's word at the window's +24, the commands at the bar's +10, +41 and +100, each word's
     /// place a tenth past the last one's end plus the word's own length in sevens).</summary>
     private const int ItemTitleX = 24;
+    /// <summary>The title bar's picture: the executable's item screen draws the command's own icon there (0x8008C0B4
+    /// draws the picture of index 0 of the system's sheet, the bag of the Items command, at the window's +6, +4).</summary>
+    private const int ItemTitlePictureX = 6, ItemTitlePictureY = 4;
+    /// <summary>The list panel's scrollbar, as the manual's photograph of the item screen (page 19) shows it: the rail
+    /// at the panel's right, nine pixels wide from x 304, its middle the groove the thumb slides in, and the thumb
+    /// four pixels wide. Its colours are the window skin's (SYS/WICON.BIN's skin 1: the rail's blue grey 65, 82, 90,
+    /// the groove 74, 90, 90, the right edge 57, 74, 74 and the thumb's near black 16, 16, 16).</summary>
+    private const int ScrollbarX = 304, ScrollbarWidth = 9, ScrollbarGrooveX = 307, ScrollbarGrooveWidth = 4,
+        ScrollbarEdgeX = 311, ScrollbarEdgeWidth = 2, ScrollbarThumbWidth = 4;
+    private static readonly Color ScrollbarRail = new(65 / 255f, 82 / 255f, 90 / 255f),
+        ScrollbarGroove = new(74 / 255f, 90 / 255f, 90 / 255f), ScrollbarEdge = new(57 / 255f, 74 / 255f, 74 / 255f),
+        ScrollbarThumb = new(16 / 255f, 16 / 255f, 16 / 255f);
     private static readonly int[] ItemCommandX = [10, 41, 100];
     /// <summary>The Gimel Coin, whose count the Status screen shows as Continue.</summary>
     private const int GimelCoin = 47;
@@ -808,6 +820,9 @@ public partial class FieldMenu : Node2D
         _art.DrawWindow(this, ItemTitleArea);
         _art.DrawWindow(this, ItemCommandArea);
         _art.DrawWindow(this, ItemPanelArea);
+        // The title bar's picture: the command's own icon (the bag), as the executable draws it at the window's +6, +4.
+        if (_commandIcons.Length > 0 && _commandIcons[FieldMenuText.ItemsCommand] != null)
+            DrawTexture(_commandIcons[FieldMenuText.ItemsCommand], new Vector2(ItemTitlePictureX, ItemTitlePictureY));
         _art.Write(this, _text.CommandNames[FieldMenuText.ItemsCommand], ItemTitleX, ItemTitleArea.Position.Y + 6, White);
         // The three commands are all written in the same colour (the executable gives the text writer colour zero
         // for each of them); the cursor's command is marked with a frame, which the retail draws round the word.
@@ -833,6 +848,24 @@ public partial class FieldMenu : Node2D
             string count = _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture);
             _art.Write(this, count, x + ItemCountOffset, y, usable ? White : Grey);
         }
+        DrawItemScrollbar();
+    }
+
+    /// <summary>The list panel's scrollbar, as the executable draws it (the routine 0x80080AB8): the thumb's height is
+    /// (track − 16)·visible/total and its place (track − thumb)·scroll/(total − visible), and it is not drawn at all
+    /// when the list fits (the routine returns when the visible count is not under the total).</summary>
+    private void DrawItemScrollbar()
+    {
+        int visible = ItemColumns * ItemRows, total = _carried.Count;
+        if (total <= visible) return;
+        int track = ItemPanelArea.Size.Y;
+        int thumb = (track - 16) * visible / total;
+        if (thumb > track - 16) thumb = track - 16;
+        int y = ItemPanelArea.Position.Y + (track - thumb) * _itemScroll / (total - visible);
+        DrawRect(new Rect2(ScrollbarX, ItemPanelArea.Position.Y, ScrollbarWidth, track), ScrollbarRail);
+        DrawRect(new Rect2(ScrollbarGrooveX, ItemPanelArea.Position.Y, ScrollbarGrooveWidth, track), ScrollbarGroove);
+        DrawRect(new Rect2(ScrollbarEdgeX, ItemPanelArea.Position.Y, ScrollbarEdgeWidth, track), ScrollbarEdge);
+        DrawRect(new Rect2(ScrollbarGrooveX, y, ScrollbarThumbWidth, thumb), ScrollbarThumb);
     }
 
     /// <summary>The item screen's member list: the party the item can be used on, in the list panel's place.</summary>
