@@ -77,6 +77,9 @@ public partial class FieldMenu : Node2D
     /// <summary>The command column's rows, as the executable draws them (the module of the menu, the routine
     /// 0x8008DF44): the rows twenty apart, the command's word at the column's +30 and nine below its top.</summary>
     private const int CommandRowStep = 20, CommandWordX = 30, CommandWordY = 9;
+    /// <summary>The command icon's place in the column (the executable's module of the menu, 0x8008DF44: the icon
+    /// at the column's +8, seven below its top) and the six frames each of its two sizes is shown.</summary>
+    private const int CommandIconX = 8, CommandIconY = 7, CommandIconFrames = 6;
     /// <summary>The party panel's six slots, as the executable's module of the party lays them out (the routine
     /// 0x80086B78): the slot i at x = 8 + 116·(i / 3) and y = 6 + 61·(i % 3), the portrait at the slot's +4, +2, the
     /// name at +40, +2, the HP at +40, +14, the FP at +40, +23, the level at +4, +35, the EXP to the next level at
@@ -154,6 +157,9 @@ public partial class FieldMenu : Node2D
     /// each in palette 16 + type (the boot puts SY0's palettes 16–31 at colour rows 0x1F0–0x1FF, 0x80030384, and MENU.OVR
     /// draws type t with row 0x1F0 + t, 0x8018C4E8).</summary>
     private Texture2D[] _cursors = [];
+    /// <summary>The main menu's command icons, the small 16 by 16 ones and the big 20 by 20 ones (the executable
+    /// draws one or the other, alternating every six frames).</summary>
+    private Texture2D[] _commandIcons = [], _commandIconsBig = [];
     /// <summary>The characters' faces, the party panel's portraits (the system pictures' picture 3).</summary>
     private Texture2D[] _faces = [];
     public const int CursorPicture = 1, CursorTop = 192, CursorPalette = 16, CursorSize = 16;
@@ -163,6 +169,10 @@ public partial class FieldMenu : Node2D
         {
             _cursors = Enumerable.Range(0, 4).Select(t => (Texture2D)ImageTexture.CreateFromImage(
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Cut(CursorPicture, t * CursorSize, CursorTop, CursorSize, CursorSize, CursorPalette + t)))).ToArray();
+            _commandIcons = Enumerable.Range(0, FieldMenuText.Commands).Select(i => (Texture2D)ImageTexture.CreateFromImage(
+                Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.CommandIcon(i, false)))).ToArray();
+            _commandIconsBig = Enumerable.Range(0, FieldMenuText.Commands).Select(i => (Texture2D)ImageTexture.CreateFromImage(
+                Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.CommandIcon(i, true)))).ToArray();
             _faces = Enumerable.Range(0, Wol.Games.Wild2.Field.SystemPictures.Faces).Select(f => (Texture2D)ImageTexture.CreateFromImage(
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Face(f)))).ToArray();
         }
@@ -573,6 +583,9 @@ public partial class FieldMenu : Node2D
         MemberAt = Math.Min(MemberAt, _members.Count - 1);
     }
 
+    /// <summary>Whether the command icons are drawn in their big size: the executable changes it every six frames.</summary>
+    private bool CommandIconBig => (int)(Godot.Engine.GetProcessFrames() % (CommandIconFrames * 2)) < CommandIconFrames;
+
     public override void _Draw()
     {
         if (At == Stage.Closed || _art == null) return;
@@ -595,6 +608,12 @@ public partial class FieldMenu : Node2D
             int word = _text.CommandOrder[i];
             bool built = word is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand or FieldMenuText.SystemCommand
                 or FieldMenuText.AutoCommand or FieldMenuText.FormCommand;
+            // The command's icon, its own picture of the system sheet (the executable's module of the menu,
+            // 0x8008DF44): the icon of the command's word number at the column's +8, seven below the column's top,
+            // drawn in two sizes that alternate every six frames (0x8008E094: the frame counter mod twelve, the
+            // 20 by 20 one while it is under six).
+            var icon = CommandIconBig ? _commandIconsBig[word] : _commandIcons[word];
+            if (icon != null) DrawTexture(icon, new Vector2(CommandArea.Position.X + CommandIconX, CommandArea.Position.Y + CommandIconY + CommandRowStep * i));
             _art.Write(this, _text.CommandNames[word], CommandArea.Position.X + CommandWordX, top, built ? White : Grey);
         }
         if (At == Stage.Commands)
