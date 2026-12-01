@@ -922,6 +922,14 @@ public partial class BossContracts : Node
                     }
                     scene.OpenMenu();
                     static void To(Wol.Games.Wild2.Scenes.Field.FieldMenu menu, int command) { for (int i = 0; i < 8 && menu.Command != command; i++) menu.Move(1); }
+                    // The item screen: the executable's grid of two columns of twelve rows. The party is given some
+                    // items to show it with (the item numbers are the executable's: Heal Berry, Big Berry, Mega Berry,
+                    // Mini Carrot, Gimel Coin, Antidote, Medicine, Bullet Load, STR Apple, Map Scope, Moonstone, Crest).
+                    foreach (int item in new[] { 0, 1, 2, 29, 47, 7, 8, 30, 34, 45, 64, 20 }) host.World.AddItem(item);
+                    To(menu, Wol.Games.Wild2.Field.FieldMenuText.ItemsCommand); menu.Confirm();
+                    await Shot("field_menu_items.png");
+                    GD.Print($"BOSS_MENU_TOUR: the items {string.Join(", ", menu.Carried)}, the cursor at {menu.ItemAt}");
+                    while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands) menu.Back();
                     To(menu, Wol.Games.Wild2.Field.FieldMenuText.StatusCommand); menu.Confirm(); menu.Confirm();
                     await Shot("field_menu_status.png");
                     menu.Back(); menu.Back(); To(menu, Wol.Games.Wild2.Field.FieldMenuText.EquipCommand);
