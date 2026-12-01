@@ -1389,7 +1389,8 @@ public partial class BattleScreen : Control
         return playing.Loops < 0 ? key % playing.Motion.Keys : key >= playing.Motion.Keys * playing.Loops ? playing.Motion.Keys - 1 : key % playing.Motion.Keys;
     }
 
-    /// <summary>The stage and every standing unit at the current key (a fallen enemy is no longer drawn).</summary>
+    /// <summary>The stage and every standing unit at the current key (a fallen enemy is no longer drawn: the disc's
+    /// enemy units hold no fall motion, so the executable cannot fall them either).</summary>
     /// <summary>Units Freeze holds in ice, and the texture window it draws them with: the target's +0xEC..+0xF4 words
     /// 0x7A000808, 0x002D0847 and 0x4708 (0x801CB950: colour table 0x7A00, page 0x2D, corners (8, 8), (0x47, 8), (8, 0x47);
     /// every unit primitive is a triangle (kinds 0–3), so these three corners cover them all).</summary>
@@ -1809,6 +1810,12 @@ void fragment() {
     /// back to part 22 for a unit without it. <see cref="FallMotion"/>: a fallen member's, held (the turn's end,
     /// 0x800B1FB0, plays it once on status bit 1).
     /// </summary>
+    /// <remarks>
+    /// The enemies hold no fall motion: in BATL.BIN every enemy unit's entry (314 + 2 × the unit id, from unit 12 on)
+    /// has an empty part 22 and part 23, where the party's hold both. The executable's motion starter gives an empty
+    /// part back part 22 (0x800B147C) and the enemy's is empty too, so a fallen enemy has no motion to draw and is not
+    /// drawn at all (the party's fall, part 23, is what <see cref="FallMotion"/> plays).
+    /// </remarks>
     /// <remarks>
     /// The unusual attack motion, part 31 (0x1F), which the action's step 12 plays (0x800B88CC), is not built: it
     /// needs a fighter of the kind +0x6E = 1 — one built from the party's own characters but fighting on the other
