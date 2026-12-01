@@ -809,12 +809,13 @@ public partial class FieldMenu : Node2D
     }
 
     /// <summary>
-    /// The palette the HP's number stands in: the retail's 0x8003703C gives a full HP its own colour (the gold), an HP
-    /// above a third of the maximum another (the green) and less than that a third one (the red); an HP of nothing takes
-    /// the colour of a healthy one, as the executable gives it.
+    /// The palette the HP's number stands in: the retail's 0x8003703C gives a full HP the gold, an HP above a third of
+    /// the maximum the grey and one at or below that third the red; an HP of nothing takes the colour the party panel
+    /// passes the writer (the colour 6, the near-black), which the executable hands back untouched.
     /// </summary>
-    private static int HpPalette(FieldCharacter record) => record.Hp == record.MaxHp ? SystemPictures.HpFullPalette
-        : record.Hp == 0 || record.Hp * 3 > record.MaxHp ? SystemPictures.LabelPalette : SystemPictures.HpLowPalette;
+    private static int HpPalette(FieldCharacter record) => record.Hp == 0 ? SystemPictures.EmptyPalette
+        : record.Hp == record.MaxHp ? SystemPictures.HpFullPalette
+        : record.Hp > record.MaxHp / 3 ? SystemPictures.GreyPalette : SystemPictures.HpLowPalette;
 
     /// <summary>The bottom bar of the main menu: the Gimel Coins (the continues the party has), the Tools cell and the
     /// Gella the party owns; the time the game has been played stands in the box under the commands.</summary>
