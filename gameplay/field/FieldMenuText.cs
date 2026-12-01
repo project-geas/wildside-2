@@ -21,6 +21,9 @@ public sealed class FieldMenuText
     /// labels (LV, HP, FP, EXP, NXT, "/", Gella, Continue, BLT), through the pointer tables at <see cref="SlotTable"/>,
     /// <see cref="StatTable"/> and <see cref="LabelTable"/>; the Items words None and "Cannot remove" (length-prefixed).</summary>
     public const uint SlotTable = 0x8001869C, StatTable = 0x800186B4, LabelTable = 0x80018728, NonePointer = 0x80018B88, CannotRemoveText = 0x80018BA8;
+    /// <summary>The Luck stat's grades: the table after the stat names, ten words at 0x800186FC.</summary>
+    public const uint GradeTable = 0x800186FC;
+    public const int GradeCount = 10;
     // The Equip screen's second bar holds the two commands "Equip" and "Optimize" (the table at 0x80018B80, the
     // fourth and third entries are the None and "Cannot remove" words).
     public const uint OptimizePointer = 0x80018B84;
@@ -91,6 +94,9 @@ public sealed class FieldMenuText
     public string[] CommandNames { get; }
     public string[] SlotNames { get; private init; } = [];
     public string[] StatNames { get; private init; } = [];
+    /// <summary>The Luck stat's grades (the executable's table at <see cref="GradeTable"/>, which follows the stat
+    /// names): WORST, BAD, NORMAL, GOOD, BEST and then the letters A to E.</summary>
+    public string[] LockGrades { get; private init; } = [];
     public string[] LabelNames { get; private init; } = [];
     public string None { get; private init; } = "";
     /// <summary>The Equip screen's second command, "Optimize" (the pointer at 0x80018B84).</summary>
@@ -165,6 +171,7 @@ public sealed class FieldMenuText
         {
             CommandOrder = GameExecutable.At(executable, OrderTable, Commands).ToArray(),
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
+            LockGrades = Table(executable, GradeTable, GradeCount),
             Tools = Table(executable, SlotTable, SlotTableNames)[SlotTableNames - 1],
             ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), FormWords = Table(executable, FormTable, FormWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
             None = Text(executable, BitConverter.ToUInt32(GameExecutable.At(executable, NonePointer, 4))), CannotRemove = Text(executable, CannotRemoveText),
