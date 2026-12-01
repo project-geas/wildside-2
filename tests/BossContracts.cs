@@ -21,7 +21,10 @@ namespace Wol.Games.Wild2.Tests;
 /// lost battle or no battle at all fails the check. Arguments: <c>--install-root=</c>, <c>--start=</c>; <c>--walk=x:z</c>
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
 /// <c>--shoot</c> fires the leader's tool toward the walk's point once within reach (every second); <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z[:slot]</c> moves the leader to that field and place once the player first has control (with a slot, that slot takes over at the field first);
-/// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record.
+/// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record. <c>--main-game</c> plays the main
+/// game: with <c>--chain=</c> the three prologues are played in one game and, instead of stopping where the last of
+/// them enters slot 94, the run goes on into the story after the prologues, reporting each slot it reaches and each
+/// battle it fights (the run ends after <c>--through=</c> frames).
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -200,6 +203,15 @@ public partial class BossContracts : Node
             // --set-flags=a,b,...: those game flags are set as play starts (a reading aid: the world map's later skies).
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--set-flags=", StringComparison.Ordinal)) is { } setFlags)
                 foreach (var flag in setFlags["--set-flags=".Length..].Split(',')) host.World.Flags[int.Parse(flag)] = 1;
+            // --main-game: the run goes on past the prologues into the story after them (slot 94), which is what the
+            // three endings' scripts hand over to once flags 1002 to 1004 are all set.
+            bool mainGame = OS.GetCmdlineUserArgs().Contains("--main-game");
+            // The main game's own entry: a prologue's ending tests the three started flags (1002 to 1004) and, when
+            // all three are set, enters slot 94 instead of asking for CHARACTER SELECT. A main-game run therefore
+            // plays a prologue with the other two counted as played.
+            if (mainGame)
+                for (int flag = Wol.Games.Wild2.Title.PrologueStart.StartedFlag;
+                    flag < Wol.Games.Wild2.Title.PrologueStart.StartedFlag + 3; flag++) host.World.Flags[flag] = 1;
             host.PadOverride = FieldPad.None;
             // --warp=field:x:y:z: once the player first has control in the start slot, the leader is moved to that
             // field and place (the story's own way there is not walked).
@@ -208,12 +220,16 @@ public partial class BossContracts : Node
                 ? (int.Parse(w["--walk=".Length..].Split(':')[0]), int.Parse(w.Split(':')[1])) : null;
             string? capture = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture=", StringComparison.Ordinal))?["--capture=".Length..];
             bool through = OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--through", StringComparison.Ordinal));
-            long throughFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--through=", StringComparison.Ordinal)) is { } throughArg ? long.Parse(throughArg["--through=".Length..]) : 20000;
+            long throughFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--through=", StringComparison.Ordinal)) is { } throughArg ? long.Parse(throughArg["--through=".Length..]) : mainGame ? 60000 : 20000;
             string? mapWalkSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--map-walk=", StringComparison.Ordinal))?["--map-walk=".Length..];
             if (mapWalkSpec == "brad-tbok") mapWalkSpec = BradMapWalk;
             string[]? mapWalk = mapWalkSpec?.Split(',');
             int mapWalkAt = 0, mapPressed = 0;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
+            // A main-game run plays its prologue and goes on into the story after it: the through machinery (the
+            // message windows confirmed, each slot reported) is on from the start, as the prologue's own scripts
+            // carry the story on.
+            if (mainGame) { through = true; throughFrom = 0; }
             bool defeatCaptured = false;
             int menuUses = 0;
             bool menuCaptured = false, shopCaptured = false, shopBought = false;
@@ -251,6 +267,7 @@ public partial class BossContracts : Node
                     ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
                     : (Kind: step[0], Record: int.Parse(step[1..]))).ToList();
             var route = routeSpec == null ? null : ParseRoute(routeSpec);
+
             // --chain=brad,lilka: the prologues played in one game, as a player plays them: after each ending's CHARACTER
             // SELECT the next character of the list is chosen and its named route played; once the last ending enters
             // slot 94 (the story after the prologues) the check ends.
@@ -261,7 +278,7 @@ public partial class BossContracts : Node
             // chain names the characters the prologues after it are played in.
             if (chained && chain.Peek() == character) chain.Dequeue();
             Protagonist? chosenNext = null;
-            long frameLimit = chained ? FrameLimit * 4 : FrameLimit;
+            long frameLimit = mainGame ? FrameLimit * 12 : chained ? FrameLimit * 4 : FrameLimit;
             int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1;
             long struckAt = -1, waitFrom = -1;
             int hitsAtStep = 0, stepField = -1;
@@ -547,9 +564,16 @@ public partial class BossContracts : Node
                 if (host.Slot is { } slot && slots[^1] != slot.Index) { slots.Add(slot.Index); GD.Print($"BOSS_SLOT: frame {host.Frames}: slot {slot.Index}, field {scene.Room.Room?.Index}"); if (trace) GD.Print($"BOSS_FLAGS: {string.Join(" ", Enumerable.Range(0, 2048).Where(f => host.World.Flags[f] != 0))}; actors {string.Join(" ", host.World.Actors.Select(a => a.Id))}"); }
                 if (chained && host.Slot?.Index == AfterProloguesSlot)
                 {
-                    GD.Print($"BOSS_CHAIN_OK: the three prologues played in one game ({battles} battles won); the last ending entered slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
-                    GetTree().Quit(0);
-                    return;
+                    if (!mainGame)
+                    {
+                        GD.Print($"BOSS_CHAIN_OK: the three prologues played in one game ({battles} battles won); the last ending entered slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
+                        GetTree().Quit(0);
+                        return;
+                    }
+                    // The main game: the story after the prologues. The run goes on as the --through run does, with the
+                    // battle bot and the message windows' own presses, and reports each slot it reaches.
+                    through = true; throughFrom = host.Frames;
+                    GD.Print($"BOSS_MAIN_GAME: the three prologues played in one game ({battles} battles won); the main game begins in slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
                 }
                 if (chosenNext is { } nextCharacter && !scene.Select.Visible && host.Slot?.Index == content.Prologues[(int)nextCharacter].Slot)
                 {
@@ -567,7 +591,7 @@ public partial class BossContracts : Node
                 if (host.Fault != null) throw new InvalidOperationException($"fault at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}: {host.Fault.Message}");
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
-                if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss)
+                if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame)
                 {
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, then control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
@@ -1264,6 +1288,12 @@ public partial class BossContracts : Node
                     else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                     else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
                 }
+            }
+            if (mainGame)
+            {
+                GD.Print($"BOSS_MAIN_GAME: the run ended at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} ({battles} battle(s) won; slots {string.Join(" ", slots)}); control withheld by: {host.ControlBlockers}");
+                GetTree().Quit(0);
+                return;
             }
             throw new InvalidOperationException($"nothing happened in {frameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; leader step {host.LeaderStep}; dash mode {host.World.Dash.Mode} length {host.World.Dash.Length} dir {host.World.Dash.Direction} scripted {host.Movement.ScriptedDash} blocked {host.Movement.Blocked} oops {host.Movement.Oops} speed {host.Movement.Speed}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}))");
         }
