@@ -33,9 +33,19 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// executable draws it as a 20 by 20 sprite from (index * 20, 120) two pixels up and left of the cell (0x800929A4:
 /// the source is the index times 20, the row 120, the size 20), and the other four from the 16 by 16 cell at
 /// (64 + index * 16, 0) (0x80092A18); it skips the chosen one in that loop (0x80092AE8).</para>
-/// <para><b>Not established.</b> The icon boxes' colours, the text colours (yellow digits, green labels and slash) and
-/// the bar are measured on the footage; where the game takes them from is not established. The bar's fill (FP / 100) is
-/// drawn in the label green; the footage's blue bar and its four red Force segments are not drawn yet.</para>
+/// <para><b>The FP bar.</b> Measured on the footage at 547.5 s and 717 s of the longplay (the command window with 24 and
+/// 29 FP): the bar's inside lies on columns 277–310 and lines 191–193, a light line runs under it on line 194 and a grey
+/// cap closes its right end on column 312. The fill is a gradient of blue that runs from deep blue at its left to a bright
+/// cyan at its right; its width follows the executable's gauge (0x80083DE4, which measures a value against 1000): with
+/// the FP in tenths (the maximum is 100 FP, <see cref="FieldCharacter.MaxFp"/>) the fill is FP tenths × 34 / 1000
+/// pixels, which is the 8 pixels the footage shows at 24 FP and the 9 at 29.</para>
+/// <para><b>The Force gauge.</b> Under the bar, four cells of eight pixels lie on columns 277, 286, 295 and 304 with a
+/// black line between them, on lines 195–198: they count the force abilities the member can pay for. The executable's
+/// gauge is given the force level × 250 (<see cref="BattleState.ForceStep"/> is 250 tenths, that is 25 FP, and the force
+/// abilities cost 25, 50, 75 and 100 FP), so the cell that is lit is the one of the ability that is affordable: the
+/// footage shows none lit at 24 FP and the first lit at 29.</para>
+/// <para><b>Not established.</b> The icon boxes' colours and the text colours (yellow digits, green labels and slash) are
+/// measured on the footage; where the game takes them from is not established.</para>
 /// </remarks>
 public partial class BattleWindow : Node2D
 {
@@ -50,10 +60,23 @@ public partial class BattleWindow : Node2D
     public const int IconBigSize = 20, IconBigY = 120, IconBigOffset = 2;
     public const int NameX = 60, TextTop = 188, HpRight = 226, FpRight = 268;
     public static readonly Vector2I HpLabelAt = new(174, 179), FpLabelAt = new(250, 179);
-    public static readonly Rect2I FpBar = new(276, 189, 36, 5);
+    /// <summary>The FP bar's inside: the fill starts at its left column and its width follows the FP.</summary>
+    public static readonly Rect2I FpBar = new(277, 191, 34, 3);
+    /// <summary>The light line under the FP bar, and the grey cap that closes its right end.</summary>
+    public const int FpBarEdge = 194, FpBarCap = 312;
+    /// <summary>The force cells under the FP bar: one for each force ability the member can pay for.</summary>
+    public static readonly Rect2I ForceGauge = new(277, 195, 8, 4);
+    public const int ForceCells = 4, ForceCellPitch = 9, ForceCost = 25;
 
     private static readonly Color Yellow = Rgb(248, 186, 0), Green = Rgb(114, 209, 119), LabelGreen = Rgb(92, 167, 96),
-        BoxTop = Rgb(40, 52, 104), BoxBottom = Rgb(8, 10, 40), BoxEdge = Rgb(150, 150, 120), BarFill = Rgb(24, 28, 80);
+        BoxTop = Rgb(40, 52, 104), BoxBottom = Rgb(8, 10, 40), BoxEdge = Rgb(150, 150, 120);
+    /// <summary>The FP bar's colours, measured on the footage.</summary>
+    private static readonly Color BarTrough = Rgb(7, 16, 30), BarTroughTop = Rgb(12, 23, 39), BarFillTop = Rgb(0, 20, 60),
+        BarEdge = Rgb(85, 85, 101), BarRight = Rgb(25, 38, 61), BarCap = Rgb(69, 82, 92);
+    /// <summary>The force cells' colours, measured on the footage: the top and bottom lines and the two inside ones.</summary>
+    private static readonly Color ForceTop = Rgb(53, 19, 22), ForceFill = Rgb(122, 47, 60), ForceMiddle = Rgb(97, 37, 46),
+        ForceBottom = Rgb(32, 12, 14), ForceTopOn = Rgb(110, 51, 49), ForceFillOn = Rgb(236, 107, 116),
+        ForceMiddleOn = Rgb(205, 96, 108), ForceBottomOn = Rgb(86, 45, 46), ForceLine = Rgb(0, 0, 0);
 
     private static Color Rgb(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f);
 
@@ -135,9 +158,47 @@ public partial class BattleWindow : Node2D
         x -= _art.Measure(hp) + _art.Measure(" ");
         _art.Write(this, hp, x, TextTop, Yellow);
         _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Colors.White);
-        DrawRect(FpBar, BarFill);
-        DrawRect(new Rect2(FpBar.Position, new Vector2(FpBar.Size.X * Mathf.Clamp(_fp, 0, 100) / 100f, FpBar.Size.Y)), Green);
-        DrawRect(FpBar, BoxEdge, filled: false, width: 1);
+        DrawFpBar();
+        DrawForceGauge();
+    }
+
+    /// <summary>The FP bar: the trough, the gradient fill, the light line under it and the cap at its right end.</summary>
+    private void DrawFpBar()
+    {
+        DrawRect(FpBar, BarTrough);
+        DrawRect(new Rect2(FpBar.Position, new Vector2(FpBar.Size.X, 1)), BarTroughTop);
+        int width = System.Math.Clamp(_fp * FpBar.Size.X / 100, 0, FpBar.Size.X);
+        for (int k = 0; k < width; k++)
+        {
+            float step = width > 1 ? k / (float)(width - 1) : 0f;
+            DrawRect(new Rect2(FpBar.Position + new Vector2(k, 1), new Vector2(1, 2)), new Color(0f, step, 1f));
+        }
+        if (width > 0) DrawRect(new Rect2(FpBar.Position, new Vector2(width, 1)), BarFillTop);
+        DrawRect(new Rect2(FpBar.Position.X, FpBarEdge, FpBar.Size.X + 1, 1), BarEdge);
+        DrawRect(new Rect2(FpBar.Position.X + FpBar.Size.X, FpBar.Position.Y, 1, FpBar.Size.Y), BarRight);
+        DrawRect(new Rect2(FpBarCap, FpBar.Position.Y, 1, FpBar.Size.Y + 1), BarCap);
+    }
+
+    /// <summary>The four force cells under the FP bar: one for each force ability the member can pay for.</summary>
+    private void DrawForceGauge()
+    {
+        int lit = System.Math.Clamp(_fp / ForceCost, 0, ForceCells);
+        for (int k = 0; k < ForceCells; k++)
+        {
+            int x = ForceGauge.Position.X + ForceCellPitch * k;
+            bool on = k < lit;
+            DrawRect(new Rect2(x, ForceGauge.Position.Y, ForceGauge.Size.X, 1), on ? ForceTopOn : ForceTop);
+            DrawRect(new Rect2(x, ForceGauge.Position.Y + 1, ForceGauge.Size.X, 1), on ? ForceFillOn : ForceFill);
+            DrawRect(new Rect2(x, ForceGauge.Position.Y + 2, ForceGauge.Size.X, 1), on ? ForceMiddleOn : ForceMiddle);
+            DrawRect(new Rect2(x, ForceGauge.Position.Y + 3, ForceGauge.Size.X, 1), on ? ForceBottomOn : ForceBottom);
+        }
+        for (int k = 1; k < ForceCells; k++)
+        {
+            int x = ForceGauge.Position.X + ForceCellPitch * k - 1;
+            DrawRect(new Rect2(x, ForceGauge.Position.Y, 1, 1), ForceTop);
+            DrawRect(new Rect2(x, ForceGauge.Position.Y + 1, 1, 2), ForceLine);
+            DrawRect(new Rect2(x, ForceGauge.Position.Y + 3, 1, 1), ForceBottom);
+        }
     }
 
     private void DrawLabel(Texture2D label, Vector2I at)
