@@ -117,6 +117,25 @@ public sealed class SystemPictures
         ? Cut(CommandIconPicture, CommandIconBigSize * index, CommandIconBigRow, CommandIconBigSize, CommandIconBigSize, CommandIconPalette + index)
         : Cut(CommandIconPicture, CommandIconColumn + CommandIconSize * index, CommandIconRow, CommandIconSize, CommandIconSize, CommandIconPalette + index);
 
+    /// <summary>
+    /// The icons of the twenty-four field tools: picture 1's 16 by 16 cells, the tool's cell at
+    /// (16·(tool ÷ 3), 72 + 16·(tool mod 3)), in the palette 48 + tool.
+    /// </summary>
+    /// <remarks>
+    /// Read from the executable's code (the user's allowed last resort): the routine 0x800837AC, which draws the
+    /// main menu's Tools cell, takes the tool's number and divides it by three for the cell's column and takes the
+    /// rest for its row, the three rows of the grid standing at 72, 88 and 104 of the picture; the palette is the
+    /// tool's own, the one the boot puts at the icons' colour row (the executable's 0x80030434 puts the system's
+    /// palettes 48 to 63 at the colour column 18). The manual's photograph of the menu (page 18) agrees: the cell
+    /// shows a portrait in brown and tan, the colours of palette 51, the palette of the third tool.
+    /// </remarks>
+    public const int ToolIconPicture = 1, ToolIconSize = 16, ToolIconRow = 72, ToolIconColumns = 3, ToolIconPalette = 48,
+        ToolIcons = 24;
+
+    /// <summary>The tool <paramref name="tool"/>'s icon: the 16 by 16 cell of the grid, in the tool's own palette.</summary>
+    public RasterImage ToolIcon(int tool) => Cut(ToolIconPicture, ToolIconSize * (tool / ToolIconColumns),
+        ToolIconRow + ToolIconSize * (tool % ToolIconColumns), ToolIconSize, ToolIconSize, ToolIconPalette + tool);
+
     /// <summary>Character <paramref name="character"/>'s face (0..7), 32 by 32.</summary>
     public RasterImage Face(int character)
     {

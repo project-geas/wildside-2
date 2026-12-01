@@ -116,6 +116,8 @@ public partial class FieldMenu : Node2D
     private static readonly int[] ItemCommandX = [10, 41, 100];
     /// <summary>The Gimel Coin, whose count the Status screen shows as Continue.</summary>
     private const int GimelCoin = 47;
+    /// <summary>The Tools cell's picture: the executable draws the leader's tool at the cell's +6, +4 (0x8008E4F4).</summary>
+    private const int ToolsIconX = 6, ToolsIconY = 4;
 
     private WindowArt _art = null!;
     private FieldMenuText _text = null!;
@@ -172,6 +174,8 @@ public partial class FieldMenu : Node2D
     /// <summary>The main menu's command icons, the small 16 by 16 ones and the big 20 by 20 ones (the executable
     /// draws one or the other, alternating every six frames).</summary>
     private Texture2D[] _commandIcons = [], _commandIconsBig = [];
+    /// <summary>The icons of the twenty-four field tools (the system pictures' picture 1), the Tools cell's picture.</summary>
+    private Texture2D[] _toolIcons = [];
     /// <summary>The characters' faces, the party panel's portraits (the system pictures' picture 3).</summary>
     private Texture2D[] _faces = [];
     public const int CursorPicture = 1, CursorTop = 192, CursorPalette = 16, CursorSize = 16;
@@ -185,6 +189,8 @@ public partial class FieldMenu : Node2D
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.CommandIcon(i, false)))).ToArray();
             _commandIconsBig = Enumerable.Range(0, FieldMenuText.Commands).Select(i => (Texture2D)ImageTexture.CreateFromImage(
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.CommandIcon(i, true)))).ToArray();
+            _toolIcons = Enumerable.Range(0, Wol.Games.Wild2.Field.SystemPictures.ToolIcons).Select(t => (Texture2D)ImageTexture.CreateFromImage(
+                Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.ToolIcon(t)))).ToArray();
             _faces = Enumerable.Range(0, Wol.Games.Wild2.Field.SystemPictures.Faces).Select(f => (Texture2D)ImageTexture.CreateFromImage(
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Face(f)))).ToArray();
         }
@@ -796,6 +802,11 @@ public partial class FieldMenu : Node2D
         _art.Write(this, _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture),
             ContinueArea.Position.X + 64, ContinueArea.Position.Y + 6, White);
         _art.DrawWindow(this, ToolsArea);
+        // The cell's picture: the tool the leader has chosen (the executable reads the leader's record's +0x6A, the
+        // tool the +0x69 byte picks, and draws its picture at the cell's +6, +4; a leader without a tool has none).
+        int tool = LeaderTool();
+        if (tool >= 0 && tool < _toolIcons.Length && _toolIcons[tool] != null)
+            DrawTexture(_toolIcons[tool], new Vector2(ToolsArea.Position.X + ToolsIconX, ToolsArea.Position.Y + ToolsIconY));
         _art.Write(this, _text.Tools, ToolsArea.Position.X + 24, ToolsArea.Position.Y + 6, White);
         _art.DrawWindow(this, GellaArea);
         _art.Write(this, _text.LabelNames[FieldMenuText.Gella], GellaArea.Position.X + 8, GellaArea.Position.Y + 6, White);
@@ -807,6 +818,15 @@ public partial class FieldMenu : Node2D
         long minutes = _world.PlayFrames / 3600;
         string time = $"{minutes / 60}:{minutes % 60:00}";
         _art.Write(this, time, TimeArea.End.X - 8 - _art.Measure(time), TimeArea.Position.Y + 6, White);
+    }
+
+    /// <summary>The leader's chosen tool (its number), or -1 when the leader holds none.</summary>
+    private int LeaderTool()
+    {
+        int leader = _world.PartyLeaders[_world.Scenario];
+        if (leader < 0 || leader >= _world.Characters.Length) return -1;
+        int tool = _world.Characters[leader].CurrentTool;
+        return tool == FieldWorld.NoTool ? -1 : tool;
     }
 
     /// <summary>Writes <paramref name="text"/> with its last glyph's right edge at <paramref name="right"/>.</summary>
