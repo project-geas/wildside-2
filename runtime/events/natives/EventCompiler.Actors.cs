@@ -29,7 +29,10 @@ public sealed partial class EventCompiler
     [EventNative("actor_set_rotation", 0x04a897237d28b131)]
     private void ActorSetRotation(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Actor(a[0]).SetRotation(a[1], a[2], a[3]));
 
-    /// <summary>C0020 actor_set_anim(actor, anim): see <see cref="FieldActor.SetAnimation"/>.</summary>
+    /// <summary>
+    /// C0020 actor_set_anim(actor, anim): see <see cref="FieldActor.SetAnimation"/>. The retail's routine (slot 23,
+    /// 0x8014D63C) writes the number at the model's +0x02 and clears the model's +0x21, and nothing else.
+    /// </summary>
     [EventNative("actor_set_anim", 0xe6f1146283c70b46)]
     private void ActorSetAnimation(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(a[0]).SetAnimation(a[1]));
 
