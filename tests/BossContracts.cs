@@ -962,6 +962,16 @@ public partial class BossContracts : Node
                     await Shot("field_menu_equip.png");
                     GD.Print($"BOSS_MENU_TOUR: equip list for slot {menu.SlotAt}: {string.Join(", ", menu.Wearable)}");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands) menu.Back();
+                    // Auto: the two words at the top and then the members' grid with their three styles.
+                    To(menu, Wol.Games.Wild2.Field.FieldMenuText.AutoCommand); menu.Confirm();
+                    menu.Move(1);
+                    await Shot("field_menu_auto.png");
+                    menu.Confirm();
+                    await Shot("field_menu_auto_members.png");
+                    menu.Confirm();
+                    await Shot("field_menu_auto_style.png");
+                    GD.Print($"BOSS_MENU_TOUR: auto battle {host.World.Settings[Wol.Games.Wild2.Events.FieldWorld.AutoSetting]}, at {menu.At}");
+                    while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands) menu.Back();
                     To(menu, Wol.Games.Wild2.Field.FieldMenuText.SystemCommand); menu.Confirm();
                     menu.Move(1); menu.Confirm(); menu.Move(1);
                     await Shot("field_menu_system.png");

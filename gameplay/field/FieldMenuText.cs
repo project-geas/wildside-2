@@ -23,6 +23,11 @@ public sealed class FieldMenuText
     public const uint SlotTable = 0x8001869C, StatTable = 0x800186B4, LabelTable = 0x80018728, NonePointer = 0x80018B88, CannotRemoveText = 0x80018BA8;
     /// <summary>The Luck stat's grades: the table after the stat names, ten words at 0x800186FC.</summary>
     public const uint GradeTable = 0x800186FC;
+    /// <summary>The Auto screen's style names (the executable's own table at 0x80024494): "Manual", "Normal" and, for
+    /// each of the eight characters, his own.</summary>
+    public const uint AutoStyleTable = 0x80024494;
+    /// <summary>How many style names the table holds: the two common ones and the eight characters' own.</summary>
+    public const int AutoStyleCount = 10;
     public const int GradeCount = 10;
     // The Equip screen's second bar holds the two commands "Equip" and "Optimize" (the table at 0x80018B80, the
     // fourth and third entries are the None and "Cannot remove" words).
@@ -128,6 +133,8 @@ public sealed class FieldMenuText
     /// Force abilities, Name, Custom command, Auto Battle on, Auto Battle off, Acknowledge, Attack, Item, Original powers
     /// (UTIL.OVR's skill shop and the menu's Auto read it).</summary>
     public string[] SkillWords { get; private init; } = [];
+    /// <summary>The Auto screen's style names: "Manual", "Normal" and each character's own.</summary>
+    public string[] AutoStyleNames { get; private init; } = [];
     public const uint SkillWordTable = 0x8001876C;
     /// <summary>Form's words through the pointer table at <see cref="FormTable"/>: Change Places, Change Party, Forward,
     /// Back, &lt;You can move here&gt; (length-prefixed; the menu's Form reads them).</summary>
@@ -171,6 +178,7 @@ public sealed class FieldMenuText
         {
             CommandOrder = GameExecutable.At(executable, OrderTable, Commands).ToArray(),
             SlotNames = Table(executable, SlotTable, Slots), StatNames = Table(executable, StatTable, Stats), LabelNames = Table(executable, LabelTable, Labels),
+            AutoStyleNames = Table(executable, AutoStyleTable, AutoStyleCount),
             LockGrades = Table(executable, GradeTable, GradeCount),
             Tools = Table(executable, SlotTable, SlotTableNames)[SlotTableNames - 1],
             ShopWords = Table(executable, ShopTable, ShopWordCount), ArmWords = Table(executable, ArmTable, ArmWordCount), SkillWords = Table(executable, SkillWordTable, SkillWordCount), FormWords = Table(executable, FormTable, FormWordCount), SystemItems = Table(executable, SystemTable, SystemItemCount), OptionWords = Table(executable, OptionTable, OptionWordCount),
