@@ -197,6 +197,9 @@ public partial class FieldMenu : Node2D
     private Texture2D[] _faces = [];
     /// <summary>The Auto screen's checkbox, the ticked one and the empty one (the system pictures' picture 1).</summary>
     private Texture2D _autoTicked = null!, _autoEmpty = null!;
+    /// <summary>The equip screen's arrows: the eight frames of the one that points up and then of the one that points
+    /// down (the system pictures' picture 1).</summary>
+    private readonly Texture2D[] _arrows = new Texture2D[2 * Wol.Games.Wild2.Field.SystemPictures.ArrowFrames];
     public const int CursorPicture = 1, CursorTop = 192, CursorPalette = 16, CursorSize = 16;
     public Wol.Games.Wild2.Field.SystemPictures Pictures
     {
@@ -214,6 +217,10 @@ public partial class FieldMenu : Node2D
                 Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Face(f)))).ToArray();
             _autoTicked = ImageTexture.CreateFromImage(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.AutoMarker(true)));
             _autoEmpty = ImageTexture.CreateFromImage(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.AutoMarker(false)));
+            for (int frame = 0; frame < Wol.Games.Wild2.Field.SystemPictures.ArrowFrames; frame++)
+                for (int up = 0; up < 2; up++)
+                    _arrows[frame + up * Wol.Games.Wild2.Field.SystemPictures.ArrowFrames] = ImageTexture.CreateFromImage(
+                        Wol.Games.Wild2.Runtime.RetailContent.ImageOf(value.Arrow(frame, up == 0)));
             // The field's own small font, the one the panel's labels and numbers are written in.
             _art.UseSmallFont(value);
         }
@@ -265,7 +272,8 @@ public partial class FieldMenu : Node2D
         // 0x80088BF4 and 0x8008A4FC), which the battle opens as well.
         _equip = new EquipScreen { Name = "Equip", Visible = false };
         AddChild(_equip);
-        _equip.Setup(art, text, items, names, icons, face => face >= 0 && face < _faces.Length ? _faces[face] : null);
+        _equip.Setup(art, text, items, names, icons, face => face >= 0 && face < _faces.Length ? _faces[face] : null,
+            (frame, up) => _arrows[frame % Wol.Games.Wild2.Field.SystemPictures.ArrowFrames + (up ? 0 : Wol.Games.Wild2.Field.SystemPictures.ArrowFrames)]);
         _equip.Sound = Sound;
         _equip.Closed += CloseScreens;
         _form = new FormScreen { Name = "Form", Visible = false };

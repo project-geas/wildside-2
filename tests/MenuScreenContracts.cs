@@ -46,7 +46,7 @@ public partial class MenuScreenContracts : Node
     {
         var screen = new EquipScreen { Name = "Equip" };
         AddChild(screen);
-        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames, content.ItemIcon, content.Face);
+        screen.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames, content.ItemIcon, content.Face, content.Arrow);
         screen.Open(world, 0);
         Expect(screen.At == EquipScreen.Stage.Member && screen.Member == 0, $"the Equip screen opens on the member ({screen.At}, {screen.Member})");
         // The circle reaches the command choice (0x80087914), and the cross there comes back to the member list
@@ -98,6 +98,20 @@ public partial class MenuScreenContracts : Node
         screen.Confirm();
         Expect(screen.At == EquipScreen.Stage.Item && world.Characters[0].Equipment(0) == 112,
             $"the choice is refused and the weapon stays on the member ({world.Characters[0].Equipment(0)})");
+        // The item panel's second column: the member's gear total with the item under the cursor on (the
+        // executable's 0x80035434 leaves the slot under the cursor's own item out of that total), so the total is
+        // the new weapon's own share of the stat and not the sum of the two weapons.
+        int other = Enumerable.Range(0, ItemNames.Count).First(n => content.ItemStats.Wearable(n, 0, 0)
+            && content.ItemStats.Effect(n, Wol.Games.Wild2.Field.FieldCharacter.Atp)
+            != content.ItemStats.Effect(112, Wol.Games.Wild2.Field.FieldCharacter.Atp));
+        world.AddItem(other);
+        screen.Back();
+        screen.Confirm();
+        Expect(screen.At == EquipScreen.Stage.Item && screen.Wearable.Count == 1,
+            $"the other weapon is in the list ({screen.Wearable.Count} entries)");
+        Expect(screen.TotalWithCursor(Wol.Games.Wild2.Field.FieldCharacter.Atp)
+            == content.ItemStats.Effect(other, Wol.Games.Wild2.Field.FieldCharacter.Atp),
+            $"the total with the weapon under the cursor is that weapon's own share ({screen.TotalWithCursor(Wol.Games.Wild2.Field.FieldCharacter.Atp)})");
         screen.Back();
         // Optimize: the weapon with the best attack goes on the member (the executable's effect, 0x800872B0).
         foreach (int carried in world.CarriedItems()) world.RemoveItem(carried);
