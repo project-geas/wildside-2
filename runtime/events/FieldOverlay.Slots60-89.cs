@@ -495,11 +495,12 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The trail's handler, every frame: each emitter, with a chance of 69 in 100 (a random number modulo 100 of 31 or
-    /// more), starts a puff in the first free entry at its own offset with life 0 and its side. Then every puff in use
-    /// is drawn (<see cref="TaskDustPuff"/>) at the actor's position (whole units, rounded toward zero) plus its offset,
-    /// and is freed once its life has reached 4096 (life clamped to 0..4096 first); its life then grows by 128, its x
-    /// falls by 8 and its z moves by -3 plus a random 0..6. The retail random generator is not reproduced
+    /// The trail's handler, every frame: one random number a frame, and if its modulo 100 is 31 or more all six
+    /// emitters start a puff at once, each in the first free entry at its own offset with life 0 and its side (the
+    /// retail draws one random for the whole frame, not one per emitter). Then every puff in use is drawn
+    /// (<see cref="TaskDustPuff"/>) at the actor's position (whole units, rounded toward zero) plus its offset, and is
+    /// freed once its life has reached 4096 (life clamped to 0..4096 first); its life then grows by 128, its x falls by
+    /// 8 and its z moves by -3 plus a random 0..6. The retail random generator is not reproduced
     /// (<see cref="FieldWorld.NextRandom"/>).
     /// </summary>
     [FieldTaskHandler("slot70.dust_trail", 0x2fccfbb00c87c213ul)]
@@ -508,9 +509,9 @@ public sealed partial class FieldOverlay
         var slot = RunningSlot ?? throw new InvalidOperationException("the dust trail runs outside RunTasks");
         var actor = world.Actor(DustActor);
         var table = slot.Image.Span[DustEmitterTable..];
-        for (int emitter = 0; emitter < DustEmitters; emitter++)
+        bool spawn = world.NextRandom(100) >= 31;
+        for (int emitter = 0; spawn && emitter < DustEmitters; emitter++)
         {
-            if (world.NextRandom(100) < 31) continue;
             int free = Array.IndexOf(DustSide, (short)0);
             if (free < 0) continue;
             var entry = table[(emitter * 8)..];
