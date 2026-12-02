@@ -468,10 +468,11 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 CompassFrame();
                 ScreenFrame();
                 ShowObjects();
-                _actors.Frame(World, _camera);
+                _actors.Frame(World);  // the actors' pictures and their clocks, the game frame
             }
             _camera.Frame(World.Camera);
             _room.Frame();  // the room's video memory and the depth pass's camera, after the camera has moved
+            _actors.Place(_camera);  // the sprites where the camera's picture puts them, every frame
             _backdrops.QueueRedraw();
             _fieldDraws.QueueRedraw();
             _draws.QueueRedraw();

@@ -9,9 +9,10 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// change the scripts make to it, including where step lists take an actor; the actor layer shows each entry and plays
 /// its motions. WA2's field actors are 2D sprites of textured quads (ActorSprite, one per actor, playing a motion by
 /// number: bank × 1000 + sequence, on a SpriteMotionClock of 30 Hz game frames), so the implementation is a node that
-/// keeps one ActorSprite per <see cref="FieldActor"/> under <see cref="FieldHost.ActorLayer"/>, places each at its
-/// projected foot point (<see cref="IFieldCamera.Project"/>) and advances their clocks in <see cref="Frame"/>
-/// (<see cref="FieldActors"/>); the seam is handed to <see cref="FieldHost.Attach"/>.
+/// keeps one ActorSprite per <see cref="FieldActor"/> under <see cref="FieldHost.ActorLayer"/>, advances their clocks
+/// and chooses their pictures in <see cref="Frame"/>, and places each at its projected foot point
+/// (<see cref="IFieldCamera.Project"/>) in <see cref="Place"/> (<see cref="FieldActors"/>); the seam is handed to
+/// <see cref="FieldHost.Attach"/>.
 /// </summary>
 public interface IFieldActors
 {
@@ -84,8 +85,15 @@ public interface IFieldActors
     void PlaceWorldObject(in WorldObject placement);
 
     /// <summary>
-    /// Once per game frame (30 Hz), after the scripts and tasks: motion clocks advance one frame and each sprite moves to
-    /// its entry's projected position (<paramref name="camera"/>), facing and visibility.
+    /// Once per game frame (30 Hz), after the scripts and tasks: the motion clocks advance one frame and each actor's
+    /// picture is chosen (its facing and its visibility).
     /// </summary>
-    void Frame(FieldWorld world, IFieldCamera camera);
+    void Frame(FieldWorld world);
+
+    /// <summary>
+    /// Once per display frame (60 Hz), after the camera has moved: each sprite is placed at its entry's projected
+    /// position (<paramref name="camera"/>) and the sprites are ordered by their distance, so that nearer ones cover
+    /// farther ones.
+    /// </summary>
+    void Place(IFieldCamera camera);
 }

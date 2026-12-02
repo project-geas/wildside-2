@@ -77,6 +77,23 @@ public partial class FieldControlContracts : Node
             Expect(walked == 40 && leader.Position.Z == z0, $"walking right moves 4 units a game frame ({walked} in 10)");
             Expect(world.Camera.FocusApplied.X == leader.Position.X && world.Camera.FocusApplied.Z == leader.Position.Z, "the camera's focus is the leader");
             Expect(leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 4 }, $"the leader faces right ({leader.Facing})");
+            // The sprites stand where the camera's picture puts them, with the camera as it stands now: the room is
+            // drawn from that camera, so a sprite placed with the camera of the frame before would stand a whole game
+            // frame's walk behind the room, and the Musketeers of the entrance, who stand still, jumped as the leader
+            // walked.
+            var guardActor = musketeers[0];
+            for (int step = 0; step < 4; step++)
+            {
+                FieldControlContracts.Walk(host, new FieldPad(4, false, false), 1);
+                var leaderSprite = scene.Actors.SpriteOf(leader);
+                var leaderPoint = scene.Camera.Project(leader.Position.X, leader.Position.Y, leader.Position.Z);
+                Expect(leaderSprite is { } sprite && leaderPoint is { } point && sprite.Position.IsEqualApprox(point),
+                    $"the leader's sprite stands where the camera puts him ({leaderSprite?.Position} against {leaderPoint})");
+                var musketeerSprite = scene.Actors.SpriteOf(guardActor);
+                var musketeerPoint = scene.Camera.Project(guardActor.Position.X, guardActor.Position.Y, guardActor.Position.Z);
+                Expect(musketeerSprite is { } guard && musketeerPoint is { } guardPoint && guard.Position.IsEqualApprox(guardPoint),
+                    $"the Musketeer's sprite stands where the camera puts him ({musketeerSprite?.Position} against {musketeerPoint})");
+            }
             await Save(host, "control_walk");
             // The leader's sprite shows the pose of its facing: the set's picture n is the direction 16 - n, so the
             // east faces the picture 12 and the west the picture 4 (the footage: Ashley faces right at longplay 284 s).
