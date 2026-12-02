@@ -478,6 +478,63 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>
+    /// Effect group 3, variant 0 (Break; BATLOVR record 58: the start 0x801CB9B4, the update 0x801CB848, the thrower
+    /// 0x801CB62C, the flight 0x801CB138 and the burst 0x801CB2B8): a rock is thrown at the target every ten frames,
+    /// four times (the thrower's own phase counts down from four, 0x801CB770). Each rock waits twenty frames (the
+    /// phase of its own node, 0x801CB568), then flies from the caster's feet to the target's point 1 in ten frames (the
+    /// position's own interpolation between the node's reference place and the target's, 0x801CB1A0-0x801CB250); the
+    /// rock is the effect's own model (the data's section 16, drawn by 0x801CB0F0). Where it lands six dust sprites
+    /// stand (the sprite set 1, the sequences 0, 1 and 2 taken at random, the scale 3, 0x801CB2B8) and the target is
+    /// hurt (the command kind 8, 0x801CB4EC) with the hit's sound (0x40001, 0x801CB4CC).
+    /// </summary>
+    /// <param name="hurt">The landing hurts the target: the executable queues the hurt with the first rock only (the
+    /// target's own word at +0x7D4 keeps the bit 0x1000 until the blow has landed).</param>
+    public void Break(BattleEffectData data, (int X, int Y, int Z) caster, Func<(int X, int Y, int Z)> target, Action? hurt = null)
+    {
+        Uses(data);
+        var dust = new[] { data.Sequence(1, 0), data.Sequence(1, 1), data.Sequence(1, 2) };
+        var rock = data.Model(16);
+        int thrown = 0;
+        _tasks.Add(new Spawner
+        {
+            Point = () => caster,
+            Frames = 40,
+            Each = () =>
+            {
+                if (thrown++ % 10 != 0 || thrown > 4) return;
+                bool first = thrown == 1;
+                int waited = 0, flight = 0;
+                _tasks.Add(new Model
+                {
+                    Point = () => target(), Pieces = rock, At = (caster.X, caster.Y, caster.Z),
+                    Steps = m =>
+                    {
+                        // The twenty frames the rock waits, and then the ten frames of the flight.
+                        if (waited < 20) { waited++; return true; }
+                        var to = target();
+                        int phase = flight++;
+                        m.At = (caster.X + (to.X - caster.X) * phase / 10.0, caster.Y + (to.Y - caster.Y) * phase / 10.0,
+                            caster.Z + (to.Z - caster.Z) * phase / 10.0);
+                        if (phase < 10) return true;
+                        // The landing: the six dust sprites (each one of the three sequences at random).
+                        for (int i = 0; i < 6; i++)
+                        {
+                            var frames = dust[_random.Next(3)];
+                            _tasks.Add(new Sprite
+                            {
+                                Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1,
+                                At = (to.X, to.Y, to.Z), Scale = 0x3000,
+                            });
+                        }
+                        if (first) hurt?.Invoke();
+                        return false;
+                    },
+                });
+            },
+        });
+    }
+
+    /// <summary>
     /// Effect group 10, variant 0 (Heal; BATLOVR record 65, 0x801CC464 at the cast's key, per target 0x801CBD74): for 24
     /// frames three sparkles a frame (sprite set 0, sequence 0) set round the target at its radius and its height, a third
     /// of a turn apart and tinted (64, 64, 128), (128, 64, 64) and (64, 128, 64), the three turning by 0xAA a frame; each

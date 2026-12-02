@@ -430,7 +430,8 @@ public partial class BattleScreen : Control
     /// A spell's cast (read as the user's allowed last resort): the effect's start routine looks the caster's unit (+0x70)
     /// up in its own table, unless battle flag 14 is set, and on a match plays the effect's motion section 2 + the entry's
     /// index (0x800B153C) and sets the caster's signal key (+0x7E) to the entry's; otherwise the act motion stands (a party
-    /// member's, or 0x8009E124's for an enemy). Tables: Flame (group 4, 0x801CB9DC/9EC/9FC) units 2, 77, 413 index 0, units
+    /// member's, or 0x8009E124's for an enemy). Tables: Break (group 3, 0x801CBB7C/8C/9C) units 2, 77, 413 index 0, units
+    /// 3, 86, 415 index 2, unit 281 index 1; Flame (group 4, 0x801CB9DC/9EC/9FC) units 2, 77, 413 index 0, units
     /// 3, 86, 415 index 2, unit 281 index 1; Vortex (5, 0x801CC274/27C) unit 2 index 0, 281 index 1; Freeze (8,
     /// 0x801CC2B8/2C4/2D0) units 2, 77, 413 index 0, 281 index 1; Heal (10, 0x801CC7D8) units 2, 77, 413 index 0, 414
     /// index 1; every key 20.
@@ -440,6 +441,7 @@ public partial class BattleScreen : Control
         int unit = caster.Unit;
         (int Unit, int Index)[] table = group switch
         {
+            3 => [(2, 0), (77, 0), (413, 0), (3, 2), (86, 2), (415, 2), (281, 1)],
             4 => [(2, 0), (77, 0), (413, 0), (3, 2), (86, 2), (415, 2), (281, 1)],
             5 => [(2, 0), (281, 1)],
             8 => [(2, 0), (77, 0), (413, 0), (281, 1)],
@@ -560,6 +562,16 @@ public partial class BattleScreen : Control
                 }
                 // The user's targets (0x800B0F38 / 0x800B0F1C): here the one the event names, so a lock ends the search.
                 Effects.LockOn(() => _shots.Eye, _content.Battle.HeadUpPage(), effect % 100, () => _shots.Arrived, () => PlaySound(0x080075), () => _key);
+                break;
+            }
+            case 300:
+            {
+                // Break (group 3, BATLOVR record 58): the rock is thrown from the caster's feet (the caster's own place
+                // less the height of its model, 0x801CB6F0) and lands on the target's point 1.
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a < 0) break;
+                var from = ((int)_at[a].X, 0, (int)_at[a].Z);
+                Effects.Break(_content.EffectData(3), from, () => PointOf(t, 1), () => { Hurt(t); PlaySound(0x40001); });
                 break;
             }
             case 800:
