@@ -264,7 +264,12 @@ public partial class FieldActors : Node2D, IFieldActors
     /// <summary>A direction relative to the camera: the actor's direction plus the camera's yaw, in sixteenths of a turn.</summary>
     public static int Relative(int direction, int yaw) => ((direction << 8) + yaw + 128) >> 8 & 15;
 
-    public void Frame(FieldWorld world, IFieldCamera camera)
+    /// <summary>
+    /// The game frame (30 Hz): the actors' motions advance and each actor's picture is chosen, before the camera moves
+    /// (the retail's order: the field's actors are updated, then the camera follows the world, then the frame is
+    /// drawn; see <see cref="FieldHost.Frame"/>).
+    /// </summary>
+    public void Frame(FieldWorld world)
     {
         if (_banks == null) { foreach (var view in _views.Values) view.Sprite.Visible = false; return; }
         if (_guided is { } guided) Guide(world, guided);
@@ -302,6 +307,23 @@ public partial class FieldActors : Node2D, IFieldActors
                 actor.AnimationByte21 = (byte)(shown.Key - sequence.FirstKey);
             }
             else Ended(actor);
+        }
+    }
+
+    /// <summary>
+    /// The display frame (60 Hz), after the camera has moved: each sprite is placed where the camera's picture puts its
+    /// actor, and the sprites are ordered by their distance, so that nearer ones cover farther ones.
+    /// </summary>
+    /// <remarks>
+    /// The room is drawn from the camera as it stands now, so the sprites must be placed with the same camera: placed
+    /// with the camera of the frame before, a sprite stood a whole game frame's walk behind the room it stands in, and
+    /// the sprites of the actors that stand still (the ruins' Musketeers) jumped as the camera moved on.
+    /// </remarks>
+    public void Place(IFieldCamera camera)
+    {
+        if (_banks == null) { foreach (var view in _views.Values) view.Sprite.Visible = false; return; }
+        foreach (var (actor, view) in _views)
+        {
             var point = view.Clock != null && view.Shown ? camera.Project(actor.Position.X, actor.Position.Y, actor.Position.Z) : null;
             view.Sprite.Visible = point != null;
             if (point is not { } at || view.Clock is not { } clock) continue;
