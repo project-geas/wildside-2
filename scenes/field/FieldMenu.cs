@@ -83,6 +83,11 @@ public partial class FieldMenu : Node2D
     /// <summary>How far the words and the members' cells stand from the top of their own window (the executable draws
     /// both six below the window's top).</summary>
     private const int AutoWordTop = 6, AutoCellTop = 6;
+    /// <summary>The title bar's picture and word: the executable's Auto screen draws the picture of index 2 of the
+    /// system's sheet, the Auto command's own icon, at the window's +6, +4 (the routine 0x80083690, which the
+    /// equip screen calls with index 1 and the item screen with index 0), and the command's name stands at the
+    /// window's +24.</summary>
+    private const int AutoTitlePictureX = 6, AutoTitlePictureY = 4, AutoTitleX = 24;
     /// <summary>The Auto screen's grid: two columns of three, the columns 156 apart and the rows 54, and the frames
     /// round the member under the cursor and round his style (the executable's draw at 0x80086594).</summary>
     public const int AutoColumnStep = 156, AutoRowStep = 54, AutoFrameWidth = 152, AutoFrameHeight = 52,
@@ -273,7 +278,8 @@ public partial class FieldMenu : Node2D
         _equip = new EquipScreen { Name = "Equip", Visible = false };
         AddChild(_equip);
         _equip.Setup(art, text, items, names, icons, face => face >= 0 && face < _faces.Length ? _faces[face] : null,
-            (frame, up) => _arrows[frame % Wol.Games.Wild2.Field.SystemPictures.ArrowFrames + (up ? 0 : Wol.Games.Wild2.Field.SystemPictures.ArrowFrames)]);
+            (frame, up) => _arrows[frame % Wol.Games.Wild2.Field.SystemPictures.ArrowFrames + (up ? 0 : Wol.Games.Wild2.Field.SystemPictures.ArrowFrames)],
+            index => index >= 0 && index < _commandIcons.Length ? _commandIcons[index] : null);
         _equip.Sound = Sound;
         _equip.Closed += CloseScreens;
         _form = new FormScreen { Name = "Form", Visible = false };
@@ -992,6 +998,11 @@ public partial class FieldMenu : Node2D
         _art.DrawWindow(this, AutoTitleArea);
         _art.DrawWindow(this, AutoBarArea);
         _art.DrawWindow(this, AutoGridArea);
+        // The title bar: the Auto command's own icon and its name, as the item screen's title bar carries the bag
+        // and the word "Items".
+        if (_commandIcons.Length > 0 && _commandIcons[FieldMenuText.AutoCommand] != null)
+            DrawTexture(_commandIcons[FieldMenuText.AutoCommand], new Vector2(AutoTitlePictureX, AutoTitlePictureY));
+        _art.Write(this, _text.CommandNames[FieldMenuText.AutoCommand], AutoTitleX, AutoTitleArea.Position.Y + 6, White);
         // The words: the first at the x 22 and the second at the x 138, each with its checkbox at the x 10 and the
         // x 126 and its frame at the x 6 and the x 122, twelve high and as wide as the word.
         string on = _text.SkillWords[FieldMenuText.AutoOn], off = _text.SkillWords[FieldMenuText.AutoOff];

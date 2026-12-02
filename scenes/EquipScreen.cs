@@ -122,6 +122,9 @@ public partial class EquipScreen : Node2D
     /// <summary>The arrows of the detail column (the system pictures' picture 1), asked of the content that owns
     /// them: the frame and whether the arrow points up.</summary>
     private Func<int, bool, Texture2D?>? _arrows;
+    /// <summary>The command icons (the system pictures' picture 1), asked of the content that owns them: the number
+    /// of the command. The title bar carries the icon of the command that opened the screen.</summary>
+    private Func<int, Texture2D?>? _commandIcons;
     private FieldWorld _world = null!;
     private readonly List<int> _members = new();
     private readonly List<int> _places = new();
@@ -158,9 +161,10 @@ public partial class EquipScreen : Node2D
 
     /// <summary>Prepares the screen to draw.</summary>
     public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons,
-        Func<int, Texture2D?> faces, Func<int, bool, Texture2D?> arrows)
+        Func<int, Texture2D?> faces, Func<int, bool, Texture2D?> arrows, Func<int, Texture2D?>? commandIcons = null)
     {
         _art = art; _text = text; _items = items; _names = names; _icons = icons; _faces = faces; _arrows = arrows;
+        _commandIcons = commandIcons;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -406,7 +410,12 @@ public partial class EquipScreen : Node2D
     {
         if (_art is null || _world is null) return;
         _art.DrawWindow(this, TitleArea);
-        _art.Write(this, _text.CommandNames[FieldMenuText.EquipCommand], TitleArea.Position.X + 8, TitleArea.Position.Y + 6, White);
+        // The title bar's picture: the Equip command's own icon, as the executable draws it at the window's +6, +4
+        // (the routine 0x80083690, which the item screen calls with the Items command's icon and the Auto screen
+        // with the Auto command's).
+        if (_commandIcons is { } commands && commands(FieldMenuText.EquipCommand) is { } command)
+            DrawTexture(command, new Vector2(TitleArea.Position.X + 6, TitleArea.Position.Y));
+        _art.Write(this, _text.CommandNames[FieldMenuText.EquipCommand], TitleArea.Position.X + 24, TitleArea.Position.Y + 6, White);
         // The second bar: the two commands, "Equip" and "Optimize" (the table at 0x80018B80), each in a box; the
         // boxes show while the choice is up (the draw routine at 0x800881E8).
         _art.DrawWindow(this, BarArea);
