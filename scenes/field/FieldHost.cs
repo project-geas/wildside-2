@@ -471,6 +471,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 _actors.Frame(World, _camera);
             }
             _camera.Frame(World.Camera);
+            _room.Frame();  // the room's video memory and the depth pass's camera, after the camera has moved
             _backdrops.QueueRedraw();
             _fieldDraws.QueueRedraw();
             _draws.QueueRedraw();

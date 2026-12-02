@@ -21,6 +21,13 @@ public interface IFieldRoom
     /// </summary>
     Godot.Texture2D? Vram { get; }
 
+    /// <summary>
+    /// The room's depth as the field camera sees it (<see cref="Wol.Games.Wild2.Runtime.Field.FieldRoomView.Depth"/>):
+    /// in each pixel of the room's picture the nearest opaque texel's camera distance, so a draw in the room can tell
+    /// whether the room stands in front of it. Null before the first field entry.
+    /// </summary>
+    Godot.Texture2D? Depth { get; }
+
     /// <summary>Opcode 0x0D: loads <see cref="FieldEntry.Field"/>'s room when it is set; otherwise the room stays.</summary>
     void Enter(in FieldEntry entry);
 
@@ -42,11 +49,22 @@ public interface IFieldRoom
     int GroundHeight(int x, int y, int z, int mode);
 
     /// <summary>
+    /// Once a game frame: the room's video memory reaches the GPU (the scripts' colour-table edits) and the depth pass's
+    /// camera follows the field camera. The host calls it after the camera has been placed.
+    /// </summary>
+    void Frame();
+
+    /// <summary>
     /// The room's objects as they stand now (<see cref="EventRecord.ModelShown"/> at each object record's markers): the
     /// room draws each object's model at its point and none it is not given. The host hands the list every game frame.
     /// </summary>
     void ShowObjects(System.Collections.Generic.IReadOnlyList<RoomObject> objects);
 }
 
-/// <summary>An object of the room: record <paramref name="Record"/>'s model <paramref name="Model"/> (STGMAP section 17) at a marker, whole field units.</summary>
-public readonly record struct RoomObject(int Record, int X, int Y, int Z, int Model);
+/// <summary>
+/// An object of the room: record <paramref name="Record"/>'s model <paramref name="Model"/> (STGMAP section 17) at a
+/// marker, whole field units, and the turn of the actor it stands with (4096ths of a turn about x, y and z), which the
+/// room turns the model by.
+/// </summary>
+public readonly record struct RoomObject(int Record, int X, int Y, int Z, int Model,
+    short RotationX = 0, short RotationY = 0, short RotationZ = 0);

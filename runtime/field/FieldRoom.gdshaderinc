@@ -34,11 +34,12 @@ void fragment()
 		colour = min(vram_rgb(texel) * COLOR.rgb * (255.0 / 128.0), vec3(1.0));
 	}
 #ifdef DEPTH_PASS
-	// The depth pass (FieldRoomView.Depth): opaque texels only; 1 - d / range in two 8-bit steps, written through
-	// linear_of so the viewport's sRGB conversion stores exactly the encoded values.
+	// The depth pass (FieldRoomView.Depth): opaque texels only; 1 - d / range in two 8-bit steps. The picture is
+	// sampled by the canvas (a sRGB texture, so the sampler decodes it), hence the value is written as it is: what
+	// the sampler reads is the encoding itself.
 	if (blended) discard;
 	float d = clamp(1.0 - (-VERTEX.z / DEPTH_UNIT) / DEPTH_RANGE, 0.0, 1.0) * 255.0;
-	ALBEDO = linear_of(vec3(floor(d) / 255.0, fract(d), 0.0));
+	ALBEDO = vec3(floor(d) / 255.0, fract(d), 0.0);
 #elif defined(BLEND_PASS)
 	if (!blended) discard;
 #if BLEND_MODE == 0
