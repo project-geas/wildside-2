@@ -256,6 +256,20 @@ public partial class RetailContent : Node
         return _faces[character] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.Face(character)));
     }
 
+    private readonly Dictionary<int, Texture2D> _commandIcons = new();
+
+    /// <summary>
+    /// The command icon of the number <paramref name="index"/> (the system pictures' picture 1, the sixteen by
+    /// sixteen icons of the field menu's commands), as a texture. The title bar of a screen of the field menu carries
+    /// the icon of the command that opened it (the executable's routine 0x80083690).
+    /// </summary>
+    public Texture2D? CommandIcon(int index)
+    {
+        if (index < 0 || index >= FieldMenuText.Commands) return null;
+        if (_commandIcons.TryGetValue(index, out var texture)) return texture;
+        return _commandIcons[index] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.CommandIcon(index, false)));
+    }
+
     private readonly Dictionary<int, Texture2D> _arrows = new();
 
     /// <summary>
