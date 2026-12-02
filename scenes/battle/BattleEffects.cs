@@ -113,8 +113,7 @@ public partial class BattleEffects : Node2D
                 if (!Hidden && (!Fitful || (Dice!.Next() & 3) != 0) && --Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
                 return true;
             }
-            Velocity = (Velocity.X + Acceleration.X, Velocity.Y + Acceleration.Y, Velocity.Z + Acceleration.Z);
-            At = (At.X + (Velocity.X >> 5), At.Y + (Velocity.Y >> 5), At.Z + (Velocity.Z >> 5));
+            Move(ref At, ref Velocity, Acceleration);
             if (Floor && At.Y > 0) At = (At.X, 0, At.Z);
             if (--Left <= 0 && Frames.Count > 0)
             {
@@ -180,8 +179,19 @@ public partial class BattleEffects : Node2D
         public BattleMotion? Motion;
         public int Key;
         public bool Hidden;
+        /// <summary>The object's speed (32nds a frame) and acceleration; the place moves by the speed over 32 and,
+        /// when <see cref="Bounces"/>, the object bounces on the floor (the retail's object motion, 0x800C7AD0).</summary>
+        public (int X, int Y, int Z) Velocity, Acceleration;
+        /// <summary>Whether the object bounces on the floor (0x800C7AD0; the sprite motion 0x800C608C does not).</summary>
+        public bool Bounces;
         public Func<Model, bool> Steps = _ => true;
-        public override bool Step() => Steps(this);
+        public override bool Step()
+        {
+            if (!Steps(this)) return false;
+            Move(ref At, ref Velocity, Acceleration);
+            if (Bounces) Bounce(ref At, ref Velocity);
+            return true;
+        }
     }
 
     /// <summary>Barghest's 3000 (see <see cref="Whirl"/>): its clock.</summary>
@@ -390,6 +400,34 @@ public partial class BattleEffects : Node2D
 
     private static Color Byte(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f);
 
+    /// <summary>The retail's object motion (0x800C608C for a sprite, 0x800C7AD0 for an object): the speed takes the
+    /// acceleration (a sixteen-bit value, as the game keeps it) and the place moves by the speed over 32, the division
+    /// rounding towards zero as the game does (it adds 31 to a negative speed before its shift).</summary>
+    private static void Move(ref (double X, double Y, double Z) place, ref (int X, int Y, int Z) velocity,
+        (int X, int Y, int Z) acceleration)
+    {
+        velocity = ((short)(velocity.X + acceleration.X), (short)(velocity.Y + acceleration.Y), (short)(velocity.Z + acceleration.Z));
+        place = (place.X + velocity.X / 32, place.Y + velocity.Y / 32, place.Z + velocity.Z / 32);
+    }
+
+    /// <summary>The retail's floor (0x800C7AD0): an object below the floor (the battle's y grows downwards) is set on
+    /// it and its fall is turned back and damped to four fifths.</summary>
+    private static void Bounce(ref (double X, double Y, double Z) place, ref (int X, int Y, int Z) velocity)
+    {
+        if (place.Y <= 0) return;
+        place = (place.X, 0, place.Z);
+        velocity = (velocity.X, -(velocity.Y * 80 / 100), velocity.Z);
+    }
+
+    /// <summary>The game's sine (0x800DBE70): the angle in 4096ths of a turn, the value in 4096ths. The game's quarter
+    /// wave at 0x800EE494 holds exactly the rounded sine for the first, second and fourth quarters; the third
+    /// quarter's own table (0x800EC494) holds other data in this game, so the sine there is the mathematical one.</summary>
+    private static int Sin(int angle) => (int)Math.Round(Math.Sin((angle & 0xFFF) * Math.Tau / 4096) * 4096);
+
+    /// <summary>The game's cosine (0x800DBF40): as <see cref="Sin"/>. Its second and fourth quarter tables (0x800EDC94
+    /// and 0x800ECC94) hold the rounded cosine; the third quarter's table is missing from the game as well.</summary>
+    private static int Cos(int angle) => (int)Math.Round(Math.Cos((angle & 0xFFF) * Math.Tau / 4096) * 4096);
+
     /// <summary>
     /// Effect group 1, variant 0 (ShotWeapon; BATLOVR record 56, 0x801CBD88 at the act's firing key): at the target's
     /// point 1 seven smoke puffs a frame for four frames (0x801CB3C4 → 0x801CB2D8: sprite set 0, sequence 0, each set
@@ -479,13 +517,15 @@ public partial class BattleEffects : Node2D
 
     /// <summary>
     /// Effect group 3, variant 0 (Break; BATLOVR record 58: the start 0x801CB9B4, the update 0x801CB848, the thrower
-    /// 0x801CB62C, the flight 0x801CB138 and the burst 0x801CB2B8): a rock is thrown at the target every ten frames,
-    /// four times (the thrower's own phase counts down from four, 0x801CB770). Each rock waits twenty frames (the
-    /// phase of its own node, 0x801CB568), then flies from the caster's feet to the target's point 1 in ten frames (the
-    /// position's own interpolation between the node's reference place and the target's, 0x801CB1A0-0x801CB250); the
-    /// rock is the effect's own model (the data's section 16, drawn by 0x801CB0F0). Where it lands six dust sprites
-    /// stand (the sprite set 1, the sequences 0, 1 and 2 taken at random, the scale 3, 0x801CB2B8) and the target is
-    /// hurt (the command kind 8, 0x801CB4EC) with the hit's sound (0x40001, 0x801CB4CC).
+    /// 0x801CB62C, the rock's wait 0x801CB568, its flight 0x801CB138, the burst 0x801CB2B8 and the pieces 0x801CB078):
+    /// a rock is thrown at the target every ten frames, four times (the thrower's own counter, 0x801CB770). Each rock
+    /// waits twenty-one frames at the caster's feet (turning 0x80 a frame on each axis, falling five a frame and
+    /// growing from nothing to 0xA80, 0x801CB568), then flies to the target's point 1 in eleven frames (the place
+    /// interpolated over ten steps between the place it left and the target's, 0x801CB1A0-0x801CB250), turning 0x100
+    /// a frame. Where it lands a puff of dust stands (the sprite set 1, a sequence at random, the scale 3, 0x801CB000)
+    /// and six pieces of the rock tumble away (0x801CB4A8), each thrown out at its own speed and falling under the
+    /// game's gravity (0x800C7AD0). The target is hurt where the rock lands (the command kind 8, 0x801CB4EC) with the
+    /// hit's sound (0x40001, 0x801CB4CC).
     /// </summary>
     /// <param name="hurt">The landing hurts the target: the executable queues the hurt with the first rock only (the
     /// target's own word at +0x7D4 keeps the bit 0x1000 until the blow has landed).</param>
@@ -494,44 +534,101 @@ public partial class BattleEffects : Node2D
         Uses(data);
         var dust = new[] { data.Sequence(1, 0), data.Sequence(1, 1), data.Sequence(1, 2) };
         var rock = data.Model(16);
-        int thrown = 0;
+        int frame = 0, thrown = 0;
         _tasks.Add(new Spawner
         {
             Point = () => caster,
-            Frames = 40,
+            Frames = 31,
             Each = () =>
             {
-                if (thrown++ % 10 != 0 || thrown > 4) return;
-                bool first = thrown == 1;
-                int waited = 0, flight = 0;
-                _tasks.Add(new Model
-                {
-                    Point = () => target(), Pieces = rock, At = (caster.X, caster.Y, caster.Z),
-                    Steps = m =>
-                    {
-                        // The twenty frames the rock waits, and then the ten frames of the flight.
-                        if (waited < 20) { waited++; return true; }
-                        var to = target();
-                        int phase = flight++;
-                        m.At = (caster.X + (to.X - caster.X) * phase / 10.0, caster.Y + (to.Y - caster.Y) * phase / 10.0,
-                            caster.Z + (to.Z - caster.Z) * phase / 10.0);
-                        if (phase < 10) return true;
-                        // The landing: the six dust sprites (each one of the three sequences at random).
-                        for (int i = 0; i < 6; i++)
-                        {
-                            var frames = dust[_random.Next(3)];
-                            _tasks.Add(new Sprite
-                            {
-                                Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1,
-                                At = (to.X, to.Y, to.Z), Scale = 0x3000,
-                            });
-                        }
-                        if (first) hurt?.Invoke();
-                        return false;
-                    },
-                });
+                // A rock every ten frames, four times (the thrower's own counter, 0x801CB770).
+                if (frame++ % 10 != 0 || thrown >= 4) return;
+                ThrowRock(data, rock, dust, caster, target, thrown++ == 0, hurt);
             },
         });
+    }
+
+    /// <summary>The rock the Break spell throws (the thrower 0x801CB62C): it waits at the caster's feet, turning and
+    /// falling as it grows, then flies to the target and breaks where it lands.</summary>
+    private void ThrowRock(BattleEffectData data, List<BattleUnitPiece> rock, IReadOnlyList<BattleSpriteFrame>[] dust,
+        (int X, int Y, int Z) caster, Func<(int X, int Y, int Z)> target, bool hurts, Action? hurt)
+    {
+        int waited = 0, flight = 0;
+        // The rock leaves the caster's own place, 0x78 above the floor (the thrower, 0x801CB6F0-0x801CB718).
+        int fromX = caster.X, fromY = caster.Y - 0x78, fromZ = caster.Z;
+        _tasks.Add(new Model
+        {
+            Point = () => target(), Pieces = rock, At = (fromX, fromY, fromZ),
+            // The rock's own turn: three angles at random (the game's random, 0x801CB728-0x801CB74C).
+            Turn = (_random.Next(0x10000), _random.Next(0x10000), _random.Next(0x10000)),
+            Scale = 0,
+            Steps = m =>
+            {
+                // The twenty-one frames the rock waits (0x801CB568): it turns 0x80 a frame, falls five a frame and
+                // grows 0x80 a frame until it is as big as the game allows.
+                if (waited < 21)
+                {
+                    waited++;
+                    m.Turn = ((m.Turn.X + 0x80) & 0xFFFF, (m.Turn.Y + 0x80) & 0xFFFF, (m.Turn.Z + 0x80) & 0xFFFF);
+                    m.At = (m.At.X, m.At.Y - 5, m.At.Z);
+                    m.Scale = Math.Min(0x1000, m.Scale + 0x80);
+                    // The frame the phase runs out the flight starts from (the rock's reference place, 0x801CB5E4).
+                    if (waited == 21) { fromX = (int)m.At.X; fromY = (int)m.At.Y; fromZ = (int)m.At.Z; }
+                    return true;
+                }
+                // The flight (0x801CB138): eleven frames, the place a tenth of the way on each, turning 0x100 a frame.
+                var to = target();
+                int phase = flight++;
+                m.Turn = ((m.Turn.X + 0x100) & 0xFFFF, (m.Turn.Y + 0x100) & 0xFFFF, (m.Turn.Z + 0x100) & 0xFFFF);
+                m.At = (fromX + (to.X - fromX) * phase / 10, fromY + (to.Y - fromY) * phase / 10, fromZ + (to.Z - fromZ) * phase / 10);
+                if (phase < 10) return true;
+                // The landing: the puff of dust and the six pieces (the burst, 0x801CB260-0x801CB4A8).
+                BreakBurst(data, rock, dust, m.At, m.Turn.Y, hurts, hurt);
+                return false;
+            },
+        });
+    }
+
+    /// <summary>Where the rock breaks (the burst 0x801CB2B8 and the pieces 0x801CB4A8): a puff of dust (the sprite set
+    /// 1, a sequence at random, the scale 3) and the six pieces the rock falls into, each thrown out at its own speed
+    /// and turning as it falls. The pieces are drawn from the rock's own mesh: the group's other mesh (the section 17)
+    /// has no faces in the game's data, and the section the game picks beside it (the section 15, 0x801CB030) is a
+    /// four-byte window onto the rock's own header.</summary>
+    private void BreakBurst(BattleEffectData data, List<BattleUnitPiece> rock, IReadOnlyList<BattleSpriteFrame>[] dust,
+        (double X, double Y, double Z) at, int turnY, bool hurts, Action? hurt)
+    {
+        // The puff of dust.
+        var frames = dust[_random.Next(3)];
+        _tasks.Add(new Sprite
+        {
+            Point = () => ((int)at.X, (int)at.Y, (int)at.Z), Data = data, Frames = frames,
+            Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true,
+            At = at, Scale = 0x3000,
+        });
+        // The six pieces: each thrown out at its own speed, a step of 0x2AA round the circle and the rock's own turn.
+        for (int k = 0; k < 6; k++)
+        {
+            int r1 = _random.Next(), r2 = _random.Next(), r3 = _random.Next();
+            int angle = turnY + 0x2AA * k + r1 % 32;
+            int vx = Cos(angle - 16) / 32 + Sin(turnY) / 16;
+            int vz = Sin(angle - 16) / 32 + Cos(turnY) / 16;
+            int vy = -((r2 % 16 + 32) * 32);
+            _tasks.Add(new Model
+            {
+                Point = () => ((int)at.X, (int)at.Y, (int)at.Z), Pieces = rock, At = at,
+                Scale = (r3 % 30 + 70) * 4096 / 100,
+                Velocity = (vx, vy, vz), Acceleration = (0, 0xC0, 0), Bounces = true,
+                Steps = c =>
+                {
+                    // The piece turns 0x80, 0x80 and 0x100 a frame and shrinks 0x80 a frame, and is gone when it has
+                    // shrunk away (0x801CB078).
+                    c.Turn = ((c.Turn.X + 0x80) & 0xFFFF, (c.Turn.Y + 0x80) & 0xFFFF, (c.Turn.Z + 0x100) & 0xFFFF);
+                    c.Scale -= 0x80;
+                    return c.Scale >= 0;
+                },
+            });
+        }
+        if (hurts) hurt?.Invoke();
     }
 
     /// <summary>

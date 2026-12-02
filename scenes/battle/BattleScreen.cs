@@ -480,7 +480,7 @@ public partial class BattleScreen : Control
         // start routine at the act's key, some (1, 2, 4) a little later, as the shot or the throw leaves.
         int stream = (effect / 100) switch
         {
-            2 => 0x74, 4 => 0x58, 5 => 0x32, 8 => 0x23, 10 => 0x6F, 23 => 0x73, 28 or 35 => 0x5E, 30 => 0x5F,
+            2 => 0x74, 3 => 0x2D, 4 => 0x58, 5 => 0x32, 8 => 0x23, 10 => 0x6F, 23 => 0x73, 28 or 35 => 0x5E, 30 => 0x5F,
             40 => 0x2E, 41 => 0x3D, 48 => 0x45, 54 => 0x5B, _ => -1,
         };
         if (stream >= 0) PlaySound(0x080000 | stream);
