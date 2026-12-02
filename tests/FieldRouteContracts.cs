@@ -576,6 +576,13 @@ public partial class FieldRouteContracts : Node
         GD.Print($"ROUTE_JUMP: Cross at the edge: crouch {(leapt - crouch) / 2} game frames, in the air {(landed - leapt) / 2}, landed on y {floor} (from {top}); control {host.HasControl}");
         Expect(crouch >= 0 && leapt - crouch == 2 * LeaderMovement.WindUpFrames && landed > leapt && floor == top + 32, "Cross in the oops state jumps down: an 8-frame crouch, the leap, the landing 32 below");
         await Save(host, "route_jumped_down");
+        // The footage meets no encounter from here to the first battle (its "!" shows at 528.9 s, in the room after
+        // field 13's upper way out), and where a random encounter falls depends on this game's own random numbers,
+        // which the prologue's truck scene (slot 70's dust trail, one random a frame for its spawns) has already
+        // used: the route sets the game's own flag 1107 ("no encounters in the room entered") before it enters
+        // field 14 and keeps it through field 13's way back, clearing it before the room after, where the footage's
+        // first battle is.
+        world.Flags[FieldWorld.EncountersOffFlag] = 1;
         var exit = scene.Room.Room!.Markers.First(marker => marker.Record == 13);
         var request = battle();
         var change = WalkTo(scene, exit, 13, ref request);
@@ -603,6 +610,8 @@ public partial class FieldRouteContracts : Node
         int item = record.Value, before = world.ItemCounts[item];
         var target = new RoomMarker(chest.X, chest.Y, (short)(chest.Z - 32), -1);
         var path = Path(scene, target, -1);
+        // The room's encounters are off: flag 1107 was set before field 14 was entered (LedgeAndGate), as the footage
+        // shows no "!" on the way to the chest.
         int next = 0;
         for (int frame = 0; frame < 600; frame++)
         {
@@ -626,9 +635,9 @@ public partial class FieldRouteContracts : Node
         GD.Print($"ROUTE_EXITS 14: {string.Join(", ", exits)}");
         var back = exits.First();
         // The footage meets no encounter on the way back through field 13 (517.7–523.6 s); the route does not rest on
-        // this game's random numbers matching retail's there: it sets flag 1107, the game's own "no encounters in the room
-        // entered", for the return to field 13, and clears it before the room after (the footage's first battle).
-        world.Flags[FieldWorld.EncountersOffFlag] = 1;
+        // this game's random numbers matching retail's there: flag 1107, the game's own "no encounters in the room
+        // entered", is still set for the return to field 13, and is cleared before the room after (the footage's first
+        // battle).
         var request = battle();
         var change = WalkTo(scene, back, back.Record, ref request);
         GD.Print($"ROUTE_ROOM: field 14 -> {scene.Room.Room!.Index} by record {back.Record} (footage 516.5 s): walked {change.Walked} game frames, darkened {change.Darken}, black {change.Black}, brightened {change.Brighten}");

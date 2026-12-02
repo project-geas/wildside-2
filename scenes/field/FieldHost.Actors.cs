@@ -42,6 +42,16 @@ public partial class FieldHost
     /// <summary>True when the actor runs a step list.</summary>
     public bool RunsSteps(FieldActor actor) => _stepRuns.ContainsKey(actor);
 
+    /// <summary>
+    /// Opcode 0x17 (show) and 0x18 (hide) of an actor: the actor joins the table when it is not there (0x17) and is shown
+    /// or hidden. An object actor (a record of kind bit 7) that joins this way is active (+0x1E), as the room's own
+    /// objects are when it places them (FieldHost.Control.cs, PlaceRecordActors): the retail's objects' handler loop
+    /// runs only the entries whose bit is set (FieldOverlay.RunObjects), the room's objects are drawn only while their
+    /// entry's bit is set (FieldHost.Objects.cs) and the room's collision counts them as solids while it is set
+    /// (FieldHost.Tools.cs). The truck of the prologue's opening (slot 70's record 17, the room model of the truck's
+    /// body) is such an object and has no marker at all: its actor joins by the slot's script and drives it across the
+    /// field, and the footage has it driving (longplay 182.8–203.6 s).
+    /// </summary>
     public void ShowActor(EventActor actor, bool shown)
     {
         if (actor.Kind == EventActorKind.Id && !World.Actors.Exists(entry => entry.Id == actor.Id))
@@ -50,6 +60,7 @@ public partial class FieldHost
             TakeShape(added);
             World.Actors.Add(added);
             _actors.Add(added, actor.Id < Slot.Records.Length ? Slot.Records[actor.Id] : null);
+            if (added.Id < Slot.Records.Length && (Slot.Records[added.Id].Kind & 0x80) != 0) added.Word1E = 1;
         }
         _actors.Show(World.Actor(actor), shown);
     }

@@ -584,6 +584,8 @@ public partial class BossContracts : Node
                     for (int spell = 0; spell < host.World.Spells.Length; spell++) host.World.Spells[spell] = (byte)spellWanted;
                 host.Frame();
                 scene.Driver.Advance();
+                if (OS.GetCmdlineUserArgs().Contains("--objects"))
+                    GD.Print($"BOSS_OBJECTS: frame {host.Frames}: objects {string.Join(" ", scene.Room.Objects.Select(o => $"record {o.Record} model {o.Model} at ({o.X},{o.Y},{o.Z})"))}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) rot({a.RotationX},{a.RotationY},{a.RotationZ})"))}; camera pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied}/{host.World.Camera.DistanceTarget} focus ({host.World.Camera.FocusApplied.X >> 8},{host.World.Camera.FocusApplied.Y >> 8},{host.World.Camera.FocusApplied.Z >> 8})/{(host.World.Camera.FocusTarget.X >> 8)},{(host.World.Camera.FocusTarget.Y >> 8)},{(host.World.Camera.FocusTarget.Z >> 8)}; draws {host.World.Overlay.Draws.Count}; fade {host.FadeCommand} colour {host.FadeColour}");
                 if (host.Slot is { } slot && slots[^1] != slot.Index) { slots.Add(slot.Index); GD.Print($"BOSS_SLOT: frame {host.Frames}: slot {slot.Index}, field {scene.Room.Room?.Index}"); if (trace) GD.Print($"BOSS_FLAGS: {string.Join(" ", Enumerable.Range(0, 2048).Where(f => host.World.Flags[f] != 0))}; actors {string.Join(" ", host.World.Actors.Select(a => a.Id))}"); }
                 if (chained && host.Slot?.Index == AfterProloguesSlot)
                 {
