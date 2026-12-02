@@ -76,6 +76,12 @@ public partial class EquipScreen : Node2D
         HeaderArea = new(160, 52, 160, 24), ItemArea = new(160, 76, 160, 142);
     /// <summary>The lists' lines are 12 apart, as the field menu's are.</summary>
     public const int LineStep = 12;
+    /// <summary>Where the detail column's arrow stands: the executable's arrow column (the tail of the detail
+    /// writer, 0x80083148) puts it at the x 110 of the names' column, ten pixels before the item's own number,
+    /// one pixel below the row's top.</summary>
+    public const int ArrowX = 118;
+    /// <summary>The frame the arrows run through (the executable's arrow drawer takes the counter at 0x800F61CC).</summary>
+    public static int ArrowFrame => (int)(Godot.Engine.GetProcessFrames() % SystemPictures.ArrowFrames);
     /// <summary>Where the second bar's two commands stand (the draw routine at 0x800881E8: the first at 10, the
     /// second at 12 + the first command's width, which is 55).</summary>
     public const int CommandX = 10, OptimizeX = 55;
@@ -113,6 +119,9 @@ public partial class EquipScreen : Node2D
     /// <summary>The characters' portraits, the member list's faces (the system pictures' picture 3), asked of the
     /// content that owns them.</summary>
     private Func<int, Texture2D?>? _faces;
+    /// <summary>The arrows of the detail column (the system pictures' picture 1), asked of the content that owns
+    /// them: the frame and whether the arrow points up.</summary>
+    private Func<int, bool, Texture2D?>? _arrows;
     private FieldWorld _world = null!;
     private readonly List<int> _members = new();
     private readonly List<int> _places = new();
@@ -149,9 +158,9 @@ public partial class EquipScreen : Node2D
 
     /// <summary>Prepares the screen to draw.</summary>
     public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons,
-        Func<int, Texture2D?> faces)
+        Func<int, Texture2D?> faces, Func<int, bool, Texture2D?> arrows)
     {
-        _art = art; _text = text; _items = items; _names = names; _icons = icons; _faces = faces;
+        _art = art; _text = text; _items = items; _names = names; _icons = icons; _faces = faces; _arrows = arrows;
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -357,6 +366,21 @@ public partial class EquipScreen : Node2D
     }
 
     /// <summary>
+    /// The member's gear total for a stat with the item under the cursor on (the executable's 0x80035434, which
+    /// leaves the slot under the cursor's own item out of the second total and puts the item under the cursor in
+    /// its place). The item panel's second column shows this total and the arrow says whether it is more or less
+    /// than the member's own.
+    /// </summary>
+    public int TotalWithCursor(int stat) => MemberAt < 0 ? 0
+        : TotalWith(_members[MemberAt], stat, WearAt < _wearable.Count ? _wearable[WearAt] : -1);
+
+    private int TotalWith(int character, int stat, int wearing)
+    {
+        int worn = _world.Characters[character].Equipment(SlotAt);
+        return GearStat(character, stat) - (worn >= 0 ? _items.Effect(worn, stat) : 0) + _items.Effect(wearing, stat);
+    }
+
+    /// <summary>
     /// The stat's value as the executable writes it (the detail writer 0x80082F2C): the parry as a percentage
     /// ("%2d%%"), the luck as its grade (the executable's table at 0x800186FC) and the rest as a number in three
     /// characters ("%3d").
@@ -462,9 +486,9 @@ public partial class EquipScreen : Node2D
             DrawTexture(face, new Vector2(DetailArea.Position.X + 10, DetailArea.Position.Y + 10));
         _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), DetailArea.Position.X + 40, DetailArea.Position.Y + 10, White);
         // The item under the cursor and its effect on each of the nine stats (the executable's detail writer
-        // 0x80082F2C): the member's own gear total stands at the +92 and the item's effect at the +128, in the gold
-        // when the item lifts the stat and in the grey when it takes from it; the column stays empty when the item's
-        // number is the member's own, and the luck has no second column at all.
+        // 0x80082F2C): the member's own gear total stands at the +92 and the total with the item on at the +128, in
+        // the gold when the item lifts the stat and in the grey when it takes from it; the column stays empty when
+        // the two are the same, and the luck has no second column at all.
         int wearing = WearAt < _wearable.Count ? _wearable[WearAt] : -1;
         for (int stat = 0; stat < _text.StatNames.Length; stat++)
         {
@@ -472,10 +496,19 @@ public partial class EquipScreen : Node2D
             _art.Write(this, _text.StatNames[stat], DetailArea.Position.X + 8, y, Green);
             int own = GearStat(member, stat);
             _art.Write(this, StatValue(stat, own), DetailArea.Position.X + 92, y, White);
+            // The luck has no second column (the executable writes its grade alone, at the +92), and the arrow it
+            // draws for it stands in a place of its own: the executable's arrow column puts it at the +142 less a
+            // table of the grades' places, which the game keeps in its own memory (0x800BDE8) and which is in no
+            // file of the discs, so the place of that arrow is not known here.
             if (stat == LuckStat) continue;
-            int effect = _items.Effect(wearing, stat);
+            int effect = TotalWith(member, stat, wearing);
             if (effect == own) continue;
             _art.Write(this, StatValue(stat, effect), DetailArea.Position.X + 128, y, effect > own ? Gold : Grey);
+            // The arrow between the two values (the executable's arrow column, the tail of the detail writer at
+            // 0x80083148): it points up when the item lifts the stat and down when it takes from it, and it runs
+            // through the eight frames of the sprite.
+            if (_arrows is { } arrow && arrow(ArrowFrame, effect > own) is { } picture)
+                DrawTexture(picture, new Vector2(DetailArea.Position.X + ArrowX, y + 1));
         }
         // The header: the item on the member in the slot under the cursor (0x80088B40).
         _art.DrawWindow(this, HeaderArea);

@@ -103,6 +103,18 @@ public sealed class SystemPictures
     public const int AutoMarkerPicture = 1, AutoMarkerSize = 12, AutoMarkerColumn = 72, AutoMarkerRow = 224,
         AutoMarkerPalette = 53;
 
+    /// <summary>
+    /// The equip screen's arrows: the executable's arrow drawer (0x80082EB0) draws an eight by twelve sprite of
+    /// picture 1 at the u eight times the frame, the v 224 for the one that points up and the v 236 for the one that
+    /// points down, in the palette 0x1F1 (the system's palette 49).
+    /// </summary>
+    public const int ArrowPicture = 1, ArrowWidth = 8, ArrowHeight = 12, ArrowColumn = 8, ArrowRow = 224,
+        ArrowFrames = 8, ArrowPalette = 49;
+
+    /// <summary>The equip screen's arrow of the frame <paramref name="frame"/>, pointing up or down.</summary>
+    public RasterImage Arrow(int frame, bool up) => Cut(ArrowPicture, ArrowColumn * (frame % ArrowFrames),
+        ArrowRow + (up ? 0 : ArrowHeight), ArrowWidth, ArrowHeight, ArrowPalette);
+
     /// <summary>The Auto screen's checkbox, ticked or empty.</summary>
     public RasterImage AutoMarker(bool ticked) => Cut(AutoMarkerPicture, AutoMarkerColumn,
         AutoMarkerRow + (ticked ? 0 : AutoMarkerSize), AutoMarkerSize, AutoMarkerSize, AutoMarkerPalette);

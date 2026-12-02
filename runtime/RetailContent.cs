@@ -256,6 +256,19 @@ public partial class RetailContent : Node
         return _faces[character] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.Face(character)));
     }
 
+    private readonly Dictionary<int, Texture2D> _arrows = new();
+
+    /// <summary>
+    /// The equip screen's arrow of the frame <paramref name="frame"/>, pointing up or down (the system pictures'
+    /// picture 1), as a texture. The pictures are kept, one per frame and direction.
+    /// </summary>
+    public Texture2D? Arrow(int frame, bool up)
+    {
+        int key = frame % SystemPictures.ArrowFrames + (up ? 0 : SystemPictures.ArrowFrames);
+        if (_arrows.TryGetValue(key, out var texture)) return texture;
+        return _arrows[key] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.Arrow(frame, up)));
+    }
+
     /// <summary>A decoded picture as a Godot image.</summary>
     public static Image ImageOf(Wol.Engine.Imaging.RasterImage picture) =>
         Image.CreateFromData(picture.Width, picture.Height, false, Image.Format.Rgba8, picture.Pixels);

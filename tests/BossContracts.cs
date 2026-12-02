@@ -950,7 +950,7 @@ public partial class BossContracts : Node
                     // The item screen: the executable's grid of two columns of twelve rows. The party is given some
                     // items to show it with (the item numbers are the executable's: Heal Berry, Big Berry, Mega Berry,
                     // Mini Carrot, Gimel Coin, Antidote, Medicine, Bullet Load, STR Apple, Map Scope, Moonstone, Crest).
-                    foreach (int item in new[] { 0, 1, 2, 29, 47, 7, 8, 30, 34, 45, 64, 20 }) host.World.AddItem(item);
+                    foreach (int item in new[] { 0, 1, 2, 29, 47, 7, 8, 30, 34, 45, 64, 20, 130, 116 }) host.World.AddItem(item);
                     To(menu, Wol.Games.Wild2.Field.FieldMenuText.ItemsCommand); menu.Confirm();
                     await Shot("field_menu_items.png");
                     GD.Print($"BOSS_MENU_TOUR: the items {string.Join(", ", menu.Carried)}, the cursor at {menu.ItemAt}");
@@ -961,6 +961,9 @@ public partial class BossContracts : Node
                     menu.Confirm(); menu.Confirm(); menu.Move(2); menu.Confirm();
                     await Shot("field_menu_equip.png");
                     GD.Print($"BOSS_MENU_TOUR: equip list for slot {menu.SlotAt}: {string.Join(", ", menu.Wearable)}");
+                    // The item under the cursor in the list: its effect on the member's stats is written in the
+                    // detail column, with the arrow that says whether the item lifts the stat or takes from it.
+                    await Shot("field_menu_equip_detail.png");
                     while (menu.At != Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Commands) menu.Back();
                     // Auto: the two words at the top and then the members' grid with their three styles.
                     To(menu, Wol.Games.Wild2.Field.FieldMenuText.AutoCommand); menu.Confirm();
