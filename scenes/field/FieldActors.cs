@@ -23,14 +23,17 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// Musketeers' +0x02 is 107, objects' +0x00 952..999). The leader (the scenario's leading character) is drawn from its
 /// character record's own set, bank 19.</para>
 /// <para><b>Facing.</b> Ashley's own set (CH0 record 0, established by data inspection of its frames' cels and corners)
-/// holds standing poses in 16 facings, sequences 0..15, sequence n facing direction n: the five heads 26, 19, 13, 7 and
-/// 0 appear unmirrored at 0, 2, 4, 6, 8 (8 blinks: the face) and stored mirrored at 14, 12, 10; odd sequences are the
-/// sixteenths between. Walking (16..20), starting to run (21..25), running (26..30), stopping (31..35) and more hold
-/// five sequences each, in that same order of heads: directions 0, 2, 4, 6, 8, and nothing for 10, 12, 14, which must
-/// be the 6, 4 and 2 sequences mirrored. The field's actor motions follow the same pattern: field 249's and field 7's
-/// Musketeer at 99..103 turns step by step from his back to his face. So a motion with a facing is a group of five:
-/// sequence <c>motion + k</c> for the actor's facing relative to the camera, rounded to an eighth of a turn, k = 0..4
-/// for directions 0..8 and k = 2, 1... mirrored for 10..14 (<see cref="Directional"/>). An actor whose facing is clear
+/// holds standing poses in 16 facings, sequences 0..15: the five heads 26, 19, 13, 7 and 0 appear unmirrored at 0, 2,
+/// 4, 6, 8 (8 blinks: the face) and stored mirrored at 14, 12, 10 (the same head cels with the corners swapped); odd
+/// sequences are the sixteenths between. The poses turn the other way round from the field's directions: the picture n
+/// is the direction 16 - n, so the picture 4 is the west profile and the picture 12 the east one (mirrored in the
+/// data), the picture 0 the back and the picture 8 the front. The footage settles which is which: Ashley talks to the
+/// Musketeer on her right at longplay 284 s and faces right. Walking (16..20), starting to run (21..25), running
+/// (26..30), stopping (31..35) and more hold five sequences each, in that same order of heads (the directions 0, 14,
+/// 12, 10 and 8), and the east side is their mirror. The field's actor motions follow the same pattern: field 249's
+/// and field 7's Musketeer at 99..103 turns step by step from his back to his face. So a motion with a facing is a
+/// group of five: sequence <c>motion + k</c> for the actor's facing relative to the camera, rounded up to an eighth of
+/// a turn (<see cref="Directional"/>). An actor whose facing is clear
 /// (opcode 0x19 facing -2, as every actor of the truck briefing is set up) plays its motion's sequence as numbered.
 /// The relative facing is the actor's direction plus the camera yaw in sixteenths: direction d walks along
 /// (sin, cos)(d/16 turn) (the host's step walk) and the camera at yaw w looks along (−sin w, cos w), so direction 0 is
@@ -241,12 +244,21 @@ public partial class FieldActors : Node2D, IFieldActors
 
     /// <summary>
     /// Group offset and mirroring for a facing seen from the camera (<paramref name="relative"/>, 0..15 sixteenths):
-    /// rounded to an eighth, 0..4 for directions 0..8, and 3, 2, 1 mirrored for 10, 12, 14.
+    /// rounded up to an eighth, 0..4 for directions 0..8 and 3, 2, 1 for 10, 12, 14.
     /// </summary>
+    /// <remarks>
+    /// The set's poses turn the other way round: its picture n is the direction 16 - n (its picture 4 is the west
+    /// profile and its picture 12 the east one, the same head cel with the corners swapped), so the head for the east
+    /// side is the west one mirrored: the directions 2, 4 and 6 are the heads 1, 2 and 3 mirrored, and the
+    /// directions 10, 12 and 14 are the heads 3, 2 and 1 as they are. Established from the footage (Ashley talks to
+    /// the Musketeer on her right at longplay 284 s and faces right) against the set's own pictures.
+    /// </remarks>
     public static (int Offset, bool Mirrored) Directional(int relative)
     {
         int eighth = ((relative + 1) >> 1) & 7;
-        return eighth <= 4 ? (eighth, false) : (8 - eighth, true);
+        if (eighth == 0 || eighth == 4) return (eighth, false);  // north and south: the head itself
+        if (eighth < 4) return (eighth, true);                    // north-east, east, south-east: the head mirrored
+        return (8 - eighth, false);                               // south-west, west, north-west: the head itself
     }
 
     /// <summary>A direction relative to the camera: the actor's direction plus the camera's yaw, in sixteenths of a turn.</summary>
@@ -346,7 +358,7 @@ public partial class FieldActors : Node2D, IFieldActors
                 var (offset, mirror) = Directional(relative);
                 sequence = (_running ? LeaderRun : LeaderWalk) + offset; mirrored = mirror;
             }
-            else { sequence = relative; mirrored = false; }
+            else { sequence = (16 - relative) & 15; mirrored = false; }
         }
         else if (view.Motion is { } motion)
         {
