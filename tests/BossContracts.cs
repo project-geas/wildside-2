@@ -252,6 +252,10 @@ public partial class BossContracts : Node
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
             int[]? cameraSweep = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camera-sweep=", StringComparison.Ordinal)) is { } sw ? sw["--camera-sweep=".Length..].Split(':').Select(int.Parse).ToArray() : null;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
+            // --spell=n: the party's spell list (the world's, 0x80055418) is set to the spell n, so an effect no
+            // member knows can be seen (Break is spell 0).
+            int spellWanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--spell=", StringComparison.Ordinal)) is { } spellNumber
+                ? int.Parse(spellNumber["--spell=".Length..]) : -1;
             bool talk = OS.GetCmdlineUserArgs().Contains("--talk"), shoot = OS.GetCmdlineUserArgs().Contains("--shoot"), aimOnly = OS.GetCmdlineUserArgs().Contains("--aim");
             int? lastHit = null;
             int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
@@ -317,6 +321,12 @@ public partial class BossContracts : Node
                     // --hp=n: every party member starts the battle with n HP (a check of the defeat screen and Continue).
                     if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--hp=", StringComparison.Ordinal)) is { } hpArg)
                         foreach (var member in state.Party) member.Record.Hp = int.Parse(hpArg["--hp=".Length..]);
+                    // --fp=n: every party member starts the battle with n FP in tenths (a spell the member cannot
+                    // afford is never cast).
+                    if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--fp=", StringComparison.Ordinal)) is { } fpArg)
+                        foreach (var member in state.Party) member.Record.Fp = int.Parse(fpArg["--fp=".Length..]);
+                    if (spellWanted >= 0)
+                        GD.Print($"BOSS_SPELL: the party's spell list is set to {spellWanted} ({string.Join(", ", state.Party.Select(m => string.Join("/", m.Spells.Select(s => s.Name))))})");
                     if (autoStyle > 0) GD.Print($"BOSS_AUTO: battle {battles + 1} begins with Auto {(state.Auto ? "on" : "off")}; party {string.Join(", ", state.Party.Select(m => $"{m.Name} spells [{string.Join("/", m.Spells.Select(s => s.Name + ":" + s.Action))}] arms [{string.Join("/", m.Arms.Select(a => a.Name + ":" + a.Bullets))}]"))}");
                     for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
                     {
@@ -511,6 +521,17 @@ public partial class BossContracts : Node
                                 }
                                 hit.Convert(Image.Format.Rgba8);
                                 hit.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}.png"));
+                                // And again a little later, where the effect's own pieces are in the air.
+                                for (int settle = 0; settle < 24; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                var late = shown.GetViewport().GetTexture().GetImage();
+                                if (shown.GetViewport().UseHdr2D)
+                                {
+                                    late.Convert(Image.Format.Rgbaf);
+                                    for (int y = 0; y < late.GetHeight(); y++)
+                                        for (int x = 0; x < late.GetWidth(); x++) late.SetPixel(x, y, late.GetPixel(x, y).LinearToSrgb());
+                                }
+                                late.Convert(Image.Format.Rgba8);
+                                late.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}_late.png"));
                             }
                         }
                         // --capture: a fighter's run to its target, mid-way.
@@ -559,6 +580,8 @@ public partial class BossContracts : Node
                     slotsAtBattle = slots.Count;
                     continue;
                 }
+                if (spellWanted >= 0)
+                    for (int spell = 0; spell < host.World.Spells.Length; spell++) host.World.Spells[spell] = (byte)spellWanted;
                 host.Frame();
                 scene.Driver.Advance();
                 if (host.Slot is { } slot && slots[^1] != slot.Index) { slots.Add(slot.Index); GD.Print($"BOSS_SLOT: frame {host.Frames}: slot {slot.Index}, field {scene.Room.Room?.Index}"); if (trace) GD.Print($"BOSS_FLAGS: {string.Join(" ", Enumerable.Range(0, 2048).Where(f => host.World.Flags[f] != 0))}; actors {string.Join(" ", host.World.Actors.Select(a => a.Id))}"); }
