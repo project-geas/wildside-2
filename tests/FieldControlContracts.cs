@@ -78,6 +78,21 @@ public partial class FieldControlContracts : Node
             Expect(world.Camera.FocusApplied.X == leader.Position.X && world.Camera.FocusApplied.Z == leader.Position.Z, "the camera's focus is the leader");
             Expect(leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 4 }, $"the leader faces right ({leader.Facing})");
             await Save(host, "control_walk");
+            // The leader's sprite shows the pose of its facing: the set's picture n is the direction 16 - n, so the
+            // east faces the picture 12 and the west the picture 4 (the footage: Ashley faces right at longplay 284 s).
+            FieldControlContracts.Walk(host, new FieldPad(4, false, false), 3);
+            FieldControlContracts.Walk(host, FieldPad.None, 3);
+            Expect(scene.Actors.Showing(leader) is var (right, rightMirror) && right == 12 && !rightMirror,
+                $"the leader facing east shows the picture 12 (the east pose): {scene.Actors.Showing(leader)}");
+            FieldControlContracts.Walk(host, new FieldPad(12, false, false), 3);
+            FieldControlContracts.Walk(host, FieldPad.None, 3);
+            Expect(scene.Actors.Showing(leader) is var (left, leftMirror) && left == 4 && !leftMirror,
+                $"the leader facing west shows the picture 4 (the west pose): {scene.Actors.Showing(leader)}");
+            FieldControlContracts.Walk(host, new FieldPad(0, false, false), 3);
+            FieldControlContracts.Walk(host, FieldPad.None, 3);
+            Expect(scene.Actors.Showing(leader) is var (up, upMirror) && up == 0 && !upMirror,
+                $"the leader facing north shows the picture 0 (the back): {scene.Actors.Showing(leader)}");
+
 
             // The dash: from walking it gains a unit every three frames up to 8.
             var speeds = new int[16];
