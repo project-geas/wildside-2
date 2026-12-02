@@ -57,12 +57,20 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         };
         _depthView.AddChild(_depthCamera);
         AddChild(_depthView);
+        _depthCamera.Current = true;
         ProcessPriority = 1000;
         return _depthView;
     }
 
-    /// <summary>The depth pass's camera follows the field camera after it has moved this frame.</summary>
-    public override void _Process(double delta)
+    /// <summary>
+    /// The room's frame: its video memory reaches the GPU and the depth pass's camera follows the field camera after it
+    /// has moved this frame.
+    /// </summary>
+    /// <remarks>
+    /// The room view lives in the field's own viewport (the host's 3D picture), and Godot does not run the process of a
+    /// node inside a viewport of its own: the field host's frame calls this instead (see <see cref="IFieldRoom.Frame"/>).
+    /// </remarks>
+    public void Frame()
     {
         UploadVram();
         if (_depthCamera == null || GetViewport().GetCamera3D() is not { } camera) return;
@@ -157,6 +165,27 @@ public partial class FieldRoomView : Node3D, IFieldRoom
 
     /// <summary>A field-space point in this node's space.</summary>
     public static Vector3 Place(float x, float y, float z) => new Vector3(x, -y, -z) * UnitScale;
+
+    /// <summary>
+    /// The turn of a room object: the actor's rotation (4096ths of a turn about x, y and z) as the room's models are
+    /// turned by it. The field's axes are turned into the Godot's (the field's y is down and its z away from the
+    /// camera), which turns each angle the other way round, and the rotations are applied x first, then y, then z, as
+    /// the field camera's own rotation is rx then ry (see <see cref="FieldCameraRig"/>).
+    /// </summary>
+    /// <remarks>
+    /// The truck of the prologue's opening (slot 70's record 17) stands with its actor turned half a turn
+    /// (<see cref="FieldActor.RotationY"/> 2048), which is what makes the footage show its cab leading and its tank
+    /// behind, and the wheels of the same truck (records 18..23) turn about z (their axle) as they roll.
+    /// </remarks>
+    public static Basis Turn(short rotationX, short rotationY, short rotationZ)
+    {
+        double p = -rotationX * Math.Tau / 4096, w = -rotationY * Math.Tau / 4096, r = -rotationZ * Math.Tau / 4096;
+        double ca = Math.Cos(p), sa = Math.Sin(p), cb = Math.Cos(w), sb = Math.Sin(w), cc = Math.Cos(r), sc = Math.Sin(r);
+        return new Basis(
+            new Vector3((float)(cc * cb), (float)(sc * cb), (float)-sb),
+            new Vector3((float)(cc * sb * sa - sc * ca), (float)(sc * sb * sa + cc * ca), (float)(cb * sa)),
+            new Vector3((float)(cc * sb * ca + sc * sa), (float)(sc * sb * ca - cc * sa), (float)(cb * ca)));
+    }
 
     /// <summary>Shows <paramref name="room"/> in place of the room shown before.</summary>
     public void SetRoom(FieldRoom room)
@@ -278,14 +307,15 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         foreach (var (key, shown) in wanted)
         {
             var at = Place(shown.X, shown.Y, shown.Z);
-            if (_objects.TryGetValue(key, out var existing)) { existing.Position = at; continue; }
+            var turn = Turn(shown.RotationX, shown.RotationY, shown.RotationZ);
+            if (_objects.TryGetValue(key, out var existing)) { existing.Position = at; existing.Basis = turn; continue; }
             if (!_models.TryGetValue(shown.Model, out var model))
             {
                 var vertices = System.Array.ConvertAll(room.Models.Vertices(shown.Model), v => new RoomVertex(v.X, v.Y, v.Z, v.W));
                 _models[shown.Model] = model = Build(vertices, room.Models.Primitives(shown.Model));
                 _depthModels[shown.Model] = Build(vertices, room.Models.Primitives(shown.Model), depth: true);
             }
-            var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = at, Visible = _objectsVisible };
+            var instance = new MeshInstance3D { Mesh = model, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = at, Basis = turn, Visible = _objectsVisible };
             instance.AddChild(DepthTwin(_depthModels[shown.Model]));
             AddChild(instance);
             _objects[key] = instance;

@@ -188,6 +188,17 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
 
     public float DepthAt(int x, int y, int z) => _forward.Dot(new Vector3(x / 256f, y / 256f, z / 256f) - _focus) + _distance;
 
+    /// <summary>
+    /// The game's depth register against the field depth. The retail's handlers read their depth from the GTE and
+    /// link their primitives into the ordering table by it: the entry is the register's >> 2, and the ordering
+    /// table's entries are the field depth, so the register is four times the field depth. A primitive the retail
+    /// sizes by the register is therefore a quarter of the size the field depth alone gives: slot 70's dust puff is
+    /// 0xC000 / register pixels (about 19 at the truck's depth), which the footage of the prologue's truck (the
+    /// longplay at 187 s, a narrow mottled trail about the truck's width) needs, and not 0xC000 / depth (about 75,
+    /// a wide white slab over the truck).
+    /// </summary>
+    public const float DepthRegisterScale = 4f;
+
     public Vector2? Project(int x, int y, int z)
     {
         var d = new Vector3(x / 256f, y / 256f, z / 256f) - _focus;

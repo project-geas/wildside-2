@@ -104,15 +104,15 @@ public partial class ActorSprite : Node2D
                 uniform vec2 origin;
                 uniform vec2 view_size;
                 varying vec2 at;
+                #include "res://runtime/field/Depth.gdshaderinc"
                 void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
                 void fragment()
                 {
                     // COLOR arrives as the texel times the vertex colour, as the default canvas shader draws it.
                     if (occluded)
                     {
-                        vec4 d = texture(room_depth, (at - origin) / view_size);
-                        float near = (d.r * 255.0 + d.g) / 255.0;
-                        if (near > 0.0 && (1.0 - near) * {{Wol.Games.Wild2.Runtime.Field.FieldRoomView.DepthRange:0.0}} < distance + (anchor_y - at.y) * rise - {{DepthBias:0.0}}) discard;
+                        float room = room_depth_distance(room_depth, (at - origin) / view_size, {{Wol.Games.Wild2.Runtime.Field.FieldRoomView.DepthRange:0.0}});
+                        if (room > 0.0 && room < distance + (anchor_y - at.y) * rise - {{DepthBias:0.0}}) discard;
                     }
                 }
                 """),

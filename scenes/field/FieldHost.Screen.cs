@@ -155,6 +155,21 @@ public partial class FieldHost
         private Texture2D? _vram;
         private int _used;
 
+        /// <summary>
+        /// The room's depth picture and where it stands in the output: a draw that stands in the room is hidden where
+        /// the room's nearest surface stands nearer the camera than the draw does, as the PlayStation's ordering table
+        /// draws the nearer polygon over the farther sprite (the truck's dust trail behind the truck in the footage of
+        /// Ashley's prologue at 182.8 s).
+        /// </summary>
+        private Texture2D? _depth;
+        private Vector2 _origin, _viewSize;
+
+        /// <summary>How far, in field units, the room may stand in front of a draw and still not hide it.</summary>
+        public const float DepthBias = 16f;
+
+        /// <summary>The step, in field units, a draw's distance is carried in the vertex colour's alpha by.</summary>
+        public const float DistanceStep = 16f;
+
         public override void _Ready()
         {
             Scale = new Vector2(2, 2);
@@ -177,6 +192,15 @@ public partial class FieldHost
                     _vram = host._room?.Vram;
                     foreach (var material in _materials.Values) material.SetShaderParameter("vram", _vram!);
                 }
+                // Only the field layer's draws stand in the room; the screen layer's lie over it.
+                var depth = projected ? host._room?.Depth : null;
+                var origin = host.ViewOrigin;
+                var size = host.ViewSize;
+                if (depth != _depth || origin != _origin || size != _viewSize)
+                {
+                    _depth = depth; _origin = origin; _viewSize = size;
+                    foreach (var material in _materials.Values) Apply(material);
+                }
                 if (!projected && !backdrop) Undrawn = 0;
                 foreach (var draw in host.World.Overlay.Draws)
                 {
@@ -186,6 +210,21 @@ public partial class FieldHost
             }
             for (int i = _used; i < _items.Count; i++) RenderingServer.CanvasItemClear(_items[i]);
         }
+
+        /// <summary>The occlusion parameters of a material: the room's depth picture, where it stands in the output and
+        /// the bias.</summary>
+        private void Apply(ShaderMaterial material)
+        {
+            material.SetShaderParameter("room_depth", _depth is { } depth ? depth : new Variant());
+            material.SetShaderParameter("occluded", _depth != null);
+            material.SetShaderParameter("origin", _origin);
+            material.SetShaderParameter("view_size", _viewSize);
+            material.SetShaderParameter("bias", DepthBias);
+        }
+
+        /// <summary>The camera's distance to a field point in whole units: how far the point is from the camera along the
+        /// view axis, the depth the retail's GTE gives that point.</summary>
+        private float DepthAt(int x, int y, int z) => host._camera.DepthAt(x << 8, y << 8, z << 8);
 
         private void DrawTask(TaskDraw draw)
         {
@@ -253,7 +292,18 @@ public partial class FieldHost
                         points[k] = p;
                     }
                     var colours = Array.ConvertAll(corners, c => Colour(c.Colour.Red, c.Colour.Green, c.Colour.Blue));
-                    Quad(points, colours, null, (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null);
+                    // Where the retail links the quad in its ordering table (see TaskQuadDepth): at the depth of its last
+                    // vertex, at the average of its four, or over everything else of the frame.
+                    float distance = quad.Depth switch
+                    {
+                        TaskQuadDepth.LastVertex => DepthAt(quad.V3.Point.X, quad.V3.Point.Y, quad.V3.Point.Z),
+                        TaskQuadDepth.Average => (DepthAt(quad.V0.Point.X, quad.V0.Point.Y, quad.V0.Point.Z)
+                            + DepthAt(quad.V1.Point.X, quad.V1.Point.Y, quad.V1.Point.Z)
+                            + DepthAt(quad.V2.Point.X, quad.V2.Point.Y, quad.V2.Point.Z)
+                            + DepthAt(quad.V3.Point.X, quad.V3.Point.Y, quad.V3.Point.Z)) / 4,
+                        _ => 0,
+                    };
+                    Quad(points, colours, null, (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null, distance);
                     break;
                 }
                 case TaskPointDot dot:
@@ -262,7 +312,7 @@ public partial class FieldHost
                     var a = new Vector2(MathF.Floor(centre.X) + dot.OffsetX, MathF.Floor(centre.Y) + dot.OffsetY);
                     var colour = Colour(dot.Colour.Red, dot.Colour.Green, dot.Colour.Blue);
                     Quad([a, a + new Vector2(1, 0), a + new Vector2(0, 1), a + new Vector2(1, 1)], [colour, colour, colour, colour], null,
-                        (ushort)((int)dot.Blend << 5), 0, false, true);
+                        (ushort)((int)dot.Blend << 5), 0, false, true, DepthAt(dot.At.X, dot.At.Y, dot.At.Z));
                     break;
                 }
                 case TaskAnchoredSprites sprites:
@@ -274,7 +324,7 @@ public partial class FieldHost
                         Color Lit(OverlayVertex v) => Colour(v.Red, v.Green, v.Blue);
                         Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)],
                             [new(quad.A.U, quad.A.V), new(quad.B.U, quad.B.V), new(quad.C.U, quad.C.V), new(quad.D.U, quad.D.V)],
-                            quad.TexturePage, quad.Clut, textured: true, semi: true);
+                            quad.TexturePage, quad.Clut, textured: true, semi: true, DepthAt(sprites.X, sprites.Y, sprites.Z));
                     }
                     break;
                 }
@@ -310,7 +360,9 @@ public partial class FieldHost
                         points[k] = p;
                     }
                     var lit = Colour(textured.Colour.Red, textured.Colour.Green, textured.Colour.Blue);
-                    Quad(points, [lit, lit, lit, lit], Array.ConvertAll(corners, c => new Vector2(c.U, c.V)), textured.TexturePage, textured.Clut, textured: true, semi: true);
+                    Quad(points, [lit, lit, lit, lit], Array.ConvertAll(corners, c => new Vector2(c.U, c.V)), textured.TexturePage, textured.Clut, textured: true, semi: true,
+                        (DepthAt(corners[0].Point.X, corners[0].Point.Y, corners[0].Point.Z) + DepthAt(corners[1].Point.X, corners[1].Point.Y, corners[1].Point.Z)
+                        + DepthAt(corners[2].Point.X, corners[2].Point.Y, corners[2].Point.Z) + DepthAt(corners[3].Point.X, corners[3].Point.Y, corners[3].Point.Z)) / 4);
                     break;
                 }
                 case TaskAnchoredQuads anchored:
@@ -321,7 +373,7 @@ public partial class FieldHost
                         Vector2 At(ScreenVertex v) => origin + new Vector2(v.X, v.Y);
                         Color Lit(ScreenVertex v) => Colour(v.Colour.Red, v.Colour.Green, v.Colour.Blue);
                         Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)], null,
-                            (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null);
+                            (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null, DepthAt(anchored.X, anchored.Y, anchored.Z));
                     }
                     break;
                 }
@@ -335,7 +387,7 @@ public partial class FieldHost
                         Vector2 Rim(int angle) => centre + new Vector2(FieldOverlay.Cosine(angle) * disc.Radius >> 12, -(FieldOverlay.Sine(angle) * disc.Radius >> 12));
                         var a = Rim(k * 512);
                         var b = Rim((k + 1) * 512);
-                        Quad([centre, a, b, b], [middle, rim, rim, rim], null, (ushort)((int)ScreenBlend.Add << 5), 0, false, true);
+                        Quad([centre, a, b, b], [middle, rim, rim, rim], null, (ushort)((int)ScreenBlend.Add << 5), 0, false, true, DepthAt(disc.X, disc.Y, disc.Z));
                     }
                     break;
                 }
@@ -347,7 +399,7 @@ public partial class FieldHost
                     Vector2 At(int angle, int radius) => centre + new Vector2(FieldOverlay.Cosine(angle) * radius >> 12, FieldOverlay.Sine(angle) * radius >> 12);
                     for (int k = 0; k < 16; k++)
                         Quad([At(k * 256, ring.InnerRadius), At((k + 1) * 256, ring.InnerRadius), At(k * 256, ring.OuterRadius), At((k + 1) * 256, ring.OuterRadius)],
-                            [inside, inside, outside, outside], null, (ushort)((int)ScreenBlend.Add << 5), 0, false, true);
+                            [inside, inside, outside, outside], null, (ushort)((int)ScreenBlend.Add << 5), 0, false, true, DepthAt(ring.X, ring.Y, ring.Z));
                     break;
                 }
                 case TaskWorldLine line:
@@ -360,20 +412,23 @@ public partial class FieldHost
                     var start = Colour(line.From.Colour.Red, line.From.Colour.Green, line.From.Colour.Blue);
                     var end = Colour(line.To.Colour.Red, line.To.Colour.Green, line.To.Colour.Blue);
                     Quad([from - across, to - across, from + across, to + across], [start, end, start, end], null,
-                        (ushort)((int)(line.Blend ?? 0) << 5), 0, false, line.Blend != null);
+                        (ushort)((int)(line.Blend ?? 0) << 5), 0, false, line.Blend != null,
+                        (DepthAt(line.From.Point.X, line.From.Point.Y, line.From.Point.Z) + DepthAt(line.To.Point.X, line.To.Point.Y, line.To.Point.Z)) / 2);
                     break;
                 }
                 case TaskDustPuff puff:
                 {
                     if (host._camera.Project(puff.X << 8, puff.Y << 8, puff.Z << 8) is not { } centre) return;
-                    // 0xC000 / depth pixels, where the camera gives H / depth pixels a unit. Retail adds 0 or 1 at random; 0 here.
+                    // 0xC000 / Z pixels, where Z is the game's depth register (the camera gives H / depth pixels a
+                    // unit, and the register is four times the depth). Retail adds 0 or 1 at random; 0 here.
                     float projection = (host._camera as FieldCameraRig)?.ProjectionDistance ?? FieldCameraRig.DefaultProjectionDistance;
-                    float size = MathF.Floor(puff.Size * host._camera.ScaleAt(puff.X << 8, puff.Y << 8, puff.Z << 8) / projection);
+                    float size = MathF.Floor(puff.Size * host._camera.ScaleAt(puff.X << 8, puff.Y << 8, puff.Z << 8)
+                        / projection / FieldCameraRig.DepthRegisterScale);
                     if (size <= 0) return;
                     var colour = Colour(puff.Colour.Red, puff.Colour.Green, puff.Colour.Blue);
                     var a = centre - new Vector2(size / 2, size / 2);
                     Quad([a, a + new Vector2(size, 0), a + new Vector2(0, size), a + new Vector2(size, size)], [colour, colour, colour, colour],
-                        [new(0, 72), new(32, 72), new(0, 104), new(32, 104)], DustPage, DustClut, true, true);
+                        [new(0, 72), new(32, 72), new(0, 104), new(32, 104)], DustPage, DustClut, true, true, DepthAt(puff.X, puff.Y, puff.Z));
                     break;
                 }
             }
@@ -390,16 +445,18 @@ public partial class FieldHost
         /// semi-transparent textured quad takes an opaque pass (its texels without bit 15) and a blend pass; an untextured
         /// one only the pass its transparency says.
         /// </summary>
-        private void Quad(Vector2[] points, Color[] colours, Vector2[]? uvs, ushort page, ushort clut, bool textured, bool semi)
+        private void Quad(Vector2[] points, Color[] colours, Vector2[]? uvs, ushort page, ushort clut, bool textured, bool semi,
+            float distance = 0)
         {
             int rule = page >> 5 & 3;
-            if (textured || !semi) Pass(0, points, colours, uvs, page, clut, textured, semi);
-            if (semi) Pass(1 + rule, points, colours, uvs, page, clut, textured, semi);
+            if (textured || !semi) Pass(0, points, colours, uvs, page, clut, textured, semi, distance);
+            if (semi) Pass(1 + rule, points, colours, uvs, page, clut, textured, semi, distance);
         }
 
         private static readonly int[] Triangles = [0, 1, 2, 1, 3, 2];
 
-        private void Pass(int pass, Vector2[] points, Color[] colours, Vector2[]? uvs, ushort page, ushort clut, bool textured, bool semi)
+        private void Pass(int pass, Vector2[] points, Color[] colours, Vector2[]? uvs, ushort page, ushort clut, bool textured, bool semi,
+            float distance)
         {
             var key = (pass, textured ? page : (ushort)0, textured ? clut : (ushort)0, textured, semi);
             if (!_materials.TryGetValue(key, out var material))
@@ -409,8 +466,14 @@ public partial class FieldHost
                 material.SetShaderParameter("source", new Vector4I((page & 0xF) * 64, (page >> 4 & 1) * 256, (clut & 0x3F) * 16, clut >> 6 & 0x1FF));
                 material.SetShaderParameter("depth", textured ? Math.Min(page >> 7 & 3, 2) : -1);
                 material.SetShaderParameter("semi_transparent", semi);
+                Apply(material);
                 _materials[key] = material;
             }
+            // The draw's distance rides in the vertex colour's alpha, which nothing else uses: the shader reads it back
+            // to test the draw against the room's depth picture.
+            if (distance > 0)
+                for (int i = 0; i < colours.Length; i++)
+                    colours[i] = new Color(colours[i].R, colours[i].G, colours[i].B, distance / (255f * DistanceStep));
             if (_used == _items.Count)
             {
                 var created = RenderingServer.CanvasItemCreate();
@@ -428,7 +491,9 @@ public partial class FieldHost
         private static Shader ShaderOf(int pass) => Shaders[pass] ??= new Shader
         {
             Code = "shader_type canvas_item;\nrender_mode " + pass switch { 0 or 1 => "blend_mix", 3 => "blend_sub", _ => "blend_add" } + ";\n"
-                + (pass == 0 ? "" : $"#define BLEND_PASS\n#define BLEND_MODE {pass - 1}\n") + $"#include \"{ShaderInclude}\"\n",
+                + (pass == 0 ? "" : $"#define BLEND_PASS\n#define BLEND_MODE {pass - 1}\n")
+                + $"#define DEPTH_RANGE {FieldRoomView.DepthRange:0.0}\n#define DISTANCE_STEP {DistanceStep:0.0}\n"
+                + $"#include \"{ShaderInclude}\"\n",
         };
     }
 }
