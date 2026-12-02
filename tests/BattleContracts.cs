@@ -339,6 +339,24 @@ public partial class BattleContracts : Node
             Expect(smoke.Count == 8 && smoke.All(f => f.Parts.Count == 1 && f.Parts[0].Width >= 63 && f.Parts[0].TexturePage == 0x2D && f.Parts[0].SemiTransparent)
                 && shotData.Texture.Length == 0x8000 && shotData.Palette(smoke[0].Parts[0].Clut)[1] != 0 && shotData.Model(17).Count == 1,
                 $"effect group 1's smoke and texture decode ({smoke.Count} frames)");
+            // Effect group 3 (Break): its data decodes (the dust sprite set 1's three sequences and the rock's own model
+            // in the units' format) and the effect runs: the rock is thrown from the caster's feet, waits, flies and the
+            // dust stands on the target, which is hurt when it lands.
+            {
+                var breakData = content.EffectData(3);
+                var dust = new[] { breakData.Sequence(1, 0), breakData.Sequence(1, 1), breakData.Sequence(1, 2) };
+                var rock = breakData.Model(16);
+                Expect(dust[0].Count == 12 && dust[1].Count == 10 && dust[2].Count == 9
+                    && dust.All(frames => frames.All(f => f.Duration == 3 && f.Parts.Count > 0))
+                    && rock.Count == 1 && rock[0].Primitives.Count == 16 && rock[0].Vertices.Count == 10,
+                    $"effect group 3's dust and rock decode ({dust[0].Count}, {dust[1].Count} and {dust[2].Count} frames, {rock[0].Primitives.Count} primitives)");
+                var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                bool hurt = false;
+                effects.Break(breakData, (0, 0, 0), () => (1000, 0, 0), () => hurt = true);
+                for (int frame = 0; frame < 60; frame++) effects.Frame();
+                Expect(hurt, "the Break effect throws its rock and the target is hurt where it lands");
+            }
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.
             for (int routine = 23; routine <= 27; routine++)
             {
