@@ -574,6 +574,17 @@ public sealed partial class EventCompiler
     [EventNative("slot26.add", 0xe29386f35745521c)]
     private void Slot26AddR1(EventNativeCall call) => NativeEffect(call, 4, (world, a) => world.Overlay.AddSlot26(world, a[0], a[1], a[2], a[3]));
 
+    /// <summary>slot26.actor_tint(actor, r, g, b) (1 site, 0x8014D7F0): sets actor model shade to (r, g, b, 32).</summary>
+    [EventNative("slot26.actor_tint", 0xb6b3b278a598fee7)]
+    private void Slot26ActorTint(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        var actor = world.Actor((short)a[0]);
+        actor.ShadeRed = (byte)a[1];
+        actor.ShadeGreen = (byte)a[2];
+        actor.ShadeBlue = (byte)a[3];
+        actor.ShadeCode = 32;
+    });
+
     /// <summary>Slot 27 yaw task(task, actor), 18 sites: see <see cref="FieldOverlay.StartYawTask"/>.</summary>
     [EventNative("slot27.yaw_task", 0x4e0788b5d2f211ea)]
     private void StartYawTask(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartYawTask(world, a[0], a[1]));
@@ -647,6 +658,39 @@ public sealed partial class EventCompiler
     /// <summary>slot28.leader_in_box(actor): see <see cref="FieldWorld.LeaderInBox"/>; to the result register. 3 sites.</summary>
     [EventNative("slot28.leader_in_box", 0xcb5e8dbadd192aaf)]
     private void Slot28LeaderInBox(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.LeaderInBox(a[0]));
+
+    /// <summary>
+    /// slot28.switch_direction(actor) (3 sites, 0x8014C6F8): for switch actors 50, 53, 56 (flags 62, 63, 64), checks
+    /// whether the leader's facing (<see cref="FieldWorld.LeaderByte15"/>) matches the direction for the switch's
+    /// current flag state; if so, toggles that flag and returns 1, else 0.
+    /// </summary>
+    [EventNative("slot28.switch_direction", 0xa3eee36da979b708)]
+    private void Slot28SwitchDirection(EventNativeCall call) => NativeValue(call, 1, (world, a) =>
+    {
+        byte dir = (byte)world.LeaderByte15;
+        int flag;
+        bool match;
+        switch (a[0])
+        {
+            case 50:
+                flag = 62;
+                match = world.Flags[flag] != 0 ? dir is 2 or 4 : dir is 12 or 14;
+                break;
+            case 53:
+                flag = 63;
+                match = world.Flags[flag] != 0 ? dir is 8 or 10 : dir is 0 or 2;
+                break;
+            case 56:
+                flag = 64;
+                match = world.Flags[flag] != 0 ? dir is 6 or 8 : dir is 0 or 14;
+                break;
+            default:
+                return 0;
+        }
+        if (!match) return 0;
+        world.Flags[flag] = world.Flags[flag] != 0 ? 0 : 1;
+        return 1;
+    });
 
     /// <summary>Slot 28 start(task, actor, unused), 3 sites: see <see cref="FieldOverlay.StartSlot28"/>.</summary>
     [EventNative("slot28.start", 0x4dd9e413c24f4756)]
@@ -756,4 +800,48 @@ public sealed partial class EventCompiler
     [EventNative("slot29.particle_task", 0xad2ae2d82a687e2d)]
     private void ParticleTask(EventNativeCall call) => NativeEffect(call, 5, (world, a) =>
         world.Overlay.StartParticleField(world.Overlay.ParticleTaskField, negateRunning: false, a[0], a[1], a[2], a[3], a[4]));
+
+    /// <summary>
+    /// slot14.clut_task(task) (1 site, 0x80151220): starts the task in the first free record with record words
+    /// (272, -56, 80, 0, 0) and sets semi-transparent opaque on CLUT rows 0..3.
+    /// </summary>
+    [EventNative("slot14.clut_task", 0x84a4404df5c4e2b6)]
+    private void Slot14ClutTask(EventNativeCall call) => Emit(new Instruction(world =>
+    {
+        var a = call.Evaluate(world, 1);
+        int record = world.Overlay.StartTask(a[0]);
+        if (record >= 0)
+        {
+            world.Overlay.RecordWords[record, 2] = 272;
+            world.Overlay.RecordWords[record, 3] = -56;
+            world.Overlay.RecordWords[record, 4] = 80;
+            world.Overlay.RecordWords[record, 5] = 0;
+            world.Overlay.RecordWords[record, 6] = 0;
+        }
+        return new EventCommand((IFieldStage stage, FieldWorld _, in PresentationReceipt _) =>
+        {
+            for (int row = 0; row < 4; row++)
+                stage.EditClut(ClutEdit.Row(row, ClutOperation.SetSemiTransparentOpaque));
+        });
+    }));
+
+    /// <summary>
+    /// slot19.leader_near_actors() (1 site, 0x8014C250): sets var[0] = 2 if the leader stands within half the box size
+    /// plus 12 map units of any of actors 64, 65 or 69 in both X and Z, else 0.
+    /// </summary>
+    [EventNative("slot19.leader_near_actors", 0x5c15b2d8cdb4132e)]
+    private void Slot19LeaderNearActors(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        foreach (int id in (ReadOnlySpan<int>)[64, 65, 69])
+        {
+            var actor = world.Actor(id);
+            int dx = Math.Abs((world.Leader.Position.X - actor.Position.X) >> 8);
+            if (dx - (actor.BoxSizeX >> 1) - 12 >= 0) continue;
+            int dz = Math.Abs((world.Leader.Position.Z - actor.Position.Z) >> 8);
+            if (dz - (actor.BoxSizeZ >> 1) - 12 >= 0) continue;
+            world.Variables[0] = 2;
+            return;
+        }
+        world.Variables[0] = 0;
+    });
 }

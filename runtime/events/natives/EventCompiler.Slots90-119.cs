@@ -217,6 +217,14 @@ public sealed partial class EventCompiler
     [EventNative("slot105.start", 0xff58e51e21bd78ee)]
     private void Slot105Start(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot105(a[0]));
 
+    /// <summary>slot107.clear_vars_17_18() (1 site, 0x80147670): clears var[17] and var[18] and initializes slot 107's local GPU effect buffers.</summary>
+    [EventNative("slot107.clear_vars_17_18", 0x8c206230a63b9dc6)]
+    private void Slot107ClearVars17_18(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.Variables[17] = 0;
+        world.Variables[18] = 0;
+    });
+
     /// <summary>
     /// Slot 108's vram_pixel(x, y, r, g, b, mask) (3 sites, y 486): loads one VRAM pixel at (x, y) with the 15-bit colour
     /// <c>mask &lt;&lt; 15 | b &lt;&lt; 10 | g &lt;&lt; 5 | r</c> and waits for the GPU: a 1 × 1 <see cref="ClutOperation.Fill"/>.
@@ -416,4 +424,71 @@ public sealed partial class EventCompiler
     /// <summary>Slot 97 2D/3D GPU effect buffer initializer (0xd3da71e51e782650, 5 sites, switch on mode 0..4).</summary>
     [EventNative("slot97.fx_setup", 0xd3da71e51e782650)]
     private void Slot97FxSetup(EventNativeCall call) => NativeEffect(call, 1, (_, _) => { });
+
+    /// <summary>slot96.effect_setup() (1 site, 0x80148258): sets var[17] = 0, var[18] = 320, initializes local GPU effect, and toggles task 4.</summary>
+    [EventNative("slot96.effect_setup", 0xf550aad0ccb27c1e)]
+    private void Slot96EffectSetup(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.Variables[17] = 0;
+        world.Variables[18] = 320;
+        if (world.Overlay.FindTask(4) >= 0) world.Overlay.StopTask(4);
+        else world.Overlay.StartTask(4);
+    });
+
+    /// <summary>slot97.shrink_boxes() (1 site, 0x8014A34C): sets BoxSizeX and BoxSizeZ to 2 on actors 11, 13, 15, 30 and 31.</summary>
+    [EventNative("slot97.shrink_boxes", 0xc923158f8353ffff)]
+    private void Slot97ShrinkBoxes(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        foreach (int id in (ReadOnlySpan<int>)[11, 13, 15, 30, 31])
+        {
+            var actor = world.Actor(id);
+            actor.BoxSizeX = 2;
+            actor.BoxSizeZ = 2;
+            actor.BoxFromShape = false;
+        }
+    });
+
+    /// <summary>slot99.effect_grid() (1 site, 0x8014879C): builds slot 99's 5x6 GPU mesh and clears var[17] and var[18].</summary>
+    [EventNative("slot99.effect_grid", 0x8240fc134f4c2785)]
+    private void Slot99EffectGrid(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.Variables[17] = 0;
+        world.Variables[18] = 0;
+    });
+
+    /// <summary>
+    /// slot102.orbit_to_vars(var) (1 site, 0x80148A88): computes the polar offset from slot 102's block
+    /// (<see cref="FieldOverlay.Slot102Bytes"/> +4/+6 and <see cref="FieldOverlay.Slot102Word8"/>..C) into var[a0] and var[a0 + 1].
+    /// </summary>
+    [EventNative("slot102.orbit_to_vars", 0xb2ae4e4d55e93f64)]
+    private void Slot102OrbitToVars(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var ov = world.Overlay;
+        short x0 = BinaryPrimitives.ReadInt16LittleEndian(ov.Slot102Bytes.AsSpan(4));
+        short y0 = BinaryPrimitives.ReadInt16LittleEndian(ov.Slot102Bytes.AsSpan(6));
+        int scaleR = ov.Slot102WordC * ov.Slot102Word8;
+        world.Variables[a[0]] = x0 + ((scaleR * FieldOverlay.Cosine(ov.Slot102WordA)) >> 12);
+        world.Variables[a[0] + 1] = y0 + ((scaleR * FieldOverlay.Sine(ov.Slot102WordA)) >> 12);
+    });
+
+    /// <summary>slot104.effect_grid() (1 site, 0x80149314): builds slot 104's 5x6 GPU mesh and sets var[17] = 0, var[18] = 32.</summary>
+    [EventNative("slot104.effect_grid", 0x6129e0b83de2885c)]
+    private void Slot104EffectGrid(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.Variables[17] = 0;
+        world.Variables[18] = 32;
+    });
+
+    /// <summary>slot110.effect_scene(n) (1 site, 0x801475F0): n == 0 loads records 0..2 with 4, 6 and 6 quads.</summary>
+    [EventNative("slot110.effect_scene", 0xba76dc8a38c7693d)]
+    private void Slot110EffectScene(EventNativeCall call) => EffectLoads(call, 110, false, n => n switch
+    {
+        0 =>
+        [
+            new(0, 0, 4, 0x80149AC4, 0x80149B6C, 0x80149A7C, 0, 0xE000, 0),
+            new(1, 0, 6, 0x80149AC4, 0x80149B8C, 0x80149A98, 0, 0, 0),
+            new(2, 0, 6, 0x80149AC4, 0x80149B8C, 0x80149A98, 0, unchecked((int)0xFFFE0000), 0),
+        ],
+        _ => [],
+    });
 }
