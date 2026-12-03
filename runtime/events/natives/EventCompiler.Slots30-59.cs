@@ -374,6 +374,21 @@ public sealed partial class EventCompiler
         return Math.Abs(lx - ax) <= actor.BoxSizeX / 2 && Math.Abs(lz - az) <= actor.BoxSizeZ / 2 ? 1 : 0;
     });
 
+    /// <summary>slot43.clear_actor_49_4a(actor) (1 site, 0x8014B8AC): clears Byte49 and Word4A on the actor.</summary>
+    [EventNative("slot43.clear_actor_49_4a", 0xe7a38f4b86f4495d)]
+    private void Slot43ClearActor49_4A(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        actor.Byte49 = 0; actor.Word4A = 0;
+    });
+
+    /// <summary>slot52.set_flag(flag) (1 site, 0x8014D0A0): sets story flag <c>a[0]</c> (if &lt; 2048).</summary>
+    [EventNative("slot52.set_flag", 0x03d663c55d6ad371)]
+    private void Slot52SetFlag(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        if ((uint)a[0] < 2048) world.Flags[a[0]] = 1;
+    });
+
     /// <summary>
     /// Slot 35 stop(task), 6 sites: frees the first record running the task and clears a slot global byte
     /// (<see cref="FieldOverlay.Slot35Byte"/>); no such record: nothing.

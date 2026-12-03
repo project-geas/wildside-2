@@ -336,6 +336,16 @@ public sealed partial class EventCompiler
         actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0; actor.BoxFromShape = false;
     });
 
+    /// <summary>slot7.shade_code_1(actor) (1 site, 0x80152BA8): sets actor's ShadeCode to 1.</summary>
+    [EventNative("slot7.shade_code_1", 0xd151d55316dc1d38)]
+    private void Slot7ShadeCode1(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).ShadeCode = 1);
+
+    /// <summary>slot19.arm_hit_request(kind) (1 site, 0x8014BF1C): arms env+0x98 hit/flash block with kind and duration 50.</summary>
+    [EventNative("slot19.arm_hit_request", 0x0c15206eb2527248)]
+    private void Slot19ArmHitRequest(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, _) => world.ArmHitRequest());
+
     /// <summary>
     /// slot19.field_state_64() (1 site; its three arguments are not read): the leader falls out of the room in the
     /// direction <see cref="FieldWorld.LeaderByte15"/> without the crouch (<see cref="FieldWorld.LeaderState"/> +0x64 = 1,
