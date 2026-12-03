@@ -328,6 +328,14 @@ public sealed partial class EventCompiler
             if (world.Actors[i].Id == 21) world.Actors[i].Word1E = 3;
     });
 
+    /// <summary>slot14.clear_box(actor) (2 sites, 0x80150C4C): clears actor's BoxSizeX, BoxSizeY and BoxSizeZ to 0.</summary>
+    [EventNative("slot14.clear_box", 0xa402418f975a2d67)]
+    private void Slot14ClearBox(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0; actor.BoxFromShape = false;
+    });
+
     /// <summary>
     /// slot19.field_state_64() (1 site; its three arguments are not read): the leader falls out of the room in the
     /// direction <see cref="FieldWorld.LeaderByte15"/> without the crouch (<see cref="FieldWorld.LeaderState"/> +0x64 = 1,
