@@ -387,6 +387,17 @@ public partial class BattleContracts : Node
                 for (frame = 1; frame <= 70; frame++) effects.Frame();
                 Expect(hurt == 1 && hurtAt == 49, $"Spark hurts once on frame 49 (hurt {hurt} at {hurtAt})");
             }
+            // Party support/buff/debuff effect groups (9 Dispel, 11 Revive, 12 Buffs, 16 Rise&Shine, 18 Restore,
+            // 178 Debuffs/Field, 179 Reflect/HypeWeapon): each decodes its sprite set 0 sequence 0 and runs SupportAura.
+            foreach (int group in new[] { 9, 11, 12, 16, 18, 178, 179 })
+            {
+                var groupData = content.EffectData(group);
+                Expect(groupData.Sequence(0, 0).Count > 0 && groupData.Texture.Length == 0x8000, $"support effect group {group} decodes");
+                var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                effects.SupportAura(groupData, (0, 0), 80, 50, (96, 128, 96));
+                for (int f = 0; f < 30; f++) effects.Frame();
+            }
             // Choice 7 (routine 5, 0x800C2C10): frames the targets' centre.
             Expect(camera.Action(7, () => actorSubject, () => [targetSubject], () => 1), "routine 5 (choice 7) is built");
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.

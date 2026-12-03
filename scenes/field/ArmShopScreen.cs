@@ -15,16 +15,17 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// (<see cref="FieldMenuText.ArmWords"/>), then the attribute to raise with its cost, asked with Yes and No. The
 /// circle goes back; from the users it says the farewell and closes.
 /// </summary>
-/// <remarks><b>Not established.</b> The windows' places and sizes: the shop's drawing code was not read beyond its
-/// words, and no footage of the shop was measured.</remarks>
+/// <remarks>The windows' places and sizes follow the executable's ARM shop layout list at 0x80011CAC: title
+/// (0,4,320,24), members' list (0,52,156,141), ARMs' panel (156,28,164,165), attributes' panel (0,119,156,74),
+/// Gella bar (0,193,320,28) and Yes/No window (0,151,52,42).</remarks>
 public partial class ArmShopScreen : Node2D
 {
     public enum Stage { Closed, Member, Arm, Attribute, Confirm, Notice, Farewell }
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
-    private static readonly Rect2I MessageArea = new(8, 8, 304, 28), MemberArea = new(8, 40, 72, 32), ArmArea = new(84, 40, 228, 108),
-        AttributeArea = new(84, 150, 228, 56), GellaArea = new(8, 210, 120, 24), AskArea = new(8, 172, 72, 32);
+    private static readonly Rect2I MessageArea = new(0, 4, 320, 24), MemberArea = new(0, 28, 156, 91), ArmArea = new(156, 28, 164, 165),
+        AttributeArea = new(0, 119, 156, 74), GellaArea = new(0, 193, 320, 28), AskArea = new(0, 151, 52, 42);
     private const int LineStep = 12;
 
     private WindowArt _art = null!;
@@ -181,21 +182,21 @@ public partial class ArmShopScreen : Node2D
         if (At is Stage.Member || At == Stage.Notice && _after is Stage.Member or Stage.Farewell) return;
         _art.DrawWindow(this, ArmArea);
         int header = ArmArea.Position.Y + 6;
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmLevel], ArmArea.Position.X + 96, header, Grey);
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmAttack], ArmArea.Position.X + 124, header, Grey);
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmHit], ArmArea.Position.X + 160, header, Grey);
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmBullets], ArmArea.Position.X + 196, header, Grey);
+        _art.Write(this, _words.ArmWords[FieldMenuText.ArmLevel], ArmArea.Position.X + 78, header, Grey);
+        _art.Write(this, _words.ArmWords[FieldMenuText.ArmAttack], ArmArea.Position.X + 96, header, Grey);
+        _art.Write(this, _words.ArmWords[FieldMenuText.ArmHit], ArmArea.Position.X + 120, header, Grey);
+        _art.Write(this, _words.ArmWords[FieldMenuText.ArmBullets], ArmArea.Position.X + 142, header, Grey);
         for (int i = 0; i < _entries.Count; i++)
         {
             var entry = _entries[i];
             int record = Record(entry), top = header + LineStep * (i + 1);
             if (i == ArmAt) DrawRect(new Rect2(ArmArea.Position.X + 4, top - 1, ArmArea.Size.X - 8, LineStep), Box);
             var colour = entry.Upgrades >= ArmShop.MaximumUpgrades ? Grey : White;
-            _art.Write(this, _arms.Name(record), ArmArea.Position.X + 8, top, colour);
-            _art.Write(this, Number(entry.Upgrades), ArmArea.Position.X + 100, top, colour);
-            _art.Write(this, Number(_arms.Power(record, entry.Power)), ArmArea.Position.X + 124, top, colour);
-            _art.Write(this, Number(_arms.Accuracy(record, entry.Accuracy)), ArmArea.Position.X + 160, top, colour);
-            _art.Write(this, Number(Group.Maximum(entry)), ArmArea.Position.X + 196, top, colour);
+            _art.Write(this, _arms.Name(record), ArmArea.Position.X + 6, top, colour);
+            _art.Write(this, Number(entry.Upgrades), ArmArea.Position.X + 80, top, colour);
+            _art.Write(this, Number(_arms.Power(record, entry.Power)), ArmArea.Position.X + 96, top, colour);
+            _art.Write(this, Number(_arms.Accuracy(record, entry.Accuracy)), ArmArea.Position.X + 120, top, colour);
+            _art.Write(this, Number(Group.Maximum(entry)), ArmArea.Position.X + 144, top, colour);
         }
         if (At is Stage.Arm || _entries.Count == 0 || At == Stage.Notice && _after == Stage.Arm) return;
         _art.DrawWindow(this, AttributeArea);
