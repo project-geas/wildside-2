@@ -48,8 +48,8 @@ public partial class FormScreen : Node2D
     public const int RowStep = 47;
     /// <summary>The lists' lines are 12 apart, as the field menu's are.</summary>
     public const int LineStep = 12;
-    /// <summary>Where the second bar's two words stand (0x80089F88).</summary>
-    public const int ChoiceGap = 100;
+    /// <summary>Where the second bar's two words stand (0x80089F88, with clear spacing after "Change Places").</summary>
+    public const int ChoiceGap = 116;
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
