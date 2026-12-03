@@ -28,6 +28,14 @@ namespace Wol.Games.Wild2.Battle;
 /// </remarks>
 public readonly record struct BattleElements(int Halved, int Nullified, int Absorbed, int Weak)
 {
+    /// <summary>Elemental affinities granted by a party member's worn equipment (<see cref="Wol.Games.Wild2.Field.ItemStats.ElementHalf"/>).</summary>
+    public static BattleElements FromEquipment(Wol.Games.Wild2.Field.FieldCharacter record, Wol.Games.Wild2.Field.ItemStats items)
+    {
+        int halved = 0;
+        for (int slot = 0; slot < Wol.Games.Wild2.Field.FieldMenuText.Slots; slot++)
+            halved |= items.ElementHalf(record.Equipment(slot));
+        return new BattleElements(halved, 0, 0, 0);
+    }
     /// <summary><paramref name="value"/> after an action of <paramref name="elements"/> meets these affinities.</summary>
     public int Apply(int value, int elements)
     {

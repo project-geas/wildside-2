@@ -203,6 +203,7 @@ public partial class FieldScene : Control
         {
             Side = BattleSide.Party, Record = world.Characters[member], Name = FieldWorld.NameText(world.CharacterNames[member]),
             Unit = member, Character = member,
+            Elements = BattleElements.FromEquipment(world.Characters[member], _content.ItemStats),
             Spells = member == FieldWorld.SpellCaster ? world.Spells.Where(n => n != 0xFF).Select(n => _content.Spells[n]).ToList() : [],
             Arms = Arms(world, member),
         });

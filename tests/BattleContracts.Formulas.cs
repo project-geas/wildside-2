@@ -214,6 +214,12 @@ public partial class BattleContracts
             Expect(ev.Any(e => e.Actor == tim && e.Ability == BattleState.DivideSkill), "Tim performs Divide");
             Expect(ev.Any(e => e.Actor == kanon && e.Ability == BattleState.GatLv1Skill), "Kanon performs Gat Lv.1");
             Expect(ev.Any(e => e.Actor == marivel && e.Ability == BattleState.QubeleySkill), "Marivel performs Qubeley");
+
+            // Party equipment elemental affinities: Fire Ring (item 77) halves Fire (element 0x04).
+            timRec.Equip(1, 77, items);
+            var ringElems = BattleElements.FromEquipment(timRec, items);
+            Expect(ringElems.Halved == 0x04 && ringElems.Apply(-100, 0x04) == -50,
+                $"Fire Ring halves Fire damage (halved=0x{ringElems.Halved:X2}, -100 -> {ringElems.Apply(-100, 0x04)})");
         }
     }
 }

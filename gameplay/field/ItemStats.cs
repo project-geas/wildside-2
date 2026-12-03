@@ -35,6 +35,9 @@ public sealed class ItemStats
     /// <summary>Record +0x18: the statuses the item takes away (Antidote the poisons 0x6, Medicine disease 0x8, …; the
     /// cure items' descriptions name them in this order).</summary>
     public int Cures(int item) => BitConverter.ToInt32(Record(item)[0x18..]);
+    /// <summary>Record +0x1C: the element bits this worn item halves (Earth 0x01, Water 0x02, Fire 0x04, Wind 0x08,
+    /// Thunder 0x10, Ice 0x20, Light 0x40, Dark 0x80; e.g. Fire Ring 77 = 0x04).</summary>
+    public byte ElementHalf(int item) => item >= 0 && item < ItemNames.Count ? Record(item)[0x1C] : (byte)0;
     /// <summary>Item <paramref name="item"/>'s price in Gella (+0x10, u16; the Heal Berry's 20).</summary>
     public int Price(int item) => BitConverter.ToUInt16(Record(item)[0x10..]);
 

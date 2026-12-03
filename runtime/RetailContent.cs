@@ -61,6 +61,14 @@ public partial class RetailContent : Node
     /// <summary>The XA stream file <paramref name="n"/> (IXA/E00.IXA to E15.IXA), raw 2352-byte sectors.</summary>
     public string StreamFile(int n) => DiscFile($"IXA/E{n:00}.IXA");
 
+    /// <summary>Resolves a movie path (e.g. STR/WA2OP1.STR on disc 1, STR/WA2OP2.STR / WA2IM2.STR / WA2ED2.STR on disc 2).</summary>
+    public string MovieFile(string relativePath)
+    {
+        var install = new RetailInstallation(GlobalRoot);
+        string first = System.IO.Path.Combine(install.DiscPath(RetailDiscs.First), relativePath);
+        return System.IO.File.Exists(first) ? first : System.IO.Path.Combine(install.DiscPath(RetailDiscs.Second), relativePath);
+    }
+
     private string DiscFile(string file) => System.IO.Path.Combine(new RetailInstallation(GlobalRoot).DiscPath(RetailDiscs.First), file);
 
     private TitleArt? _title;
