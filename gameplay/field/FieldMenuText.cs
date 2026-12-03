@@ -141,7 +141,7 @@ public sealed class FieldMenuText
     public string[] FormWords { get; private init; } = [];
     public const uint FormTable = 0x80018BCC;
     public const int ChangePlaces = 0, ChangeParty = 1, Forward = 2, Back = 3, MoveHere = 4, FormWordCount = 5;
-    public const int PsPoints = 0, Required = 1, AutoOn = 5, AutoOff = 6, AttackWord = 8, OriginalPowers = 10, SkillWordCount = 11;
+    public const int PsPoints = 0, Required = 1, ForceAbilities = 2, CustomCommand = 4, AutoOn = 5, AutoOff = 6, AttackWord = 8, OriginalPowers = 10, SkillWordCount = 11;
     public const int ArmGella = 0, ArmCost = 1, ArmLevel = 2, ArmAttack = 3, ArmHit = 4, ArmBullets = 5, ArmWordCount = 6;
 
     private FieldMenuText(string[] commands) => CommandNames = commands;

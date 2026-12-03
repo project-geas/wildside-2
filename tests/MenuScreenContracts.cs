@@ -30,6 +30,7 @@ public partial class MenuScreenContracts : Node
             world.BeginNewGame(content.NewGame, content.Growth, content.ItemStats, content.Arms);
             Equip(content, world);
             Form(content, world);
+            Status(content, world);
             Battle(content, world);
             GD.Print($"MENU_SCREEN_CONTRACTS_OK: {_checks} checks; the Equip and Form screens put on an item and change the ranks, and the battle's cross opens them");
             GetTree().Quit(0);
@@ -227,6 +228,34 @@ public partial class MenuScreenContracts : Node
     }
 
     /// <summary>The battle's command cross opens the screens, and the battle's flags refuse them.</summary>
+    /// <summary>The Status screen: five pages turned with Left/Right (Parameters, Personal Skills, Original Powers, Force Abilities, Custom Command).</summary>
+    private void Status(RetailContent content, FieldWorld world)
+    {
+        var menu = new Wol.Games.Wild2.Scenes.Field.FieldMenu { Name = "Menu" };
+        AddChild(menu);
+        menu.Setup(new WindowArt(content.Title, content.MenuSkin), content.MenuWords, content.ItemStats, content.ItemNames, content.ItemIcon, content.Growth);
+        menu.Pictures = content.SystemPictures;
+        menu.PersonalSkills = content.PersonalSkills;
+        menu.Arms = content.Arms;
+        menu.Spells = content.Spells;
+        menu.Actions = content.BattleActions;
+        menu.Open(world);
+        while (menu.Command != FieldMenuText.StatusCommand) menu.Move(1);
+        menu.Confirm();
+        Expect(menu.At == Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.StatusMember, $"Status opens member selection ({menu.At})");
+        menu.Confirm();
+        Expect(menu.At == Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.Status && menu.StatusPage == 0, $"Status opens on page 0 ({menu.At}, page {menu.StatusPage})");
+        for (int p = 1; p < Wol.Games.Wild2.Scenes.Field.FieldMenu.StatusPageCount; p++)
+        {
+            menu.MoveRank(1);
+            Expect(menu.StatusPage == p, $"Status turns to page {p} ({menu.StatusPage})");
+        }
+        menu.MoveRank(1);
+        Expect(menu.StatusPage == 0, $"Status wraps back to page 0 ({menu.StatusPage})");
+        menu.Back();
+        Expect(menu.At == Wol.Games.Wild2.Scenes.Field.FieldMenu.Stage.StatusMember, $"Back returns to member selection ({menu.At})");
+    }
+
     private void Battle(RetailContent content, FieldWorld world)
     {
         var ashley = FieldCharacter.Begin(0, content.NewGame.Levels[0], content.NewGame.EquipmentOf(0), content.NewGame.ToolsOf(0), content.Growth, content.ItemStats, () => 0);
