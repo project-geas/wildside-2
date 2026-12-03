@@ -636,6 +636,29 @@ public partial class BattleScreen : Control
                 }
                 break;
             }
+            case 7800 or 8100 or 8300 or 8500 or 8800 or 9800 or 11600 or 11900 or 12100 or 14700 or 15400 or 15600 or 18800 or 18810 or 19100 or 19400 or 20400:
+            {
+                int group = effect / 100;
+                var data = _content.EffectData(group);
+                int spriteSet = group switch { 121 => -1, 98 or 188 or 191 or 194 => 1, _ => 0 };
+                bool hasModel = group is 78 or 83 or 85 or 98 or 116 or 121 or 154 or 194;
+                var tint = group switch
+                {
+                    78 or 116 => (128, 112, 80),
+                    81 or 188 => (128, 72, 40),
+                    83 or 156 => (80, 128, 96),
+                    85 or 98 or 154 => (64, 112, 128),
+                    88 or 147 => (128, 128, 64),
+                    119 or 191 => (112, 64, 128),
+                    _ => (128, 128, 128),
+                };
+                foreach (int u in TargetsOf(target, spread))
+                {
+                    int idx = u;
+                    Effects.SpellImpact(data, PointOf(idx, 1), spriteSet, hasModel, tint, () => { Hurt(idx); PlaySound(0x40001); });
+                }
+                break;
+            }
             case 5100:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
@@ -1270,6 +1293,19 @@ public partial class BattleScreen : Control
                 {
                     Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
                     var result = (BattleAbilityResult)happened.Item;
+                    if (happened.Ability == BattleState.AccessSkill && happened.Actor.Transformed)
+                    {
+                        int u = _units.FindIndex(entry => ReferenceEquals(entry.Fighter, happened.Actor));
+                        if (u >= 0)
+                        {
+                            const int KnightBlazerUnit = 8;
+                            var kb = BattleUnit.Decode(_content.Battle, KnightBlazerUnit).OwnArtOnly().InSlot(u);
+                            foreach (var (ux, uy, width, height, pixels) in kb.Uploads) _view.Upload(ux, uy, width, height, pixels);
+                            var kbStance = BattleMotion.Decode(_content.Battle.Part(BattleUnit.Entry(KnightBlazerUnit), MotionPart));
+                            var old = _units[u];
+                            _units[u] = (old.Fighter, kb, kbStance, old.X, old.Z, old.Yaw);
+                        }
+                    }
                     if (result == BattleAbilityResult.Joined && _units.FindIndex(u => u.Fighter.Unit == happened.Target!.Unit) is var kin and >= 0)
                     {
                         var (_, unit, stance, _, z, yaw) = _units[kin];

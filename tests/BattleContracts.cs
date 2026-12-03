@@ -398,6 +398,24 @@ public partial class BattleContracts : Node
                 effects.SupportAura(groupData, (0, 0), 80, 50, (96, 128, 96));
                 for (int f = 0; f < 30; f++) effects.Frame();
             }
+            // High-tier and late-game party spell effect groups: each decodes its sprite set and/or model 16 and runs SpellImpact.
+            foreach (var (group, set, hasModel) in new (int, int, bool)[]
+            {
+                (78, 0, true), (81, 0, false), (83, 0, true), (85, 0, true), (88, 0, false), (98, 1, true),
+                (116, 0, true), (119, 0, false), (121, -1, true), (147, 0, false), (154, 0, true), (156, 0, false),
+                (188, 1, false), (191, 1, false), (194, 1, true), (204, 0, false),
+            })
+            {
+                var groupData = content.EffectData(group);
+                Expect(groupData.Texture.Length == 0x8000 && (set < 0 || groupData.Sequence(set, 0).Count > 0) && (!hasModel || groupData.Model(16).Count > 0),
+                    $"high-tier spell effect group {group} decodes");
+                var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                int hit = 0;
+                effects.SpellImpact(groupData, (0, 0, 0), set, hasModel, (128, 128, 128), () => hit++);
+                for (int f = 0; f < 50; f++) effects.Frame();
+                Expect(hit == 1, $"high-tier spell effect group {group} hurts once ({hit})");
+            }
             // Choice 7 (routine 5, 0x800C2C10): frames the targets' centre.
             Expect(camera.Action(7, () => actorSubject, () => [targetSubject], () => 1), "routine 5 (choice 7) is built");
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.

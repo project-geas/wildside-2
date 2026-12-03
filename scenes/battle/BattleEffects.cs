@@ -782,6 +782,58 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>
+    /// High-tier and late-game party spell effect (groups 78 Hi-Break, 81 Hi-Flame, 83 Hi-Vortex, 85 Hi-Aqua, 88 Hi-Spark,
+    /// 98 Hi-Freeze, 116 Saber, 119 Life Drain, 121 Status Lock, 147 Thunderbolt, 154 Absolute Zero, 156 Phalanx,
+    /// 188 Nova Rain, 191 Cosmic Ray, 194 Turn Undead, 204 Lucky Word): renders the group's own sprite set (when present)
+    /// and/or model section 16 (when present) over the target and invokes <paramref name="hurt"/> at impact.
+    /// </summary>
+    public void SpellImpact(BattleEffectData data, (int X, int Y, int Z) target, int spriteSet, bool hasModel, (int R, int G, int B) tint, Action? hurt = null)
+    {
+        const int Frames = 48;
+        Uses(data);
+        var frames = spriteSet >= 0 ? data.Sequence(spriteSet, 0) : null;
+        if (hasModel)
+        {
+            var pieces = data.Model(16);
+            int age = 0;
+            _tasks.Add(new Model
+            {
+                Point = () => target, Pieces = pieces, At = (target.X, target.Y - 120, target.Z),
+                Scale = 0x1000,
+                Steps = m =>
+                {
+                    age++;
+                    m.Turn = (m.Turn.X, (m.Turn.Y + 0x80) & 0xFFFF, m.Turn.Z);
+                    if (age <= 20) m.At = (target.X, target.Y - 120 + age * 6, target.Z);
+                    if (age == 20) hurt?.Invoke();
+                    return age < Frames;
+                },
+            });
+        }
+        int clock = 0;
+        _tasks.Add(new Spawner
+        {
+            Point = () => target, Frames = Frames,
+            Each = () =>
+            {
+                if (!hasModel && clock == 20) hurt?.Invoke();
+                if (frames != null && frames.Count > 0 && clock < 32 && (clock & 1) == 0)
+                {
+                    var o = RandomOffset(80, 30);
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => target, Data = data, Frames = frames,
+                        Left = frames[0].Duration, Once = true,
+                        At = (target.X + o.X, target.Y + o.Y, target.Z + o.Z),
+                        Scale = 0x1000 + (_random.Next() & 0x7FF), Tint = tint,
+                    });
+                }
+                clock++;
+            },
+        });
+    }
+
+    /// <summary>
     /// Effect group 10, variant 0 (Heal; BATLOVR record 65, 0x801CC464 at the cast's key, per target 0x801CBD74): for 24
     /// frames three sparkles a frame (sprite set 0, sequence 0) set round the target at its radius and its height, a third
     /// of a turn apart and tinted (64, 64, 128), (128, 64, 64) and (64, 128, 64), the three turning by 0xAA a frame; each
