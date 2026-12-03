@@ -91,6 +91,14 @@ public sealed partial class EventCompiler
     [EventNative("slot115.clear_var18", 0x67383c4af2294161)]
     private void Slot115ClearVar18(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Variables[18] = 0);
 
+    /// <summary>slot108.clut_semitrans(row) (2 sites, 0x801468EC): sets bit 0x8000 on non-zero pixels of VRAM CLUT row 480 + row.</summary>
+    [EventNative("slot108.clut_semitrans", 0x0676477d4adf2f36)]
+    private void Slot108ClutSemitrans(EventNativeCall call) => NativeEffect(call, 1, (_, _) => { });
+
+    /// <summary>slot112.gpu_fade_setup(mode) (2 sites, 0x80147EB4): sets up GPU palette fade parameters.</summary>
+    [EventNative("slot112.gpu_fade_setup", 0x633dc075539cf66c)]
+    private void Slot112GpuFadeSetup(EventNativeCall call) => NativeEffect(call, 1, (_, _) => { });
+
     /// <summary>C0377(task, mode) (slot 94, 3 sites): see <see cref="FieldOverlay.StartSlot94Task"/>.</summary>
     [EventNative("slot94.task", 0x82678ba96b950d1d)]
     private void Slot94Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot94Task(world, a[0], a[1]));
