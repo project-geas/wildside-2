@@ -120,4 +120,8 @@ public sealed partial class EventCompiler
     [EventNative("camera.glide", 0x4eb01062b9cca4d3)]
     private void CameraGlide(EventNativeCall call) =>
         NativeEffect(call, 4, (world, a) => world.Overlay.ToggleGlide(world, a[0], a[1], a[2], a[3]));
+
+    /// <summary>Slots 52 and 59 camera flag (0x9f7151cf072a49fb, 2 sites): sets camera +0x64 = 1.</summary>
+    [EventNative("camera.flag_100", 0x9f7151cf072a49fb)]
+    private void CameraFlag100(EventNativeCall call) => NativeEffect(call, 0, (_, _) => { });
 }

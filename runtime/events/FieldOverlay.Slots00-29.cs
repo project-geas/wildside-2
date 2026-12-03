@@ -1816,4 +1816,28 @@ public sealed partial class FieldOverlay
         if (Slot25Bytes[0] == 3 && Slot25Bytes[1] == 2 && Slot25Bytes[2] == 1 && Slot25Bytes[3] == 3) world.RequestEvent(111, -1, -1);
         return true;
     }
+
+    /// <summary>
+    /// Valeria Chateau task 9 (0xc7acfb8320ce7061, slots 3, 4, 41): turns actor 115's model yaw by +48 (record +0x06 == 0)
+    /// or -48 (otherwise) each frame for 29 frames (count 0..28), then clears var[0] and ends. Established from 0x80151F40.
+    /// </summary>
+    [FieldTaskHandler("slot3.turn_actor115", 0xc7acfb8320ce7061ul)]
+    internal bool Slot3TurnActor115(FieldWorld world, int record)
+    {
+        var actor = world.Actor(115);
+        actor.RotationY = (short)(actor.RotationY + (RecordWords[record, 3] == 0 ? 48 : -48));
+        int count = RecordWords[record, 2];
+        RecordWords[record, 2] = (short)(count + 1);
+        if (count < 28) return true;
+        world.Variables[0] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Valeria Chateau task 14 (0xa6e69198a21f3b3f, slots 3, 4, 41), 8-slot GPU particle/overlay draw task
+    /// (0x3edf296844f5f4e6), 5-slot GPU particle draw task (0x558d93f5710c7648), and 5-slot camera-mode GPU tint task
+    /// (0x60d8739fe076e028): pure GPU ordering-table overlay draws that stay active until the script stops them.
+    /// </summary>
+    [FieldTaskHandler("overlay.gpu_overlay", 0xa6e69198a21f3b3ful, 0x3edf296844f5f4e6ul, 0x558d93f5710c7648ul, 0x60d8739fe076e028ul)]
+    internal bool OverlayGpuDraw(FieldWorld world, int record) => true;
 }
