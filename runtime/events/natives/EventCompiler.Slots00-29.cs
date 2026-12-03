@@ -121,6 +121,55 @@ public sealed partial class EventCompiler
         actor.BoxOffsetX = 0; actor.BoxOffsetY = 0; actor.BoxOffsetZ = 0;
     });
 
+    /// <summary>slot3.task_word4(task, value) (1 site): starts task with RecordWords[2] = value, words 3..4 = 0.</summary>
+    [EventNative("slot3.task_word4", 0xb6bfca59e87fb4e1)]
+    private void Slot3TaskWord4(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
+    {
+        int record = world.Overlay.StartTask(a[0]);
+        if (record < 0) return;
+        world.Overlay.RecordWords[record, 2] = (short)a[1];
+        world.Overlay.RecordWords[record, 3] = 0;
+        world.Overlay.RecordWords[record, 4] = 0;
+    });
+
+    /// <summary>slot3.task_lerp(task, x0, y0, z0, x1, y1, z1, frames) (1 site): starts task with 3-axis lerp step.</summary>
+    [EventNative("slot3.task_lerp", 0x3c07f463baa8a7b9)]
+    private void Slot3TaskLerp(EventNativeCall call) => NativeEffect(call, 8, (world, a) =>
+    {
+        int record = world.Overlay.StartTask(a[0]);
+        if (record < 0) return;
+        int frames = Math.Max(1, a[7]);
+        world.Overlay.RecordWords[record, 2] = (short)((a[4] - a[1]) / frames);
+        world.Overlay.RecordWords[record, 3] = (short)((a[5] - a[2]) / frames);
+        world.Overlay.RecordWords[record, 4] = (short)frames;
+    });
+
+    /// <summary>slot3.ramp_direction(flag) (slots 3, 4, 41, 118, 5 sites): reverses or sets the active ramp task's direction word (+0x08).</summary>
+    [EventNative("slot3.ramp_direction", 0xa2affda205097592)]
+    private void Slot3RampDirection(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        for (int i = 0; i < world.Overlay.Tasks.Length; i++)
+        {
+            if (world.Overlay.Tasks[i] == 0) continue;
+            world.Overlay.RecordWords[i, 4] = (short)a[0];
+            break;
+        }
+    });
+
+    /// <summary>slot3.actor51_darken() (1 site): marks actor 51's model darkened/semi-transparent (byte +7 = 0x21, RGB 0).</summary>
+    [EventNative("slot3.actor51_darken", 0x164ffc68c26c9510)]
+    private void Slot3Actor51Darken(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.Actor(51).Flags |= 0x21u;
+    });
+
+    /// <summary>slot3.actor51_restore() (1 site): restores actor 51's model tint (byte +7 = 0, RGB 128) and clears camera mode.</summary>
+    [EventNative("slot3.actor51_restore", 0x1222f2fd6ed7b53a)]
+    private void Slot3Actor51Restore(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.Actor(51).Flags &= ~0x21u;
+    });
+
     /// <summary>
     /// Slot 3's task toggle (0x801524B0; 2 sites, both (4, 0, 0, 0)): the record running that id is cleared; otherwise
     /// the first free record takes the id and the three halfwords at +0x04, +0x06 and +0x08 (see

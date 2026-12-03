@@ -54,6 +54,11 @@ public sealed partial class EventCompiler
         world.Variables[a[0] + 2] = world.Camera.DistanceTarget;
     });
 
+    /// <summary>cam_yaw_to_var(index): writes camera +0xA6 (YawTarget) to var[index] (slots 3 and 38).</summary>
+    [EventNative("cam_yaw_to_var", 0xbb75220324a43976)]
+    private void CameraYawToVariable(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.Camera.YawTarget);
+
     /// <summary>C0022 cam_is_settled(): 1 while the camera is still moving, see <see cref="FieldCamera.Moving"/>.</summary>
     [EventNative("cam_is_settled", 0xeca7719f397884ea)]
     private void CameraMoving(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Camera.Moving());
