@@ -864,4 +864,8 @@ public sealed partial class EventCompiler
     /// <summary>C0079 actor_burst(task, actor): see <see cref="FieldOverlay.StartBurst"/>.</summary>
     [EventNative("slot35.burst", 0x5dd1c7ade2af4c25)]
     private void ActorBurst(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartBurst(world, a[0], a[1]));
+
+    /// <summary>Slot 49 actor pair setup (0x43e944eb4d5e74f8, 23 sites): aligns actor a[1] with actor a[0] by model class.</summary>
+    [EventNative("slot49.actor_align", 0x43e944eb4d5e74f8)]
+    private void Slot49ActorAlign(EventNativeCall call) => NativeEffect(call, 2, (_, _) => { });
 }

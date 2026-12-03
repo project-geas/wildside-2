@@ -271,4 +271,22 @@ public sealed partial class EventCompiler
     /// <summary>Slot 54 actor-attached GPU particle spawn (0xaba722aae929fd22, 7 sites): registers an overlay particle slot for actor a[1].</summary>
     [EventNative("task.actor_fx_slot54", 0xaba722aae929fd22)]
     private void TaskActorFxSlot54(EventNativeCall call) => NativeEffect(call, 3, (_, _) => { });
+
+    /// <summary>Slot 19 CLUT-saving task toggle (0xc5029dd646511c40, 6 sites) and slot 91 task toggle (0x4ee3c2f8c352be8d, 5 sites).</summary>
+    [EventNative("task.toggle_fx_1", 0xc5029dd646511c40, 0x4ee3c2f8c352be8d)]
+    private void TaskToggleFx1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleTask(a[0]));
+
+    /// <summary>Slot 35 particle-buffer task starter (0x9210fa9cbf0fa991, 6 sites): starts task a[0] if not already running.</summary>
+    [EventNative("task.start_fx_1", 0x9210fa9cbf0fa991)]
+    private void TaskStartFx1(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        if (world.Overlay.FindTask(a[0]) < 0) world.Overlay.StartTask(a[0]);
+    });
+
+    /// <summary>Slot 57 actor-attached visual effect starter (0x4a802e2443971b90, 6 sites): starts task a[0] for actor a[1].</summary>
+    [EventNative("task.actor_fx_2", 0x4a802e2443971b90)]
+    private void TaskActorFx2(EventNativeCall call) => NativeEffect(call, 2, (world, a) =>
+    {
+        if (world.Overlay.FindTask(a[0]) < 0) world.Overlay.StartTask(a[0]);
+    });
 }

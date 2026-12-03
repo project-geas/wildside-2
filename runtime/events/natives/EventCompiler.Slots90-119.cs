@@ -383,4 +383,8 @@ public sealed partial class EventCompiler
                 world.Overlay.LoadEffectMesh(load.Index, load.Flags, load.Count, load.Vertices, load.Indices, load.Attributes, load.X, load.Y, load.Z, 128, 128, 128);
         });
     }
+
+    /// <summary>Slot 97 2D/3D GPU effect buffer initializer (0xd3da71e51e782650, 5 sites, switch on mode 0..4).</summary>
+    [EventNative("slot97.fx_setup", 0xd3da71e51e782650)]
+    private void Slot97FxSetup(EventNativeCall call) => NativeEffect(call, 1, (_, _) => { });
 }
