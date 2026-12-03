@@ -136,16 +136,17 @@ public partial class BattleWindow : Node2D
     {
         if (_art is null || _hpLabel is null || _fpLabel is null) return;
         _art.DrawWindow(this, Area);
-        for (int k = 0; k < IconCells.Length; k++)
-        {
-            var cell = new Rect2(IconCells[k], new Vector2(IconSize, IconSize));
-            DrawPolygon([cell.Position, cell.Position + new Vector2(IconSize, 0), cell.End, cell.Position + new Vector2(0, IconSize)],
-                [BoxTop, BoxTop, BoxBottom, BoxBottom]);
-            // The chosen command's icon is the larger drawing of the same sheet, put two pixels up and left.
-            if (k == _selected) DrawTexture(_bigIcons[k], IconCells[k] - new Vector2I(IconBigOffset, IconBigOffset));
-            else DrawTexture(_icons[k], IconCells[k]);
-            DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
-        }
+        if (_selected >= 0)
+            for (int k = 0; k < IconCells.Length; k++)
+            {
+                var cell = new Rect2(IconCells[k], new Vector2(IconSize, IconSize));
+                DrawPolygon([cell.Position, cell.Position + new Vector2(IconSize, 0), cell.End, cell.Position + new Vector2(0, IconSize)],
+                    [BoxTop, BoxTop, BoxBottom, BoxBottom]);
+                // The chosen command's icon is the larger drawing of the same sheet, put two pixels up and left.
+                if (k == _selected) DrawTexture(_bigIcons[k], IconCells[k] - new Vector2I(IconBigOffset, IconBigOffset));
+                else DrawTexture(_icons[k], IconCells[k]);
+                DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
+            }
         _art.Write(this, _name, NameX, TextTop, Colors.White);
         if (_statusTag.Length > 0) _art.Write(this, _statusTag, NameX + _art.Measure(_name) + 6, TextTop, Yellow);
         DrawLabel(_hpLabel, HpLabelAt);

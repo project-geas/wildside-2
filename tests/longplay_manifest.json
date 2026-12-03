@@ -251,6 +251,24 @@
       "search_window_s": 60.0,
       "mode": "field",
       "notes": "Lilka first player control in Millennium Puzzle (slot 25 field 82)"
+    },
+    {
+      "id": "boss_kalivos_fight_list",
+      "suite": "boss",
+      "capture_file": "boss_kalivos/battle_fight_list.png",
+      "longplay_time_s": 717.0,
+      "search_window_s": 30.0,
+      "mode": "field",
+      "notes": "Kalivos boss battle Fight command list"
+    },
+    {
+      "id": "boss_kalivos_effect",
+      "suite": "boss",
+      "capture_file": "boss_kalivos/battle_effect_5900.png",
+      "longplay_time_s": 730.0,
+      "search_window_s": 30.0,
+      "mode": "field",
+      "notes": "Kalivos Blade Claw L effect and 29 FP Force cell"
     }
   ]
 }
