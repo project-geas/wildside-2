@@ -299,6 +299,19 @@ public sealed partial class EventCompiler
     [EventNative("slot34.contact", 0x41cac2798d81f677)]
     private void Slot34Contact(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Overlay.Slot34Contact);
 
+    /// <summary>slot34.box_132() (2 sites, 0x8014BA9C): sets actor 132's box size (+39..+41) to (24, 24, 24).</summary>
+    [EventNative("slot34.box_132", 0x0ed6bffa6f658b26)]
+    private void Slot34Box132(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        var actor = world.Actor(132);
+        actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 24; actor.BoxFromShape = false;
+    });
+
+    /// <summary>slot45.clear_byte48(actor) (2 sites, 0x8014A114): clears <see cref="FieldActor.Byte48"/> on the actor.</summary>
+    [EventNative("slot45.clear_byte48", 0x64789fdaef39a102)]
+    private void Slot45ClearByte48(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Byte48 = 0);
+
     /// <summary>
     /// Slot 35 stop(task), 6 sites: frees the first record running the task and clears a slot global byte
     /// (<see cref="FieldOverlay.Slot35Byte"/>); no such record: nothing.
