@@ -1535,6 +1535,7 @@ public partial class BattleScreen : Control
     /// </summary>
     private void StartDefeat()
     {
+        Window.Visible = false;
         PlaySound(0x15);
         _phase = Phase.Defeated;
         int coins = State.Carried(BattleState.GimelCoin);
