@@ -23,6 +23,8 @@ public sealed class BattleArm
     /// <summary>The battle action it performs (skill entry <see cref="Record"/>'s).</summary>
     public required int Action { get; init; }
     public int Bullets { get; set; }
+    /// <summary>Maximum bullet capacity (for Bullet Load, item 30); defaults to initial <see cref="Bullets"/> when 0.</summary>
+    public int MaxBullets { get; init; }
     /// <summary>Its HIT (<see cref="BattleArms.Accuracy"/>): a shot hits when the draw's (r >> 4) % 100 is under it (the
     /// ARM actions' accuracy routine 7, 0x800A3884, through the hit check 0x800AA4F0). 100 when not given.</summary>
     public int Accuracy { get; init; } = 100;
@@ -346,14 +348,27 @@ public sealed partial class BattleState
                     if (_itemCounts[command.Item] <= 0) continue;
                     _itemCounts[command.Item]--;
                     GainFp(fighter, AttackFp);
+                    if (command.Item == LuckyCardItem)
+                    {
+                        LuckyCardUsed = true;
+                        events.Add(new BattleEvent(BattleEventKind.Item, fighter, fighter, 0, command.Item));
+                        continue;
+                    }
                     int cures = _items.Cures(command.Item);
                     var ally = command.Target!.Alive || (cures & (int)BattleStatus.Down) != 0 ? command.Target : fighter;
-                    // Mystic: the item reaches every member standing (or every member when reviving KO'd allies).
-                    var targets = command.Force == MysticSkill
+                    // Mystic or Mega Berry (item 2): reaches every standing member (or all members when reviving KO'd allies).
+                    bool partyWide = command.Force == MysticSkill || command.Item == MegaBerryItem;
+                    var targets = partyWide
                         ? ((cures & (int)BattleStatus.Down) != 0 ? _party.ToList() : _party.Where(member => member.Alive).ToList())
                         : [ally];
                     foreach (var member in targets)
                     {
+                        if (command.Item == BulletLoadItem)
+                        {
+                            foreach (var weapon in member.Arms) weapon.Bullets = Math.Max(weapon.Bullets, weapon.MaxBullets);
+                            events.Add(new BattleEvent(BattleEventKind.Item, fighter, member, 0, command.Item));
+                            continue;
+                        }
                         int beforeStatus = member.Record.Status;
                         int healed = (StatusOf(member) & BattleStatus.Disease) != 0 && (cures & (int)BattleStatus.Disease) == 0
                             ? 0 : member.Record.UseItem(_items, command.Item);
@@ -445,10 +460,13 @@ public sealed partial class BattleState
         if (Outcome == BattleOutcome.Defeat) Outcome = BattleOutcome.Continued;
     }
 
-    /// <summary>The Gimel Coin: each Continue after a defeat spends one (see FieldScene).</summary>
+    /// <summary>Whether Lucky Card (item 19) was used in this battle (doubles EXP and Gella rewards).</summary>
+    public bool LuckyCardUsed { get; private set; }
+    public const int MegaBerryItem = 2, LuckyCardItem = 19, BulletLoadItem = 30;
     public const int GimelCoin = 47;
 
-    public bool Usable(int item) => item >= 0 && item < _itemCounts.Length && _itemCounts[item] > 0 && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0 || _items.Cures(item) != 0);
+    public bool Usable(int item) => item >= 0 && item < _itemCounts.Length && _itemCounts[item] > 0
+        && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0 || _items.Cures(item) != 0 || item is LuckyCardItem or BulletLoadItem);
 
     /// <summary>The items <see cref="Usable"/> in battle, by number.</summary>
     public IEnumerable<int> UsableItems => Enumerable.Range(0, _itemCounts.Length).Where(Usable);
@@ -940,8 +958,10 @@ public sealed partial class BattleState
         return odds * _escapeLuck[luck] / 100;
     }
 
-    /// <summary>The beaten enemies' EXP and Gella.</summary>
-    public BattleRewards Rewards => new(_enemies.Where(Beaten).Sum(enemy => enemy.Exp), _enemies.Where(Beaten).Sum(enemy => enemy.Gella));
+    /// <summary>The beaten enemies' EXP and Gella (doubled when Lucky Card was used).</summary>
+    public BattleRewards Rewards => new(
+        _enemies.Where(Beaten).Sum(enemy => enemy.Exp) * (LuckyCardUsed ? 2 : 1),
+        _enemies.Where(Beaten).Sum(enemy => enemy.Gella) * (LuckyCardUsed ? 2 : 1));
 
     /// <summary>Rolls item drops for each beaten enemy using its unit record's drop table (+0x40..+0x48).</summary>
     public IReadOnlyList<int> RollDrops(Func<int> random)

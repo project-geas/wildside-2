@@ -110,7 +110,25 @@ public sealed partial class FieldWorld
     {
         Check(item);
         if (ItemCounts[item] == 0 || !items.FieldUsable(item) || (uint)character >= (uint)Characters.Length) return false;
-        Characters[character].UseItem(items, item);
+        if (item == Wol.Games.Wild2.Battle.BattleState.MegaBerryItem)
+        {
+            for (int i = 0; i < PartySize; i++)
+            {
+                int member = PartyMembers[Scenario * PartySize + i];
+                if (member >= 0 && member < Characters.Length && Characters[member].Hp > 0)
+                    Characters[member].UseItem(items, item);
+            }
+        }
+        else if (item == Wol.Games.Wild2.Battle.BattleState.BulletLoadItem && (uint)character < (uint)PartyGroups.Length)
+        {
+            var group = PartyGroups[character];
+            foreach (var entry in group.Entries)
+                if (entry.Member >= 0) entry.Charge = Math.Max(entry.Charge, group.Maximum(entry));
+        }
+        else
+        {
+            Characters[character].UseItem(items, item);
+        }
         ItemCounts[item]--;
         return true;
     }
