@@ -22,16 +22,16 @@ public partial class BattleContracts
         int Random() { seed = seed * 1103515245 + 12345; return (seed >> 16) & 0x7FFF; }
         var koboldUnit = BattleUnit.Decode(content.Battle, 18);
 
-        // The retail's data: Hi-Revive and bolt use the missing HP formula, the Critical Heal (the pair of Heal and
+        // The retail's data: Hi-Revive and Full Heal use the missing HP formula, the Critical Heal (the pair of Heal and
         // Hi-Heal) uses it too and reaches every member, and Access's action is the empty formula.
-        var revive = spells[24]; var bolt = spells[55]; var heal = spells[7]; var hiHeal = spells[23];
+        var revive = spells[24]; var fullHeal = spells[55]; var heal = spells[7]; var hiHeal = spells[23];
         int critical = BattleState.FirstCombination + 7;
-        Expect(revive.Name == "Hi-Revive" && bolt.Name == "bolt" && heal.Name == "Heal" && hiHeal.Name == "Hi-Heal"
+        Expect(revive.Name == "Hi-Revive" && fullHeal.Name == "Full Heal" && heal.Name == "Heal" && hiHeal.Name == "Hi-Heal"
             && content.BattleActions[revive.Action] is { Formula: BattleState.MissingHpFormula }
-            && content.BattleActions[bolt.Action] is { Formula: BattleState.MissingHpFormula }
+            && content.BattleActions[fullHeal.Action] is { Formula: BattleState.MissingHpFormula }
             && content.BattleActions[content.BattleActions.SkillAction(critical)] is { Formula: BattleState.MissingHpFormula, TargetClass: 4 }
             && content.BattleActions[content.BattleActions.SkillAction(0x87)] is { Formula: BattleState.EmptyFormula },
-            "Hi-Revive, bolt and the Critical Heal use the missing HP formula; Access's action is the empty one");
+            "Hi-Revive, Full Heal and the Critical Heal use the missing HP formula; Access's action is the empty one");
 
         // The missing HP formula gives the target all it lacks: a member at 30 of 60 is made whole (the variance the
         // value goes through may leave it one short).
@@ -273,11 +273,13 @@ public partial class BattleContracts
             Expect(fallen.Alive && (BattleState.StatusOf(fallen) & BattleStatus.Down) == 0, "Revive spell revives KO'd party member");
             Expect(casRec.Fp >= expectedAfterCast + 50, $"Force Unit (0x55) restores +50 tenths FP at end of round ({casRec.Fp} >= {expectedAfterCast + 50})");
 
-            // Status Lock (spell 61) grants StatusProof (0x10000), blocking status infliction; Defend grants action FP.
+            // Rise&Shine (spell 14) grants Sleep immunity (0x20000); Thanatos X (spell 53) grants DeathShield (0x8000); Defend grants action FP.
             int fpBeforeDefend = revRec.Fp;
-            revBattle.Cast(healer, content.Spells[61], fallen, Random, evs);
-            revBattle.Inflict(fallen, BattleStatus.Poison, () => 0, evs);
-            Expect((BattleState.StatusOf(fallen) & BattleStatus.Poison) == 0, "Status Lock (spell 61) blocks status infliction");
+            revBattle.Cast(healer, content.Spells[14], fallen, Random, evs);
+            revBattle.Inflict(fallen, BattleStatus.Asleep, () => 0, evs);
+            Expect((BattleState.StatusOf(fallen) & BattleStatus.Asleep) == 0 && (revRec.Status & 0x20000) != 0, "Rise&Shine (spell 14) grants Sleep immunity");
+            revBattle.Cast(healer, content.Spells[53], fallen, Random, evs);
+            Expect((revRec.Status & 0x8000) != 0, "Thanatos X (spell 53) grants DeathShield (0x8000)");
             revBattle.Command(healer, new BattleCommand(BattleCommandKind.Defend));
             revBattle.Command(fallen, new BattleCommand(BattleCommandKind.Defend));
             revBattle.PlayRound(Random);
@@ -332,14 +334,55 @@ public partial class BattleContracts
             Expect(atkBattle.Enemies[0].Record.Hp < 1000 && atkBattle.Enemies[1].Record.Hp < 1000,
                 $"Stone & Fire Rage damage enemies ({atkBattle.Enemies[0].Record.Hp}, {atkBattle.Enemies[1].Record.Hp})");
 
-            // Life Drain (spell 52) heals caster when draining target HP.
-            var drainCasterRec = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
-            drainCasterRec.Hp = 10; drainCasterRec.Fp = FieldCharacter.MaxFp;
-            var drainCaster = new Combatant { Side = BattleSide.Party, Record = drainCasterRec, Name = "Lilka", Unit = 2, Character = 2 };
-            var drainBattle = new BattleState([drainCaster], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+            // All 64 BattleSpells have clean retail names (including Tim's Medium spells 32..63) and accurate targeting.
+            Expect(content.Spells[32].Name == "Rock Bolt" && content.Spells[51].Name == "TurnUndead"
+                && content.Spells[52].Name == "Arcana 13" && content.Spells[60].Name == "Wolf Fang"
+                && content.Spells[61].Name == "Last Fang" && content.Spells[63].Name == "Defencer",
+                $"BattleSpells 32..63 names decoded cleanly ({content.Spells[32].Name}, {content.Spells[51].Name}, {content.Spells[61].Name})");
+            Expect(content.Spells[60].OnEnemy && content.Spells[61].OnEnemy && content.Spells[33].IsMultiTarget
+                && content.Spells[50].IsMultiTarget && content.Spells[63].IsSelf,
+                "BattleSpell targeting reflects TargetClass for physical, AoE, and self spells");
+
+            // Might Body (29, formula 77) raises all 4 stats (Atp, Dfp, Sor, Mgr); TurnUndead (51, formula 73),
+            // Wolf Fang (60, formula 30), Last Fang (61, formula 30), Goldhammer (58, formula 37 double Gella),
+            // Graviton (33, AoE enemy), First Aid (50, AoE ally), and Life Drain (formula 78) resolve cleanly.
+            var spRec1 = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            var spRec2 = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
+            spRec1.Fp = FieldCharacter.MaxFp; spRec2.Fp = FieldCharacter.MaxFp;
+            spRec1.Hp = 10; spRec2.Hp = 10;
+            var sp1 = new Combatant { Side = BattleSide.Party, Record = spRec1, Name = "Lilka", Unit = 2, Character = 2, Spells = [content.Spells[33]] };
+            var sp2 = new Combatant { Side = BattleSide.Party, Record = spRec2, Name = "Ashley", Unit = 0, Character = 0, Spells = [content.Spells[50]] };
+            var spBattle = new BattleState([sp1, sp2], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true,
                 (int[])data.ItemCounts.Clone(), items);
-            drainBattle.Cast(drainCaster, content.Spells[52], drainBattle.Enemies[0], Random, evs);
-            Expect(drainCasterRec.Hp > 10 && !drainBattle.Enemies[0].Alive, $"Life Drain heals caster ({drainCasterRec.Hp}) and defeats target");
+            spBattle.Enemies[0].Record.MaxHp = spBattle.Enemies[0].Record.Hp = 1000;
+            spBattle.Enemies[1].Record.MaxHp = spBattle.Enemies[1].Record.Hp = 1000;
+            spRec1.Stats[FieldCharacter.Atp].Middle = 30; spRec1.Stats[FieldCharacter.Dfp].Middle = 30;
+            spRec1.Stats[FieldCharacter.Sor].Middle = 30; spRec1.Stats[FieldCharacter.Mgr].Middle = 30;
+            spRec1.Refresh();
+            int mbAtp = spRec1.Stats[FieldCharacter.Atp].Current, mbDfp = spRec1.Stats[FieldCharacter.Dfp].Current,
+                mbSor = spRec1.Stats[FieldCharacter.Sor].Current, mbMgr = spRec1.Stats[FieldCharacter.Mgr].Current;
+            spBattle.Cast(sp1, content.Spells[29], sp1, Random, evs); // Might Body
+            Expect(spRec1.Stats[FieldCharacter.Atp].Current == mbAtp + 3 && spRec1.Stats[FieldCharacter.Dfp].Current == mbDfp + 3
+                && spRec1.Stats[FieldCharacter.Sor].Current == mbSor + 3 && spRec1.Stats[FieldCharacter.Mgr].Current == mbMgr + 3,
+                "Might Body (formula 77) raises ATP, DFP, SOR, and MGR by Middle / 10");
+            spBattle.Command(sp1, new BattleCommand(BattleCommandKind.Cast, spBattle.Enemies[0], Spell: content.Spells[33])); // Graviton (AoE)
+            spBattle.Command(sp2, new BattleCommand(BattleCommandKind.Cast, sp2, Spell: content.Spells[50])); // First Aid (AoE ally)
+            spBattle.PlayRound(Random);
+            Expect(spBattle.Enemies[0].Record.Hp < 1000 && spBattle.Enemies[1].Record.Hp < 1000,
+                $"Graviton (TargetClass 3) damages all enemies ({spBattle.Enemies[0].Record.Hp}, {spBattle.Enemies[1].Record.Hp})");
+            Expect(spRec1.Hp > 10 && spRec2.Hp > 10, $"First Aid (TargetClass 4) heals all living allies ({spRec1.Hp}, {spRec2.Hp})");
+            spRec1.Fp = FieldCharacter.MaxFp; spRec2.Fp = FieldCharacter.MaxFp;
+            spBattle.Cast(sp2, content.Spells[60], spBattle.Enemies[0], Random, evs); // Wolf Fang (formula 30)
+            spBattle.Cast(sp2, content.Spells[61], spBattle.Enemies[0], Random, evs); // Last Fang (formula 30)
+            spBattle.Cast(sp1, content.Spells[58], spBattle.Enemies[0], Random, evs); // Goldhammer (formula 37)
+            Expect(spBattle.GoldhammerUsed, "Goldhammer (formula 37) sets GoldhammerUsed double-Gella flag");
+            spBattle.Cast(sp1, content.Spells[51], spBattle.Enemies[0], Random, evs); // TurnUndead (formula 73)
+            Expect(!spBattle.Enemies[0].Alive, "TurnUndead (formula 73) defeats non-immune enemy");
+            spRec1.Hp = 10; spRec1.Fp = FieldCharacter.MaxFp;
+            var lifeDrainSpell = new BattleSpell(74, "Life Drain", content.BattleActions.SkillAction(90), 0, 0x29, 1);
+            spBattle.Cast(sp1, lifeDrainSpell, spBattle.Enemies[1], Random, evs);
+            Expect(spRec1.Hp > 10, $"Life Drain (formula 78) heals caster ({spRec1.Hp})");
+            Expect(spBattle.UnbuiltFormulas.Count == 0, $"All tested party spells have built formulas ({spBattle.UnbuiltFormulas.Count} unbuilt)");
         }
     }
 }

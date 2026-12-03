@@ -440,9 +440,16 @@ public sealed partial class BattleState
                     }
                     else
                     {
-                        foreach (var reached in Spread(fighter, spell, on, command.Force))
-                            if ((reached.Alive || revives) && CanCast(fighter, spell)) Cast(fighter, spell, reached, random, events, command.Force == ExtendSkill && reached != on,
-                                command.Force == ExtendSkill ? ForcePercent(ExtendSkill) : 100);
+                        var reachedList = Spread(fighter, spell, on, command.Force);
+                        int spellPercent = command.Force == ExtendSkill && _actions[spell.Action].TargetClass is not (3 or 4 or 5 or 6)
+                            ? ForcePercent(ExtendSkill) : 100;
+                        bool paid = false;
+                        foreach (var reached in reachedList)
+                            if ((reached.Alive || revives) && (paid || CanCast(fighter, spell)))
+                            {
+                                Cast(fighter, spell, reached, random, events, spread: paid, percent: spellPercent);
+                                paid = true;
+                            }
                         if (command.Spell2 is { } next && Outcome == BattleOutcome.None)
                         {
                             var on2 = command.Target2 is { Alive: true } aimed2 ? aimed2 : next.OnEnemy ? RandomLiving(_enemies, random) : fighter;
@@ -617,28 +624,23 @@ public sealed partial class BattleState
         if (spell.Number == 6)
         {
             target.Reflecting = false;
+            target.Record.Status &= ~action.Cures;
             for (int k = 0; k < FieldCharacter.StatCount; k++)
                 if (target.StatShifts[k] > 0) { target.Record.Stats[k].Bonus -= target.StatShifts[k]; target.StatShifts[k] = 0; }
             target.Record.Refresh();
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
             return;
         }
-        if (spell.Number == 61)
-        {
-            // Status Lock (spell 61): grants StatusProof (0x10000) for the rest of the battle.
-            target.Record.Status |= StatusProof;
-            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
-            return;
-        }
         // Hostile magic bounces off a Reflecting target back onto the caster.
-        if (target.Reflecting && target != caster && action.Formula is MagicDamageFormula or AbsoluteZeroFormula or LifeDrainFormula)
+        if (target.Reflecting && target != caster && action.Formula is MagicDamageFormula or AbsoluteZeroFormula or LifeDrainFormula or LifeDrainDrainFormula)
         {
             target.Reflecting = false;
             target = caster;
         }
-        if (action.Formula == EmptyFormula)
+        if (action.Formula is 0 or EmptyFormula)
         {
-            // 0x800A5D14: the formula is empty, so the action leaves the target as it is.
+            // Formula 0 (status/buff-only spells: Restore, Rise&Shine, Thanatos X, Counterattack, Defencer) and
+            // 0x800A5D14 (formula 66): no HP damage, just apply the action's status inflicts/cures.
             Afflict(target, action, random, events);
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
             return;
@@ -660,14 +662,24 @@ public sealed partial class BattleState
             return;
         }
         bool heals = action.Formula is HealFormula or MissingHpFormula or ReviveFormula;
-        int power = SkilledPower(action.Power * 10, caster, target, magic: true, damaging: !heals);
+        bool physical = action.Formula == BattleActions.PhysicalFormula;
+        int power = SkilledPower(action.Power * 10, caster, target, magic: !physical, damaging: !heals);
         var a = caster.Record; var t = target.Record;
         int sor = a.Stats[FieldCharacter.Sor].Current;
         int value;
         switch (action.Formula)
         {
-            case MagicDamageFormula:
+            case BattleActions.PhysicalFormula:
+                // Wolf Fang (60) / Last Fang (61): physical formula 30 using ATP vs DFP.
+                value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Atp].Current * power / 10;
+                break;
             case AbsoluteZeroFormula:
+                // Goldhammer (58, 0x800A4B54): sets double-Gella battle flag 0x04 and deals magic damage.
+                GoldhammerUsed = true;
+                value = t.Stats[FieldCharacter.Mgr].Current - sor * power / 10;
+                break;
+            case MagicDamageFormula:
+            case LifeDrainDrainFormula:
                 value = t.Stats[FieldCharacter.Mgr].Current - sor * power / 10;
                 break;
             case HealFormula:
@@ -678,6 +690,10 @@ public sealed partial class BattleState
                 break;
             case ReviveFormula:
                 value = t.Stats[FieldCharacter.Vit].Current * power / 10;
+                break;
+            case TurnUndeadFormula:
+                // TurnUndead (51, 0x800A5FA0): lethal to non-immune targets (unit Kind bit 0x10 clear).
+                value = ((target.Source?.Kind ?? 0) & 0x10) == 0 ? -t.Hp : 0;
                 break;
             case LifeDrainFormula:
             case 40:
@@ -703,11 +719,9 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, restored, spell.Number));
             return;
         }
-        if (spell.Number == 41 && ((target.Source?.Kind ?? 0) & 4) != 0)
-            value = -t.Hp;
         int damage = Math.Max(0, -value);
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
-        if (action.Formula == LifeDrainFormula && damage > 0 && (StatusOf(caster) & BattleStatus.Disease) == 0)
+        if (action.Formula == LifeDrainDrainFormula && damage > 0 && (StatusOf(caster) & BattleStatus.Disease) == 0)
             a.Hp = Math.Min(a.MaxHp, a.Hp + damage);
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
@@ -799,11 +813,11 @@ public sealed partial class BattleState
         MightBodyFormula = 77, LuckyWordFormula = 75;
 
     /// <summary>
-    /// The formula that gives the target the damage of its own remaining HP (0x800A5668), which Life Drain uses; the
-    /// one that is magic damage with a global flag set beside it (0x800A4B54), which Absolute 0 uses; and the one that
-    /// restores the target's vitality in tenths (0x800A7384), which Revive uses.
+    /// Formula 57 (Arcana 13, 0x800A5668: target's remaining HP), formula 37 (Goldhammer, 0x800A4B54: magic damage +
+    /// double-Gella flag 0x04), formula 73 (TurnUndead, 0x800A5FA0), formula 78 (Life Drain: magic damage healing
+    /// caster), and formula 97 (Revive, 0x800A7384).
     /// </summary>
-    public const int LifeDrainFormula = 57, AbsoluteZeroFormula = 37, ReviveFormula = 97;
+    public const int LifeDrainFormula = 57, AbsoluteZeroFormula = 37, TurnUndeadFormula = 73, LifeDrainDrainFormula = 78, ReviveFormula = 97;
 
     /// <summary>
     /// Changes the target's own stats as the executable's stat formulas do (0x800A3BE8 and the formulas after it) and
@@ -866,8 +880,11 @@ public sealed partial class BattleState
                 // The stat 7's half, but never less than one.
                 return Shift(target, FieldCharacter.Stat7, Math.Max(1, Half(record.Stats[FieldCharacter.Stat7].Base)));
             case MightBodyFormula:
+                // 0x800A61E4: raises ATP, DFP, SOR and MGR by Middle / 10.
                 return Shift(target, FieldCharacter.Atp, record.Stats[FieldCharacter.Atp].Middle / 10)
-                     + Shift(target, FieldCharacter.Dfp, record.Stats[FieldCharacter.Dfp].Middle / 10);
+                     + Shift(target, FieldCharacter.Dfp, record.Stats[FieldCharacter.Dfp].Middle / 10)
+                     + Shift(target, FieldCharacter.Sor, record.Stats[FieldCharacter.Sor].Middle / 10)
+                     + Shift(target, FieldCharacter.Mgr, record.Stats[FieldCharacter.Mgr].Middle / 10);
             case LuckyWordFormula:
                 return Shift(target, FieldCharacter.Luck, 1);
             default:
@@ -989,10 +1006,13 @@ public sealed partial class BattleState
         return odds * _escapeLuck[luck] / 100;
     }
 
-    /// <summary>The beaten enemies' EXP and Gella (doubled when Lucky Card was used).</summary>
+    /// <summary>Whether Goldhammer (formula 37) was cast in this battle (doubles Gella reward).</summary>
+    public bool GoldhammerUsed { get; private set; }
+
+    /// <summary>The beaten enemies' EXP and Gella (doubled when Lucky Card or Goldhammer was used).</summary>
     public BattleRewards Rewards => new(
         _enemies.Where(Beaten).Sum(enemy => enemy.Exp) * (LuckyCardUsed ? 2 : 1),
-        _enemies.Where(Beaten).Sum(enemy => enemy.Gella) * (LuckyCardUsed ? 2 : 1));
+        _enemies.Where(Beaten).Sum(enemy => enemy.Gella) * (LuckyCardUsed || GoldhammerUsed ? 2 : 1));
 
     /// <summary>Rolls item drops for each beaten enemy using its unit record's drop table (+0x40..+0x48).</summary>
     public IReadOnlyList<int> RollDrops(Func<int> random)

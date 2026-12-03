@@ -55,7 +55,8 @@ public sealed partial class BattleState
         _ => -1,
     };
 
-    private const int GearPlace = 1, AllGuardA = 0x4A, AllGuardB = 0x6F, RegenerationItem = 0x53, FpItem = 0x55, StatusProof = 0x10000;
+    private const int GearPlace = 1, AllGuardA = 0x4A, AllGuardB = 0x6F, RegenerationItem = 0x53, FpItem = 0x55,
+        DeathShield = 0x8000, StatusProof = 0x10000, SleepProof = 0x20000, ReflectBit = 0x8000000;
     private static readonly int[] SleepRecovery = [33, 40, 50, 60, 75], ConfusionRecovery = [40, 50, 60, 70, 80];
 
     public static BattleStatus StatusOf(Combatant fighter) => (BattleStatus)fighter.Record.Status;
@@ -72,7 +73,14 @@ public sealed partial class BattleState
     {
         if (!target.Alive || action.Inflicts == 0 && action.Cures == 0) return;
         int given = Drawn(action.Inflicts, action.StatusChance, random), taken = Drawn(action.Cures, action.StatusChance, random);
-        if (given != 0) Inflict(target, (BattleStatus)given, random, events);
+        int buffs = given & ~0xFFF;
+        if (buffs != 0)
+        {
+            target.Record.Status |= buffs;
+            if ((buffs & ReflectBit) != 0) target.Reflecting = true;
+        }
+        int ailments = given & 0xFFF;
+        if (ailments != 0) Inflict(target, (BattleStatus)ailments, random, events);
         if (taken != 0) Cure(target, (BattleStatus)taken, events);
     }
 
@@ -98,6 +106,7 @@ public sealed partial class BattleState
             if (status is BattleStatus.None or BattleStatus.Down || (statuses & status) == 0) continue;
             var now = (BattleStatus)record.Status;
             if ((now & (BattleStatus.Down | BattleStatus.Petrified)) != 0 || (record.Status & StatusProof) != 0) continue;
+            if (status is BattleStatus.Asleep or BattleStatus.Nightmare && (record.Status & SleepProof) != 0) continue;
             if (gear is AllGuardA or AllGuardB || gear == GuardItem(status)) continue;
             switch (status)
             {

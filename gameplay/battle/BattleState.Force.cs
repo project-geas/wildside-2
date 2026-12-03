@@ -182,10 +182,14 @@ public sealed partial class BattleState
     /// and Extend (75, 150, 75).</summary>
     public int ForcePercent(int skill) => _actions[_actions.SkillAction(skill)].Power * 5;
 
-    /// <summary>The fighters a spell reaches: Extend spreads it over every standing fighter of its target's side (the
-    /// member flag Extend sets, +0x04 bit 2, 0x80094E14; that it spreads is inferred); any other just its target.</summary>
+    /// <summary>The fighters a spell reaches: multi-target actions (TargetClass 3/5 = all enemies, 4 = all allies,
+    /// 6 = caster) hit their full group; Extend spreads a single-target spell across its target's side.</summary>
     private List<Combatant> Spread(Combatant caster, BattleSpell spell, Combatant target, int force)
     {
+        int targetClass = _actions[spell.Action].TargetClass;
+        if (targetClass is 3 or 5) return _enemies.Where(Pickable).ToList();
+        if (targetClass == 4) return _party.Where(member => member.Alive).ToList();
+        if (targetClass == 6) return [caster];
         if (force != ExtendSkill) return [target];
         var side = target.Side == BattleSide.Enemies ? _enemies : _party;
         bool revives = spell.Number is 8 or 24;
@@ -207,7 +211,7 @@ public sealed partial class BattleState
             int luck = Math.Clamp(caster.Record.Stats[FieldCharacter.Luck].Current, 0, 4);
             int chance = _actions[action].StatusChance * _pairLuck[luck] / 100;
             if (random() % 100 + 1 > chance) return null;
-            return new BattleSpell(skill - BattleSpells.FirstSkill, _actions.SkillName(skill), action, _actions.SkillCost(skill), first.Flags);
+            return new BattleSpell(skill - BattleSpells.FirstSkill, _actions.SkillName(skill), action, _actions.SkillCost(skill), first.Flags, _actions[action].TargetClass);
         }
         return null;
     }
