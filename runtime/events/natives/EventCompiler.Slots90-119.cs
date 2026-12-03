@@ -87,6 +87,10 @@ public sealed partial class EventCompiler
     private void Slot97ActorFlags50Or(EventNativeCall call) =>
         NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Flags50 |= (ushort)a[1]);
 
+    /// <summary>slot115.clear_var18() (1 site, 0x80148C54): clears var[18] to 0.</summary>
+    [EventNative("slot115.clear_var18", 0x67383c4af2294161)]
+    private void Slot115ClearVar18(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Variables[18] = 0);
+
     /// <summary>C0377(task, mode) (slot 94, 3 sites): see <see cref="FieldOverlay.StartSlot94Task"/>.</summary>
     [EventNative("slot94.task", 0x82678ba96b950d1d)]
     private void Slot94Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot94Task(world, a[0], a[1]));

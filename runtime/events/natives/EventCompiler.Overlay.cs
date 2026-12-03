@@ -34,7 +34,7 @@ public sealed partial class EventCompiler
     /// <summary>C0037 task_stop(id): see <see cref="FieldOverlay.StopTask"/>.</summary>
     [EventNative("task_stop", 0x9f2327869ef753fc,
         // slot 31's copy (partition R1) and single/pair-site copies
-        0xc553000739b465ab, 0x870f0e5993c636db, 0x9a64de7f4f2d6ac6, 0x31b2001e50c573f9)]
+        0xc553000739b465ab, 0x870f0e5993c636db, 0x9a64de7f4f2d6ac6, 0x31b2001e50c573f9, 0xbb0d7e082fa07992)]
     private void TaskStop(EventNativeCall call)
     {
         int count = call.Arguments.Length;
