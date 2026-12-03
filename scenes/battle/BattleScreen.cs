@@ -163,7 +163,7 @@ public partial class BattleScreen : Control
     public BattleArm? ArmCursor => _phase == Phase.Spells && _member!.Arms.Count > 0 ? _member.Arms[_spellAt] : null;
     private BattleSpell? _spell;
     private List<int> _usable = new();
-    private int _itemAt, _ally;
+    private int _itemAt, _ally, _attackItem = -1;
     private readonly Queue<BattleEvent> _events = new();
     private readonly Queue<IReadOnlyList<BattleTextRun>> _results = new();
     private double _eventTime;
@@ -1132,6 +1132,7 @@ public partial class BattleScreen : Control
                 break;
             case Phase.Fight:
                 _spell = null;
+                _attackItem = -1;
                 _usable = State.UsableItems.ToList();
                 if (_usable.Count == 0) return;
                 _phase = Phase.Items;
@@ -1139,10 +1140,23 @@ public partial class BattleScreen : Control
                 ShowItem();
                 break;
             case Phase.Items:
+            {
+                int chosen = _usable[_itemAt];
+                if (ItemStats.IsAttackItem(chosen))
+                {
+                    _attackItem = chosen;
+                    _spell = null; _arm = null;
+                    _phase = Phase.Target;
+                    _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
+                    ShowTarget();
+                    break;
+                }
+                _attackItem = -1;
                 _phase = Phase.Ally;
                 _ally = Math.Max(0, AllyTargets().IndexOf(_member!));
                 ShowAlly();
                 break;
+            }
             case Phase.Ally or Phase.Target when BattleState.ForcePicksTwice(_force) && _firstPick == null:
                 // ARM x 2, DualCast: the first pick is kept and the list asked again (the second-pick flag 0x1000).
                 _firstPick = (_arm, _spell, _phase == Phase.Ally ? AllyTargets()[_ally] : State.Enemies[_target]);
@@ -1160,9 +1174,12 @@ public partial class BattleScreen : Control
             }
             case Phase.Target:
                 Overlay.ShowTarget(null, null);
-                State.Command(_member!, Picked(_spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast, Force: _force)
+                State.Command(_member!, _attackItem >= 0
+                    ? new BattleCommand(BattleCommandKind.Item, State.Enemies[_target], _attackItem, Force: _force)
+                    : Picked(_spell is { } cast ? new BattleCommand(BattleCommandKind.Cast, State.Enemies[_target], Spell: cast, Force: _force)
                     : _arm is { } shot ? new BattleCommand(BattleCommandKind.Shoot, State.Enemies[_target], Arm: shot, Force: _force)
                     : new BattleCommand(BattleCommandKind.Attack, State.Enemies[_target], Force: _force)));
+                _attackItem = -1;
                 NextCommand();
                 break;
             case Phase.Result:
@@ -1464,8 +1481,12 @@ public partial class BattleScreen : Control
             case BattleOutcome.Victory:
                 var rewards = State.Rewards;
                 LevelGains = State.Win(_content.Growth, _content.ItemStats, _random);
+                DroppedItems = State.RollDrops(_random);
                 _results.Enqueue(_text.Format(BattleText.GotExp, numbers: [rewards.Exp]));
                 _results.Enqueue(_text.Format(BattleText.AcquiredGella, numbers: [rewards.Gella]));
+                foreach (int drop in DroppedItems)
+                    if (_content.ItemNames[drop] is { Length: > 0 } dropName)
+                        _results.Enqueue([new BattleTextRun($"{dropName} acquired.", 0)]);
                 foreach (var gain in LevelGains) _results.Enqueue(_text.Format(BattleText.AchievedLevel, gain.Member.Name, [gain.Level]));
                 _phase = Phase.Result;
                 NextResult();
@@ -1488,6 +1509,7 @@ public partial class BattleScreen : Control
     /// </summary>
     private void StartDefeat()
     {
+        PlaySound(0x15);
         _phase = Phase.Defeated;
         int coins = State.Carried(BattleState.GimelCoin);
         if (coins == 0) return;
@@ -1499,6 +1521,8 @@ public partial class BattleScreen : Control
 
     /// <summary>The defeat screen while it shows (the party fell with Gimel Coins carried), null otherwise.</summary>
     public ContinueScreen? Continue { get; private set; }
+    /// <summary>Item ids dropped by beaten enemies on Victory.</summary>
+    public IReadOnlyList<int> DroppedItems { get; private set; } = [];
 
     /// <summary>Whether the party has fallen and the screen waits for the cross (the defeat screen when coins are carried).</summary>
     public bool AwaitingDefeat => _phase == Phase.Defeated;

@@ -302,7 +302,7 @@ public partial class FieldScene : Control
         {
             world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);
             world.CollectCards(Battle.State.Cards);
-            foreach (int drop in Battle.State.RollDrops(() => world.NextRandom(0x8000))) world.AddItem(drop);
+            foreach (int drop in Battle.DroppedItems) world.AddItem(drop);
         }
         GD.Print($"FIELD_BATTLE_OUTCOME: {outcome}; " + string.Join(", ", Battle.State.Party.Select(member => $"{member.Name} {member.Record.Hp}/{member.Record.MaxHp} HP, FP {member.Record.Fp / 10}, EXP {member.Record.Exp}, level {member.Record.Level + 1}")) + $"; {world.Gella} Gella");
         Battle.QueueFree();

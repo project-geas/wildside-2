@@ -38,6 +38,15 @@ public sealed class ItemStats
     /// <summary>Record +0x1C: the element bits this worn item halves (Earth 0x01, Water 0x02, Fire 0x04, Wind 0x08,
     /// Thunder 0x10, Ice 0x20, Light 0x40, Dark 0x80; e.g. Fire Ring 77 = 0x04).</summary>
     public byte ElementHalf(int item) => item >= 0 && item < ItemNames.Count ? Record(item)[0x1C] : (byte)0;
+
+    /// <summary>Whether <paramref name="item"/> is a battle attack item: thrown weapons (48..55) or elemental gems (56..63).</summary>
+    public static bool IsAttackItem(int item) => item is >= 48 and <= 63;
+
+    /// <summary>Element bit of an elemental attack gem (56 Earth Groan .. 63 Pitch Dark), or 0 for non-elemental thrown items.</summary>
+    public static int AttackItemElement(int item) => item switch
+    {
+        56 => 0x01, 57 => 0x02, 58 => 0x04, 59 => 0x08, 60 => 0x20, 61 => 0x10, 62 => 0x40, 63 => 0x80, _ => 0,
+    };
     /// <summary>Item <paramref name="item"/>'s price in Gella (+0x10, u16; the Heal Berry's 20).</summary>
     public int Price(int item) => BitConverter.ToUInt16(Record(item)[0x10..]);
 
