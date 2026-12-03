@@ -220,6 +220,41 @@ public partial class BattleContracts
             var ringElems = BattleElements.FromEquipment(timRec, items);
             Expect(ringElems.Halved == 0x04 && ringElems.Apply(-100, 0x04) == -50,
                 $"Fire Ring halves Fire damage (halved=0x{ringElems.Halved:X2}, -100 -> {ringElems.Apply(-100, 0x04)})");
+
+            // Reflect bounces magic back to caster; Dispel clears Reflect and positive stat shifts; Disease blocks Heal; Sleep wakes on hit; Forgetful blocks EXP.
+            var lilkaRec = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            lilkaRec.Fp = FieldCharacter.MaxFp;
+            var lilka = new Combatant { Side = BattleSide.Party, Record = lilkaRec, Name = "Lilka", Unit = 2, Character = 2 };
+            var checkBattle = new BattleState([lilka], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            var foe = checkBattle.Enemies[0];
+            foe.Record.MaxHp = foe.Record.Hp = 500;
+            var evs = new List<BattleEvent>();
+            checkBattle.Cast(lilka, content.Spells[13], foe, Random, evs); // Reflect
+            Expect(foe.Reflecting, "Reflect sets Reflecting on target");
+            int lilkaHpBefore = lilkaRec.Hp;
+            checkBattle.Cast(lilka, content.Spells[1], foe, Random, evs); // Flame bounces back onto Lilka
+            Expect(!foe.Reflecting && lilkaRec.Hp < lilkaHpBefore, "Flame bounces off Reflecting enemy onto caster");
+            checkBattle.Cast(lilka, content.Spells[13], foe, Random, evs);
+            BattleState.ShiftStats(BattleState.MageWeaponFormula, foe);
+            checkBattle.Cast(lilka, content.Spells[6], foe, Random, evs); // Dispel
+            Expect(!foe.Reflecting && foe.Record.Stats[FieldCharacter.Atp].Bonus == 0, "Dispel clears Reflect and positive stat buffs");
+            lilkaRec.Status = (int)BattleStatus.Disease;
+            int diseasedHp = lilkaRec.Hp;
+            checkBattle.Cast(lilka, heal, lilka, Random, evs);
+            Expect(lilkaRec.Hp == diseasedHp, "Disease blocks Heal spell recovery");
+            lilkaRec.Status = 0;
+            foe.Record.Status = (int)BattleStatus.Asleep;
+            checkBattle.Attack(lilka, foe, Random, evs);
+            Expect((BattleState.StatusOf(foe) & BattleStatus.Asleep) == 0, "Physical hit wakes Sleeping target");
+            lilkaRec.Status = (int)BattleStatus.Forgetful;
+            int expBefore = lilkaRec.Exp;
+            foe.Record.Hp = 0;
+            checkBattle.Attack(lilka, foe, Random, evs); // settle victory
+            checkBattle.Command(lilka, new BattleCommand(BattleCommandKind.Defend));
+            checkBattle.PlayRound(Random);
+            checkBattle.Win(growth, items, Random);
+            Expect(lilkaRec.Exp == expBefore, "Forgetful party member receives 0 EXP on Victory");
         }
     }
 }

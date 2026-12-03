@@ -91,6 +91,8 @@ public sealed class Combatant
     public byte FieldElements { get; internal set; }
     /// <summary>Whether this member has transformed via Access (Knight Blazer, skill 0x87).</summary>
     public bool Transformed { get; internal set; }
+    /// <summary>Whether Reflect (spell 13) is active on this fighter (bounces the next hostile spell back at its caster).</summary>
+    public bool Reflecting { get; internal set; }
     /// <summary>A party member's command for this round, null until it is given.</summary>
     public BattleCommand? Command { get; internal set; }
     public bool Alive => Record.Hp > 0 && !Fled;
@@ -337,10 +339,20 @@ public sealed partial class BattleState
                 {
                     if (_itemCounts[command.Item] <= 0) continue;
                     _itemCounts[command.Item]--;
-                    var ally = command.Target!.Alive ? command.Target : fighter;
+                    GainFp(fighter, AttackFp);
+                    int cures = _items.Cures(command.Item);
+                    var ally = command.Target!.Alive || (cures & (int)BattleStatus.Down) != 0 ? command.Target : fighter;
                     // Mystic: the item reaches every member standing (see BattleState.Force's remarks).
                     foreach (var member in command.Force == MysticSkill ? _party.Where(member => member.Alive).ToList() : [ally])
-                        events.Add(new BattleEvent(BattleEventKind.Item, fighter, member, member.Record.UseItem(_items, command.Item), command.Item));
+                    {
+                        int beforeStatus = member.Record.Status;
+                        int healed = (StatusOf(member) & BattleStatus.Disease) != 0 && (cures & (int)BattleStatus.Disease) == 0
+                            ? 0 : member.Record.UseItem(_items, command.Item);
+                        if (healed == 0 && cures != 0) member.Record.Status &= ~cures;
+                        int lifted = beforeStatus & ~member.Record.Status;
+                        if (lifted != 0) events.Add(new BattleEvent(BattleEventKind.Recovered, fighter, member, lifted));
+                        events.Add(new BattleEvent(BattleEventKind.Item, fighter, member, healed, command.Item));
+                    }
                     continue;
                 }
                 if (command.Kind == BattleCommandKind.Shoot && command.Arm is { Bullets: > 0 } arm)
@@ -481,7 +493,7 @@ public sealed partial class BattleState
         // (r >> 4) % 100 is under 100 less the target's stat 7, its evasion (RES / 10 for the party, 0 for the enemies
         // met so far). Statuses that force a hit or a miss are not modelled; a miss shows no number (how the game shows
         // one is not established) and gives no FP (inferred).
-        if ((random() >> 4) % 100 >= 100 - target.Record.Stats[FieldCharacter.Stat7].Current)
+        if (!Held(target) && (random() >> 4) % 100 >= 100 - target.Record.Stats[FieldCharacter.Stat7].Current)
         {
             events.Add(new BattleEvent(BattleEventKind.Missed, attacker, target));
             return;
@@ -507,6 +519,7 @@ public sealed partial class BattleState
             Ability: critical ? BattleActions.CriticalSkill : ability is BattleActions.NormalAttackSkill ? -1 : ability));
         Afflict(target, action, random, events);
         if (!target.Alive) { Fall(target, events); return; }
+        if (damage > 0 && (StatusOf(target) & BattleStatus.Asleep) != 0) Cure(target, BattleStatus.Asleep, events);
         if (counter || !attacker.Alive) return;
         int chance = target.Side == BattleSide.Party ? SkillChance(target, CounterSkill) : target.CounterRate;
         if (random() % 100 < chance) Attack(target, attacker, random, events, counter: true);
@@ -541,6 +554,28 @@ public sealed partial class BattleState
         // A spread spell (Extend) is paid once, for its first target.
         if (!spread) caster.Record.Fp -= SpellCost(caster, spell);
         var action = _actions[spell.Action];
+        // Reflect (spell 13): grants Reflect barrier; Dispel (spell 6): strips Reflect and positive stat buffs.
+        if (spell.Number == 13)
+        {
+            target.Reflecting = true;
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
+            return;
+        }
+        if (spell.Number == 6)
+        {
+            target.Reflecting = false;
+            for (int k = 0; k < FieldCharacter.StatCount; k++)
+                if (target.StatShifts[k] > 0) { target.Record.Stats[k].Bonus -= target.StatShifts[k]; target.StatShifts[k] = 0; }
+            target.Record.Refresh();
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
+            return;
+        }
+        // Hostile magic bounces off a Reflecting target back onto the caster.
+        if (target.Reflecting && target != caster && action.Formula is MagicDamageFormula or AbsoluteZeroFormula or LifeDrainFormula)
+        {
+            target.Reflecting = false;
+            target = caster;
+        }
         if (action.Formula == EmptyFormula)
         {
             // 0x800A5D14: the formula is empty, so the action leaves the target as it is.
@@ -599,7 +634,7 @@ public sealed partial class BattleState
         value = target.Elements.Apply(value, action.Elements);
         if (heals)
         {
-            int restored = Math.Clamp(value, 0, t.MaxHp - t.Hp);
+            int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0 : Math.Clamp(value, 0, t.MaxHp - t.Hp);
             t.Hp += restored;
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, restored, spell.Number));
             return;
@@ -905,7 +940,7 @@ public sealed partial class BattleState
         // up to its max.
         foreach (var member in _party.Where(member => member.Alive))
             member.Record.Hp += Math.Min(member.Record.Fp / 10 * 10 * member.Record.SkillLevel(ConvertHpSkill), member.Record.MaxHp - member.Record.Hp);
-        foreach (var member in _party.Where(member => member.Alive))
+        foreach (var member in _party.Where(member => member.Alive && (StatusOf(member) & BattleStatus.Forgetful) == 0))
         {
             var record = member.Record;
             record.Exp += exp;

@@ -451,6 +451,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 SkyFrame();
                 RainFrame();
                 PillarFrame();
+                RadarFrame();
                 foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) _room.EditClut(clut.Edit);
                 CallFrame();
                 StartRequestedEvent();

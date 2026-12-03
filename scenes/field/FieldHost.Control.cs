@@ -216,6 +216,10 @@ public partial class FieldHost
             if (l2 && !_l2Held) CycleTool(-1);
             if (r2 && !_r2Held) CycleTool(1);
             _l2Held = l2; _r2Held = r2;
+            bool select = Input.IsActionPressed("ps_select");
+            if (select && !_selectHeld && OnWorldMap)
+                World.Settings[MapCompassSetting] = (byte)(World.Settings[MapCompassSetting] == 0 ? 1 : 0);
+            _selectHeld = select;
         }
         // On the world map the button searches once a press (the radar runs its course before the next).
         if (pad.Tool && OnWorldMap) { if (!_searchHeld) Search(); }
@@ -242,7 +246,7 @@ public partial class FieldHost
     /// <summary>Raised when a fall out of the room restarts it, with the field number.</summary>
     public event Action<int>? FellOut;
 
-    private bool _fallFade, _dashInAir, _searchHeld, _startHeld, _l2Held, _r2Held;
+    private bool _fallFade, _dashInAir, _searchHeld, _startHeld, _l2Held, _r2Held, _selectHeld;
 
     /// <summary>Cycles the field leader among the active scenario's party members (Start button, ChangeCharacter).</summary>
     public void CycleLeader()

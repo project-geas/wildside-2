@@ -44,6 +44,7 @@ public partial class FieldHost
         if (Slot == null || _room.Room is not { } room) return;
         var leader = World.Leader.Position;
         int lx = leader.X >> 8, ly = leader.Y >> 8, lz = leader.Z >> 8;
+        _radar = new SearchRadar(0, lx, ly, lz);
         LastSearch = null;
         foreach (var marker in room.Markers)
         {
@@ -334,6 +335,22 @@ public partial class FieldHost
     }
 
     private const int PillarRise = 64, PillarEnd = 80, PillarWalls = 32, PillarHeight = 250, PillarDoneVariable = 9, PillarNoTurnFlag = 1835;
+
+    private SearchRadar? _radar;
+    private readonly record struct SearchRadar(int Count, int X, int Y, int Z);
+    private const int RadarFrames = 20;
+
+    /// <summary>Draws the expanding radar pulse ring around the leader on the world map after <see cref="Search"/>.</summary>
+    private void RadarFrame()
+    {
+        if (_radar is not { } radar) return;
+        if (!OnWorldMap) { _radar = null; return; }
+        int c = radar.Count;
+        byte glow = (byte)Math.Max(0, 220 - c * 11);
+        World.Overlay.Draws.Add(new TaskScreenRing((short)radar.X, (short)radar.Y, (short)radar.Z,
+            (short)(c * 8), (short)(c * 10 + 16), new ScreenColor(0, glow, glow), new ScreenColor(0, 0, 0)));
+        _radar = c + 1 >= RadarFrames ? null : radar with { Count = c + 1 };
+    }
 }
 
 
