@@ -349,6 +349,31 @@ public sealed partial class EventCompiler
         if (pos.X > 0x1CFFF && pos.Y <= 0x00FFBFFF) world.Actor((short)a[0]).Word1E = 0;
     });
 
+    /// <summary>slot57.leader_in_actor_xz(id) (2 sites, 0x8014AB64): returns 1 if leader is within the XZ box of any actor with id <c>a[0]</c>.</summary>
+    [EventNative("slot57.leader_in_actor_xz", 0x701e4b18fb1bcef1)]
+    private void Slot57LeaderInActorXz(EventNativeCall call) => NativeValue(call, 1, (world, a) =>
+    {
+        int lx = world.Leader.Position.X / 256, lz = world.Leader.Position.Z / 256;
+        for (int i = world.Actors.Count - 1; i > 0; i--)
+        {
+            var actor = world.Actors[i];
+            if (actor.Id != a[0]) continue;
+            int ax = actor.Position.X / 256, az = actor.Position.Z / 256;
+            if (Math.Abs(lx - ax) <= actor.BoxSizeX / 2 && Math.Abs(lz - az) <= actor.BoxSizeZ / 2) return 1;
+        }
+        return 0;
+    });
+
+    /// <summary>slot58.leader_in_actor_box(actor) (2 sites, 0x8014D320): returns 1 if leader is inside the actor's XZ bounding box.</summary>
+    [EventNative("slot58.leader_in_actor_box", 0x864f5c22c55f0764)]
+    private void Slot58LeaderInActorBox(EventNativeCall call) => NativeValue(call, 1, (world, a) =>
+    {
+        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        int lx = world.Leader.Position.X / 256, lz = world.Leader.Position.Z / 256;
+        int ax = actor.Position.X / 256, az = actor.Position.Z / 256;
+        return Math.Abs(lx - ax) <= actor.BoxSizeX / 2 && Math.Abs(lz - az) <= actor.BoxSizeZ / 2 ? 1 : 0;
+    });
+
     /// <summary>
     /// Slot 35 stop(task), 6 sites: frees the first record running the task and clears a slot global byte
     /// (<see cref="FieldOverlay.Slot35Byte"/>); no such record: nothing.
