@@ -47,6 +47,7 @@ public partial class SpellGuildScreen : Node2D
     public void Setup(WindowArt art, BattleSpells spells, Wol.Games.Wild2.Title.MenuText menuText)
     {
         _art = art; _spells = spells; _menuText = menuText;
+        Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
