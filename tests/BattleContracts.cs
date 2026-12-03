@@ -416,6 +416,23 @@ public partial class BattleContracts : Node
                 for (int f = 0; f < 50; f++) effects.Frame();
                 Expect(hit == 1, $"high-tier spell effect group {group} hurts once ({hit})");
             }
+            // Remaining 14 ARM battle effect groups (64..77): each decodes its sprite sets and model 16 (when present) and runs ArmShot.
+            for (int group = 64; group <= 77; group++)
+            {
+                bool hasModel = group is not (64 or 66 or 75);
+                int trailSet = group == 75 ? -1 : 0;
+                int burstSet = group switch { 75 => -1, 64 or 76 => 0, _ => 1 };
+                var groupData = content.EffectData(group);
+                Expect(groupData.Texture.Length == 0x8000 && (trailSet < 0 || groupData.Sequence(trailSet, 0).Count > 0)
+                    && (burstSet < 0 || groupData.Sequence(burstSet, 0).Count > 0) && (!hasModel || groupData.Model(16).Count > 0),
+                    $"ARM effect group {group} decodes");
+                var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                int hit = 0;
+                effects.ArmShot(groupData, (0, -40, 0), (0, -40, 200), hasModel, trailSet, burstSet, () => hit++);
+                for (int f = 0; f < 30; f++) effects.Frame();
+                Expect(hit == 1, $"ARM effect group {group} hurts once ({hit})");
+            }
             // Choice 7 (routine 5, 0x800C2C10): frames the targets' centre.
             Expect(camera.Action(7, () => actorSubject, () => [targetSubject], () => 1), "routine 5 (choice 7) is built");
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.

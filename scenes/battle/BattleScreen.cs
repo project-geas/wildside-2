@@ -698,6 +698,26 @@ public partial class BattleScreen : Control
                 BazookaFlash();
                 break;
             }
+            case >= 6400 and <= 7799:
+            {
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a < 0) break;
+                int group = effect / 100;
+                var data = _content.EffectData(group);
+                bool hasModel = group is not (64 or 66 or 75);
+                int trailSet = group == 75 ? -1 : 0;
+                int burstSet = group switch { 75 => -1, 64 or 76 => 0, _ => 1 };
+                var (mx, my, mz) = PointOf(a, 1);
+                double face = (_facing[a] + 0x9C0) * Math.Tau / 4096;
+                var muzzle = ((int)(mx + Math.Sin(face) * 30), my - 40, (int)(mz + Math.Cos(face) * 30));
+                foreach (int u in TargetsOf(target, spread))
+                {
+                    int idx = u;
+                    Effects.ArmShot(data, muzzle, PointOf(idx, 1), hasModel, trailSet, burstSet, () => { Hurt(idx); PlaySound(0x40009); });
+                }
+                BazookaFlash();
+                break;
+            }
             case 3000:
             {
                 var unit = _units[t].Unit;
