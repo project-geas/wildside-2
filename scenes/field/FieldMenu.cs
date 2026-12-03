@@ -1121,7 +1121,10 @@ public partial class FieldMenu : Node2D
             DrawTextureRect(face, new Rect2(left, top, PartyPortrait, PartyPortrait), false);
             headerLeft = left + PartyPortrait + 6;
         }
-        _art.Write(this, FieldWorld.NameText(_world.CharacterNames[character]), headerLeft, top, White);
+        string charName = FieldWorld.NameText(_world.CharacterNames[character]);
+        _art.Write(this, charName, headerLeft, top, White);
+        string statusTag = FieldStatusTag(record.Status);
+        if (statusTag.Length > 0) _art.WriteSmall(this, statusTag, headerLeft + _art.Measure(charName) + 6, top + 2, SystemPictures.HpLowPalette);
         Line(labels[FieldMenuText.Lv], (record.Level + 1).ToString(CultureInfo.InvariantCulture), headerLeft + 110, right);
         top += LineStep;
         Line(labels[FieldMenuText.Hp], $"{record.Hp}/{record.MaxHp}", headerLeft, headerLeft + 104);

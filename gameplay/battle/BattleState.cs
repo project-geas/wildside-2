@@ -680,6 +680,8 @@ public sealed partial class BattleState
                 value = t.Stats[FieldCharacter.Vit].Current * power / 10;
                 break;
             case LifeDrainFormula:
+            case 40:
+            case 60:
                 value = -t.Hp;
                 break;
             default:
@@ -701,8 +703,12 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, restored, spell.Number));
             return;
         }
+        if (spell.Number == 41 && ((target.Source?.Kind ?? 0) & 4) != 0)
+            value = -t.Hp;
         int damage = Math.Max(0, -value);
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
+        if (action.Formula == LifeDrainFormula && damage > 0 && (StatusOf(caster) & BattleStatus.Disease) == 0)
+            a.Hp = Math.Min(a.MaxHp, a.Hp + damage);
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
         if (!target.Alive) { Fall(target, events); return; }

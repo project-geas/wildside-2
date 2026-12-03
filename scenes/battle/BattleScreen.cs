@@ -1455,6 +1455,11 @@ public partial class BattleScreen : Control
                     break;
                 case BattleEventKind.Item:
                     Overlay.ShowMessage([new BattleTextRun(new string((_content.ItemNames[happened.Item] ?? "").Where(c => c >= ' ').ToArray()), 0)]);
+                    if (ItemStats.IsAttackItem(happened.Item) && happened.Target != null)
+                    {
+                        int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, happened.Target.Body ?? happened.Target));
+                        if (ti >= 0) { Hurt(ti); PlaySound(0x40001); }
+                    }
                     if (happened.Damage > 0 && Mark(happened.Target!) is { } healed) Overlay.AddNumber(happened.Damage, healed);
                     break;
                 case BattleEventKind.FleeFailed:
@@ -1469,7 +1474,9 @@ public partial class BattleScreen : Control
                     Pose();
                     break;
             }
-            var shown = State.Party[0];
+            var shown = happened.Actor.Side == BattleSide.Party ? happened.Actor
+                : happened.Target is { Side: BattleSide.Party } partyTarget ? partyTarget
+                : State.Party[0];
             Window.Show(shown.Name, shown.Record.Hp, shown.Record.MaxHp, shown.Record.Fp / 10, BattleStatusTag(shown));
             return;
         }
