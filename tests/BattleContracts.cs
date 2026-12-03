@@ -387,6 +387,8 @@ public partial class BattleContracts : Node
                 for (frame = 1; frame <= 70; frame++) effects.Frame();
                 Expect(hurt == 1 && hurtAt == 49, $"Spark hurts once on frame 49 (hurt {hurt} at {hurtAt})");
             }
+            // Choice 7 (routine 5, 0x800C2C10): frames the targets' centre.
+            Expect(camera.Action(7, () => actorSubject, () => [targetSubject], () => 1), "routine 5 (choice 7) is built");
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.
             for (int routine = 23; routine <= 27; routine++)
             {

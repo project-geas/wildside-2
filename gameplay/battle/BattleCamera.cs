@@ -179,6 +179,24 @@ public sealed class BattleCamera
                 Pair();
                 return true;
             case 4: CloseUp(subject, eyeRate, focusRate); return true;
+            case 5:
+            {
+                // Routine 5 (0x800C2C10, choice 7): frames the targets' centre from beyond the actor, keeping the whole
+                // target group in view at choice 7's eyeRate 15, focusRate 70.
+                double cx = 0, cz = 0;
+                foreach (var t in targets) { cx += t.X; cz += t.Z; }
+                if (targets.Count > 0) { cx /= targets.Count; cz /= targets.Count; }
+                else { cx = actor.X; cz = actor.Z; }
+                double reach = 300;
+                foreach (var t in targets)
+                    reach = Math.Max(reach, Math.Sqrt(Square(t.X - cx) + Square(t.Z - cz)) + t.Radius);
+                double dx = actor.X - cx, dz = actor.Z - cz;
+                double dist = Math.Sqrt(dx * dx + dz * dz);
+                double nx = dist > 1 ? dx / dist : 0, nz = dist > 1 ? dz / dist : 1;
+                double back = Math.Max(600, reach * 2.2);
+                Head((cx + nx * back, -220, cz + nz * back), (cx, -60, cz), eyeRate, focusRate);
+                return true;
+            }
             case 24:
                 (_routine, _actor, _targets, _random) = (24, actorNow, targetsNow, random);
                 _phase = 0;
