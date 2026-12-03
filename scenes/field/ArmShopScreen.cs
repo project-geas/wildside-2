@@ -24,8 +24,8 @@ public partial class ArmShopScreen : Node2D
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
-    private static readonly Rect2I MessageArea = new(0, 4, 320, 24), MemberArea = new(0, 28, 156, 91), ArmArea = new(156, 28, 164, 165),
-        AttributeArea = new(0, 119, 156, 74), GellaArea = new(0, 193, 320, 28), AskArea = new(0, 151, 52, 42);
+    private static readonly Rect2I MessageArea = new(0, 4, 320, 24), MemberArea = new(0, 28, 136, 91), ArmArea = new(136, 28, 184, 165),
+        AttributeArea = new(0, 119, 136, 74), GellaArea = new(0, 193, 320, 28), AskArea = new(0, 151, 52, 42);
     private const int LineStep = 12;
 
     private WindowArt _art = null!;
@@ -183,10 +183,11 @@ public partial class ArmShopScreen : Node2D
         if (At is Stage.Member || At == Stage.Notice && _after is Stage.Member or Stage.Farewell) return;
         _art.DrawWindow(this, ArmArea);
         int header = ArmArea.Position.Y + 6;
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmLevel], ArmArea.Position.X + 78, header, Grey);
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmAttack], ArmArea.Position.X + 96, header, Grey);
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmHit], ArmArea.Position.X + 120, header, Grey);
-        _art.Write(this, _words.ArmWords[FieldMenuText.ArmBullets], ArmArea.Position.X + 142, header, Grey);
+        void Column(string text, int right, int top, Color colour) => _art.Write(this, text, ArmArea.Position.X + right - _art.Measure(text), top, colour);
+        Column(_words.ArmWords[FieldMenuText.ArmLevel], 96, header, Grey);
+        Column(_words.ArmWords[FieldMenuText.ArmAttack], 126, header, Grey);
+        Column(_words.ArmWords[FieldMenuText.ArmHit], 152, header, Grey);
+        Column(_words.ArmWords[FieldMenuText.ArmBullets], 178, header, Grey);
         for (int i = 0; i < _entries.Count; i++)
         {
             var entry = _entries[i];
@@ -194,10 +195,10 @@ public partial class ArmShopScreen : Node2D
             if (i == ArmAt) DrawRect(new Rect2(ArmArea.Position.X + 4, top - 1, ArmArea.Size.X - 8, LineStep), Box);
             var colour = entry.Upgrades >= ArmShop.MaximumUpgrades ? Grey : White;
             _art.Write(this, _arms.Name(record), ArmArea.Position.X + 6, top, colour);
-            _art.Write(this, Number(entry.Upgrades), ArmArea.Position.X + 80, top, colour);
-            _art.Write(this, Number(_arms.Power(record, entry.Power)), ArmArea.Position.X + 96, top, colour);
-            _art.Write(this, Number(_arms.Accuracy(record, entry.Accuracy)), ArmArea.Position.X + 120, top, colour);
-            _art.Write(this, Number(Group.Maximum(entry)), ArmArea.Position.X + 144, top, colour);
+            Column(Number(entry.Upgrades), 96, top, colour);
+            Column(Number(_arms.Power(record, entry.Power)), 126, top, colour);
+            Column(Number(_arms.Accuracy(record, entry.Accuracy)), 152, top, colour);
+            Column(Number(Group.Maximum(entry)), 178, top, colour);
         }
         if (At is Stage.Arm || _entries.Count == 0 || At == Stage.Notice && _after == Stage.Arm) return;
         _art.DrawWindow(this, AttributeArea);
