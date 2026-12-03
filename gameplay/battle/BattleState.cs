@@ -87,6 +87,10 @@ public sealed class Combatant
     public bool Swept { get; internal set; }
     /// <summary>The stat bonuses the battle added, undone when it ends (<see cref="BattleState.EndBattle"/>).</summary>
     internal readonly int[] StatShifts = new int[FieldCharacter.StatCount];
+    /// <summary>Battle fighter +0x2B: elemental affinity bits set by Field (formula 64, 0x800A5914).</summary>
+    public byte FieldElements { get; internal set; }
+    /// <summary>Whether this member has transformed via Access (Knight Blazer, skill 0x87).</summary>
+    public bool Transformed { get; internal set; }
     /// <summary>A party member's command for this round, null until it is given.</summary>
     public BattleCommand? Command { get; internal set; }
     public bool Alive => Record.Hp > 0 && !Fled;
@@ -241,7 +245,7 @@ public sealed partial class BattleState
     {
         if (member.Side != BattleSide.Party || !member.Alive) throw new InvalidOperationException($"{member.Name} cannot take a command.");
         if (command.Kind == BattleCommandKind.Flee && !CanFlee) throw new InvalidOperationException("This battle cannot be fled.");
-        if (command.Kind == BattleCommandKind.Attack && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
+        if (command.Kind == BattleCommandKind.Attack && command.Force != AccessSkill && !IsCombine(command.Force) && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
         if (command.Kind == BattleCommandKind.Item && (command.Target is not { Side: BattleSide.Party } || !Usable(command.Item)))
             throw new ArgumentException("An item needs one the party carries that heals, and a party member.");
         if (command.Kind == BattleCommandKind.Cast && (command.Spell is not { } spell || !member.Spells.Contains(spell) || !CanCast(member, spell)
@@ -387,6 +391,7 @@ public sealed partial class BattleState
                     continue;
                 }
                 if (IsCombine(command.Force)) { if (Technique(fighter) is var technique and >= 0) PerformTechnique(fighter, technique, command.Target, random, events); continue; }
+                if (command.Force == AccessSkill) { TransformAccess(fighter); continue; }
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
                 if (target != null) Attack(fighter, target, random, events, CriticalRoll(fighter, command.Automatic, random));
             }
@@ -541,6 +546,15 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
             return;
         }
+        if (action.Formula == FieldFormula)
+        {
+            // 0x800A5914 (Field, spell 30): selects 1..3 elements by caster Luck from a 32-swap shuffle of 0..7
+            // and sets that many unset bits of target's +0x2B element mask.
+            int added = ApplyFieldElements(caster, target, random);
+            Afflict(target, action, random, events);
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, added, spell.Number));
+            return;
+        }
         // A stat formula changes the target's own stats and writes no value (0x800A3BE8 and the formulas after it).
         if (ShiftStats(action.Formula, target) is { } changed)
         {
@@ -635,7 +649,35 @@ public sealed partial class BattleState
     }
 
     /// <summary>The formulas the spells built here use: magic damage (Flame, Freeze) and healing (Heal).</summary>
-    public const int MagicDamageFormula = 36, HealFormula = 39;
+    public const int MagicDamageFormula = 36, HealFormula = 39, FieldFormula = 64;
+
+    /// <summary>Formula 64 (0x800A5914, Field): base count [1,1,1,2,3] + rand % [0,1,2,1,0] by caster Luck,
+    /// shuffling elements 0..7 with 32 swaps and setting up to that many unset bits of target +0x2B.</summary>
+    private static int ApplyFieldElements(Combatant caster, Combatant target, Func<int> random)
+    {
+        int luck = Math.Clamp(caster.Record.Stats[FieldCharacter.Luck].Current, 0, 4);
+        ReadOnlySpan<byte> baseCount = [1, 1, 1, 2, 3];
+        ReadOnlySpan<byte> randRange = [0, 1, 2, 1, 0];
+        int wanted = baseCount[luck];
+        if (luck is not 0 and not 4 && randRange[luck] > 0) wanted += random() % randRange[luck];
+        Span<byte> order = [0, 1, 2, 3, 4, 5, 6, 7];
+        for (int i = 0; i < 32; i++)
+        {
+            int j = random() & 7;
+            (order[0], order[j]) = (order[j], order[0]);
+        }
+        int already = System.Numerics.BitOperations.PopCount(target.FieldElements);
+        wanted = Math.Min(wanted, 8 - already);
+        int added = 0;
+        for (int i = 0; i < 8 && added < wanted; i++)
+        {
+            byte bit = (byte)(1 << order[i]);
+            if ((target.FieldElements & bit) != 0) continue;
+            target.FieldElements |= bit;
+            added++;
+        }
+        return added;
+    }
     /// <summary>The formula that restores the target's missing HP (0x800A541C: the target's max HP less its HP, and
     /// nothing else), which Hi-Revive, bolt and the Critical Heal combination use; and the empty one (0x800A5D14: it
     /// returns at once), which does nothing at all, as Access's action does.</summary>
