@@ -8,6 +8,7 @@ using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Runtime;
 using Wol.Games.Wild2.Scenes;
 using Wol.Games.Wild2.Scenes.Battle;
+using Wol.Games.Wild2.Scenes.Field;
 
 namespace Wol.Games.Wild2.Tests;
 
@@ -292,6 +293,21 @@ public partial class MenuScreenContracts : Node
         screen.Confirm();
         Expect(!screen.ChoosingForm && screen.Overlay.MessageText != null, "the flag 0x02 refuses the Form command");
         state.CommandFlags = 0;
+
+        // Crest Magic Guild (SystemScreen.SpellGuild): binds and unbinds Level 1/2 Crest spells in FieldWorld.Spells.
+        var guild = new SpellGuildScreen();
+        guild.Setup(new WindowArt(content.Title, content.MenuSkin), content.Spells, content.MenuText);
+        guild.Open(world, 1);
+        Expect(guild.At == SpellGuildScreen.Stage.Spell && guild.SelectedSpell == 0, "Magic Guild opens on LV 1 spell 0 (Break)");
+        guild.Confirm();
+        Expect(guild.At == SpellGuildScreen.Stage.Confirm, "Magic Guild asks confirmation");
+        guild.Confirm();
+        Expect(world.Spells.Contains((byte)0), "Magic Guild binds Break into FieldWorld.Spells");
+        guild.Confirm();
+        guild.Confirm();
+        Expect(!world.Spells.Contains((byte)0), "Magic Guild unbinds Break back to 0xFF");
+        guild.Back();
+        Expect(guild.At == SpellGuildScreen.Stage.Closed, "Magic Guild closes on Back");
     }
 
     private void Expect(bool condition, string what)
