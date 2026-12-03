@@ -189,6 +189,7 @@ public sealed partial class BattleState
                 return;
             case MagicDamageFormula:
             {
+                if (target.Reflecting && target != user) { target.Reflecting = false; target = user; t = target.Record; }
                 int power = SkilledPower(action.Power * 10, user, target, magic: true);
                 int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * power / 10;
                 Strike(user, target, ability, Vary(value, random, target, action), events);
@@ -196,17 +197,19 @@ public sealed partial class BattleState
             }
             case HealFormula:
             {
-                // As a spell's heal (Cast): SOR × power / 10, varied, up to the max HP.
+                // As a spell's heal (Cast): SOR × power / 10, varied, up to the max HP (0 when Diseased).
                 int power = SkilledPower(action.Power * 10, user, target, magic: true, damaging: false);
-                int restored = Math.Clamp(Vary(u.Stats[FieldCharacter.Sor].Current * power / 10, random, target, action), 0, t.MaxHp - t.Hp);
+                int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0
+                    : Math.Clamp(Vary(u.Stats[FieldCharacter.Sor].Current * power / 10, random, target, action), 0, t.MaxHp - t.Hp);
                 t.Hp += restored;
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, restored, (int)BattleAbilityResult.Raised, ability));
                 return;
             }
             case MissingHpFormula:
             {
-                // 0x800A541C: the target's missing HP, varied and kept to it.
-                int restored = Math.Clamp(Vary(t.MaxHp - t.Hp, random, target, action), 0, t.MaxHp - t.Hp);
+                // 0x800A541C: the target's missing HP, varied and kept to it (0 when Diseased).
+                int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0
+                    : Math.Clamp(Vary(t.MaxHp - t.Hp, random, target, action), 0, t.MaxHp - t.Hp);
                 t.Hp += restored;
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, restored, (int)BattleAbilityResult.Raised, ability));
                 return;
