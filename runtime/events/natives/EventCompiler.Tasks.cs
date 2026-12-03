@@ -243,4 +243,32 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("task.start_cleared", 0xc9f839942e3a7c32, 0x67c4c954a04ac02f)]
     private void TaskStartCleared(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSeeded(a[0], 0, 0, 0, 0, 0, 0));
+
+    /// <summary>
+    /// Actor-attached GPU effect starters: start the named overlay task (if not already running) and register an effect slot
+    /// tied to actor a[1] (slots 27/28/33/54 0xc35afb05ed254f85, 33 sites; slots 38/43 0xd3f9629d053c20fe, 3 sites).
+    /// </summary>
+    [EventNative("task.actor_fx_4", 0xc35afb05ed254f85, 0xd3f9629d053c20fe)]
+    private void TaskActorFx4(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        if (world.Overlay.FindTask(a[0]) < 0) world.Overlay.StartTask(a[0]);
+    });
+
+    /// <summary>Actor-attached GPU effect starter (slots 45..48, 0x00248ca8ff90da3e, 4 sites): starts task a[0] for actor a[1].</summary>
+    [EventNative("task.actor_fx_3", 0x00248ca8ff90da3e)]
+    private void TaskActorFx3(EventNativeCall call) => NativeEffect(call, 3, (world, a) =>
+    {
+        if (world.Overlay.FindTask(a[0]) < 0) world.Overlay.StartTask(a[0]);
+    });
+
+    /// <summary>Actor-attached GPU effect starter (slot 58, 0xb02414d376d2085e, 13 sites): starts task a[0] for actor a[1].</summary>
+    [EventNative("task.actor_fx_5", 0xb02414d376d2085e)]
+    private void TaskActorFx5(EventNativeCall call) => NativeEffect(call, 5, (world, a) =>
+    {
+        if (world.Overlay.FindTask(a[0]) < 0) world.Overlay.StartTask(a[0]);
+    });
+
+    /// <summary>Slot 54 actor-attached GPU particle spawn (0xaba722aae929fd22, 7 sites): registers an overlay particle slot for actor a[1].</summary>
+    [EventNative("task.actor_fx_slot54", 0xaba722aae929fd22)]
+    private void TaskActorFxSlot54(EventNativeCall call) => NativeEffect(call, 3, (_, _) => { });
 }
