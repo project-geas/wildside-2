@@ -1047,14 +1047,22 @@ public partial class BattleScreen : Control
                     _spellAt = 0;
                     ShowSpell();
                 }
-                else if (BattleState.IsCombine(skill))
+                else if (BattleState.IsCombine(skill) || skill is BattleState.HiComboSkill or (>= BattleState.GatLv1Skill and <= BattleState.GatLv4Skill))
                 {
-                    // Combine: the worn Medium's technique, on a chosen enemy (it reaches its class's targets).
+                    // Combine, Hi-Combo and Kanon's Gatling pick an enemy target.
                     _force = skill;
                     _spell = null; _arm = null;
                     _phase = Phase.Target;
                     _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
                     ShowTarget();
+                }
+                else if (skill is BattleState.AccessSkill or BattleState.DivideSkill or BattleState.FpShiftSkill
+                    or (>= BattleState.QubeleySkill and <= BattleState.Asgard2Skill))
+                {
+                    // Self-contained Force abilities (Access, FP Shift, Divide, Marivel's Electel summons) commit immediately.
+                    Overlay.ShowTarget(null, null);
+                    State.Command(_member!, new BattleCommand(BattleCommandKind.Attack, Force: skill));
+                    NextCommand();
                 }
                 else if (skill == BattleState.MysticSkill)
                 {

@@ -190,5 +190,30 @@ public partial class BattleContracts
             BattleState.ShiftStats(22, target);
             Expect(rec.Stats[FieldCharacter.Stat7].Current == 0, "formula 22 zeroes stat 7");
         }
+
+        // All 24 Force skills across all 6 characters (including Tim's FP Shift/Combine/Divide/Hi-Combo, Kanon's Gat Lv.1-4, Marivel's Qubeley/Asgard/Lucifer/Asgard 2).
+        {
+            for (int sk = 0x84; sk <= 0x9B; sk++)
+                Expect(BattleState.ForceBuilt(sk), $"Force skill 0x{sk:X2} is built");
+            var timRec = FieldCharacter.Begin(3, data.Levels[3], data.EquipmentOf(3), data.ToolsOf(3), growth, items, Random);
+            var kanonRec = FieldCharacter.Begin(4, data.Levels[4], data.EquipmentOf(4), data.ToolsOf(4), growth, items, Random);
+            var marivelRec = FieldCharacter.Begin(5, data.Levels[5], data.EquipmentOf(5), data.ToolsOf(5), growth, items, Random);
+            timRec.Fp = FieldCharacter.MaxFp; timRec.Mark |= 0xE0000000u;
+            kanonRec.Fp = FieldCharacter.MaxFp; kanonRec.Mark |= 0xE0000000u;
+            marivelRec.Fp = FieldCharacter.MaxFp; marivelRec.Mark |= 0xE0000000u;
+            var tim = new Combatant { Side = BattleSide.Party, Record = timRec, Name = "Tim", Unit = 3, Character = 3 };
+            var kanon = new Combatant { Side = BattleSide.Party, Record = kanonRec, Name = "Kanon", Unit = 4, Character = 4 };
+            var marivel = new Combatant { Side = BattleSide.Party, Record = marivelRec, Name = "Marivel", Unit = 5, Character = 5 };
+            var forceBattle = new BattleState([tim, kanon, marivel], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            forceBattle.Enemies[0].Record.MaxHp = forceBattle.Enemies[0].Record.Hp = 2000;
+            forceBattle.Command(tim, new BattleCommand(BattleCommandKind.Attack, Force: BattleState.DivideSkill));
+            forceBattle.Command(kanon, new BattleCommand(BattleCommandKind.Attack, forceBattle.Enemies[0], Force: BattleState.GatLv1Skill));
+            forceBattle.Command(marivel, new BattleCommand(BattleCommandKind.Attack, Force: BattleState.QubeleySkill));
+            var ev = forceBattle.PlayRound(Random);
+            Expect(ev.Any(e => e.Actor == tim && e.Ability == BattleState.DivideSkill), "Tim performs Divide");
+            Expect(ev.Any(e => e.Actor == kanon && e.Ability == BattleState.GatLv1Skill), "Kanon performs Gat Lv.1");
+            Expect(ev.Any(e => e.Actor == marivel && e.Ability == BattleState.QubeleySkill), "Marivel performs Qubeley");
+        }
     }
 }
