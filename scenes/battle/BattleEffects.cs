@@ -739,6 +739,49 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>
+    /// Support, buff, debuff and status spell aura (groups 9 Dispel, 11 Revive/Hi-Revive, 12 Shield/Quick/Air Screen/
+    /// MageWeapon/Protect, 16 Rise&amp;Shine, 18 Restore, 178 Armor Down/Irresist/Slowdown/Field, 179 Reflect/HypeWeapon/
+    /// Might Body): spawns 24 frames of 3 swirling sprites per frame from the group's own sprite set 0 sequence 0 around
+    /// the target at its radius and height, rising for buffs/revives or descending for debuffs.
+    /// </summary>
+    public void SupportAura(BattleEffectData data, (int X, int Z) place, int height, int radius, (int R, int G, int B) tint, bool rising = true)
+    {
+        Uses(data);
+        var frames = data.Sequence(0, 0);
+        int angle = 0;
+        _tasks.Add(new Spawner
+        {
+            Point = () => (place.X, 0, place.Z), Frames = 24,
+            Each = () =>
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = angle + k * 0x555;
+                    int x = place.X + (Sin(a) * Math.Max(32, radius) >> 12);
+                    int z = place.Z + (Cos(a) * Math.Max(32, radius) >> 12);
+                    int y = rising ? -(_random.Next() % Math.Max(16, height / 2)) : -Math.Max(48, height);
+                    int step = 0;
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => (place.X, 0, place.Z), Data = data, Frames = frames,
+                        Left = frames.Count > 0 ? frames[0].Duration : 1,
+                        At = (x, y, z), Scale = 0xAAA, Tint = tint,
+                        Path = s =>
+                        {
+                            step++;
+                            double ny = rising ? s.At.Y - step : s.At.Y + step;
+                            s.At = (s.At.X, ny, s.At.Z);
+                            s.Scale = Math.Max(0, s.Scale - 0x60);
+                            return s.Scale > 0 && (rising ? ny > -280 : ny < 0);
+                        },
+                    });
+                }
+                angle = (angle + 0xAA) & 0xFFF;
+            },
+        });
+    }
+
+    /// <summary>
     /// Effect group 10, variant 0 (Heal; BATLOVR record 65, 0x801CC464 at the cast's key, per target 0x801CBD74): for 24
     /// frames three sparkles a frame (sprite set 0, sequence 0) set round the target at its radius and its height, a third
     /// of a turn apart and tinted (64, 64, 128), (128, 64, 64) and (64, 128, 64), the three turning by 0xAA a frame; each

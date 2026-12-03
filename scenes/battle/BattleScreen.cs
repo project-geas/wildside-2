@@ -614,6 +614,28 @@ public partial class BattleScreen : Control
                 }
                 break;
             }
+            case 900 or 1100 or 1200 or 1201 or 1202 or 1205 or 1206 or 1600 or 1800 or 17800 or 17804 or 17805 or 17900 or 17905:
+            {
+                int group = effect / 100;
+                var data = _content.EffectData(group);
+                bool debuff = group is 9 or 178;
+                var tint = group switch
+                {
+                    11 => (128, 128, 64),
+                    12 => (64, 128, 96),
+                    16 or 18 => (64, 128, 128),
+                    178 => (128, 48, 96),
+                    179 => (96, 96, 128),
+                    _ => (112, 112, 128),
+                };
+                foreach (int u in TargetsOf(target, spread))
+                {
+                    var unit = _units[u].Unit;
+                    int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+                    Effects.SupportAura(data, ((int)_at[u].X, (int)_at[u].Z), unit.Height * scale / 4096, unit.Radius * scale / 4096, tint, rising: !debuff);
+                }
+                break;
+            }
             case 5100:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
