@@ -256,7 +256,7 @@
       "id": "boss_kalivos_fight_list",
       "suite": "boss",
       "capture_file": "boss_kalivos/battle_fight_list.png",
-      "longplay_time_s": 717.0,
+      "longplay_time_s": 1560.0,
       "search_window_s": 30.0,
       "mode": "field",
       "notes": "Kalivos boss battle Fight command list"
@@ -265,8 +265,8 @@
       "id": "boss_kalivos_effect",
       "suite": "boss",
       "capture_file": "boss_kalivos/battle_effect_5900.png",
-      "longplay_time_s": 730.0,
-      "search_window_s": 30.0,
+      "longplay_time_s": 1500.0,
+      "search_window_s": 60.0,
       "mode": "field",
       "notes": "Kalivos Blade Claw L effect and 29 FP Force cell"
     },
@@ -274,8 +274,8 @@
       "id": "boss_kalivos_spell_window",
       "suite": "boss",
       "capture_file": "main_game/battle_spell_window.png",
-      "longplay_time_s": 725.0,
-      "search_window_s": 30.0,
+      "longplay_time_s": 1555.0,
+      "search_window_s": 40.0,
       "mode": "field",
       "notes": "Kalivos ShotWeapon Original Power window"
     },
@@ -283,8 +283,8 @@
       "id": "post_kalivos_camp",
       "suite": "main_game",
       "capture_file": "main_game/through_11100.png",
-      "longplay_time_s": 1020.0,
-      "search_window_s": 120.0,
+      "longplay_time_s": 1695.0,
+      "search_window_s": 25.0,
       "mode": "field",
       "notes": "Post-Kalivos camp debriefing (slot 70 field 253)"
     },
@@ -292,10 +292,10 @@
       "id": "meria_boule_bedroom",
       "suite": "main_game",
       "capture_file": "main_game/through_18300.png",
-      "longplay_time_s": 1350.0,
-      "search_window_s": 300.0,
+      "longplay_time_s": 5200.0,
+      "search_window_s": 120.0,
       "mode": "field",
-      "notes": "Meria Boule handover (slot 94, Ashley bedroom with Marina)"
+      "notes": "Meria Boule handover after all three prologues (slot 94, Ashley bedroom with Marina)"
     }
   ]
 }
