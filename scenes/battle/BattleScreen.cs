@@ -586,6 +586,34 @@ public partial class BattleScreen : Control
                 Effects.Vortex(_content.EffectData(5), places, k => { int u = aims[k]; if (u < _facingGoal.Count) _facingGoal[u] = (_facingGoal[u] - 0x180) & 0xFFF; }, k => Hurt(aims[k]));
                 break;
             }
+            case 600:
+            {
+                PlaySound(0x280045);
+                var data = _content.EffectData(6);
+                foreach (int u in TargetsOf(target, spread))
+                {
+                    int idx = u;
+                    var unit = _units[idx].Unit;
+                    int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+                    Effects.Aqua(data, ((int)_at[idx].X, (int)_at[idx].Z), unit.Radius * scale / 4096, unit.Height * scale / 4096,
+                        () => { if (idx < _facingGoal.Count) _facingGoal[idx] = (_facingGoal[idx] + 0xCC) & 0xFFF; },
+                        () => Hurt(idx));
+                }
+                break;
+            }
+            case 700:
+            {
+                int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
+                if (a < 0) break;
+                var data = _content.EffectData(7);
+                var from = PointOf(a, 1);
+                foreach (int u in TargetsOf(target, spread))
+                {
+                    int idx = u;
+                    Effects.SparkSpell(data, from, PointOf(idx, 1), () => { Hurt(idx); PlaySound(0x40008); });
+                }
+                break;
+            }
             case 5100:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));

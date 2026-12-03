@@ -262,6 +262,15 @@ public partial class BattleEffects : Node2D
         public override bool Step() => Steps(this);
     }
 
+    /// <summary>Aqua's 16-by-7 water sheet (see <see cref="Aqua"/>).</summary>
+    private sealed class WaterSheet : Task
+    {
+        public BattleEffectData Data = null!;
+        public (int X, int Z) At;
+        public int BaseRadius, Clock;
+        public override bool Step() => ++Clock < 80;
+    }
+
     /// <summary>Starts something over several frames: <see cref="Each"/> runs once a frame while <see cref="Frames"/> last.</summary>
     private sealed class Spawner : Task
     {
@@ -629,6 +638,104 @@ public partial class BattleEffects : Node2D
             });
         }
         if (hurts) hurt?.Invoke();
+    }
+
+    /// <summary>
+    /// Effect group 6, variant 0 (Aqua; BATLOVR record 61: the start 0x801CBD74, update 0x801CC690, main 0x801CBE44
+    /// and 16-by-7 water sheet mesh 0x801CB0B8, read as the user's allowed last resort). Eighty spray sprites (sprite
+    /// set 0, sequence 2) rise and wrap past −300 to −(rand % 100) while a 16-column by 7-row gouraud-tinted water
+    /// sheet (clut 0x7A40) swirls around the target (angle col × 256 + frame × 64, radius growing with frame). The
+    /// target turns 0xCC a frame and is hurt at frame 0x4F (79).
+    /// </summary>
+    public void Aqua(BattleEffectData data, (int X, int Z) place, int radius, int height, Action? turnTarget = null, Action? hurt = null)
+    {
+        const int Frames = 80;
+        Uses(data);
+        var spray = data.Sequence(0, 2);
+        int reach = Math.Max(24, radius * 3 / 2), tall = Math.Max(48, height * 3 / 2), clock = 0;
+        _tasks.Add(new WaterSheet { Point = () => (place.X, 0, place.Z), Data = data, At = place, BaseRadius = Math.Max(36, radius) });
+        _tasks.Add(new Spawner
+        {
+            Point = () => (place.X, 0, place.Z), Frames = Frames,
+            Each = () =>
+            {
+                turnTarget?.Invoke();
+                if (clock == 0x4F) hurt?.Invoke();
+                clock++;
+            },
+        });
+        for (int i = 0; i < 80; i++)
+        {
+            int wait = -(_random.Next() % 32), step = 0;
+            var at = (X: place.X + _random.Next() % (2 * reach) - reach, Y: -(_random.Next() % tall), Z: place.Z + _random.Next() % (2 * reach) - reach);
+            _tasks.Add(new Sprite
+            {
+                Point = () => (place.X, 0, place.Z), Data = data, Frames = spray,
+                Left = spray.Count > 0 ? spray[0].Duration : 1, Hidden = true, At = at, Scale = 0x800,
+                Tint = (96, 160, 255), Dice = _random,
+                Path = s =>
+                {
+                    if (wait++ < 0) return clock < Frames;
+                    s.Hidden = false;
+                    step++;
+                    double y = s.At.Y - step;
+                    if (y < -300) { step = 0; y = -(_random.Next() % 100); }
+                    s.At = (s.At.X, y, s.At.Z);
+                    return clock < Frames;
+                },
+            });
+        }
+    }
+
+    /// <summary>Spark's eight-entry phase colour table (group 7, 0x801CC8C4).</summary>
+    private static readonly (int R, int G, int B)[] SparkColours =
+        [(64, 64, 128), (32, 32, 128), (32, 128, 32), (32, 128, 128), (128, 32, 32), (128, 32, 128), (128, 128, 32), (32, 32, 32)];
+
+    /// <summary>
+    /// Effect group 7, variant 0 (Spark; BATLOVR record 62: the entry 0x801CBE74, core state machine 0x801CC00C,
+    /// bolt nodes 0x801CB3A4 and draw 0x801CB800, read as the user's allowed last resort). Runs four states: 0 (8
+    /// frames, builds nodes at the caster), 1 (8 frames, arcs to the target), 2 (32 frames, crackles on the target)
+    /// and 3 (frame 48, bursts at the target and hurts it). Up to fifty spark sprites (sprite set 1, sequence rand &amp;
+    /// 1, scale 0x1000 + rand &amp; 0xFFF, tinted from 0x801CC8C4) scatter about the active end.
+    /// </summary>
+    public void SparkSpell(BattleEffectData data, (int X, int Y, int Z) from, (int X, int Y, int Z) to, Action? hurt = null)
+    {
+        const int Frames = 64;
+        Uses(data);
+        var sparks = new[] { data.Sequence(1, 0), data.Sequence(1, 1) };
+        int clock = 0;
+        ((int, int, int), (int, int, int))? Bolt() => clock switch
+        {
+            < 8 => (from, from),
+            < 16 => (from, to),
+            < 48 => (to, to),
+            _ => null,
+        };
+        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 10, Frames = Frames, Cells = [(40, 8), (40, 36)] });
+        _tasks.Add(new Arc { Point = () => to, Ends = Bolt, Data = data, Width = 5, Frames = Frames, Cells = [(72, 64), (72, 92)] });
+        _tasks.Add(new Spawner
+        {
+            Point = () => to, Frames = Frames,
+            Each = () =>
+            {
+                if (clock == 48) hurt?.Invoke();
+                if (clock < 50)
+                {
+                    var origin = clock < 8 ? from : to;
+                    var o = RandomOffset(80, 50);
+                    var frames = sparks[_random.Next() & 1];
+                    var tint = SparkColours[(clock >> 3) & 7];
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => origin, Data = data, Frames = frames,
+                        Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true,
+                        At = (origin.X + o.X, origin.Y + o.Y, origin.Z + o.Z),
+                        Scale = 0x1000 + (_random.Next() & 0xFFF), Tint = tint,
+                    });
+                }
+                clock++;
+            },
+        });
     }
 
     /// <summary>
@@ -1609,6 +1716,40 @@ public partial class BattleEffects : Node2D
             }
     }
 
+    private void DrawWaterSheet(WaterSheet sheet)
+    {
+        const int Cols = 16, Rows = 7;
+        var texture = PageOf(sheet.Data, 0x7A40);
+        float alpha = sheet.Clock < 60 ? Math.Min(1f, sheet.Clock / 12f) : Math.Max(0f, (80 - sheet.Clock) / 20f);
+        var points = new Vector2?[Rows, Cols + 1];
+        for (int r = 0; r < Rows; r++)
+        {
+            int radius = sheet.BaseRadius + sheet.Clock * 2 + r * 6;
+            int y = -(r * 36);
+            for (int c = 0; c <= Cols; c++)
+            {
+                int angle = (c & 15) * 256 + sheet.Clock * 64;
+                int x = sheet.At.X + (Sin(angle) * radius >> 12);
+                int z = sheet.At.Z + (Cos(angle) * radius >> 12);
+                points[r, c] = _project(x * 256, y * 256, z * 256);
+            }
+        }
+        float vScroll = ((sheet.Clock * 4) & 63) / 256f;
+        for (int r = 0; r < Rows - 1; r++)
+        {
+            float shade0 = alpha * (1f - r * 0.1f), shade1 = alpha * (1f - (r + 1) * 0.1f);
+            var col0 = new Color(0.35f * shade0, 0.7f * shade0, shade0, 0.75f * shade0);
+            var col1 = new Color(0.35f * shade1, 0.7f * shade1, shade1, 0.75f * shade1);
+            float v0 = vScroll + r * (32f / 256f), v1 = vScroll + (r + 1) * (32f / 256f);
+            for (int c = 0; c < Cols; c++)
+            {
+                if (points[r, c] is not { } p0 || points[r, c + 1] is not { } p1 || points[r + 1, c + 1] is not { } p3 || points[r + 1, c] is not { } p2) continue;
+                float u0 = (c * 16) / 256f, u1 = ((c + 1) * 16) / 256f;
+                DrawPrimitive([p0, p1, p3, p2], [col0, col0, col1, col1], [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], texture);
+            }
+        }
+    }
+
 
     /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
     private (int X, int Y, int Z) RandomOffset(int reach, int least = 0)
@@ -1658,6 +1799,7 @@ public partial class BattleEffects : Node2D
             if (task is Whirlwind whirl) { DrawWhirl(whirl); continue; }
             if (task is Arc arc) { DrawArc(arc); continue; }
             if (task is Funnel funnel) { DrawFunnel(funnel); continue; }
+            if (task is WaterSheet sheet) { DrawWaterSheet(sheet); continue; }
             if (task is Beamline beam) { DrawBeam(beam); continue; }
             if (task is Sight sight) { DrawSight(sight); continue; }
             if (task is Spawner or Fireball or Model) continue;
