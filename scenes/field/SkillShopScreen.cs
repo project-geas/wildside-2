@@ -55,6 +55,7 @@ public partial class SkillShopScreen : Node2D
     public void Setup(WindowArt art, FieldMenuText words, Wol.Games.Wild2.Title.MenuText menuText, PersonalSkills skills)
     {
         _art = art; _words = words; _menuText = menuText; _skills = skills;
+        Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
     }
 

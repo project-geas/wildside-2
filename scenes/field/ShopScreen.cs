@@ -79,6 +79,7 @@ public partial class ShopScreen : Node2D
         Func<int, Texture2D?> icons)
     {
         _art = art; _words = words; _menuText = menuText; _items = items; _names = names; _icons = icons;
+        Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
     }
 

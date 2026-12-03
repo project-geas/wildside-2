@@ -53,6 +53,7 @@ public partial class ArmShopScreen : Node2D
     public void Setup(WindowArt art, FieldMenuText words, Wol.Games.Wild2.Title.MenuText menuText, BattleArms arms)
     {
         _art = art; _words = words; _menuText = menuText; _arms = arms;
+        Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
