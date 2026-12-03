@@ -58,15 +58,17 @@ public partial class FieldHost
         if (tool == NoTool) return;
         World.FieldBlock78Word00 = 1;
         World.FieldBlock78Word02 = (short)tool;
-        if (tool is not (Knife or KickBoots) && tool is < WandFirst or > WandLast) { World.FieldBlock78Word00 = 0; return; }
+        if (tool is < 0 or > 17) { World.FieldBlock78Word00 = 0; return; }
         // A knife needs a free knife (the executable keeps two, here one: the shot).
         if (tool == Knife && World.Shot.State != 0) { World.FieldBlock78Word00 = 0; return; }
         World.FieldBlock78Word04 = 1;
         World.FieldBlock78Word06 = 1;
         if (Movement.Facing % 2 == 1) Movement.Facing--;
-        if (tool is Knife or KickBoots) return;
-        Launch(tool, 0);
+        if (IsRangedTool(tool)) { if (tool != Knife) Launch(tool, 0); return; }
     }
+
+    /// <summary>Tools that fire a projectile along the leader's facing (Knife 0, Flare Gun 1, Wands 6..8, Wire Hook 13, Electric Trigger 16).</summary>
+    private static bool IsRangedTool(int tool) => tool is Knife or 1 or (>= WandFirst and <= WandLast) or 13 or 16;
 
     /// <summary>Sends the shot off from the leader along the leader's facing, <paramref name="frames"/> into its flight
     /// (a wand's shot starts at 0 and leaves on its <see cref="ShotFlight"/>th frame; a knife leaves at once).</summary>
@@ -105,7 +107,7 @@ public partial class FieldHost
     /// <summary>One game frame of the shot in flight (see the remarks).</summary>
     private void ToolFrame()
     {
-        if (World.FieldBlock78Word00 != 0 && World.FieldBlock78Word02 == KickBoots) { KickFrame(); return; }
+        if (World.FieldBlock78Word00 != 0 && !IsRangedTool(World.FieldBlock78Word02)) { KickFrame(); return; }
         if (World.FieldBlock78Word00 != 0 && World.FieldBlock78Word02 == Knife) ThrowFrame();
         var shot = World.Shot;
         if (shot.State == KnifeBouncing) { BounceFrame(); return; }
@@ -155,7 +157,7 @@ public partial class FieldHost
         if (World.FieldBlock78Word00 == 1 && frame >= KickStrike && Kicked() is var (record, actor))
         {
             LastToolHit = record; ToolHits++;
-            World.Variables[ToolVariable] = KickBoots;
+            World.Variables[ToolVariable] = World.FieldBlock78Word02;
             World.RequestEvent(Slot.Records[record].Entry, ToolFlag, actor, Slot.Records[record]);
             World.FieldBlock78Word00 = 2;
         }
