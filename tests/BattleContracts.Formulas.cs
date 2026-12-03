@@ -331,6 +331,15 @@ public partial class BattleContracts
             atkBattle.PlayRound(Random);
             Expect(atkBattle.Enemies[0].Record.Hp < 1000 && atkBattle.Enemies[1].Record.Hp < 1000,
                 $"Stone & Fire Rage damage enemies ({atkBattle.Enemies[0].Record.Hp}, {atkBattle.Enemies[1].Record.Hp})");
+
+            // Life Drain (spell 52) heals caster when draining target HP.
+            var drainCasterRec = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            drainCasterRec.Hp = 10; drainCasterRec.Fp = FieldCharacter.MaxFp;
+            var drainCaster = new Combatant { Side = BattleSide.Party, Record = drainCasterRec, Name = "Lilka", Unit = 2, Character = 2 };
+            var drainBattle = new BattleState([drainCaster], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            drainBattle.Cast(drainCaster, content.Spells[52], drainBattle.Enemies[0], Random, evs);
+            Expect(drainCasterRec.Hp > 10 && !drainBattle.Enemies[0].Alive, $"Life Drain heals caster ({drainCasterRec.Hp}) and defeats target");
         }
     }
 }
