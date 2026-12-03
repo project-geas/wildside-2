@@ -50,6 +50,7 @@ public sealed partial class FieldWorld
         // numbers.
         writer.Write(_bag.Count);
         foreach (int item in _bag) writer.Write(item);
+        writer.Write(RedMagicMask);
     }
 
     /// <summary>Reads what <see cref="WriteSaved"/> wrote into this world.</summary>
@@ -95,6 +96,8 @@ public sealed partial class FieldWorld
                 _bag.Add(item);
             }
         }
+        if (reader.BaseStream.Position + 4 <= reader.BaseStream.Length)
+            RedMagicMask = reader.ReadUInt32();
     }
 
     private static void ReadExactly(BinaryReader reader, byte[] into)
