@@ -199,6 +199,28 @@ public partial class FieldControlContracts : Node
                 $"record 1 walks Ashley 12 game frames back up the corridor, facing the room ({backZ} units, {leader.Facing})");
             await Scenes(host);
             await Widescreen(host);
+            // Leader cycling (Start) and tool cycling (L2/R2): switch active leader among party members and cycle owned tools.
+            {
+                int sc = world.Scenario;
+                int savedLeader = world.PartyLeaders[sc];
+                sbyte savedM1 = world.PartyMembers[sc * FieldWorld.PartySize + 1];
+                world.PartyMembers[sc * FieldWorld.PartySize] = 0;
+                world.PartyMembers[sc * FieldWorld.PartySize + 1] = 1;
+                world.PartyLeaders[sc] = 0;
+                host.CycleLeader();
+                Expect(world.PartyLeaders[sc] == 1, "CycleLeader switches from Ashley (0) to Brad (1)");
+                host.CycleLeader();
+                Expect(world.PartyLeaders[sc] == 0, "CycleLeader wraps back to Ashley (0)");
+                world.Characters[0].SetTool(0, 0);
+                world.Characters[0].SetTool(1, 1);
+                world.Characters[0].ByteA1 = 0;
+                host.CycleTool(1);
+                Expect(world.Characters[0].CurrentTool == 1, "CycleTool(+1) advances to second owned tool");
+                host.CycleTool(-1);
+                Expect(world.Characters[0].CurrentTool == 0, "CycleTool(-1) returns to first owned tool");
+                world.PartyLeaders[sc] = savedLeader;
+                world.PartyMembers[sc * FieldWorld.PartySize + 1] = savedM1;
+            }
             GD.Print($"CONTROL_CONTRACTS_OK: {_checks} checks; field 7 under the pad: walking, the dash, the walls, the corridor's touch area with its refusal, "
                 + "every talk (Musketeers 60, 61 with both answers, 63's three lines, the Health Official's rest) and the ledge lesson");
             GetTree().Quit(0);
