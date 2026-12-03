@@ -336,6 +336,29 @@ public sealed partial class EventCompiler
     [EventNative("slot86.gpu_toggle", 0xed5f45a92ce69a5e)]
     private void Slot86GpuToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0]));
 
+    /// <summary>slot77.set_name7(addr) (1 site, 0x801485D4): copies null-terminated string from script address into Names[7].</summary>
+    [EventNative("slot77.set_name7", 0xce1222d9a36c4ce8)]
+    private void Slot77SetName7(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 1, (world, a) =>
+        {
+            int off = EventSlot.OffsetOf((ushort)a[0]);
+            var img = slot.Image.Span;
+            int len = 0;
+            while (off + len < img.Length && len < FieldWorld.NameLength - 1 && img[off + len] != 0) len++;
+            FieldWorld.SetName(world.Names[7], img.Slice(off, len));
+        });
+    }
+
+    /// <summary>slot83.leader_word_to_var(var) (1 site, 0x801480F0): writes current leader character's Medium slot (Words[4]) to var[a0].</summary>
+    [EventNative("slot83.leader_word_to_var", 0x638ca702f3d39fee)]
+    private void Slot83LeaderWordToVar(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        int leader = world.PartyLeaders[world.Scenario];
+        world.Variables[a[0]] = (uint)leader < world.Characters.Length ? world.Characters[leader].Words[4] : 0;
+    });
+
     /// <summary>Slot 88 toggle(task, a, b), 2 sites: see <see cref="FieldOverlay.ToggleSlot88Task"/>.</summary>
     [EventNative("slot88.toggle", 0xbcf75a179f27210b)]
     private void Slot88Toggle(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.ToggleSlot88Task(a[0], a[1], a[2]));
