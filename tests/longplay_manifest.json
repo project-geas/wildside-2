@@ -153,8 +153,8 @@
       "id": "route_wake_up",
       "suite": "route",
       "capture_file": "route/route_wake_up.png",
-      "longplay_time_s": 465.0,
-      "search_window_s": 15.0,
+      "longplay_time_s": 490.0,
+      "search_window_s": 10.0,
       "mode": "field",
       "notes": "Field 13 pitfall wake-up beside Musketeer"
     },
