@@ -105,11 +105,11 @@ public sealed class SystemPictures
 
     /// <summary>
     /// The equip screen's arrows: the executable's arrow drawer (0x80082EB0) draws an eight by twelve sprite of
-    /// picture 1 at the u eight times the frame, the v 224 for the one that points up and the v 236 for the one that
-    /// points down, in the palette 0x1F1 (the system's palette 49).
+    /// picture 1 at the u = ((frame % 8) / 2) * 8 (four animation frames: u = 0, 8, 16, 24), the v 224 for the one
+    /// that points up and the v 236 for the one that points down, in the palette 0x1F1 (the system's palette 49).
     /// </summary>
     public const int ArrowPicture = 1, ArrowWidth = 8, ArrowHeight = 12, ArrowColumn = 8, ArrowRow = 224,
-        ArrowFrames = 8, ArrowPalette = 49;
+        ArrowFrames = 4, ArrowPalette = 49;
 
     /// <summary>The equip screen's arrow of the frame <paramref name="frame"/>, pointing up or down.</summary>
     public RasterImage Arrow(int frame, bool up) => Cut(ArrowPicture, ArrowColumn * (frame % ArrowFrames),
