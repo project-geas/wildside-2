@@ -400,6 +400,7 @@ public sealed partial class BattleState
             Settle();
         }
         if (Outcome == BattleOutcome.None) EndRoundStatuses(random, events);
+        _round++;
         ClearCommands();
         return events;
     }

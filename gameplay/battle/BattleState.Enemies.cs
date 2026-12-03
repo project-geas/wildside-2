@@ -39,6 +39,7 @@ public enum BattleAbilityResult { Used, Raised, Lowered, Fled, Joined, Drained }
 public sealed partial class BattleState
 {
     private Combatant? _previousActor, _currentActor;
+    private int _round;
 
     /// <summary>The chance of each slot class, in percent (0x800ED4B0).</summary>
     private static readonly int[] SlotChances = [0, 5, 10, 25, 50, 70, 90, 100];
@@ -91,6 +92,14 @@ public sealed partial class BattleState
             12 => PartDown(enemy, 0) && PartDown(enemy, 1),
             13 => true,
             14 => enemy.Hunting,
+            16 => _party.All(p => (p.Record.Status & 0xFFE) == 0),
+            17 => _party.Any(p => (p.Record.Status & 0x02EFF000) != 0 || p.StatShifts.Any(s => s > 0)),
+            18 => _party.All(p => p.Defending),
+            19 => _party.Count != 1,
+            20 => (_round & 3) == 0,
+            21 => (_round & 3) == 1,
+            22 => (_round & 3) == 2,
+            23 => (_round & 3) == 3,
             _ => false,
         };
     }
@@ -132,6 +141,8 @@ public sealed partial class BattleState
             foreach (var fighter in living) if (weakest == null || fighter.Record.Hp <= weakest.Record.Hp) weakest = fighter;
             return weakest;
         }
+        if (mode == 5)
+            return living.LastOrDefault(fighter => fighter != user) ?? living[^1];
         return living[random() % living.Count];
     }
 
