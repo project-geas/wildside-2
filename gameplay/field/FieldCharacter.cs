@@ -290,30 +290,36 @@ public sealed class FieldCharacter
     /// stat 7, 0..4 for the luck and 0..999 for the rest, and taken at <see cref="StatScale"/> tenths. Then the current
     /// values follow (<see cref="Refresh"/>).
     /// </summary>
+    /// <summary>
+    /// One derived stat (0x80035434): the five equipped items' bonuses (optionally replacing <paramref name="replaceSlot"/>
+    /// with <paramref name="withItem"/>) plus the stat's base (STR for ATP, VIT/2 for DFP, SOR/2 for MGR, RES/10 for
+    /// PRY, or the stat's own base), clamped and scaled by <see cref="StatScale"/> tenths.
+    /// </summary>
+    public int DerivedStat(int stat, ItemStats items, int replaceSlot = -1, int withItem = -1)
+    {
+        if (Kind == EnemyKind) return Stats[stat].Base;
+        int scale = StatScale == 0 ? 10 : StatScale;
+        int total = 0;
+        for (int slot = 0; slot < EquipmentSlots; slot++)
+        {
+            int item = slot == replaceSlot ? withItem : Words[slot];
+            total += items.Bonus(item, stat, Stats[stat].Base);
+        }
+        total += stat switch
+        {
+            Atp => Stats[Str].Base,
+            Dfp => Stats[Vit].Base / 2,
+            Mgr => Stats[Sor].Base / 2,
+            Stat7 => Stats[Res].Base / 10,
+            _ => Stats[stat].Base,
+        };
+        total = stat switch { Stat7 => Math.Clamp(total, 0, 99), Luck => Math.Clamp(total, 0, 4), _ => Math.Clamp(total, 0, 999) };
+        return total * scale / 10;
+    }
+
     public void Derive(ItemStats items)
     {
-        if (Kind == EnemyKind)
-        {
-            for (int k = 0; k < StatCount; k++) Stats[k].Middle = Stats[k].Base;
-            Refresh();
-            return;
-        }
-        int scale = StatScale == 0 ? 10 : StatScale;
-        for (int k = 0; k < StatCount; k++)
-        {
-            int total = 0;
-            for (int slot = 0; slot < EquipmentSlots; slot++) total += items.Bonus(Words[slot], k, Stats[k].Base);
-            total += k switch
-            {
-                Atp => Stats[Str].Base,
-                Dfp => Stats[Vit].Base / 2,
-                Mgr => Stats[Sor].Base / 2,
-                Stat7 => Stats[Res].Base / 10,
-                _ => Stats[k].Base,
-            };
-            total = k switch { Stat7 => Math.Clamp(total, 0, 99), Luck => Math.Clamp(total, 0, 4), _ => Math.Clamp(total, 0, 999) };
-            Stats[k].Middle = total * scale / 10;
-        }
+        for (int k = 0; k < StatCount; k++) Stats[k].Middle = DerivedStat(k, items);
         Refresh();
     }
 

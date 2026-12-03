@@ -889,8 +889,8 @@ public partial class FieldMenu : Node2D
     {
         _art.DrawWindow(this, ContinueArea);
         _art.Write(this, _text.LabelNames[FieldMenuText.Continue], ContinueArea.Position.X + 8, ContinueArea.Position.Y + 6, White);
-        _art.Write(this, _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture),
-            ContinueArea.Position.X + 64, ContinueArea.Position.Y + 6, White);
+        string coins = _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture);
+        _art.Write(this, coins, ContinueArea.Position.X + ContinueArea.Size.X - 8 - _art.Measure(coins), ContinueArea.Position.Y + 6, White);
         _art.DrawWindow(this, ToolsArea);
         // The cell's picture: the tool the leader has chosen (the executable reads the leader's record's +0x6A, the
         // tool the +0x69 byte picks, and draws its picture at the cell's +6, +4; a leader without a tool has none).
@@ -1134,7 +1134,7 @@ public partial class FieldMenu : Node2D
         int next = record.Level + 1 < CharacterGrowth.Levels ? Math.Max(0, _growth.Step(character, record.Level + 1).Exp - record.Exp) : 0;
         Line(labels[FieldMenuText.Exp], record.Exp.ToString(CultureInfo.InvariantCulture), headerLeft, headerLeft + 104);
         Line(labels[FieldMenuText.Next], next.ToString(CultureInfo.InvariantCulture), headerLeft + 110, right);
-        top = panel.Position.Y + 6 + PartyPortrait + 6;
+        top = panel.Position.Y + 6 + PartyPortrait + 5;
 
         switch (StatusPage)
         {
@@ -1148,13 +1148,13 @@ public partial class FieldMenu : Node2D
                     Line(_text.StatNames[k], val, x0, x1);
                     if (k % 2 == 1 || k == FieldMenuText.Stats - 1) top += LineStep;
                 }
-                top += 4;
+                top += 2;
                 for (int slot = 0; slot < FieldMenuText.Slots; slot++)
                 {
                     Line(_text.SlotNames[slot], ItemName(record.Equipment(slot)), left, right);
                     top += LineStep;
                 }
-                top += 4;
+                top += 2;
                 Line(labels[FieldMenuText.Gella], _world.Gella.ToString(CultureInfo.InvariantCulture), left, left + 140);
                 Line(labels[FieldMenuText.Continue], _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture), left + 152, right);
                 if ((uint)character < (uint)_world.PartyGroups.Length)
