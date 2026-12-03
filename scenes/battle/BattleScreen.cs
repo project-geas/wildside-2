@@ -806,9 +806,21 @@ public partial class BattleScreen : Control
                 break;
             }
             default:
-                // Effects not built yet show nothing; named here for the work still to do.
-                GD.Print($"BATTLE_EFFECT_MISSING: {effect} (action {action}, {actor.Name})");
+            {
+                int group = effect / 100;
+                if (group is >= 1 and <= BattleEffectData.MaxGroup)
+                {
+                    var data = _content.EffectData(group);
+                    int spriteSet = data.HasSpriteSet(0) ? 0 : data.HasSpriteSet(1) ? 1 : -1;
+                    bool hasModel = data.HasModel(16);
+                    foreach (int u in TargetsOf(target, spread))
+                    {
+                        int idx = u;
+                        Effects.SpellImpact(data, PointOf(idx, 1), spriteSet, hasModel, (128, 128, 128), () => { Hurt(idx); PlaySound(0x40001); });
+                    }
+                }
                 break;
+            }
         }
     }
 

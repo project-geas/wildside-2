@@ -34,7 +34,7 @@ public readonly record struct BattleSpriteFrame(int Duration, IReadOnlyList<Batt
 public sealed class BattleEffectData
 {
     public const string File = "BTL/BATLOVR.BIN";
-    public const int RecordSize = 0x18000, DataSize = 0x10000, FirstEffectRecord = 55, Sections = 32;
+    public const int RecordSize = 0x18000, DataSize = 0x10000, FirstEffectRecord = 55, Sections = 32, MaxGroup = 209;
     public const int PaletteSection = 30, TextureSection = 31, PaletteLine = 488, TexturePageX = 832, TexturePageY = 0;
 
     private readonly byte[] _data;
@@ -54,8 +54,8 @@ public sealed class BattleEffectData
         var (paletteAt, paletteSize) = SectionOf(data, PaletteSection);
         var palettes = new ushort[paletteSize / 2];
         for (int i = 0; i < palettes.Length; i++) palettes[i] = BitConverter.ToUInt16(data, paletteAt + 2 * i);
-        var (textureAt, _) = SectionOf(data, TextureSection);
-        var texture = Lzss.Decode(data, textureAt);
+        var (textureAt, textureSize) = SectionOf(data, TextureSection);
+        var texture = textureSize <= 4 && BitConverter.ToInt32(data, textureAt) == 0 ? new byte[0x8000] : Lzss.Decode(data, textureAt);
         if (texture.Length != 0x8000) throw new InvalidDataException($"Effect group {group}'s texture is {texture.Length} bytes, not one 4-bit page.");
         return new BattleEffectData(data, texture, palettes);
     }
@@ -84,6 +84,19 @@ public sealed class BattleEffectData
 
     /// <summary>Section <paramref name="section"/>'s bytes.</summary>
     public ReadOnlySpan<byte> Section(int section) { var (o, s) = SectionOf(_data, section); return _data.AsSpan(o, s); }
+
+    /// <summary>Whether sprite set <paramref name="set"/> (0 or 1) holds at least one sequence with frames.</summary>
+    public bool HasSpriteSet(int set)
+    {
+        var (o, s) = SectionOf(_data, set);
+        if (s < 20) return false;
+        var m = _data.AsSpan(o, s);
+        int seqs = 0x10 + BitConverter.ToInt32(m);
+        return seqs >= 0x10 && seqs + 4 <= s && BitConverter.ToUInt16(m[seqs..]) > 0;
+    }
+
+    /// <summary>Whether model section <paramref name="section"/> (typically 16) is non-empty.</summary>
+    public bool HasModel(int section = 16) => SectionOf(_data, section).Size > 0;
 
     /// <summary>The 16 colours of palette (<paramref name="clut"/> &amp; 63) × 16 on line clut ÷ 64 (the effect's own lines only).</summary>
     public ReadOnlySpan<ushort> Palette(int clut)
