@@ -83,7 +83,7 @@ public partial class BattleWindow : Node2D
     private WindowArt? _art;
     private ImageTexture[] _icons = [], _bigIcons = [];
     private ImageTexture? _hpLabel, _fpLabel;
-    private string _name = "";
+    private string _name = "", _statusTag = "";
     private int _hp, _maxHp, _fp;
     private int _selected = -1;
 
@@ -117,9 +117,9 @@ public partial class BattleWindow : Node2D
     }
 
     /// <summary>Shows <paramref name="name"/>'s HP and FP (<paramref name="fp"/> whole FP, 0..100).</summary>
-    public void Show(string name, int hp, int maxHp, int fp)
+    public void Show(string name, int hp, int maxHp, int fp, string statusTag = "")
     {
-        _name = name; _hp = hp; _maxHp = maxHp; _fp = fp;
+        _name = name; _hp = hp; _maxHp = maxHp; _fp = fp; _statusTag = statusTag;
         QueueRedraw();
     }
 
@@ -147,6 +147,7 @@ public partial class BattleWindow : Node2D
             DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
         }
         _art.Write(this, _name, NameX, TextTop, Colors.White);
+        if (_statusTag.Length > 0) _art.Write(this, _statusTag, NameX + _art.Measure(_name) + 6, TextTop, Yellow);
         DrawLabel(_hpLabel, HpLabelAt);
         DrawLabel(_fpLabel, FpLabelAt);
         string max = _maxHp.ToString(System.Globalization.CultureInfo.InvariantCulture), hp = _hp.ToString(System.Globalization.CultureInfo.InvariantCulture),

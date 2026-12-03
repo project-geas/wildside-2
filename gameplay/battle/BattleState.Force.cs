@@ -188,7 +188,8 @@ public sealed partial class BattleState
     {
         if (force != ExtendSkill) return [target];
         var side = target.Side == BattleSide.Enemies ? _enemies : _party;
-        return [target, .. side.Where(other => other != target && other.Alive)];
+        bool revives = spell.Number is 8 or 24;
+        return [target, .. side.Where(other => other != target && (other.Alive || revives))];
     }
 
     /// <summary>DualCast's combination (0x8009B038): two spells forming one of the pairs (in either order) make its spell
