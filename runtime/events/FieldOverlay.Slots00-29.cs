@@ -1834,10 +1834,16 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
+    /// Pure GPU ordering-table / UV-scroll overlay draw tasks that stay active until the script stops them:
     /// Valeria Chateau task 14 (0xa6e69198a21f3b3f, slots 3, 4, 41), 8-slot GPU particle/overlay draw task
-    /// (0x3edf296844f5f4e6), 5-slot GPU particle draw task (0x558d93f5710c7648), and 5-slot camera-mode GPU tint task
-    /// (0x60d8739fe076e028): pure GPU ordering-table overlay draws that stay active until the script stops them.
+    /// (0x3edf296844f5f4e6), 5-slot GPU particle draw task (0x558d93f5710c7648), 5-slot camera-mode GPU tint task
+    /// (0x60d8739fe076e028), 4-slot room UV-scroll task (0x1db60d243854cfe9), 4-slot GTE 3D overlay draw task
+    /// (0xddd88aa864b58099), 4-slot actor-attached GPU OT tasks (0xd4f833dac403491d, 0x83649cae4951c599,
+    /// 0x49295b38d288ee26, 0x4a096bbbb4de5bb9), and 3-slot actor-attached GPU OT task (0x76bfe2d393dd90ab).
     /// </summary>
-    [FieldTaskHandler("overlay.gpu_overlay", 0xa6e69198a21f3b3ful, 0x3edf296844f5f4e6ul, 0x558d93f5710c7648ul, 0x60d8739fe076e028ul)]
+    [FieldTaskHandler("overlay.gpu_overlay",
+        0xa6e69198a21f3b3ful, 0x3edf296844f5f4e6ul, 0x558d93f5710c7648ul, 0x60d8739fe076e028ul,
+        0x1db60d243854cfe9ul, 0xddd88aa864b58099ul, 0xd4f833dac403491dul, 0x83649cae4951c599ul,
+        0x49295b38d288ee26ul, 0x4a096bbbb4de5bb9ul, 0x76bfe2d393dd90abul)]
     internal bool OverlayGpuDraw(FieldWorld world, int record) => true;
 }

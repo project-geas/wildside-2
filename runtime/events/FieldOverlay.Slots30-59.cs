@@ -552,6 +552,21 @@ public sealed partial class FieldOverlay
     /// <summary>Slot 33's word at 0x80151424, which 0x7827ba2efe25b211 lowers and clamps to 0..255.</summary>
     public int Slot33Level;
 
+    /// <summary>Slot 33's four switch words (0x801514F0..0x801514FC) set by <see cref="PressSlot33Switch"/>.</summary>
+    public readonly int[] Slot33Switches = new int[4];
+
+    /// <summary>
+    /// Slot 33 four_switches(id) (0xd6c8770c93984fb4, 4 sites): records 130 in <see cref="Slot33Switches"/>[<c>id - 56</c>]
+    /// and, once all four entries are non-zero, requests event entry 76 (<see cref="FieldWorld.RequestEvent"/>).
+    /// </summary>
+    public void PressSlot33Switch(FieldWorld world, int id)
+    {
+        int index = id - 56;
+        if ((uint)index < (uint)Slot33Switches.Length) Slot33Switches[index] = 130;
+        if (Slot33Switches[0] != 0 && Slot33Switches[1] != 0 && Slot33Switches[2] != 0 && Slot33Switches[3] != 0)
+            world.RequestEvent(76, -1, -1);
+    }
+
     // ---- slot 34's contact word ----------------------------------------------------------------------------------------
 
     /// <summary>

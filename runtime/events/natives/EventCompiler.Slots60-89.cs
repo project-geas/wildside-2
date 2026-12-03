@@ -261,6 +261,37 @@ public sealed partial class EventCompiler
     [EventNative("slot81.stop", 0xab4e5e8949ef6eaf)]
     private void Slot81Stop(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopSlot81(world, a[0]));
 
+    /// <summary>
+    /// Slot 81 reset_actors_13_14(y) (0x06fdbe29c66e3f51, 4 sites): for every actor entry from the last down to index 1
+    /// whose id is 13 or 14, sets its position y to <c>(short)y &lt;&lt; 8</c>, resets its model shade to (128, 128, 128, 0),
+    /// sets <see cref="FieldActor.Byte48"/> to 66 (id 13) or 67 (id 14), and clears <see cref="FieldActor.Byte49"/>,
+    /// <see cref="FieldActor.Word4A"/> and <see cref="FieldActor.Byte59"/>.
+    /// </summary>
+    [EventNative("slot81.reset_actors_13_14", 0x06fdbe29c66e3f51)]
+    private void Slot81ResetActors13_14(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        int y = (short)a[0] << 8;
+        for (int i = world.Actors.Count - 1; i > 0; i--)
+        {
+            var actor = world.Actors[i];
+            if (actor.Id is not (13 or 14)) continue;
+            actor.Position.Y = y;
+            actor.ShadeRed = actor.ShadeGreen = actor.ShadeBlue = 128;
+            actor.ShadeCode = 0;
+            actor.Byte48 = actor.Id == 13 ? (byte)66 : (byte)67;
+            actor.Byte49 = 0;
+            actor.Word4A = 0;
+            actor.Byte59 = 0;
+        }
+    });
+
+    /// <summary>
+    /// Slot 81 stop_service_7c() (0x904c707c2436fd08, 4 sites): writes 0xFE to <see cref="FieldWorld.ServiceByte7C"/>
+    /// and clears the slot's camera/GPU overlay effect block.
+    /// </summary>
+    [EventNative("slot81.stop_service_7c", 0x904c707c2436fd08)]
+    private void Slot81StopService7C(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.ServiceByte7C = 0xFE);
+
     /// <summary>Slot 84's restart(task): see <see cref="FieldOverlay.RestartSlot84"/>; its value goes to the result register.</summary>
     [EventNative("slot84.restart", 0x087f2f12fc7c55c5)]
     private void Slot84Restart(EventNativeCall call)

@@ -281,6 +281,11 @@ public sealed partial class EventCompiler
         actor.ScaleX = 4096; actor.ScaleY = 4096; actor.ScaleZ = 5120;
     });
 
+    /// <summary>slot33.four_switches(id) (4 sites): see <see cref="FieldOverlay.PressSlot33Switch"/>.</summary>
+    [EventNative("slot33.four_switches", 0xd6c8770c93984fb4)]
+    private void Slot33FourSwitches(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Overlay.PressSlot33Switch(world, a[0]));
+
     /// <summary>C0330(task) (slot 34, 4 sites): see <see cref="FieldOverlay.ToggleSlot34Task"/>.</summary>
     [EventNative("slot34.task_toggle", 0xb1f6267e9f8774b1)]
     private void Slot34TaskToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSlot34Task(a[0]));
