@@ -103,7 +103,7 @@ public partial class TitleSequence : Control
 
         // The movie fills the 320-pixel screen's width, doubled for the 640-pixel title screen, centred in height.
         var stream = (VideoStream)ClassDB.Instantiate("VideoStreamSTR");
-        stream.File = System.IO.Path.Combine(new RetailInstallation(_content.GlobalRoot).DiscPath(RetailDiscs.First), OpeningMovie);
+        stream.File = _content.MovieFile(OpeningMovie);
         _movie = new VideoStreamPlayer { Stream = stream, Expand = true, Visible = false };
         _screen.AddChild(_movie);
         _movie.Finished += ShowCharacterSelect;
