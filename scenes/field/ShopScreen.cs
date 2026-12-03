@@ -36,8 +36,8 @@ public partial class ShopScreen : Node2D
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
-    private static readonly Rect2I MessageArea = new(8, 8, 304, 28), ChoiceArea = new(8, 40, 80, 20), ListArea = new(88, 40, 224, 150),
-        GellaArea = new(8, 196, 72, 24), AskArea = new(84, 194, 228, 40);
+    private static readonly Rect2I MessageArea = new(8, 12, 304, 28), ChoiceArea = new(8, 42, 80, 24), ListArea = new(92, 42, 220, 144),
+        GellaArea = new(8, 189, 80, 28), AskArea = new(92, 189, 218, 36);
     private const int LineStep = 12;
     /// <summary>The item list's rows: ten of them, thirteen apart, the first six below the window's top.</summary>
     public const int ListRows = 10, ListStep = 13, ListTop = 6;
