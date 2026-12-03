@@ -1114,6 +1114,13 @@ public partial class BattleScreen : Control
                 _arm = null;
                 var spell = _member!.Spells[_spellAt];
                 if (!BattleState.CanCast(_member, spell)) return;
+                if (spell.IsSelf && !BattleState.ForcePicksTwice(_force))
+                {
+                    Overlay.ShowTarget(null, null);
+                    State.Command(_member, new BattleCommand(BattleCommandKind.Cast, _member, Spell: spell, Force: _force));
+                    NextCommand();
+                    break;
+                }
                 _spell = spell;
                 if (spell.OnEnemy) { _phase = Phase.Target; _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]); ShowTarget(); }
                 else { _phase = Phase.Ally; _ally = Math.Max(0, State.Party.Where(member => member.Alive).ToList().IndexOf(_member)); ShowAlly(); }
