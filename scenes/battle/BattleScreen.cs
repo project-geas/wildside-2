@@ -1598,6 +1598,8 @@ public partial class BattleScreen : Control
         Effects.Scale = Overlay.Scale;
         Effects.Position = Overlay.Position + _areaShift * Overlay.Scale;
         if (Continue != null) Continue.Scale = new Vector2(scale, scale);
+        _equip.Scale = new Vector2(scale, scale);
+        _form.Scale = new Vector2(scale, scale);
     }
 
     /// <summary>Unit <paramref name="i"/>'s motion key now.</summary>
