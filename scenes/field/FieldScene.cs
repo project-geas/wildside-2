@@ -204,7 +204,7 @@ public partial class FieldScene : Control
             Side = BattleSide.Party, Record = world.Characters[member], Name = FieldWorld.NameText(world.CharacterNames[member]),
             Unit = member, Character = member,
             Elements = BattleElements.FromEquipment(world.Characters[member], _content.ItemStats),
-            Spells = member == FieldWorld.SpellCaster ? world.Spells.Where(n => n != 0xFF).Select(n => _content.Spells[n]).ToList() : [],
+            Spells = MemberSpells(world, member),
             Arms = Arms(world, member),
         });
         var enemies = new List<BattleUnit>();
@@ -226,6 +226,35 @@ public partial class FieldScene : Control
         AddChild(Battle);
         Battle.Finished += EndBattle;
         Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));
+    }
+
+    /// <summary>
+    /// Character <paramref name="member"/>'s Original Powers for battle: Lilka's bound Crest spells (0..31), Tim's
+    /// equipped Medium spells (32 + 2·m, 33 + 2·m), Kanon's unlocked Bionic skills (66..73), and Marivel's
+    /// Life Drain / Skil Drain (74..75) plus any learned Red Magic.
+    /// </summary>
+    private List<BattleSpell> MemberSpells(FieldWorld world, int member)
+    {
+        if (member == FieldWorld.SpellCaster)
+            return world.Spells.Where(n => n != 0xFF).Select(n => _content.Spells[n]).ToList();
+        var record = world.Characters[member];
+        if (member == 3) // Tim: 2 spells per equipped Medium (Words[4], 0x14E..0x15D -> spells 32..63)
+        {
+            int medium = record.Words[BattleState.MediumPlace] - BattleState.FirstMedium;
+            if ((uint)medium < BattleState.Mediums)
+                return [_content.Spells[32 + 2 * medium], _content.Spells[33 + 2 * medium]];
+            return [];
+        }
+        if (member == 4) // Kanon: Bionic skills 66..73 (Left Edge..Eagle Claw) unlocked by character level
+        {
+            int count = Math.Clamp(1 + record.Level / 6, 1, 8);
+            var list = new List<BattleSpell>(count);
+            for (int i = 0; i < count; i++) list.Add(_content.Spells[66 + i]);
+            return list;
+        }
+        if (member == 5) // Marivel: Life Drain (74) and Skil Drain (75)
+            return [_content.Spells[74], _content.Spells[75]];
+        return [];
     }
 
     /// <summary>

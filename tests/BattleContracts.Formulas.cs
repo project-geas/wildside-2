@@ -379,9 +379,27 @@ public partial class BattleContracts
             spBattle.Cast(sp1, content.Spells[51], spBattle.Enemies[0], Random, evs); // TurnUndead (formula 73)
             Expect(!spBattle.Enemies[0].Alive, "TurnUndead (formula 73) defeats non-immune enemy");
             spRec1.Hp = 10; spRec1.Fp = FieldCharacter.MaxFp;
-            var lifeDrainSpell = new BattleSpell(74, "Life Drain", content.BattleActions.SkillAction(90), 0, 0x29, 1);
+            var lifeDrainSpell = content.Spells[74]; // Life Drain (formula 78)
             spBattle.Cast(sp1, lifeDrainSpell, spBattle.Enemies[1], Random, evs);
             Expect(spRec1.Hp > 10, $"Life Drain (formula 78) heals caster ({spRec1.Hp})");
+
+            // Kanon Bionics (formula 34: Left Edge 66), Marivel Red Magic (Erg Phasor 100, Anti-Magic 95,
+            // GellaCrazy 103, Canceller 105, Air Guard 108), and Knight Blazer powers (Banisher 111, Last Burst 115).
+            spBattle.Enemies[1].Record.Hp = 1000;
+            spRec1.Fp = FieldCharacter.MaxFp; spRec2.Fp = FieldCharacter.MaxFp;
+            spBattle.Cast(sp2, content.Spells[66], spBattle.Enemies[1], Random, evs); // Left Edge (formula 34)
+            spBattle.Cast(sp1, content.Spells[100], spBattle.Enemies[1], Random, evs); // Erg Phasor (formula 42)
+            spBattle.Cast(sp1, content.Spells[103], spBattle.Enemies[1], Random, evs); // GellaCrazy (formula 55)
+            spBattle.Cast(sp1, content.Spells[105], spBattle.Enemies[1], Random, evs); // Canceller (formula 127)
+            Expect(spBattle.Enemies[1].Record.Hp < 1000, "Kanon Bionics, Erg Phasor, GellaCrazy, and Canceller damage target");
+            spBattle.Cast(sp1, content.Spells[108], sp1, Random, evs); // Air Guard (formula 25)
+            spBattle.Cast(sp1, content.Spells[95], sp1, Random, evs); // Anti-Magic (formula 68)
+            Expect(spRec1.Stats[FieldCharacter.Atp].Current == mbAtp && spRec1.Stats[FieldCharacter.Sor].Current == mbSor,
+                "Anti-Magic (formula 68) clears all stat shifts");
+            spRec1.Fp = FieldCharacter.MaxFp; spRec1.Hp = spRec1.MaxHp;
+            spBattle.Cast(sp1, content.Spells[111], spBattle.Enemies[1], Random, evs); // Banisher (formula 101)
+            spBattle.Cast(sp1, content.Spells[115], spBattle.Enemies[1], Random, evs); // Last Burst (formula 102)
+            Expect(spRec1.Fp == 0 && spRec1.Hp == 1, $"Last Burst (formula 102) drains caster to 0 FP and 1 HP ({spRec1.Fp}, {spRec1.Hp})");
             Expect(spBattle.UnbuiltFormulas.Count == 0, $"All tested party spells have built formulas ({spBattle.UnbuiltFormulas.Count} unbuilt)");
         }
     }

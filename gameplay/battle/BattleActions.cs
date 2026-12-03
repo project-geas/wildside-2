@@ -64,6 +64,9 @@ public sealed class BattleActions
     /// <summary>A skill's FP cost in tenths (the skill table's third half-word, <see cref="BattleSpells.SkillAddress"/>).</summary>
     public int SkillCost(int skill) => BitConverter.ToUInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill) + 4, 2));
 
+    /// <summary>A skill's flags (the skill table's fourth half-word; bit 0x10 marks learnable Red Magic for Skil Drain).</summary>
+    public int SkillFlags(int skill) => BitConverter.ToUInt16(GameExecutable.At(_executable, BattleSpells.SkillAddress + (uint)(BattleSpells.SkillSize * skill) + 6, 2));
+
     public string SkillName(int skill)
     {
         var bytes = GameExecutable.From(_executable, BitConverter.ToUInt32(GameExecutable.At(_executable, SkillNameTable + 4u * (uint)skill, 4)));
