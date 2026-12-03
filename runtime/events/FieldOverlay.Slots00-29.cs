@@ -1955,7 +1955,14 @@ public sealed partial class FieldOverlay
         0x694c729b1cacc1a6ul, 0x55eaec8b647f6320ul, 0x38be1500bead1937ul, 0x1dc9a33aeb94e14aul,
         0x64f6867104457554ul, 0x2625df285d77028aul, 0x6b2680da75f6ee49ul, 0xd99e94a068ccd732ul,
         0x7cd94efc734610bbul, 0x74a702131d0572e7ul, 0x5478d40aebe8cba9ul, 0xb03933220c48b7e7ul,
-        0xd7fe4b0fffd5b620ul)]
+        0xd7fe4b0fffd5b620ul,
+        0xdbab3502c1437045ul, 0x70843c4a21d9969bul, 0x2753ed47f83956c3ul, 0x96bd2f1ed3201d4dul,
+        0x4fe30c8fee27a96dul, 0xac92b18380bd3a41ul, 0x7fca46b7ac373714ul, 0xfe371ae8bff89490ul,
+        0x07357d7dfb5d7a99ul, 0x086bb1f17a1e03c3ul, 0xfca0e621294bf461ul, 0x4f8948570909800eul,
+        0x1d127fc03f97f2f5ul, 0x753d47bf5f0efeabul, 0x3754a8bda397f0d9ul, 0xdc66745246f7dafcul,
+        0x103dd8555fce4debul, 0x662a54d0c0855343ul, 0xf8125ac2c0994f37ul, 0xd72464b4cb5a39e5ul,
+        0x296b618f0f393c81ul, 0x8fde2a4907a4e8fful, 0xb27dda5ec7dde2f6ul, 0x98136b92183b5903ul,
+        0x1622ecbb0b8dfe3ful, 0x1cf41cc4c4d7a551ul, 0x3e19cc50cffe60c9ul)]
     internal bool OverlayGpuDraw(FieldWorld world, int record) => true;
 
     /// <summary>
@@ -2016,6 +2023,13 @@ public sealed partial class FieldOverlay
         0x3c25d8e12dbaa57aul, 0x1c651c4407a23700ul, 0xe7fbe6afdd408039ul, 0xbaa53a1963602597ul,
         0xed17dedb7b53627dul, 0xbac5856850f9e6b5ul, 0xccefefae9f9733aeul, 0x41d980408b58a2f4ul,
         0xb0c7f9d5c8609d36ul, 0xa8f863b6b48e97adul, 0xc5a4bff5226da05bul, 0x60ba37f57caf46d1ul,
-        0xef6a9e7c516891edul)]
+        0xef6a9e7c516891edul,
+        0xb5cb9ab1582ec391ul, 0x2ac46c97844f6cd6ul, 0x05ad2fc1fa795f78ul, 0xcf244de466d26ac4ul,
+        0xaf60baae835a73d2ul, 0x65f2f223c09a4fc5ul, 0x325e2d99e58bb083ul, 0x8a001d8885141e3bul,
+        0xd31eb212bee768e6ul, 0x16829d856a6924e6ul, 0x6de5e7b2ccfe021cul, 0xbcf4f405530933aful,
+        0x926fd1b297bd4a49ul, 0x816a07452fd6d91aul, 0x2c22a326ae9c54f2ul, 0xb605462d9bfb8b83ul,
+        0x85620b2a19cd8599ul, 0xe07417fb8a30c9d1ul, 0x7d49f743bfe97102ul, 0x80ae2a360115d175ul,
+        0x20ef040216960d60ul, 0x72c9bb74e6c42abbul, 0x5d1e83a311470857ul, 0x8d351d0b9f071c9cul,
+        0x1ff5b79507986382ul, 0x75aca5afe180c99aul)]
     internal bool OverlayGpuClearVar0(FieldWorld world, int record) { world.Variables[0] = 0; Tasks[record] = 0; return false; }
 }
