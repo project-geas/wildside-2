@@ -239,6 +239,47 @@ public sealed partial class EventCompiler
     [EventNative("slot32.words_toggle", 0x6b5a727af62e6948)]
     private void Slot32WordsToggle(EventNativeCall call) => NativeEffect(call, 5, (world, a) => world.Overlay.ToggleSlot32Words(a[0], a[1], a[2], a[3], a[4]));
 
+    /// <summary>
+    /// slot32.rotate_init(actor, mode, flag) (2 sites, 0x8014FCAC): sets actor's <see cref="FieldActor.RotationZ"/>
+    /// (modes 0, 1, 3) or <see cref="FieldActor.RotationX"/> (mode 2) from <paramref name="flag"/>, and clears
+    /// <see cref="FieldActor.Word4A"/> and <see cref="FieldActor.Byte49"/>.
+    /// </summary>
+    [EventNative("slot32.rotate_init", 0x7dc169d820e0bd75)]
+    private void Slot32RotateInit(EventNativeCall call) => NativeEffect(call, 3, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        bool set = world.Flags[a[2]] != 0;
+        switch (a[1])
+        {
+            case 0: actor.RotationZ = (short)(set ? 3776 : 3456); break;
+            case 1: actor.RotationZ = (short)(set ? 3464 : 2784); break;
+            case 2: actor.RotationX = (short)(set ? 3776 : 3456); break;
+            case 3: actor.RotationZ = (short)(set ? 3464 : 2784); break;
+        }
+        actor.Word4A = 0;
+        actor.Byte49 = 0;
+    });
+
+    /// <summary>
+    /// slot32.rotate_step(actor, mode) (1 site, 0x8014FDE8): steps <see cref="FieldActor.RotationZ"/> (modes 0/1: ±32)
+    /// or <see cref="FieldActor.RotationX"/> (modes 2/3: ±32), increments <see cref="FieldActor.Byte49"/>, and returns
+    /// 1 once it reaches 11 (else 0).
+    /// </summary>
+    [EventNative("slot32.rotate_step", 0x040b77c0eac46bcb)]
+    private void Slot32RotateStep(EventNativeCall call) => NativeValue(call, 2, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        switch (a[1])
+        {
+            case 0: actor.RotationZ += 32; break;
+            case 1: actor.RotationZ -= 32; break;
+            case 2: actor.RotationX += 32; break;
+            case 3: actor.RotationX -= 32; break;
+        }
+        actor.Byte49++;
+        return actor.Byte49 >= 11 ? 1 : 0;
+    });
+
     /// <summary>Slot 33 start(task), 3 sites: <see cref="FieldOverlay.StartSeeded"/> with +4 = 0.</summary>
     [EventNative("slot33.start", 0xcb200f3022179bcd,
         // slot 14's copy, C0647 (partition R4): the same start with +0x04 = 0
@@ -563,6 +604,26 @@ public sealed partial class EventCompiler
     /// <summary>slot38.yaw_eighth_to_var(i) (1 site): var[i] = the camera's yaw target / 512, toward zero.</summary>
     [EventNative("slot38.yaw_eighth_to_var", 0xa2554caa4bd685de)]
     private void Slot38YawToVar(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.Camera.YawTarget / 512);
+
+    /// <summary>
+    /// slot38.actor_point_offset(actor, dest, unused, dxy, dz) (3 sites, 0x80151E2C): writes the leader's (actor == -1)
+    /// or actor's position shifted right by 8 plus (dxy, dxy, (ushort)dz) as three halfwords at script address dest.
+    /// </summary>
+    [EventNative("slot38.actor_point_offset", 0x51387d56903a49e6)]
+    private void Slot38ActorPointOffset(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeEffect(call, 5, (world, a) =>
+        {
+            var pos = (short)a[0] == -1 ? world.Leader.Position : world.Actor((short)a[0]).Position;
+            world.Overlay.WriteScriptPoint(
+                slot,
+                a[1],
+                (short)((pos.X >> 8) + a[3]),
+                (short)((pos.Y >> 8) + a[3]),
+                (short)((pos.Z >> 8) + (ushort)a[4]));
+        });
+    }
 
     /// <summary>Slot 39 routine(), 1 site: see <see cref="FieldWorld.ArmHitRequest"/>.</summary>
     [EventNative("slot39.arm_block_98", 0x011346bf7abc3821)]
@@ -982,4 +1043,93 @@ public sealed partial class EventCompiler
     /// <summary>Slot 49 actor pair setup (0x43e944eb4d5e74f8, 23 sites): aligns actor a[1] with actor a[0] by model class.</summary>
     [EventNative("slot49.actor_align", 0x43e944eb4d5e74f8)]
     private void Slot49ActorAlign(EventNativeCall call) => NativeEffect(call, 2, (_, _) => { });
+
+    /// <summary>
+    /// slot34.take_medium(place) (1 site, 0x8014E5BC): sets var[0] = -1; if current scenario's party place holds a
+    /// member other than -1 or 3 whose Medium slot (<see cref="Wol.Games.Wild2.Field.FieldCharacter.Words"/>[4]) is not
+    /// -1, stores it into var[0] and clears that slot to -1.
+    /// </summary>
+    [EventNative("slot34.take_medium", 0xfb1b7a72158a2ddc)]
+    private void Slot34TakeMedium(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        world.Variables[0] = -1;
+        int member = world.PartyMembers[world.Scenario * FieldWorld.PartySize + a[0]];
+        if (member is -1 or 3 || (uint)member >= world.Characters.Length) return;
+        short medium = world.Characters[member].Words[4];
+        if (medium == -1) return;
+        world.Variables[0] = medium;
+        world.Characters[member].Words[4] = -1;
+    });
+
+    /// <summary>
+    /// slot37.leader_in_box(actor) (1 site, 0x80149D44): sets var[0] = 1 when the leader stands within half the actor's
+    /// box size in both X and Z, else 0.
+    /// </summary>
+    [EventNative("slot37.leader_in_box", 0xe8a68bc183fce273)]
+    private void Slot37LeaderInBox(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var actor = world.Actor((short)a[0]);
+        int dx = world.Leader.Position.X - actor.Position.X;
+        int distX = dx >= 0 ? (dx >> 8) : (actor.Position.X - world.Leader.Position.X) / 256;
+        if (distX > (actor.BoxSizeX >> 1)) { world.Variables[0] = 0; return; }
+        int dz = world.Leader.Position.Z - actor.Position.Z;
+        int distZ = dz >= 0 ? (dz >> 8) : (actor.Position.Z - world.Leader.Position.Z) / 256;
+        world.Variables[0] = distZ <= (actor.BoxSizeZ >> 1) ? 1 : 0;
+    });
+
+    /// <summary>
+    /// slot46.check_sequence() (1 site, 0x8014CACC): returns 1 if <see cref="FieldOverlay.Slot46Bytes"/> matches the
+    /// 9-element target sequence selected by flag 64, else 0.
+    /// </summary>
+    [EventNative("slot46.check_sequence", 0x88257b89ef7785f9)]
+    private void Slot46CheckSequence(EventNativeCall call) => NativeValue(call, 0, (world, _) =>
+    {
+        ReadOnlySpan<byte> target = world.Flags[64] != 0
+            ? [8, 1, 4, 9, 5, 3, 2, 7, 6]
+            : [3, 5, 7, 8, 1, 9, 6, 4, 2];
+        for (int i = 0; i < 9; i++)
+            if ((sbyte)world.Overlay.Slot46Bytes[i] != target[i]) return 0;
+        return 1;
+    });
+
+    /// <summary>
+    /// slot49.split_party() (1 site, 0x8014FB10): splits the party into four solo scenarios (1, 2, 3, 4), sets flag
+    /// 1089 and var[44] = 191, and sets each scenario's second progress halfword to (834, 850, 846, 840).
+    /// </summary>
+    [EventNative("slot49.split_party", 0x7c85d99128027ae2)]
+    private void Slot49SplitParty(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        System.Array.Fill(world.PartyMembers, (sbyte)-1);
+        world.Flags[1089] = 1;
+        world.Variables[44] = 191;
+        world.PartyMembers[0] = 1;
+        world.PartyMembers[6] = 2;
+        world.PartyMembers[12] = 3;
+        world.PartyMembers[18] = 4;
+        world.ScenarioProgress[0].Second = 834;
+        world.ScenarioProgress[1].Second = 850;
+        world.ScenarioProgress[2].Second = 846;
+        world.ScenarioProgress[3].Second = 840;
+    });
+
+    /// <summary>slot53.member(index) (1 site, 0x8014E698): returns <see cref="FieldOverlay.Slot53Members"/>[index].</summary>
+    [EventNative("slot53.member", 0x123a6920521b8b0e)]
+    private void Slot53Member(EventNativeCall call) => NativeValue(call, 1, (world, a) => (short)world.Overlay.Slot53Members[a[0]]);
+
+    /// <summary>slot54.actor_offset(actor, dx, dy, dz) (1 site, 0x8014A214): offsets the actor's position by (dx, dy, dz) map units.</summary>
+    [EventNative("slot54.actor_offset", 0x8afcc3c3fa7bd99f)]
+    private void Slot54ActorOffset(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        var actor = world.Actor((short)a[0]);
+        actor.Position.X += (short)a[1] << 8;
+        actor.Position.Y += (short)a[2] << 8;
+        actor.Position.Z += (short)a[3] << 8;
+    });
+
+    /// <summary>slot58.arc_task(task, id, speed, height, start, end) (1 site, 0x8014F42C): starts task if not running and queues a visual arc entry.</summary>
+    [EventNative("slot58.arc_task", 0x4354172f699421a9)]
+    private void Slot58ArcTask(EventNativeCall call) => NativeEffect(call, 6, (world, a) =>
+    {
+        if (world.Overlay.FindTask(a[0]) < 0) world.Overlay.StartTask(a[0]);
+    });
 }

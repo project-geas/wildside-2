@@ -986,6 +986,19 @@ public sealed partial class FieldOverlay
     public short LeaderMarkByte;
 
     /// <summary>
+    /// Slot 76's save 0xce273910ca2b58af (1 site, 0x8014943C): saves the leader's position in map units (rounded toward
+    /// zero) into <see cref="LeaderMarkX"/>… and <see cref="FieldWorld.LeaderByte15"/> into <see cref="LeaderMarkByte"/>.
+    /// </summary>
+    public void SaveSlot76Leader(FieldWorld world)
+    {
+        var p = world.Leader.Position;
+        LeaderMarkX = (short)(p.X / 256);
+        LeaderMarkY = (short)(p.Y / 256);
+        LeaderMarkZ = (short)(p.Z / 256);
+        LeaderMarkByte = world.LeaderByte15;
+    }
+
+    /// <summary>
     /// Slot 76's restore 0x4bde9ee66b9706ec (1 site): the leader's position becomes the saved point shifted left by 8, its
     /// byte +0x15 (<see cref="FieldWorld.LeaderByte15"/>) the saved byte, and the field state's halfwords +0 and +2 (see
     /// <see cref="FieldWorld.FieldState00"/>) both the saved halfword.

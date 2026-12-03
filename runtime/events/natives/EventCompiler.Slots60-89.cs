@@ -202,6 +202,10 @@ public sealed partial class EventCompiler
         });
     }
 
+    /// <summary>Slot 76's leader save (1 site, 0x8014943C): see <see cref="FieldOverlay.SaveSlot76Leader"/>.</summary>
+    [EventNative("slot76.leader_save", 0xce273910ca2b58af)]
+    private void Slot76LeaderSave(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.SaveSlot76Leader(world));
+
     /// <summary>Slot 76's leader restore (1 site): see <see cref="FieldOverlay.RestoreSlot76Leader"/>.</summary>
     [EventNative("slot76.leader_restore", 0x4bde9ee66b9706ec)]
     private void Slot76LeaderRestore(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Overlay.RestoreSlot76Leader(world));
@@ -304,6 +308,19 @@ public sealed partial class EventCompiler
     [EventNative("slot84.start", 0x7cd40f3df64add59)]
     private void Slot84Start(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot84(a[0]));
 
+    /// <summary>
+    /// slot84.restore_player_point() (1 site, 0x80148508): writes the overlay's saved leader mark
+    /// (<see cref="FieldOverlay.LeaderMarkX"/>…) into the leader's +0x28..+0x2C halfwords
+    /// (<see cref="FieldWorld.PlayerPointX"/>… and <see cref="FieldWorld.LeaderWords28"/>).
+    /// </summary>
+    [EventNative("slot84.restore_player_point", 0x6328042eac5ba068)]
+    private void Slot84RestorePlayerPoint(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        world.PlayerPointX = world.LeaderWords28[0] = world.Overlay.LeaderMarkX;
+        world.PlayerPointY = world.LeaderWords28[1] = world.Overlay.LeaderMarkY;
+        world.PlayerPointZ = world.LeaderWords28[2] = world.Overlay.LeaderMarkZ;
+    });
+
     /// <summary>Slot 85 lightning_toggle(task), 8 sites: see <see cref="FieldOverlay.ToggleLightning"/>.</summary>
     [EventNative("slot85.lightning", 0x85ac18766dfe3841)]
     private void Slot85LightningR1(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleLightning(world, a[0]));
@@ -351,6 +368,25 @@ public sealed partial class EventCompiler
         });
     }
 
+    /// <summary>slot77.name7_equals(addr) (1 site, 0x801486C4): returns 1 if Names[7] equals the null-terminated string at script address addr, else 0.</summary>
+    [EventNative("slot77.name7_equals", 0x71240a92f2eebb44)]
+    private void Slot77Name7Equals(EventNativeCall call)
+    {
+        var slot = Slot;
+        NativeValue(call, 1, (world, a) =>
+        {
+            int off = EventSlot.OffsetOf((ushort)a[0]);
+            var img = slot.Image.Span;
+            int srcLen = 0;
+            while (off + srcLen < img.Length && img[off + srcLen] != 0) srcLen++;
+            var name = world.Names[7];
+            int nameLen = 0;
+            while (nameLen < name.Length && name[nameLen] != 0) nameLen++;
+            if (nameLen != srcLen) return 0;
+            return name.AsSpan(0, nameLen).SequenceEqual(img.Slice(off, srcLen)) ? 1 : 0;
+        });
+    }
+
     /// <summary>slot83.leader_word_to_var(var) (1 site, 0x801480F0): writes current leader character's Medium slot (Words[4]) to var[a0].</summary>
     [EventNative("slot83.leader_word_to_var", 0x638ca702f3d39fee)]
     private void Slot83LeaderWordToVar(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
@@ -379,4 +415,38 @@ public sealed partial class EventCompiler
     /// Code read as the user's allowed last resort.</summary>
     [EventNative("slot70.task_start", 0x7e7f72730fefc652)]
     private void Slot70TaskStart(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot70Task(a[0]));
+
+    /// <summary>
+    /// slot66.check_statues() (1 site, 0x8014E5B8): normalizes <see cref="FieldActor.RotationY"/> of actors 166..171
+    /// into [0, 4095] and returns 1 if all six equal 2048, else 0.
+    /// </summary>
+    [EventNative("slot66.check_statues", 0x98c6a37541711915)]
+    private void Slot66CheckStatues(EventNativeCall call) => NativeValue(call, 0, (world, _) =>
+    {
+        for (int id = 166; id < 172; id++)
+        {
+            var actor = world.Actor(id);
+            int rot = actor.RotationY % 4096;
+            if (rot < 0) rot += 4096;
+            actor.RotationY = (short)rot;
+            if (rot != 2048) return 0;
+        }
+        return 1;
+    });
+
+    /// <summary>
+    /// slot68.leader_near_actor(actor) (1 site, 0x80147B84): sets var[9] = 1 when the leader is within 24 map units of
+    /// (actor.X - 32, actor.Z) on both axes, else 0.
+    /// </summary>
+    [EventNative("slot68.leader_near_actor", 0x100b499edbfe30be)]
+    private void Slot68LeaderNearActor(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var actor = world.Actor((short)a[0]);
+        int dx = (actor.Position.X - world.Leader.Position.X) - 8192;
+        int distX = dx >= 0 ? (dx >> 8) : -dx / 256;
+        if (distX >= 24) { world.Variables[9] = 0; return; }
+        int dz = actor.Position.Z - world.Leader.Position.Z;
+        int distZ = dz >= 0 ? (dz >> 8) : -dz / 256;
+        world.Variables[9] = distZ < 24 ? 1 : 0;
+    });
 }
