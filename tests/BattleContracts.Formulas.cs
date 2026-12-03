@@ -177,5 +177,18 @@ public partial class BattleContracts
                 && heals.All(e => e.Item == critical - BattleSpells.FirstSkill) && heals.All(e => e.Damage > 0),
                 $"the Critical Heal reaches every member ({string.Join(", ", heals.Select(e => $"{e.Target?.Name} {e.Damage}"))})");
         }
+
+        // Enemy stat-shift formulas (6, 22, 23, 24, 99): verify each adjusts the expected stats.
+        {
+            var rec = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
+            var target = new Combatant { Side = BattleSide.Party, Record = rec, Name = "Ashley", Unit = 0, Character = 0 };
+            int dfp0 = rec.Stats[FieldCharacter.Dfp].Current, mgr0 = rec.Stats[FieldCharacter.Mgr].Current;
+            Expect(BattleState.ShiftStats(6, target) > 0 && rec.Stats[FieldCharacter.Dfp].Current > dfp0, "formula 6 raises DFP");
+            Expect(BattleState.ShiftStats(23, target) > 0 && rec.Stats[FieldCharacter.Mgr].Current > mgr0, "formula 23 raises DFP and MGR");
+            Expect(BattleState.ShiftStats(24, target) < 0, "formula 24 lowers DFP and MGR");
+            Expect(BattleState.ShiftStats(99, target) > 0, "formula 99 (Booster) raises ATP/DFP/MGR/RES");
+            BattleState.ShiftStats(22, target);
+            Expect(rec.Stats[FieldCharacter.Stat7].Current == 0, "formula 22 zeroes stat 7");
+        }
     }
 }

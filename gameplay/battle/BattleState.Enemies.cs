@@ -240,7 +240,97 @@ public sealed partial class BattleState
                 // The target's remaining HP (0x800A5668).
                 Strike(user, target, ability, -t.Hp, events);
                 return;
-            case 95 or 0 or EmptyFormula:
+            case 34:
+            {
+                // 0x800A494C (Wire Fist, etc.): target DFP less attacker STR * power / 10.
+                int power = SkilledPower(action.Power * 10, user, target, magic: false);
+                int value = t.Stats[FieldCharacter.Dfp].Current - u.Stats[FieldCharacter.Str].Current * power / 10;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 40 or 60:
+                // 0x800A4C8C (Sacrifice) and 0x800A57C8 (Demonangle): target's remaining HP as damage.
+                Strike(user, target, ability, -t.Hp, events);
+                return;
+            case 42:
+            {
+                // 0x800A4D64 (Erg Phasor): multiplier by attacker HP% (<10%: 5, <51%: 2, <100%: 1, 100%: 3).
+                int pct = u.MaxHp > 0 ? u.Hp * 100 / u.MaxHp : 100;
+                int mult = pct < 10 ? 5 : pct < 51 ? 2 : pct < 100 ? 1 : 3;
+                int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * action.Power * mult;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 44 or 47:
+            {
+                // 0x800A4EB4 / 0x800A5094 (enemy ARM shot / AM Cluster): target DFP less (level*15 + ATP*power/10).
+                int value = t.Stats[FieldCharacter.Dfp].Current - (u.Level * 15 + u.Stats[FieldCharacter.Atp].Current * action.Power);
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 53:
+                // 0x800A53E8 (Mantis Fu): halves target's current HP.
+                Strike(user, target, ability, -(t.Hp / 2), events);
+                return;
+            case 68:
+                // 0x800A5D24 (Day Crest): clears every fighter's battle stat bonuses.
+                foreach (var fighter in _party.Concat(_enemies))
+                {
+                    for (int k = 0; k < FieldCharacter.StatCount; k++)
+                    {
+                        fighter.Record.Stats[k].Bonus -= fighter.StatShifts[k];
+                        fighter.StatShifts[k] = 0;
+                    }
+                    fighter.Record.Refresh();
+                }
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
+                return;
+            case 89:
+                // 0x800A68AC (Pin Down): cancels the target's queued command for the round.
+                target.Command = null;
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
+                return;
+            case 103:
+                // 0x800A789C (Gobs and Gobs): attacker HP minus target HP.
+                Strike(user, target, ability, u.Hp - t.Hp, events);
+                return;
+            case 109:
+                // 0x800A7990 (Unclean Ones Obey): sets Hunting Time's mark (unit +0x7D8 bit 0x10).
+                target.Hunting = true;
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
+                return;
+            case 119:
+            {
+                // 0x800A7CC4 (Rhodon Breath): magic damage scaled by attacker's current HP / max HP.
+                int scaled = u.MaxHp > 0 ? (u.Stats[FieldCharacter.Sor].Current * action.Power) * u.Hp / u.MaxHp : 0;
+                int value = t.Stats[FieldCharacter.Mgr].Current - scaled;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 127:
+            {
+                // 0x800A81E4 (Canceller): magic damage + Pin Down (0x800A68AC).
+                int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * action.Power;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                target.Command = null;
+                return;
+            }
+            case 129:
+            {
+                // 0x800A8378 (Summon Undead): brings another enemy of the user's kind into the battle.
+                if (user.Source is not { } unit || _enemies.Count >= MaximumEnemies) { events.Add(new BattleEvent(BattleEventKind.Ability, user, user, 0, (int)BattleAbilityResult.Used, ability)); return; }
+                var joined = AddEnemy(unit);
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, joined, 0, (int)BattleAbilityResult.Joined, ability));
+                return;
+            }
+            case 132:
+            {
+                // 0x800A8604 (Kappagu): physical ATP * power / 10 less target DFP.
+                int value = t.Stats[FieldCharacter.Dfp].Current - u.Stats[FieldCharacter.Atp].Current * action.Power;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 55 or 58 or 91 or 136 or 95 or 0 or EmptyFormula:
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
             default:

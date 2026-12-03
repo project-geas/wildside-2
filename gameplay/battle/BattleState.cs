@@ -723,8 +723,28 @@ public sealed partial class BattleState
                 return Shift(target, FieldCharacter.Atp, -Quarter(record.Stats[FieldCharacter.Atp].Base));
             case ShieldFormula:
                 return Shift(target, FieldCharacter.Dfp, Quarter(record.Stats[FieldCharacter.Dfp].Base));
+            case 6:
+                // 0x800A3D70: DFP +Half(base).
+                return Shift(target, FieldCharacter.Dfp, Half(record.Stats[FieldCharacter.Dfp].Base));
             case ArmorDownFormula:
                 return Shift(target, FieldCharacter.Dfp, -Quarter(record.Stats[FieldCharacter.Dfp].Base));
+            case 22:
+                // 0x800A4310: clears stat 7 (evasion) by subtracting its current value from its bonus.
+                return Shift(target, FieldCharacter.Stat7, -record.Stats[FieldCharacter.Stat7].Current);
+            case 23:
+                // 0x800A4340: DFP +Quarter(base) and MGR +Quarter(base).
+                return Shift(target, FieldCharacter.Dfp, Quarter(record.Stats[FieldCharacter.Dfp].Base))
+                     + Shift(target, FieldCharacter.Mgr, Quarter(record.Stats[FieldCharacter.Mgr].Base));
+            case 24:
+                // 0x800A4404: DFP -Quarter(base) and MGR -Quarter(base).
+                return Shift(target, FieldCharacter.Dfp, -Quarter(record.Stats[FieldCharacter.Dfp].Base))
+                     + Shift(target, FieldCharacter.Mgr, -Quarter(record.Stats[FieldCharacter.Mgr].Base));
+            case 99:
+                // 0x800A74D4 (Booster): raises ATP, DFP, MGR, RES by Quarter(middle).
+                return Shift(target, FieldCharacter.Atp, Quarter(record.Stats[FieldCharacter.Atp].Middle))
+                     + Shift(target, FieldCharacter.Dfp, Quarter(record.Stats[FieldCharacter.Dfp].Middle))
+                     + Shift(target, FieldCharacter.Mgr, Quarter(record.Stats[FieldCharacter.Mgr].Middle))
+                     + Shift(target, FieldCharacter.Res, Quarter(record.Stats[FieldCharacter.Res].Middle));
             case ProtectFormula:
                 return Shift(target, FieldCharacter.Mgr, Quarter(record.Stats[FieldCharacter.Mgr].Base));
             case IrresistFormula:
