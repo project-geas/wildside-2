@@ -2032,4 +2032,83 @@ public sealed partial class FieldOverlay
         0x20ef040216960d60ul, 0x72c9bb74e6c42abbul, 0x5d1e83a311470857ul, 0x8d351d0b9f071c9cul,
         0x1ff5b79507986382ul, 0x75aca5afe180c99aul)]
     internal bool OverlayGpuClearVar0(FieldWorld world, int record) { world.Variables[0] = 0; Tasks[record] = 0; return false; }
+
+    /// <summary>
+    /// Shared Tool 17 (Pooka / Radar) object trigger across slots 15, 19, 30, 32, 33, 43, 78 and 84: when
+    /// <see cref="FieldWorld.FieldBlock78Word00"/> is non-zero, <see cref="FieldWorld.FieldBlock78Word02"/> is 17, and
+    /// the leader is within 128 map units of the object in XZ, sets flag 1845, clears <see cref="FieldActor.Byte48"/>,
+    /// and requests the object record's event entry.
+    /// </summary>
+    [FieldTaskHandler("object.tool17_trigger",
+        0xa169776ef24a0193ul, 0xcc5d96ca1de78713ul, 0x4e12465e337ff1b5ul, 0xa172d8cf48c06d81ul,
+        0xce067049bcaab282ul, 0x9a4f30e12ddcccb8ul, 0x4ed54cbafe1f3022ul, 0xc22bf95a78498943ul)]
+    internal bool ObjectTool17Trigger(FieldWorld world, int record)
+    {
+        if (world.FieldBlock78Word00 == 0 || world.FieldBlock78Word02 != 17) return true;
+        var actor = world.Actors[record];
+        int dx = (world.Leader.Position.X - actor.Position.X) / 256;
+        int dz = (world.Leader.Position.Z - actor.Position.Z) / 256;
+        if (dx * dx + dz * dz >= 128 * 128) return true;
+        world.Flags[1845] = 1;
+        actor.Byte48 = 0;
+        if (RunningSlot is { } slot && actor.Id < slot.Records.Length)
+            world.RequestEvent(slot.Records[actor.Id].Entry, -1, -1);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 4 object handler 6 (0x2ebdfb9a35e352a6): when the leader enters the object's 3D box (shrunk by 12 map units
+    /// per axis), hides the object (<see cref="FieldActor.Word1E"/> = 0) and requests event 143 if flag 1236 is clear.
+    /// </summary>
+    [FieldTaskHandler("slot4.touch_trigger_143", 0x2ebdfb9a35e352a6ul)]
+    internal bool Slot4TouchTrigger143(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        var leader = world.Leader.Position;
+        if (Math.Abs((leader.X >> 8) - (actor.Position.X >> 8)) - actor.BoxSizeX + 12 >= 0) return true;
+        if (Math.Abs((leader.Z >> 8) - (actor.Position.Z >> 8)) - actor.BoxSizeZ + 12 >= 0) return true;
+        if (Math.Abs((leader.Y >> 8) - (actor.Position.Y >> 8)) - actor.BoxSizeY + 12 >= 0) return true;
+        actor.Word1E = 0;
+        if (world.Flags[1236] == 0) world.RequestEvent(143, -1, -1);
+        return true;
+    }
+
+    /// <summary>Latch for slot 19's tool-shot trigger (handler 17).</summary>
+    public byte Slot19ShotArmed;
+
+    /// <summary>
+    /// Slot 19 handler 17 (0x31a54671443e5c9e): while flag 293 is clear, watches the active tool shot; arms when
+    /// <see cref="FieldWorld.ToolShot.State"/> == 1 with X/256 &lt; 265 and Z/256 &gt;= 192, and requests event 64 when
+    /// State reaches 2.
+    /// </summary>
+    [FieldTaskHandler("slot19.shot_trigger_64", 0x31a54671443e5c9eul)]
+    internal bool Slot19ShotTrigger64(FieldWorld world, int record)
+    {
+        if (world.Flags[293] != 0) return true;
+        if (world.Shot.State == 1 && world.Shot.Position.X / 256 < 265 && world.Shot.Position.Z / 256 >= 192)
+            Slot19ShotArmed = 1;
+        else if (world.Shot.State == 2 && Slot19ShotArmed != 0)
+            world.RequestEvent(64, -1, -1);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 27 object handler 6 (0xf283695773e881f1): faces the actor toward the leader; when within 112 map units in
+    /// XZ and 8 in Y while grounded, sets flag 256 and requests event <c>actor.Id + 1</c>.
+    /// </summary>
+    [FieldTaskHandler("slot27.face_and_trigger", 0xf283695773e881f1ul)]
+    internal bool Slot27FaceAndTrigger(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        int dx = (world.Leader.Position.X - actor.Position.X) / 256;
+        int dy = (world.Leader.Position.Y - actor.Position.Y) / 256;
+        int dz = (world.Leader.Position.Z - actor.Position.Z) / 256;
+        actor.RotationY = (short)((int)Math.Round(Math.Atan2(-dz, dx) * 2048.0 / Math.PI) - 1024);
+        if (dx * dx + dz * dz < 112 * 112 && Math.Abs(dy) < 8 && world.LeaderState.Air == 0)
+        {
+            world.Flags[256] = 1;
+            world.RequestEvent(actor.Id + 1, -1, -1);
+        }
+        return true;
+    }
 }

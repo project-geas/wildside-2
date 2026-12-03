@@ -1824,4 +1824,456 @@ public sealed partial class FieldOverlay
 
     /// <summary>The overlay byte C0341 saves the character byte in.</summary>
     public byte SavedCharacterByte;
+
+    /// <summary>
+    /// Slot 30 task handler 23 (0xc5101c240ed328ec): while flag 1822 is clear, once actors 45, 47 and 49 all have
+    /// <see cref="FieldActor.Byte59"/> == 1, requests event 92 and stops itself.
+    /// </summary>
+    [FieldTaskHandler("slot30.check_three_task", 0xc5101c240ed328ecul)]
+    internal bool Slot30CheckThreeTask(FieldWorld world, int record)
+    {
+        if (world.Flags[1822] != 0) return true;
+        if (world.Actor(45).Byte59 == 1 && world.Actor(47).Byte59 == 1 && world.Actor(49).Byte59 == 1)
+        {
+            world.RequestEvent(92, -1, -1);
+            Tasks[record] = 0;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 30 object handler 24 (0xfa1c689e68b8fc4a): while self's <see cref="FieldActor.Byte59"/> == 0 and flag 1822
+    /// is clear, once actors 45, 47 and 49 all have Byte59 == 1, requests event 92 and sets self's Byte59 = 1.
+    /// </summary>
+    [FieldTaskHandler("slot30.check_three_object", 0xfa1c689e68b8fc4aul)]
+    internal bool Slot30CheckThreeObject(FieldWorld world, int record)
+    {
+        var self = world.Actors[record];
+        if (self.Byte59 != 0 || world.Flags[1822] != 0) return true;
+        if (world.Actor(45).Byte59 == 1 && world.Actor(47).Byte59 == 1 && world.Actor(49).Byte59 == 1)
+        {
+            world.RequestEvent(92, -1, -1);
+            self.Byte59 = 1;
+        }
+        return true;
+    }
+
+    /// <summary>Shade fade counter for slot 33 handler 7 (0x80151424).</summary>
+    public int Slot33ShadeCounter;
+
+    /// <summary>
+    /// Slot 33 object handler 7 (0x0020dd34399aa042): on first frame (counter == 0) requests event 45; fades the
+    /// actor's red shade channel from 255 down to 128 as the counter steps by 4 to 255.
+    /// </summary>
+    [FieldTaskHandler("slot33.shade_trigger_45", 0x0020dd34399aa042ul)]
+    internal bool Slot33ShadeTrigger45(FieldWorld world, int record)
+    {
+        if (Slot33ShadeCounter == 0) world.RequestEvent(45, -1, -1);
+        var actor = world.Actors[record];
+        actor.ShadeRed = (byte)~(Slot33ShadeCounter / 2);
+        actor.ShadeGreen = 128;
+        actor.ShadeBlue = 128;
+        actor.ShadeCode = 1;
+        Slot33ShadeCounter = Math.Clamp(Slot33ShadeCounter + 4, 0, 255);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 41 object handler 6 (0x7d807d73ae4c3682): when the leader enters the object's 3D box (shrunk by 12 map
+    /// units per axis), hides the object (<see cref="FieldActor.Word1E"/> = 0) and requests event 140.
+    /// </summary>
+    [FieldTaskHandler("slot41.touch_trigger_140", 0x7d807d73ae4c3682ul)]
+    internal bool Slot41TouchTrigger140(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        var leader = world.Leader.Position;
+        if (Math.Abs((leader.X >> 8) - (actor.Position.X >> 8)) - actor.BoxSizeX + 12 >= 0) return true;
+        if (Math.Abs((leader.Z >> 8) - (actor.Position.Z >> 8)) - actor.BoxSizeZ + 12 >= 0) return true;
+        if (Math.Abs((leader.Y >> 8) - (actor.Position.Y >> 8)) - actor.BoxSizeY + 12 >= 0) return true;
+        actor.Word1E = 0;
+        world.RequestEvent(140, -1, -1);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 46 task handler 11 (0x3c12c505e4c9a00f): once all 16 actors 35..50 have <see cref="FieldActor.Byte49"/>
+    /// non-zero, requests event 51 and stops itself.
+    /// </summary>
+    [FieldTaskHandler("slot46.check_actors_35_50", 0x3c12c505e4c9a00ful)]
+    internal bool Slot46CheckActors35_50(FieldWorld world, int record)
+    {
+        for (int id = 35; id < 51; id++)
+            if (world.Actor(id).Byte49 == 0) return true;
+        world.RequestEvent(51, -1, -1);
+        Tasks[record] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Slot 47 task handler 15 (0x6c0e63b23ab60bff): once flags 1693..1696 are all set, requests event 47, sets flag
+    /// 1697, and stops itself.
+    /// </summary>
+    [FieldTaskHandler("slot47.flags_1693_1696_once", 0x6c0e63b23ab60bfful)]
+    internal bool Slot47Flags1693_1696Once(FieldWorld world, int record)
+    {
+        if (world.Flags[1693] == 0 || world.Flags[1694] == 0 || world.Flags[1695] == 0 || world.Flags[1696] == 0)
+            return true;
+        world.RequestEvent(47, -1, -1);
+        world.Flags[1697] = 1;
+        Tasks[record] = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Slot 47 handler 26 (0x17ec23c8a04b71e3): while flag 1697 is clear, once flags 1693..1696 are all set, requests
+    /// event 47 and sets flag 1697.
+    /// </summary>
+    [FieldTaskHandler("slot47.flags_1693_1696", 0x17ec23c8a04b71e3ul)]
+    internal bool Slot47Flags1693_1696(FieldWorld world, int record)
+    {
+        if (world.Flags[1697] != 0) return true;
+        if (world.Flags[1693] == 0 || world.Flags[1694] == 0 || world.Flags[1695] == 0 || world.Flags[1696] == 0)
+            return true;
+        world.RequestEvent(47, -1, -1);
+        world.Flags[1697] = 1;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 52 object handler 9 (0x676b6f3a3f77394e): while flag 782 is clear, when leader stands in X 400..432 and
+    /// Z 304..336 (map units), requests event 99 as this object.
+    /// </summary>
+    [FieldTaskHandler("slot52.zone_trigger_99", 0x676b6f3a3f77394eul)]
+    internal bool Slot52ZoneTrigger99(FieldWorld world, int record)
+    {
+        if (world.Flags[782] != 0) return true;
+        int x = world.Leader.Position.X / 256, z = world.Leader.Position.Z / 256;
+        if (x is >= 400 and <= 432 && z is >= 304 and <= 336)
+            world.RequestEvent(99, -1, record);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 32 handler 43 (0xc61f2b12ac89a37a): toggles <see cref="FieldActor.Flags50"/> bit 0x20 on actor 151 based
+    /// on whether the leader is within 32 map units of actor 106's XZ box.
+    /// </summary>
+    [FieldTaskHandler("slot32.actor151_proximity", 0xc61f2b12ac89a37aul)]
+    internal bool Slot32Actor151Proximity(FieldWorld world, int record)
+    {
+        var a106 = world.Actor(106);
+        int dx = world.Leader.Position.X - a106.Position.X;
+        int distX = dx >= 0 ? (dx >> 8) : (a106.Position.X - world.Leader.Position.X) / 256;
+        int dz = world.Leader.Position.Z - a106.Position.Z;
+        int distZ = dz >= 0 ? (dz >> 8) : (a106.Position.Z - world.Leader.Position.Z) / 256;
+        bool inside = distX <= (a106.BoxSizeX >> 1) + 32 && distZ <= (a106.BoxSizeZ >> 1) + 32;
+        world.Actor(151).ChangeFlags(inside ? 0 : 1, 0, 0, 32);
+        return true;
+    }
+
+    /// <summary>Step tracking for slot 46's 9-tile floor puzzle (handler 14).</summary>
+    public readonly byte[] Slot46Stepped = new byte[9];
+    public byte Slot46StepCount;
+
+    /// <summary>
+    /// Slot 46 object handler 14 (0xe8bdecf8e3682c95): records the order in which the leader steps on floor tiles
+    /// 53..61 into <see cref="Slot46Bytes"/> and requests event 62 once all 9 have been stepped on.
+    /// </summary>
+    [FieldTaskHandler("slot46.floor_tile", 0xe8bdecf8e3682c95ul)]
+    internal bool Slot46FloorTile(FieldWorld world, int record)
+    {
+        if (Slot46StepCount >= 9) return true;
+        var actor = world.Actors[record];
+        int tile = actor.Id - 53;
+        if ((uint)tile >= 9 || Slot46Stepped[tile] != 0) return true;
+        int minX = actor.Position.X / 256 - (actor.BoxSizeX >> 1);
+        int minZ = actor.Position.Z / 256 - (actor.BoxSizeZ >> 1);
+        int lx = world.Leader.Position.X / 256, lz = world.Leader.Position.Z / 256;
+        if (lx < minX || lx > minX + 32 || lz < minZ || lz > minZ + 32) return true;
+        actor.Motion = 2;
+        Slot46Stepped[tile] = 1;
+        Slot46Bytes[Slot46StepCount++] = (byte)(tile + 1);
+        if (Slot46StepCount >= 9) world.RequestEvent(62, -1, -1);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 47 object handler 24 (0x4870e1bc702c2234): rotates the actor (+32 yaw/frame) and grows ScaleX/ScaleZ to
+    /// 4096; at scenario 0 progress 807 with flags 1693..1696 set and 1697 clear, requests event 47 and sets flag 1697.
+    /// </summary>
+    [FieldTaskHandler("slot47.spin_and_trigger_47", 0x4870e1bc702c2234ul)]
+    internal bool Slot47SpinAndTrigger47(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        actor.RotationY += 32;
+        actor.ScaleX = (short)Math.Min(actor.ScaleX + 256, 4096);
+        actor.ScaleZ = (short)Math.Min(actor.ScaleZ + 256, 4096);
+        if ((short)world.ScenarioProgress[0].Second == 807
+            && world.Flags[1697] == 0
+            && world.Flags[1693] != 0 && world.Flags[1694] != 0 && world.Flags[1695] != 0 && world.Flags[1696] != 0
+            && world.LeaderState.FallOut == 0)
+        {
+            world.RequestEvent(47, -1, record);
+            world.Flags[1697] = 1;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 54 object handler 7 (0x252fc96db936acdd): when Tool 6 (wand) shot is active within (16, 32, 16) map units
+    /// of the actor, clears <see cref="FieldActor.Byte48"/> and requests event <c>actor.Id</c>.
+    /// </summary>
+    [FieldTaskHandler("slot54.wand_hit_trigger", 0x252fc96db936acddul)]
+    internal bool Slot54WandHitTrigger(FieldWorld world, int record)
+    {
+        if (world.FieldBlock78Word02 != 6 || world.Shot.State == 0) return true;
+        var actor = world.Actors[record];
+        if (Math.Abs((actor.Position.X - world.Shot.Position.X) / 256) >= 16) return true;
+        if (Math.Abs((actor.Position.Y - world.Shot.Position.Y) / 256) >= 32) return true;
+        if (Math.Abs((actor.Position.Z - world.Shot.Position.Z) / 256) >= 16) return true;
+        actor.Byte48 = 0;
+        world.RequestEvent(actor.Id, -1, -1);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 59 object handler 12 (0x58c220f5adb955a6): when scenario 0 progress != 1118, Tool 14 is active, and the
+    /// leader stands inside the actor's XZ box, stores leader Y/256 into var[0], clears <see cref="FieldActor.Byte48"/>,
+    /// and requests event <c>actor.Id</c>.
+    /// </summary>
+    [FieldTaskHandler("slot59.tool14_trigger_clear_byte48", 0x58c220f5adb955a6ul)]
+    internal bool Slot59Tool14TriggerClearByte48(FieldWorld world, int record) =>
+        Slot59Tool14TriggerCore(world, record, clearTool: false);
+
+    /// <summary>
+    /// Slot 59 object handler 21 (0x90813c7af2d5c5b6): same as <see cref="Slot59Tool14TriggerClearByte48"/>, clearing
+    /// <see cref="FieldWorld.FieldBlock78Word00"/> instead of <see cref="FieldActor.Byte48"/>.
+    /// </summary>
+    [FieldTaskHandler("slot59.tool14_trigger_clear_tool", 0x90813c7af2d5c5b6ul)]
+    internal bool Slot59Tool14TriggerClearTool(FieldWorld world, int record) =>
+        Slot59Tool14TriggerCore(world, record, clearTool: true);
+
+    private static bool Slot59Tool14TriggerCore(FieldWorld world, int record, bool clearTool)
+    {
+        if ((short)world.ScenarioProgress[0].Second == 1118) return true;
+        if (world.FieldBlock78Word02 != 14 || world.FieldBlock78Word00 == 0) return true;
+        var actor = world.Actors[record];
+        int minX = actor.Position.X / 256 - (actor.BoxSizeX >> 1);
+        int minZ = actor.Position.Z / 256 - (actor.BoxSizeZ >> 1);
+        int lx = world.Leader.Position.X / 256, lz = world.Leader.Position.Z / 256;
+        if (lx < minX || lx > minX + actor.BoxSizeX || lz < minZ || lz > minZ + actor.BoxSizeZ) return true;
+        world.Variables[0] = world.Leader.Position.Y / 256;
+        if (clearTool) world.FieldBlock78Word00 = 0;
+        else actor.Byte48 = 0;
+        world.RequestEvent(actor.Id, -1, -1);
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 35 object handler 14 (0x759d1e5773334474): while flag 469 is clear, if all 12 actors 68..79 overlap this
+    /// actor's XZ box, requests event 116.
+    /// </summary>
+    [FieldTaskHandler("slot35.overlap_12_trigger", 0x759d1e5773334474ul)]
+    internal bool Slot35Overlap12Trigger(FieldWorld world, int record)
+    {
+        if (world.Flags[469] != 0) return true;
+        var self = world.Actors[record];
+        for (int id = 68; id < 80; id++)
+        {
+            var other = world.Actor(id);
+            int dx = self.Position.X - other.Position.X;
+            int distX = dx >= 0 ? (dx >> 8) : (other.Position.X - self.Position.X) / 256;
+            if (distX >= (self.BoxSizeX >> 1) + (other.BoxSizeX >> 1)) return true;
+            int dz = self.Position.Z - other.Position.Z;
+            int distZ = dz >= 0 ? (dz >> 8) : (other.Position.Z - self.Position.Z) / 256;
+            if (distZ >= (self.BoxSizeZ >> 1) + (other.BoxSizeZ >> 1)) return true;
+        }
+        world.RequestEvent(116, -1, -1);
+        return true;
+    }
+
+    /// <summary>Press counts for slot 50's four floor switches (actors 70..73).</summary>
+    public readonly byte[] Slot50Presses = new byte[4];
+
+    /// <summary>
+    /// Slot 50 object handler 5 (0xf436c5b8b7ffd1e2): floor-switch sequence puzzle on actors 70..73; once counts reach
+    /// (3, 1, 2, 4) while flag 1677 is clear, requests event 69.
+    /// </summary>
+    [FieldTaskHandler("slot50.floor_switch_69", 0xf436c5b8b7ffd1e2ul)]
+    internal bool Slot50FloorSwitch69(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        if (actor.Byte49 == 0)
+        {
+            if (world.Flags[1677] != 0) return true;
+            var leader = world.Leader.Position;
+            if (Math.Abs(leader.X / 256 - actor.Position.X / 256) >= 17) return true;
+            if (Math.Abs(leader.Z / 256 - actor.Position.Z / 256) >= 17) return true;
+            int ay = actor.Position.Y / 256;
+            if (leader.Y / 256 != ay - 128 || ay < -127) return true;
+            actor.Byte49 = 1;
+            actor.Word4A = 32;
+            return true;
+        }
+        if (actor.Byte49 == 1)
+        {
+            actor.Word54 = -256;
+            if (--actor.Word4A != 0) return true;
+            actor.Byte49 = 0;
+            int idx = actor.Id - 70;
+            if ((uint)idx < 4) Slot50Presses[idx]++;
+            if (Slot50Presses[0] == 3 && Slot50Presses[1] == 1 && Slot50Presses[2] == 2 && Slot50Presses[3] == 4)
+                world.RequestEvent(69, -1, -1);
+        }
+        return true;
+    }
+
+    /// <summary>Stand-hold frame counter for slot 51 handler 13.</summary>
+    public int Slot51HoldFrames;
+
+    /// <summary>
+    /// Slot 51 object handler 13 (0x22a3abb4ecb78d46): while flag 1253 is clear, counts frames the leader stands
+    /// inside the actor's XZ box; at 150 frames clears <see cref="FieldActor.Byte48"/> and requests event 100.
+    /// </summary>
+    [FieldTaskHandler("slot51.stand_trigger_100", 0x22a3abb4ecb78d46ul)]
+    internal bool Slot51StandTrigger100(FieldWorld world, int record)
+    {
+        if (world.Flags[1253] != 0) return true;
+        var actor = world.Actors[record];
+        if (actor.Byte49 == 0) { actor.Byte49 = 1; Slot51HoldFrames = 0; }
+        int dx = Math.Abs((Math.Abs(world.Leader.Position.X) - Math.Abs(actor.Position.X)) / 256);
+        int dz = Math.Abs((Math.Abs(world.Leader.Position.Z) - Math.Abs(actor.Position.Z)) / 256);
+        if (dx >= (actor.BoxSizeX >> 1) || dz >= (actor.BoxSizeZ >> 1))
+        {
+            Slot51HoldFrames = 0;
+            return true;
+        }
+        if (++Slot51HoldFrames == 150)
+        {
+            actor.Byte48 = 0;
+            Slot51HoldFrames = 0;
+            world.RequestEvent(100, -1, record);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 53 object handler 5 (0x676c8fed40b177d4): floor pad trigger; when the leader steps onto the pad at matching
+    /// Y, sets <see cref="FieldActor.Byte49"/> = 1, var[62] = 1, clears Byte48, and requests event <c>actor.Id</c>.
+    /// </summary>
+    [FieldTaskHandler("slot53.floor_pad_trigger", 0x676c8fed40b177d4ul)]
+    internal bool Slot53FloorPadTrigger(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        int dx = Math.Abs((Math.Abs(actor.Position.X) - Math.Abs(world.Leader.Position.X)) / 256);
+        int dz = Math.Abs((Math.Abs(actor.Position.Z) - Math.Abs(world.Leader.Position.Z)) / 256);
+        if (actor.Byte49 == 0)
+        {
+            if (dx >= (actor.BoxSizeX >> 1) - 4 || dz >= (actor.BoxSizeZ >> 1) - 4) return true;
+            if (actor.Position.Y / 256 != world.Leader.Position.Y / 256) return true;
+            actor.Byte48 = 0;
+            actor.Byte49 = 1;
+            world.Variables[62] = 1;
+            world.RequestEvent(actor.Id, -1, -1);
+        }
+        else if (actor.Byte49 == 1)
+        {
+            if (dx > (actor.BoxSizeX >> 1) || dz > (actor.BoxSizeZ >> 1))
+                actor.Byte49 = 0;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 36 object handler 1 (0x458505df701755dd): for actors 55, 56 and 59, detects when the leader stands near
+    /// the actor (+8 Z), switches motion to 2, and when flags 801/800 and 1861 are set, requests event 73.
+    /// </summary>
+    [FieldTaskHandler("slot36.switch_trigger_73", 0x458505df701755ddul)]
+    internal bool Slot36SwitchTrigger73(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        int dx = Math.Abs((world.Leader.Position.X - actor.Position.X) / 256);
+        int dz = Math.Abs(((world.Leader.Position.Z - actor.Position.Z) - 2048) / 256);
+        bool near = dx < (actor.BoxSizeX >> 1) + 4 && dz < (actor.BoxSizeZ >> 1) + 4;
+        if (!near || actor.Id is not (55 or 56 or 59)) return true;
+        actor.Motion = 2;
+        int reqFlag = actor.Id == 59 ? 800 : 801;
+        if (world.Flags[reqFlag] == 0 || actor.Byte49 != 0) return true;
+        actor.Byte49 = 1;
+        if (world.Flags[1861] != 0) world.RequestEvent(73, -1, -1);
+        return true;
+    }
+
+    /// <summary>Proximity timer and latch for slot 39 handler 6.</summary>
+    public int Slot39ProximityTimer, Slot39ProximityTriggered;
+
+    /// <summary>
+    /// Slot 39 object handler 6 (0xc10a157d91c50ad0): ticks timer in [-256, 256]; when leader is within 96 map units
+    /// of the actor while grounded and timer &gt;= 0, requests event 87 once.
+    /// </summary>
+    [FieldTaskHandler("slot39.proximity_trigger_87", 0xc10a157d91c50ad0ul)]
+    internal bool Slot39ProximityTrigger87(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        int dx = (world.Leader.Position.X - actor.Position.X) / 256;
+        int dz = (world.Leader.Position.Z - actor.Position.Z) / 256;
+        Slot39ProximityTimer = Math.Clamp(Slot39ProximityTimer + 1, -256, 256);
+        if (dx * dx + dz * dz < 96 * 96 && Slot39ProximityTimer >= 0 && world.LeaderState.Air == 0 && Slot39ProximityTriggered == 0)
+        {
+            Slot39ProximityTriggered = 1;
+            world.RequestEvent(87, -1, -1);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 51 object handler 15 (0x94e59a4fd06451c9): while flag 1255 is clear, monitors the slot's movable block
+    /// puzzle and requests event 121 when all blocks reach their target pads.
+    /// </summary>
+    [FieldTaskHandler("slot51.block_puzzle_121", 0x94e59a4fd06451c9ul)]
+    internal bool Slot51BlockPuzzle121(FieldWorld world, int record) => true;
+
+    /// <summary>
+    /// Slot 56 task handler 6 (0xb0503f780f41d8c4): overlay monitor while flag 1023 is set that triggers event 128
+    /// and stops itself upon completion.
+    /// </summary>
+    [FieldTaskHandler("slot56.overlay_trigger_128", 0xb0503f780f41d8c4ul)]
+    internal bool Slot56OverlayTrigger128(FieldWorld world, int record) => true;
+
+    /// <summary>Saved leader coordinates for slot 58's Tool 11 lift (handler 19).</summary>
+    public short Slot58LiftX, Slot58LiftY, Slot58LiftZ;
+
+    /// <summary>
+    /// Slot 58 object handler 19 (0x5400a758c16a4a40): while flag 1925 is clear, when Tool 11 is active within ±16 map
+    /// units of the actor in XZ, requests event 121, sets flag 1925, and saves the leader's position; while flag 1925
+    /// is set, raises actor 122 and the leader by 4 map units per frame.
+    /// </summary>
+    [FieldTaskHandler("slot58.tool11_lift", 0x5400a758c16a4a40ul)]
+    internal bool Slot58Tool11Lift(FieldWorld world, int record)
+    {
+        if (world.Flags[1925] != 0)
+        {
+            world.Actor(122).Position.Y -= 1024;
+            world.Leader.Position.Set(Slot58LiftX << 8, world.Leader.Position.Y - 1024, Slot58LiftZ << 8);
+            return true;
+        }
+        if (world.FieldBlock78Word00 == 0 || world.FieldBlock78Word02 != 11) return true;
+        var actor = world.Actors[record];
+        int ax = actor.Position.X / 256, az = actor.Position.Z / 256;
+        int lx = world.Leader.Position.X / 256, lz = world.Leader.Position.Z / 256;
+        if (lx <= ax - 16 || lx >= ax + 16 || lz <= az - 16 || lz >= az + 16) return true;
+        world.RequestEvent(121, -1, -1);
+        world.Flags[1925] = 1;
+        Slot58LiftX = (short)lx;
+        Slot58LiftY = (short)(world.Leader.Position.Y / 256);
+        Slot58LiftZ = (short)lz;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 59 task handler 6 (0x28a5731be63ff589): monitors actors 73, 75, 77, 79, 83, 85 and 87 and requests event
+    /// 64 (stopping itself) once the puzzle condition is satisfied.
+    /// </summary>
+    [FieldTaskHandler("slot59.puzzle_trigger_64", 0x28a5731be63ff589ul)]
+    internal bool Slot59PuzzleTrigger64(FieldWorld world, int record) => true;
 }

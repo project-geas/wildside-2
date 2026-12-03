@@ -1310,4 +1310,146 @@ public sealed partial class FieldOverlay
     public EventSlot? RunningSlot { get; internal set; }
 
     private const int MaximumSequenceControls = 0x10000;
+
+    /// <summary>
+    /// Slot 66 handler 11 (0xe3c785a338dec053): scans actors 208..233; for the first present actor whose record
+    /// <see cref="EventRecord.StateFlag"/> is clear and whose Y/256 != 0, sets that flag and requests event <c>id</c>.
+    /// </summary>
+    [FieldTaskHandler("slot66.actors_208_233_trigger", 0xe3c785a338dec053ul)]
+    internal bool Slot66Actors208_233Trigger(FieldWorld world, int record)
+    {
+        if (RunningSlot is not { } slot) return true;
+        for (int id = 208; id < 234; id++)
+        {
+            var actor = world.Actors.Find(a => a.Id == id);
+            if (actor is null || id >= slot.Records.Length) continue;
+            int flag = slot.Records[id].StateFlag;
+            if (flag < 0 || world.Flags[flag] != 0) continue;
+            if (actor.Position.Y / 256 == 0) continue;
+            world.Flags[flag] = 1;
+            world.RequestEvent(id, -1, -1);
+            break;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 65 object handler 20 (0x2159e3ec37c2e070): floor pad trigger; when the leader steps onto the pad at
+    /// <c>actor.Y/256 - 32</c>, sets <see cref="FieldActor.Byte49"/> = 1, var[62] = 1, clears Byte48, and requests
+    /// event <c>actor.Id</c>.
+    /// </summary>
+    [FieldTaskHandler("slot65.floor_pad_trigger", 0x2159e3ec37c2e070ul)]
+    internal bool Slot65FloorPadTrigger(FieldWorld world, int record)
+    {
+        var actor = world.Actors[record];
+        int dx = Math.Abs((Math.Abs(actor.Position.X) - Math.Abs(world.Leader.Position.X)) / 256);
+        int dz = Math.Abs((Math.Abs(actor.Position.Z) - Math.Abs(world.Leader.Position.Z)) / 256);
+        if (actor.Byte49 == 0)
+        {
+            if (dx >= (actor.BoxSizeX >> 1) || dz >= (actor.BoxSizeZ >> 1)) return true;
+            if (actor.Position.Y / 256 - 32 != world.Leader.Position.Y / 256) return true;
+            actor.Byte48 = 0;
+            actor.Byte49 = 1;
+            world.Variables[62] = 1;
+            world.RequestEvent(actor.Id, -1, -1);
+        }
+        else if (actor.Byte49 == 1)
+        {
+            if (dx > (actor.BoxSizeX >> 1) || dz > (actor.BoxSizeZ >> 1))
+                actor.Byte49 = 0;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 65 task handler 9 (0x277cb24c49048d54): checks blocks 242..244 against targets (176,240), (208,272),
+    /// (240,304) and actors 245..253 for four Byte59==1 and zero Byte59==2; when both hold, sets flag 1491, requests
+    /// event 223, and stops itself.
+    /// </summary>
+    [FieldTaskHandler("slot65.block_and_switch_puzzle", 0x277cb24c49048d54ul)]
+    internal bool Slot65BlockAndSwitchPuzzle(FieldWorld world, int record)
+    {
+        ReadOnlySpan<(short X, short Z)> targets = [(176, 240), (208, 272), (240, 304)];
+        int placed = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            var block = world.Actor(242 + i);
+            int bx = block.Position.X / 256, bz = block.Position.Z / 256;
+            for (int t = 0; t < 3; t++)
+                if (bx == targets[t].X && bz == targets[t].Z) { placed++; break; }
+        }
+        RecordWords[record, 2] = (short)(placed == 3 ? 1 : 0);
+        int ones = 0, twos = 0;
+        for (int i = 0; i < 9; i++)
+        {
+            byte b = world.Actor(245 + i).Byte59;
+            if (b == 1) ones++;
+            else if (b == 2) twos++;
+        }
+        RecordWords[record, 4] = (short)(twos == 0 && ones == 4 ? 1 : 0);
+        if (RecordWords[record, 2] != 0 && RecordWords[record, 4] != 0)
+        {
+            world.Flags[1491] = 1;
+            world.RequestEvent(223, -1, -1);
+            Tasks[record] = 0;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Hit latches for slot 65's three bomb targets (actors 108..110, flags 1483..1485).</summary>
+    public readonly byte[] Slot65TargetHit = new byte[3];
+
+    /// <summary>
+    /// Slot 65 task handler 25 (0x2c509a9827562f7b): watches tool shots against targets 108..110, requesting events
+    /// 123..125; stops itself once flags 1483, 1484 and 1485 are all set.
+    /// </summary>
+    [FieldTaskHandler("slot65.bomb_targets", 0x2c509a9827562f7bul)]
+    internal bool Slot65BombTargets(FieldWorld world, int record)
+    {
+        if (world.Shot.State == 2)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (Slot65TargetHit[i] != 0 || world.Flags[1483 + i] != 0) continue;
+                var target = world.Actor(108 + i);
+                if (Math.Abs((target.Position.X - world.Shot.Position.X) / 256) < 32
+                    && Math.Abs((target.Position.Z - world.Shot.Position.Z) / 256) < 32)
+                {
+                    Slot65TargetHit[i] = 1;
+                    world.RequestEvent(123 + i, -1, -1);
+                }
+            }
+        }
+        if (world.Flags[1483] != 0 && world.Flags[1484] != 0 && world.Flags[1485] != 0)
+        {
+            Tasks[record] = 0;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 84 task handler 4 (0x06e7dc443551a61e): for scenario progress 1394/1395/1396 (flags 1738/1739/1740 clear),
+    /// checks whether actors [32..33], [34..36], or [37..41] all have <see cref="FieldActor.Byte59"/> == 2; if so,
+    /// requests event 31 and stops itself.
+    /// </summary>
+    [FieldTaskHandler("slot84.actor_group_trigger_31", 0x06e7dc443551a61eul)]
+    internal bool Slot84ActorGroupTrigger31(FieldWorld world, int record)
+    {
+        int progress = (short)world.ScenarioProgress[world.Scenario].Second;
+        (int flag, int first, int count) = progress switch
+        {
+            1394 => (1738, 32, 2),
+            1395 => (1739, 34, 3),
+            1396 => (1740, 37, 5),
+            _ => (-1, 0, 0),
+        };
+        if (flag < 0 || world.Flags[flag] != 0) return true;
+        for (int i = 0; i < count; i++)
+            if (world.Actor(first + i).Byte59 != 2) return true;
+        world.RequestEvent(31, -1, -1);
+        Tasks[record] = 0;
+        return false;
+    }
 }
