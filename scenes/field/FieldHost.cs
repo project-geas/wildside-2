@@ -109,7 +109,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         bool map = header?.Kind == Wol.Games.Wild2.Field.FieldRoomHeader.WorldMapKind;
         bool shown = HasControl && World.Settings[FieldWorld.CompassSetting] == 0 && !(map && World.Settings[MapCompassSetting] == 1);
         int north = World.Flags[CompassNorthlessFlag] != 0 ? 0 : header?.North ?? 0;
-        Compass.Frame(shown, north, World.Camera.YawApplied, World.ScreenLocation);
+        Compass.Frame(shown, north, World.Camera.YawApplied, World.ScreenLocation, Sign.Sign != EncounterSign.None);
     }
     /// <summary>System's Call on screen (<see cref="CommunicatorView"/>).</summary>
     public CommunicatorView Communicator { get; private set; } = null!;
@@ -189,7 +189,6 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _draws = new TaskDrawLayer(this, projected: false);
         _hud.AddChild(_draws);
         Gem = new ControlGem();
-        _hud.AddChild(Gem);
         Compass = new CompassView();
         _hud.AddChild(Compass);
         Communicator = new CommunicatorView();
@@ -206,6 +205,12 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         Messages = new MessageWindow();
         _windows.AddChild(Messages);
         Layout();
+    }
+
+    public override void _ExitTree()
+    {
+        if (IsInstanceValid(Gem)) Gem.Free();
+        base._ExitTree();
     }
 
     /// <summary>

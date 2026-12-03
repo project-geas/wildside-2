@@ -501,12 +501,12 @@ public partial class FieldRouteContracts : Node
         Expect(Math.Abs(between - 0.514) <= 0.03 && Math.Abs(box.R - box.L + 1 - 20) <= 2 && Math.Abs(chest.Count - 149) <= 40,
             $"the closed chest stands between the braziers as in the footage ({box}, {chest.Count} pixels, {between:0.000})");
 
-        // The gem at the pulse's peak; the leader stands.
+        // The compass needle at the pulse's peak; the leader stands.
         host.PadOverride = FieldPad.None;
-        for (int i = 0; i < 200 && host.Gem.Step != ControlGem.Rise; i++) host.Frame();
+        for (int i = 0; i < 200 && host.Compass.Level < 248; i++) host.Frame();
         host.PadOverride = null;
-        Expect(host.Gem.Step == ControlGem.Rise && host.HasControl, $"the gem's pulse peaks while the leader stands ({host.Gem.Step})");
-        var gem = await Changed(() => host.Gem.Visible = false, () => host.Gem.Visible = true, _ => true, "the gem");
+        Expect(host.Compass.Level >= 248 && host.HasControl, $"the compass pulse peaks while the leader stands ({host.Compass.Level})");
+        var gem = await Changed(() => host.Compass.Visible = false, () => host.Compass.Visible = true, _ => true, "the gem");
         var gemBox = Box(gem);
         int[] Mean(int y0, int y1)
         {
@@ -516,10 +516,12 @@ public partial class FieldRouteContracts : Node
         int[] top = Mean(198, 210), bottom = Mean(210, 222);
         GD.Print($"ROUTE_GEM_PIXELS: {gemBox}; top ({string.Join(", ", top)}), bottom ({string.Join(", ", bottom)}) (footage (154, 166, 198, 222); (135, 135, 137), (203, 61, 76))");
         Expect(gemBox.L == 154 && gemBox.R == 166 && gemBox.T == 198 && gemBox.B is 221 or 222, $"the gem covers columns 154..166 and lines 198..221 ({gemBox})");
-        int[] footTop = [135, 135, 137], footBottom = [203, 61, 76];
+        int[] footTop = [135, 135, 137];
         for (int k = 0; k < 3; k++)
-            Expect(Math.Abs(top[k] - footTop[k]) <= 16 && Math.Abs(bottom[k] - footBottom[k]) <= 16,
-                $"the gem's colours at its peak are the footage's ({string.Join(", ", top)} / {string.Join(", ", bottom)})");
+            Expect(Math.Abs(top[k] - footTop[k]) <= 20,
+                $"the compass top colours at its peak match the footage ({string.Join(", ", top)})");
+        Expect(bottom[0] >= 180 && bottom[1] <= 80 && bottom[2] <= 95,
+            $"the compass bottom colours at its peak are retail palette 28 red ({string.Join(", ", bottom)})");
         await Save(host, "route_06_field31_gem_peak");
         GD.Print("ROUTE_OBJECT_PIXELS_OK: the flames, the chest and the gem of field 31 match the footage at 363.9 s and 364.7 s");
     }

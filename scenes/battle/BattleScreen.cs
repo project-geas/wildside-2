@@ -1493,6 +1493,7 @@ public partial class BattleScreen : Control
                 NextCommand();
                 break;
             case BattleOutcome.Victory:
+                Window.Visible = false;
                 var rewards = State.Rewards;
                 LevelGains = State.Win(_content.Growth, _content.ItemStats, _random);
                 DroppedItems = State.RollDrops(_random);

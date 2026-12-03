@@ -22,20 +22,25 @@ public partial class PrologueContracts : Node
     /// <summary>The most game frames a prologue may take to give control (ten minutes).</summary>
     private const long FrameLimit = 60L * 600;
 
+    private string _capture = "";
+
     public override void _Ready() => CallDeferred(MethodName.Run);
 
-    private void Run()
+    private async void Run()
     {
         var content = GetNode<RetailContent>("/root/RetailContent");
         if (!content.Installed) { GD.PrintErr("PROLOGUE_CONTRACTS_FAILED: " + content.Failure); GetTree().Quit(1); return; }
         string only = "";
         foreach (string argument in OS.GetCmdlineUserArgs())
+        {
             if (argument.StartsWith("--prologue=", StringComparison.Ordinal)) only = argument["--prologue=".Length..].ToLowerInvariant();
+            else if (argument.StartsWith("--capture=", StringComparison.Ordinal)) _capture = argument["--capture=".Length..];
+        }
         var failures = new List<string>();
         foreach (var character in new[] { Protagonist.Ashley, Protagonist.Brad, Protagonist.Lilka })
         {
             if (only.Length > 0 && !string.Equals(only, character.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
-            string? failure = Play(content, character);
+            string? failure = await Play(content, character);
             if (failure != null) failures.Add(failure);
         }
         if (failures.Count > 0)
@@ -49,7 +54,7 @@ public partial class PrologueContracts : Node
     }
 
     /// <summary>Plays <paramref name="character"/>'s prologue; null when it reaches control, otherwise what stopped it.</summary>
-    private string? Play(RetailContent content, Protagonist character)
+    private async System.Threading.Tasks.Task<string?> Play(RetailContent content, Protagonist character)
     {
         var start = content.Prologues[(int)character];
         var scene = new FieldScene();
@@ -62,6 +67,9 @@ public partial class PrologueContracts : Node
             scene.Begin(start);
             host.PadOverride = FieldPad.None;
             long awaiting = -1, naming = -1;
+            int lastCapturedRoom = -1, roomFrames = 0;
+            bool nameCaptured = false;
+            string prefix = character.ToString().ToLowerInvariant();
             var slots = new List<int>();
             bool trace = OS.GetCmdlineUserArgs().Contains("--trace-leader");
             for (long i = 0; i < FrameLimit; i++)
@@ -71,10 +79,25 @@ public partial class PrologueContracts : Node
                 if (host.Slot is { } slot && (slots.Count == 0 || slots[^1] != slot.Index)) slots.Add(slot.Index);
                 if (trace && (host.Frames % 30 == 0 || host.LeaderStep != null) && scene.Room.Room is { } traced && host.Slot?.Index == 25)
                     GD.Print($"PROLOGUE_TRACE: frame {host.Frames} slot {host.Slot?.Index} field {traced.Index} leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing} control {host.HasControl}; solids {string.Join(" ", System.Linq.Enumerable.Select(scene.Room.Room?.Collision?.Solids ?? [], b => $"({b.X},{b.Z} {b.Base}..{b.Top})"))}; step {host.LeaderStep}; dash mode {host.World.Dash.Mode} dir {host.World.Dash.Direction} len {host.World.Dash.Length} speed {host.World.Dash.Speed} blocked {host.Movement.Blocked} oops {host.Movement.Oops} flags971 {host.World.Flags[971]} flags1015 {host.World.Flags[1015]} air {host.World.LeaderState.Air} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget}; {host.ControlBlockers}");
+                if (_capture.Length > 0 && scene.Room.Room is { } room)
+                {
+                    if (room.Index != lastCapturedRoom)
+                    {
+                        roomFrames++;
+                        if (roomFrames == 120)
+                        {
+                            lastCapturedRoom = room.Index;
+                            roomFrames = 0;
+                            await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}");
+                        }
+                    }
+                    else roomFrames = 0;
+                }
                 if (host.Fault != null)
                     return $"{character} (slot {start.Slot}): fault at frame {host.Frames} in slot {host.Slot?.Index} after slots {string.Join(" ", slots)}: {host.Fault.Message}";
                 if (host.HasControl)
                 {
+                    if (_capture.Length > 0) await Save(host, $"{prefix}_control_slot{host.Slot?.Index}_field{scene.Room.Room?.Index}");
                     GD.Print($"PROLOGUE_{character.ToString().ToUpperInvariant()}: control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, after slots {string.Join(" ", slots)}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing}");
                     return null;
                 }
@@ -83,6 +106,7 @@ public partial class PrologueContracts : Node
                 if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
                 {
                     if (naming < 0) naming = host.Frames;
+                    else if (host.Frames - naming == 20 && _capture.Length > 0 && !nameCaptured) { nameCaptured = true; await Save(host, $"{prefix}_name_entry"); }
                     else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                     else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
                 }
@@ -98,5 +122,22 @@ public partial class PrologueContracts : Node
             RemoveChild(scene);
             scene.QueueFree();
         }
+    }
+
+    private async System.Threading.Tasks.Task Save(FieldHost host, string name)
+    {
+        System.IO.Directory.CreateDirectory(_capture);
+        for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = host.Picture();
+        if (host.Screen.UseHdr2D)
+        {
+            image.Convert(Image.Format.Rgbaf);
+            for (int y = 0; y < image.GetHeight(); y++)
+                for (int x = 0; x < image.GetWidth(); x++) image.SetPixel(x, y, image.GetPixel(x, y).LinearToSrgb());
+        }
+        image.Convert(Image.Format.Rgba8);
+        string path = System.IO.Path.Combine(_capture, name + ".png");
+        image.SavePng(path);
+        GD.Print($"PROLOGUE_CAPTURE_OK: {path} at frame {host.Frames}");
     }
 }
