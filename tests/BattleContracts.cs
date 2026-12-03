@@ -359,6 +359,34 @@ public partial class BattleContracts : Node
                 // eleven, so it breaks on the thirty-third; only the first rock hurts the target (0x801CB4B8).
                 Expect(hurt == 1 && hurtAt == 33, $"the Break rock breaks on frame 33 and hurts the target once (frame {hurtAt})");
             }
+            // Effect group 6 (Aqua): spray sequence 2 of sprite set 0 and the 16x7 water sheet (clut 0x7A40); spins
+            // the target each frame and hurts it on frame 0x4F (80th frame, 0-based 79).
+            {
+                var aquaData = content.EffectData(6);
+                var spray = aquaData.Sequence(0, 2);
+                Expect(spray.Count == 4 && aquaData.Texture.Length == 0x8000,
+                    $"effect group 6 (Aqua) decodes ({spray.Count} spray frames)");
+                var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                int turns = 0, hurt = 0, hurtAt = 0, frame = 0;
+                effects.Aqua(aquaData, (0, 0), 60, 80, () => turns++, () => { hurt++; if (hurtAt == 0) hurtAt = frame; });
+                for (frame = 1; frame <= 90; frame++) effects.Frame();
+                Expect(turns == 80 && hurt == 1 && hurtAt == 80, $"Aqua turns 80 frames and hurts once on frame 80 (turns {turns}, hurt {hurt} at {hurtAt})");
+            }
+            // Effect group 7 (Spark): sprite set 1 sequences 0..1 and the bolt; hurts on state 3 (frame 49, 0-based 48).
+            {
+                var sparkData = content.EffectData(7);
+                var s0 = sparkData.Sequence(1, 0);
+                var s1 = sparkData.Sequence(1, 1);
+                Expect(s0.Count == 8 && s1.Count == 8 && sparkData.Texture.Length == 0x8000,
+                    $"effect group 7 (Spark) decodes ({s0.Count} and {s1.Count} frames)");
+                var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                int hurt = 0, hurtAt = 0, frame = 0;
+                effects.SparkSpell(sparkData, (0, 0, 0), (500, 0, 0), () => { hurt++; if (hurtAt == 0) hurtAt = frame; });
+                for (frame = 1; frame <= 70; frame++) effects.Frame();
+                Expect(hurt == 1 && hurtAt == 49, $"Spark hurts once on frame 49 (hurt {hurt} at {hurtAt})");
+            }
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.
             for (int routine = 23; routine <= 27; routine++)
             {
