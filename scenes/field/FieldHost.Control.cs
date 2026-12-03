@@ -202,6 +202,21 @@ public partial class FieldHost
         if ((World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
         FallOutFrame();
         if (!HasControl || wasOops || Movement.Oops || Movement.InAir) return;
+        if (PadOverride == null)
+        {
+            if ((World.FieldMode & FieldWorld.CameraHeld) == 0)
+            {
+                if (Input.IsActionPressed("ps_l1")) World.Camera.YawTarget = World.Camera.YawApplied = (short)(World.Camera.YawTarget - 64);
+                if (Input.IsActionPressed("ps_r1")) World.Camera.YawTarget = World.Camera.YawApplied = (short)(World.Camera.YawTarget + 64);
+            }
+            bool start = Input.IsActionPressed("ps_start");
+            if (start && !_startHeld) CycleLeader();
+            _startHeld = start;
+            bool l2 = Input.IsActionPressed("ps_l2"), r2 = Input.IsActionPressed("ps_r2");
+            if (l2 && !_l2Held) CycleTool(-1);
+            if (r2 && !_r2Held) CycleTool(1);
+            _l2Held = l2; _r2Held = r2;
+        }
         // On the world map the button searches once a press (the radar runs its course before the next).
         if (pad.Tool && OnWorldMap) { if (!_searchHeld) Search(); }
         else if (pad.Tool) UseTool();
@@ -227,7 +242,37 @@ public partial class FieldHost
     /// <summary>Raised when a fall out of the room restarts it, with the field number.</summary>
     public event Action<int>? FellOut;
 
-    private bool _fallFade, _dashInAir, _searchHeld;
+    private bool _fallFade, _dashInAir, _searchHeld, _startHeld, _l2Held, _r2Held;
+
+    /// <summary>Cycles the field leader among the active scenario's party members (Start button, ChangeCharacter).</summary>
+    public void CycleLeader()
+    {
+        int baseIndex = World.Scenario * FieldWorld.PartySize;
+        int current = World.PartyLeaders[World.Scenario];
+        var active = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < FieldWorld.PartySize; i++)
+        {
+            int member = World.PartyMembers[baseIndex + i];
+            if (member >= 0 && member < World.Characters.Length && !active.Contains(member)) active.Add(member);
+        }
+        if (active.Count < 2) return;
+        int next = active[(active.IndexOf(current) + 1) % active.Count];
+        World.PartyLeaders[World.Scenario] = next;
+    }
+
+    /// <summary>Cycles the current leader's equipped tool (<see cref="FieldCharacter.ByteA1"/>) through owned tools (L2/R2).</summary>
+    public void CycleTool(int step)
+    {
+        int leader = World.PartyLeaders[World.Scenario];
+        if (leader < 0 || leader >= World.Characters.Length) return;
+        var character = World.Characters[leader];
+        int cur = Math.Clamp((int)character.ByteA1, 0, FieldCharacter.ToolPlaces - 1);
+        for (int i = 1; i <= FieldCharacter.ToolPlaces; i++)
+        {
+            int candidate = ((cur + step * i) % FieldCharacter.ToolPlaces + FieldCharacter.ToolPlaces) % FieldCharacter.ToolPlaces;
+            if (character.Tool(candidate) != FieldWorld.NoTool) { character.ByteA1 = (byte)candidate; return; }
+        }
+    }
 
     /// <summary>
     /// A fall out of the room (<see cref="LeaderState.FallOut"/>), as the executable's field code runs it (0x800565F4,
