@@ -94,6 +94,8 @@ public partial class BattleScreen : Control
     /// <summary>The picture as shown (the screen's texture over the whole host).</summary>
     private TextureRect _shown = null!;
     private BattleBackdrop _backdrop = null!;
+    private BattleRain _rain = null!;
+    private const int RainFlag = 123;
 
     /// <summary>
     /// System's ScreenLocation (G+0x998, G+0x99A: −8..8 each, in the 320 × 240 screen's pixels; the executable moves the
@@ -236,6 +238,8 @@ public partial class BattleScreen : Control
         AddChild(frame);
         _hud = new Control();
         frame.AddChild(_hud);
+        _rain = new BattleRain { Name = "Rain", Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add } };
+        _hud.AddChild(_rain);
         _view = new FieldRoomView();
         _screen.AddChild(_view);
         _camera = new FieldCameraRig();
@@ -275,6 +279,7 @@ public partial class BattleScreen : Control
         var bodies = state.Enemies.Where(enemy => enemy.Body == null).ToList();
         for (int i = 0; i < bodies.Count; i++) { var at = EnemyAt(i); Add(bodies[i], at.X, at.Z, EnemyYaw); }
         _view.Show(vram, _stage.Vertices, _stage.Primitives);
+        _rain.Configure(World != null && World.Flags[RainFlag] != 0, (x, y, z) => _camera.Project(x, y, z));
         Pose();
         Window = new BattleWindow { Name = "Window" };
         _hud.AddChild(Window);
@@ -326,7 +331,7 @@ public partial class BattleScreen : Control
                 _casts.RemoveAt(c);
                 start();
             }
-        if (stepped) { StepArea(); _light?.Step(); _backdrop.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { StepArea(); _light?.Step(); _backdrop.Step(); _rain.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -1604,6 +1609,8 @@ public partial class BattleScreen : Control
         Overlay.Scale = new Vector2(scale, scale);
         Effects.Scale = Overlay.Scale;
         Effects.Position = Overlay.Position + _areaShift * Overlay.Scale;
+        _rain.Scale = Overlay.Scale;
+        _rain.Position = Overlay.Position;
         if (Continue != null) Continue.Scale = new Vector2(scale, scale);
         _equip.Scale = new Vector2(scale, scale);
         _form.Scale = new Vector2(scale, scale);
@@ -2299,6 +2306,51 @@ void fragment() {
                 return;
             }
             DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
+        }
+    }
+
+    /// <summary>
+    /// Battle rain (0x800AE9C0 / 0x800C7DA0): when story flag 123 (RainFlag) is set, draws 64 world-space rain streaks
+    /// per frame across X/Z in [-800..799], Y in [-504..0] (top 96 units above bottom), projected through the battle
+    /// camera as semi-transparent lines from (0x40, 0x40, 0x40) to (0x00, 0x00, 0x40).
+    /// </summary>
+    private sealed partial class BattleRain : Node2D
+    {
+        private const int StreakCount = 64, StreakHeight = 96;
+        private static readonly Color BottomColour = new(0x40 / 255f, 0x40 / 255f, 0x40 / 255f);
+        private static readonly Color TopColour = new(0f, 0f, 0x40 / 255f);
+        private bool _active;
+        private Func<int, int, int, Vector2?>? _project;
+        private readonly Random _rng = new(123);
+        private readonly (int X, int Y, int Z)[] _drops = new (int, int, int)[StreakCount];
+
+        public void Configure(bool active, Func<int, int, int, Vector2?> project)
+        {
+            _active = active;
+            _project = project;
+            Visible = active;
+            if (active) Step();
+        }
+
+        public void Step()
+        {
+            if (!_active) return;
+            for (int i = 0; i < StreakCount; i++)
+                _drops[i] = (_rng.Next(1600) - 800, -(_rng.Next(0x200) & 0x1F8), _rng.Next(1600) - 800);
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            if (!_active || _project == null) return;
+            for (int i = 0; i < StreakCount; i++)
+            {
+                var (x, y, z) = _drops[i];
+                if (_project(x << 8, y << 8, z << 8) is not { } from || _project(x << 8, (y - StreakHeight) << 8, z << 8) is not { } to) continue;
+                var along = to - from;
+                var across = (along.LengthSquared() > 0 ? new Vector2(-along.Y, along.X).Normalized() : new Vector2(1, 0)) * 0.5f;
+                DrawPolygon([from - across, to - across, to + across, from + across], [BottomColour, TopColour, TopColour, BottomColour]);
+            }
         }
     }
 }
