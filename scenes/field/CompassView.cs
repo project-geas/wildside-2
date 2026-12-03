@@ -30,7 +30,7 @@ public partial class CompassView : Node2D
 {
     public const int Picture = 1, SourceU = 192, SourceV = 224, Width = 16, Height = 24, Palette = 28;
     public const int CentreX = 160, CentreY = 112, SideX = 144, SideY = 96;
-    private static readonly Vector2[] Corners = [new(-7, 0), new(8, 0), new(-7, 23), new(8, 23)];
+    private static readonly Vector2[] Corners = [new(-8, -14), new(8, -14), new(-8, 10), new(8, 10)];
 
     private ImageTexture? _needle;
     private int _level, _lastYaw = int.MinValue;
@@ -46,12 +46,14 @@ public partial class CompassView : Node2D
     {
         TextureFilter = TextureFilterEnum.Nearest;
         Scale = new Vector2(2, 2);
+        Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
         Visible = false;
     }
 
     /// <summary>One game frame: shown or not, the room's north, the camera's applied yaw and the ScreenLocation offset.</summary>
-    public void Frame(bool shown, int north, int yaw, Vector2I offset)
+    public void Frame(bool shown, int north, int yaw, Vector2I offset, bool held = false)
     {
+        if (held && Visible) return;
         if (!shown) { Visible = false; _level = 0; _falling = false; return; }
         int a = ((north + yaw) % 4096 + 4096) % 4096;
         int x, y;

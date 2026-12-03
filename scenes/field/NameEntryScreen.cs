@@ -50,8 +50,8 @@ public partial class NameEntryScreen : Node2D
 
     public NameEntryScreen()
     {
-        Scale = new Vector2(2, 2);
-        Position = new Vector2(2 * Left, 0);
+        Scale = new Vector2(640f / Width, 2);
+        Position = Vector2.Zero;
         TextureFilter = TextureFilterEnum.Nearest;
         Visible = false;
     }
@@ -134,8 +134,19 @@ public partial class NameEntryScreen : Node2D
             var box = ButtonBoxes[b];
             bool chosen = entry.Row == NameEntry.Rows && entry.Column == b;
             DrawRect(box, chosen ? Light : Dark);
-            int width = _art.Measure(ButtonLabels[b]);
-            _art.Write(this, ButtonLabels[b], box.Position.X + (box.Size.X - width) / 2, box.Position.Y + 2, chosen ? Colors.White : Dim);
+            Color fg = chosen ? Colors.White : Dim;
+            if (b < 2)
+            {
+                float cx = box.Position.X + box.Size.X * 0.5f, cy = box.Position.Y + box.Size.Y * 0.5f;
+                float dir = b == 0 ? -1f : 1f;
+                DrawPolygon([new(cx + dir * 5, cy), new(cx + dir * 1, cy - 4), new(cx + dir * 1, cy + 4)], [fg, fg, fg]);
+                DrawRect(new Rect2(dir < 0 ? cx - 1 : cx - 5, cy - 1.5f, 6, 3), fg);
+            }
+            else
+            {
+                int width = _art.Measure(ButtonLabels[b]);
+                _art.Write(this, ButtonLabels[b], box.Position.X + (box.Size.X - width) / 2, box.Position.Y + 2, fg);
+            }
         }
     }
 
