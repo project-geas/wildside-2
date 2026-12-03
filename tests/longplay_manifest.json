@@ -188,6 +188,69 @@
       "search_window_s": 10.0,
       "mode": "field",
       "notes": "Kobold battle victory result window (EXP/Gella)"
+    },
+    {
+      "id": "brad_prologue_start",
+      "suite": "prologue",
+      "capture_file": "prologue/brad_slot24_field62.png",
+      "longplay_time_s": 2255.0,
+      "search_window_s": 30.0,
+      "mode": "field",
+      "notes": "Brad prologue opening scene (field 62)"
+    },
+    {
+      "id": "brad_name_entry",
+      "suite": "prologue",
+      "capture_file": "prologue/brad_name_entry.png",
+      "longplay_time_s": 2345.0,
+      "search_window_s": 40.0,
+      "mode": "field",
+      "notes": "Brad name entry screen"
+    },
+    {
+      "id": "brad_forest_chase",
+      "suite": "prologue",
+      "capture_file": "prologue/brad_slot24_field58.png",
+      "longplay_time_s": 2550.0,
+      "search_window_s": 45.0,
+      "mode": "field",
+      "notes": "Brad prologue forest entrance (field 58)"
+    },
+    {
+      "id": "brad_control_field58",
+      "suite": "prologue",
+      "capture_file": "prologue/brad_control_slot24_field58.png",
+      "longplay_time_s": 2610.0,
+      "search_window_s": 45.0,
+      "mode": "field",
+      "notes": "Brad first player control in field 58"
+    },
+    {
+      "id": "lilka_village_start",
+      "suite": "prologue",
+      "capture_file": "prologue/lilka_slot1_field50.png",
+      "longplay_time_s": 4510.0,
+      "search_window_s": 45.0,
+      "mode": "field",
+      "notes": "Lilka prologue opening scene (slot 1 field 50)"
+    },
+    {
+      "id": "lilka_name_entry",
+      "suite": "prologue",
+      "capture_file": "prologue/lilka_name_entry.png",
+      "longplay_time_s": 4620.0,
+      "search_window_s": 45.0,
+      "mode": "field",
+      "notes": "Lilka name entry screen"
+    },
+    {
+      "id": "lilka_control_field82",
+      "suite": "prologue",
+      "capture_file": "prologue/lilka_control_slot25_field82.png",
+      "longplay_time_s": 4820.0,
+      "search_window_s": 60.0,
+      "mode": "field",
+      "notes": "Lilka first player control in Millennium Puzzle (slot 25 field 82)"
     }
   ]
 }
