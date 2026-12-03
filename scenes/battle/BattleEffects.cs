@@ -834,6 +834,78 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>
+    /// ARM battle effect groups 64..77: launches the ARM's own projectile model (section 0x10, when present) or a guided
+    /// tracer from <paramref name="muzzle"/> to <paramref name="target"/>, leaving <paramref name="trailSet"/> sprites along
+    /// the flight path and bursting <paramref name="burstSet"/> sprites at impact while invoking <paramref name="hurt"/>.
+    /// </summary>
+    public void ArmShot(BattleEffectData data, (int X, int Y, int Z) muzzle, (int X, int Y, int Z) target, bool hasModel,
+        int trailSet, int burstSet, Action? hurt = null)
+    {
+        Uses(data);
+        var trail = trailSet >= 0 ? data.Sequence(trailSet, 0) : null;
+        var burst = burstSet >= 0 ? data.Sequence(burstSet, 0) : null;
+        void BurstAtTarget()
+        {
+            hurt?.Invoke();
+            if (burst == null || burst.Count == 0) return;
+            for (int i = 0; i < 12; i++)
+            {
+                var o = RandomOffset(40, 20);
+                _tasks.Add(new Sprite
+                {
+                    Point = () => target, Data = data, Frames = burst, Left = burst[0].Duration, Once = true,
+                    At = (target.X + o.X, target.Y + o.Y, target.Z + o.Z),
+                    Scale = 0x1000 + (_random.Next() & 0x7FF),
+                });
+            }
+        }
+        if (hasModel)
+        {
+            int step = 12;
+            _tasks.Add(new Model
+            {
+                Point = () => target, Pieces = data.Model(0x10), At = (muzzle.X, muzzle.Y, muzzle.Z), Scale = 0x800,
+                Steps = shot =>
+                {
+                    var (x, y, z) = shot.At;
+                    double dx = target.X - x, dy = target.Y - y, dz = target.Z - z, away = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                    step++;
+                    shot.Turn = (0, ((int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) + 0x800) & 0xFFF, (shot.Turn.Z + 0x40) & 0xFFF);
+                    if (away > 0) shot.At = (x + dx / away * step, y + dy / away * step, z + dz / away * step);
+                    if (trail != null && trail.Count > 0)
+                        _tasks.Add(new Sprite
+                        {
+                            Point = () => target, Data = data, Frames = trail, Left = trail[0].Duration, Once = true,
+                            At = (shot.At.X + _random.Next() % 20 - 10, shot.At.Y + _random.Next() % 20 - 10, shot.At.Z + _random.Next() % 20 - 10),
+                        });
+                    if (away >= step) return true;
+                    BurstAtTarget();
+                    return false;
+                },
+            });
+            return;
+        }
+        int frame = 0;
+        const int Flight = 14;
+        _tasks.Add(new Spawner
+        {
+            Point = () => target, Frames = Flight + 1,
+            Each = () =>
+            {
+                double f = frame / (double)Flight;
+                if (trail != null && trail.Count > 0 && frame < Flight)
+                    _tasks.Add(new Sprite
+                    {
+                        Point = () => target, Data = data, Frames = trail, Left = trail[0].Duration, Once = true,
+                        At = (muzzle.X + (target.X - muzzle.X) * f, muzzle.Y + (target.Y - muzzle.Y) * f, muzzle.Z + (target.Z - muzzle.Z) * f),
+                    });
+                if (frame == Flight) BurstAtTarget();
+                frame++;
+            },
+        });
+    }
+
+    /// <summary>
     /// Effect group 10, variant 0 (Heal; BATLOVR record 65, 0x801CC464 at the cast's key, per target 0x801CBD74): for 24
     /// frames three sparkles a frame (sprite set 0, sequence 0) set round the target at its radius and its height, a third
     /// of a turn apart and tinted (64, 64, 128), (128, 64, 64) and (64, 128, 64), the three turning by 0xAA a frame; each
