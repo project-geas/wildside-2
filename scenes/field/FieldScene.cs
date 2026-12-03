@@ -241,8 +241,9 @@ public partial class FieldScene : Control
         {
             if (entry.Member < 0) break;
             int record = group.RecordBase + entry.Member;
+            int maxBullets = Math.Max(entry.Charge, group.Maximum(entry));
             arms.Add(new BattleArm { Record = record, Name = _content.Arms.Name(record), Power = _content.Arms.Power(record, entry.Power),
-                Action = _content.Arms.Action(record), Bullets = entry.Charge, Accuracy = _content.Arms.Accuracy(record, entry.Accuracy) });
+                Action = _content.Arms.Action(record), Bullets = entry.Charge, MaxBullets = maxBullets, Accuracy = _content.Arms.Accuracy(record, entry.Accuracy) });
         }
         return arms;
     }

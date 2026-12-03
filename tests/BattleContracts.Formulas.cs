@@ -291,6 +291,32 @@ public partial class BattleContracts
                 (int[])data.ItemCounts.Clone(), items) { Auto = true };
             autoRevBattle.PlayRound(Random);
             Expect(fallen.Alive, "Auto Battle (AutoPowers) casts Revive on KO'd ally");
+
+            // Lucky Card (19) doubles EXP/Gella, Bullet Load (30) reloads ARMs, Mega Berry (2) heals whole party.
+            var counts = (int[])data.ItemCounts.Clone();
+            counts[BattleState.LuckyCardItem] = 1;
+            counts[BattleState.BulletLoadItem] = 1;
+            counts[BattleState.MegaBerryItem] = 1;
+            var arm = new BattleArm { Record = 112, Name = "Bayonet", Power = 10, Action = 0, Bullets = 0, MaxBullets = 6 };
+            var r1 = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
+            var r2 = FieldCharacter.Begin(1, data.Levels[1], data.EquipmentOf(1), data.ToolsOf(1), growth, items, Random);
+            r1.Hp = 1; r2.Hp = 1;
+            var p1 = new Combatant { Side = BattleSide.Party, Record = r1, Name = "Ashley", Unit = 0, Character = 0, Arms = [arm] };
+            var p2 = new Combatant { Side = BattleSide.Party, Record = r2, Name = "Brad", Unit = 1, Character = 1 };
+            var itemBattle = new BattleState([p1, p2], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true, counts, items);
+            Expect(itemBattle.Usable(BattleState.LuckyCardItem) && itemBattle.Usable(BattleState.BulletLoadItem), "Lucky Card and Bullet Load are usable in battle");
+            itemBattle.Command(p1, new BattleCommand(BattleCommandKind.Item, p1, BattleState.BulletLoadItem));
+            itemBattle.Command(p2, new BattleCommand(BattleCommandKind.Item, p2, BattleState.MegaBerryItem));
+            itemBattle.PlayRound(Random);
+            Expect(arm.Bullets == 6, $"Bullet Load reloads ARM to MaxBullets ({arm.Bullets})");
+            Expect(r1.Hp > 1 && r2.Hp > 1, $"Mega Berry heals entire living party in battle (r1={r1.Hp}/{r1.MaxHp}, r2={r2.Hp}/{r2.MaxHp})");
+            itemBattle.Command(p1, new BattleCommand(BattleCommandKind.Item, p1, BattleState.LuckyCardItem));
+            itemBattle.Command(p2, new BattleCommand(BattleCommandKind.Defend));
+            itemBattle.PlayRound(Random);
+            int remaining = itemBattle.Enemies.Count(e => !e.Fled);
+            itemBattle.Enemies[0].Record.Hp = 0; itemBattle.Enemies[1].Record.Hp = 0;
+            Expect(itemBattle.LuckyCardUsed && itemBattle.Rewards.Exp == koboldUnit.Exp * remaining * 2 && itemBattle.Rewards.Gella == koboldUnit.Gella * remaining * 2,
+                $"Lucky Card doubles battle EXP ({itemBattle.Rewards.Exp}) and Gella ({itemBattle.Rewards.Gella})");
         }
     }
 }

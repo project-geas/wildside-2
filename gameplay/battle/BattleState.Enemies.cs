@@ -164,10 +164,10 @@ public sealed partial class BattleState
     private void Resolve(Combatant user, Combatant target, int ability, BattleAction action, Func<int> random, List<BattleEvent> events)
     {
         var u = user.Record; var t = target.Record;
-        // An instant death (hit class 0x40) on a party member misses as often as Down Guard (personal skill 12) takes off
-        // its chance: a quarter a level (0x800AA7B8).
+        // An instant death (hit class 0x40) on a party member is blocked by Full Libra/Secret Sign (0x4A/0x6F) or Down Guard (personal skill 12).
         if ((action.HitClass & InstantDeathClass) != 0 && target.Side == BattleSide.Party
-            && random() % 100 >= 100 - 100 * target.Record.SkillLevel(DownGuardSkill) / 4)
+            && (target.Record.Words[GearPlace] is AllGuardA or AllGuardB
+                || random() % 100 >= 100 - 100 * target.Record.SkillLevel(DownGuardSkill) / 4))
         {
             events.Add(new BattleEvent(BattleEventKind.Missed, user, target));
             return;
