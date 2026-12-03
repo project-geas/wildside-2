@@ -33,7 +33,7 @@ public readonly record struct BattleSpell(int Number, string Name, int Action, i
 public sealed class BattleSpells
 {
     public const uint NameAddress = 0x8001A671, SkillAddress = 0x80022B1C;
-    public const int NameSize = 21, SkillSize = 8, FirstSkill = 16, Count = 64;
+    public const int NameSize = 21, SkillSize = 8, FirstSkill = 16, Count = 116;
 
     private readonly byte[] _executable;
 

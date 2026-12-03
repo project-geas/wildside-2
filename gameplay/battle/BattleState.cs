@@ -49,8 +49,8 @@ public sealed class Combatant
     public required int Unit { get; init; }
     /// <summary>The character number of a party member, -1 for an enemy.</summary>
     public int Character { get; init; } = -1;
-    /// <summary>The spells the member can cast (Lilka's, <see cref="BattleSpells"/>), in the spell window's order.</summary>
-    public IReadOnlyList<BattleSpell> Spells { get; init; } = [];
+    /// <summary>The Original Powers / spells the member can cast (<see cref="BattleSpells"/>), in the spell window's order.</summary>
+    public IReadOnlyList<BattleSpell> Spells { get; set; } = [];
     /// <summary>The member's ARMs (Ashley's and Brad's original powers), in roster order.</summary>
     public IReadOnlyList<BattleArm> Arms { get; init; } = [];
     /// <summary>The fighter's elemental affinities (an enemy's unit record; none for the party here: what the members'
@@ -238,7 +238,7 @@ public sealed partial class BattleState
                 && member.Spells.Where(s => s.Number is 8 or 24 && CanCast(member, s)).Select(s => (BattleSpell?)s).FirstOrDefault() is { } revive)
                 return new BattleCommand(BattleCommandKind.Cast, fallen, Spell: revive);
             if (_party.FirstOrDefault(p => p.Alive && p.Record.Hp < p.Record.MaxHp / 2) is { } wounded
-                && member.Spells.Where(s => s.Number is 7 or 23 or 43 && CanCast(member, s)).Select(s => (BattleSpell?)s).FirstOrDefault() is { } heal)
+                && member.Spells.Where(s => s.Number is 7 or 23 or 50 or 55 && CanCast(member, s)).Select(s => (BattleSpell?)s).FirstOrDefault() is { } heal)
                 return new BattleCommand(BattleCommandKind.Cast, wounded, Spell: heal);
             if (member.Arms.FirstOrDefault(arm => arm.Bullets > 0) is { } arm) return new BattleCommand(BattleCommandKind.Shoot, Arm: arm);
             if (member.Spells.Where(spell => spell.OnEnemy && CanCast(member, spell)).Select(spell => (BattleSpell?)spell).FirstOrDefault() is { } spell)
@@ -460,7 +460,7 @@ public sealed partial class BattleState
                     continue;
                 }
                 if (IsCombine(command.Force)) { if (Technique(fighter) is var technique and >= 0) PerformTechnique(fighter, technique, command.Target, random, events); continue; }
-                if (command.Force == AccessSkill) { TransformAccess(fighter); continue; }
+                if (command.Force == AccessSkill) { TransformAccess(fighter, _actions); continue; }
                 if (ForceSelfContained(command.Force)) { PerformForceSpecial(fighter, command.Force, command.Target, random, events); continue; }
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
                 if (target != null) Attack(fighter, target, random, events, CriticalRoll(fighter, command.Automatic, random));
@@ -654,6 +654,48 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, added, spell.Number));
             return;
         }
+        if (action.Formula == AntiMagicFormula)
+        {
+            // Anti-Magic (formula 68, 0x800A5D24): clears all stat bonuses on every combatant in battle.
+            foreach (var fighter in _party.Concat(_enemies))
+            {
+                for (int k = 0; k < FieldCharacter.StatCount; k++)
+                    if (fighter.StatShifts[k] != 0) { fighter.Record.Stats[k].Bonus -= fighter.StatShifts[k]; fighter.StatShifts[k] = 0; }
+                fighter.Record.Refresh();
+            }
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
+            return;
+        }
+        if (action.Formula == SkillDrainFormula)
+        {
+            // Skil Drain (formula 79, 0x800A6458): collects enemy abilities whose skill flags have bit 0x10
+            // (learnable Red Magic), picks one at random, and adds it to the caster's Spells.
+            int learned = -1;
+            if (target.Source is { Abilities.Count: > 0 } unit)
+            {
+                var candidates = new List<int>();
+                foreach (int skillId in unit.Abilities)
+                    if (skillId >= BattleSpells.FirstSkill && skillId < BattleSpells.FirstSkill + BattleSpells.Count
+                        && (_actions.SkillFlags(skillId) & 0x10) != 0)
+                        candidates.Add(skillId);
+                if (candidates.Count > 0)
+                {
+                    int picked = candidates[random() % candidates.Count];
+                    int spellNum = picked - BattleSpells.FirstSkill;
+                    int pickedAct = _actions.SkillAction(picked);
+                    if (pickedAct >= 0 && !caster.Spells.Any(s => s.Number == spellNum))
+                    {
+                        var drained = new BattleSpell(spellNum, _actions.SkillName(picked), pickedAct,
+                            _actions.SkillCost(picked), _actions.SkillFlags(picked), _actions[pickedAct].TargetClass);
+                        caster.Spells = [.. caster.Spells, drained];
+                        LearnedRedMagic.Add(spellNum);
+                        learned = spellNum;
+                    }
+                }
+            }
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, Math.Max(0, learned), spell.Number));
+            return;
+        }
         // A stat formula changes the target's own stats and writes no value (0x800A3BE8 and the formulas after it).
         if (ShiftStats(action.Formula, target) is { } changed)
         {
@@ -662,7 +704,7 @@ public sealed partial class BattleState
             return;
         }
         bool heals = action.Formula is HealFormula or MissingHpFormula or ReviveFormula;
-        bool physical = action.Formula == BattleActions.PhysicalFormula;
+        bool physical = action.Formula is BattleActions.PhysicalFormula or BionicFormula;
         int power = SkilledPower(action.Power * 10, caster, target, magic: !physical, damaging: !heals);
         var a = caster.Record; var t = target.Record;
         int sor = a.Stats[FieldCharacter.Sor].Current;
@@ -670,16 +712,39 @@ public sealed partial class BattleState
         switch (action.Formula)
         {
             case BattleActions.PhysicalFormula:
-                // Wolf Fang (60) / Last Fang (61): physical formula 30 using ATP vs DFP.
+                // Wolf Fang (60) / Last Fang (61) / Hot Fencer (110) / Gun Blaze (113): physical formula 30 using ATP vs DFP.
                 value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Atp].Current * power / 10;
+                break;
+            case BionicFormula:
+                // Kanon's Bionics (formula 34, 0x800A494C): STR vs target DFP.
+                value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Str].Current * power / 10;
                 break;
             case AbsoluteZeroFormula:
                 // Goldhammer (58, 0x800A4B54): sets double-Gella battle flag 0x04 and deals magic damage.
                 GoldhammerUsed = true;
                 value = t.Stats[FieldCharacter.Mgr].Current - sor * power / 10;
                 break;
+            case ErgPhasorFormula:
+            {
+                // Erg Phasor (formula 42, 0x800A4D64): multiplier by caster HP% (<10%:5, <51%:2, <100%:3, 100%:1).
+                int pct = a.MaxHp > 0 ? a.Hp * 100 / a.MaxHp : 100;
+                int mult = pct < 10 ? 5 : pct < 51 ? 2 : pct < 100 ? 3 : 1;
+                value = t.Stats[FieldCharacter.Mgr].Current - sor * mult * power / 10;
+                break;
+            }
+            case GellaCrazyFormula:
+                // GellaCrazy (formula 55, 0x800A5448): high-power non-elemental AoE strike.
+                value = t.Stats[FieldCharacter.Mgr].Current - sor * Math.Max(power, 60) / 10;
+                break;
+            case LastBurstFormula:
+                // Last Burst (formula 102, 0x800A77C4): drops caster FP to 0 and HP to 1, deals massive AoE magic damage.
+                if (!spread) { a.Fp = 0; a.Hp = Math.Min(a.Hp, 1); }
+                value = t.Stats[FieldCharacter.Mgr].Current - sor * power / 10;
+                break;
             case MagicDamageFormula:
             case LifeDrainDrainFormula:
+            case BanisherFormula:
+            case CancellerFormula:
                 value = t.Stats[FieldCharacter.Mgr].Current - sor * power / 10;
                 break;
             case HealFormula:
@@ -723,6 +788,7 @@ public sealed partial class BattleState
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         if (action.Formula == LifeDrainDrainFormula && damage > 0 && (StatusOf(caster) & BattleStatus.Disease) == 0)
             a.Hp = Math.Min(a.MaxHp, a.Hp + damage);
+        if (action.Formula == CancellerFormula) { target.Charge = 0; target.Command = null; }
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
         if (!target.Alive) { Fall(target, events); return; }
@@ -813,11 +879,17 @@ public sealed partial class BattleState
         MightBodyFormula = 77, LuckyWordFormula = 75;
 
     /// <summary>
-    /// Formula 57 (Arcana 13, 0x800A5668: target's remaining HP), formula 37 (Goldhammer, 0x800A4B54: magic damage +
-    /// double-Gella flag 0x04), formula 73 (TurnUndead, 0x800A5FA0), formula 78 (Life Drain: magic damage healing
-    /// caster), and formula 97 (Revive, 0x800A7384).
+    /// Party skill formulas: 34 (Kanon Bionics, 0x800A494C), 37 (Goldhammer, 0x800A4B54), 42 (Erg Phasor, 0x800A4D64),
+    /// 55 (GellaCrazy, 0x800A5448), 57 (Arcana 13, 0x800A5668), 68 (Anti-Magic, 0x800A5D24), 73 (TurnUndead, 0x800A5FA0),
+    /// 78 (Life Drain), 79 (Skil Drain, 0x800A6458), 97 (Revive, 0x800A7384), 101 (Banisher, 0x800A7768),
+    /// 102 (Last Burst, 0x800A77C4), and 127 (Canceller, 0x800A81E4).
     /// </summary>
-    public const int LifeDrainFormula = 57, AbsoluteZeroFormula = 37, TurnUndeadFormula = 73, LifeDrainDrainFormula = 78, ReviveFormula = 97;
+    public const int BionicFormula = 34, AbsoluteZeroFormula = 37, ErgPhasorFormula = 42, GellaCrazyFormula = 55,
+        LifeDrainFormula = 57, AntiMagicFormula = 68, TurnUndeadFormula = 73, LifeDrainDrainFormula = 78,
+        SkillDrainFormula = 79, ReviveFormula = 97, BanisherFormula = 101, LastBurstFormula = 102, CancellerFormula = 127;
+
+    /// <summary>Red Magic spell numbers learned via Skil Drain (formula 79) during this battle.</summary>
+    public readonly List<int> LearnedRedMagic = new();
 
     /// <summary>
     /// Changes the target's own stats as the executable's stat formulas do (0x800A3BE8 and the formulas after it) and
@@ -870,6 +942,7 @@ public sealed partial class BattleState
             case IrresistFormula:
                 return Shift(target, FieldCharacter.Mgr, -Quarter(record.Stats[FieldCharacter.Mgr].Base));
             case QuickFormula:
+            case 25: // Air Guard (0x800A44C8): RES +Half(base) and Stat7 +Half(base).
                 return Shift(target, FieldCharacter.Res, Half(record.Stats[FieldCharacter.Res].Base))
                      + Shift(target, FieldCharacter.Stat7, Half(record.Stats[FieldCharacter.Stat7].Base));
             case SlowdownFormula:

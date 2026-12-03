@@ -78,8 +78,8 @@ public sealed partial class BattleState
 
     /// <summary>Access (Ashley's Force Level 4, skill 0x87): transforms Ashley into Knight Blazer for the rest of the
     /// battle, boosting ATP, DFP, SOR and RES by 25% of their base (reverted via <see cref="Combatant.StatShifts"/> on
-    /// <see cref="EndBattle"/>).</summary>
-    private static void TransformAccess(Combatant member)
+    /// <see cref="EndBattle"/>) and granting Knight Blazer's Original Powers (Hot Fencer, Gun Blaze, Banisher, Last Burst).</summary>
+    private static void TransformAccess(Combatant member, BattleActions actions)
     {
         if (member.Transformed) return;
         member.Transformed = true;
@@ -90,6 +90,16 @@ public sealed partial class BattleState
             member.StatShifts[stat] += delta;
         }
         member.Record.Refresh();
+        var blazerPowers = new List<BattleSpell>(member.Spells);
+        foreach (int skillId in new[] { 126, 129, 127, 131 })
+        {
+            int spellNum = skillId - BattleSpells.FirstSkill;
+            int act = actions.SkillAction(skillId);
+            if (act >= 0 && !blazerPowers.Any(s => s.Number == spellNum))
+                blazerPowers.Add(new BattleSpell(spellNum, actions.SkillName(skillId), act,
+                    actions.SkillCost(skillId), actions.SkillFlags(skillId), actions[act].TargetClass));
+        }
+        member.Spells = blazerPowers;
     }
 
     /// <summary>The technique <paramref name="member"/>'s Combine (mode 0) or Hi-Combo (mode 1) performs (−1 without a matching Medium).</summary>
