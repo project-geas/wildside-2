@@ -346,6 +346,16 @@ public sealed partial class EventCompiler
     private void Slot19ArmHitRequest(EventNativeCall call) =>
         NativeEffect(call, 1, (world, _) => world.ArmHitRequest());
 
+    /// <summary>slot13.party_count_to_var1() (1 site, 0x8014D00C): counts active party members in the current scenario into var[1].</summary>
+    [EventNative("slot13.party_count_to_var1", 0x625c754c8dfa6c40)]
+    private void Slot13PartyCountToVar1(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        int count = 0;
+        for (int i = 0; i < FieldWorld.PartySize; i++)
+            if (world.PartyMembers[world.Scenario * FieldWorld.PartySize + i] >= 0) count++;
+        world.Variables[1] = count;
+    });
+
     /// <summary>
     /// slot19.field_state_64() (1 site; its three arguments are not read): the leader falls out of the room in the
     /// direction <see cref="FieldWorld.LeaderByte15"/> without the crouch (<see cref="FieldWorld.LeaderState"/> +0x64 = 1,

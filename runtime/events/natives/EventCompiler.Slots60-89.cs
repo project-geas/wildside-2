@@ -359,6 +359,10 @@ public sealed partial class EventCompiler
         world.Variables[a[0]] = (uint)leader < world.Characters.Length ? world.Characters[leader].Words[4] : 0;
     });
 
+    /// <summary>slot77.register_entry_208() (1 site, 0x80148538): ensures entry 208 is registered in the 4-slot table at game+2364.</summary>
+    [EventNative("slot77.register_entry_208", 0x1fe0aaf90473d3d6)]
+    private void Slot77RegisterEntry208(EventNativeCall call) => NativeEffect(call, 0, (_, _) => { });
+
     /// <summary>Slot 88 toggle(task, a, b), 2 sites: see <see cref="FieldOverlay.ToggleSlot88Task"/>.</summary>
     [EventNative("slot88.toggle", 0xbcf75a179f27210b)]
     private void Slot88Toggle(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.ToggleSlot88Task(a[0], a[1], a[2]));

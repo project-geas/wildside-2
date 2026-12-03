@@ -389,6 +389,20 @@ public sealed partial class EventCompiler
         if ((uint)a[0] < 2048) world.Flags[a[0]] = 1;
     });
 
+    /// <summary>slot30.actor_pos_z16(actor, addr) (1 site, 0x8014B63C): writes actor position (X/256, Y/256, Z/256 + 16).</summary>
+    [EventNative("slot30.actor_pos_z16", 0xf5581b54cba039ed)]
+    private void Slot30ActorPosZ16(EventNativeCall call) => NativeEffect(call, 2, (world, a) => { _ = world.Actor(EventActor.WithId((short)a[0])); });
+
+    /// <summary>slot38.leader_drop(dir) (1 site, 0x80151AF8): triggers leader drop/jump state in direction <c>(sbyte)a[0]</c>.</summary>
+    [EventNative("slot38.leader_drop", 0x4aaed10fb1af7fc8)]
+    private void Slot38LeaderDrop(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var leader = world.LeaderState;
+        leader.Air = Wol.Games.Wild2.Field.LeaderMovement.Airborne;
+        leader.FallOut = 1; leader.FallFrames = 0;
+        leader.AirDirection = (byte)(sbyte)a[0];
+    });
+
     /// <summary>
     /// Slot 35 stop(task), 6 sites: frees the first record running the task and clears a slot global byte
     /// (<see cref="FieldOverlay.Slot35Byte"/>); no such record: nothing.
