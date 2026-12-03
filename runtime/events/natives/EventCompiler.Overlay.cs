@@ -33,9 +33,13 @@ public sealed partial class EventCompiler
 
     /// <summary>C0037 task_stop(id): see <see cref="FieldOverlay.StopTask"/>.</summary>
     [EventNative("task_stop", 0x9f2327869ef753fc,
-        // slot 31's copy (partition R1)
-        0xc553000739b465ab)]
-    private void TaskStop(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StopTask(a[0]));
+        // slot 31's copy (partition R1) and single/pair-site copies
+        0xc553000739b465ab, 0x870f0e5993c636db, 0x9a64de7f4f2d6ac6, 0x31b2001e50c573f9)]
+    private void TaskStop(EventNativeCall call)
+    {
+        int count = call.Arguments.Length;
+        NativeEffect(call, count, (world, a) => { if (count > 0) world.Overlay.StopTask(a[0]); });
+    }
 
     /// <summary>
     /// Variadic task-toggle launchers across STGEVT slots: if task <c>a[0]</c> is running, stops it; otherwise starts
@@ -56,7 +60,13 @@ public sealed partial class EventCompiler
         0xbf73ecde90ca1b02, 0x3cc62b66e44306e0, 0x93de496ef8c4011a, 0x0a96887aec86e572,
         0x59ed13089fd0497d, 0xd9ef600fea0fff5a, 0xd09a488ff8c2abd9, 0x1d9abc4b069ed731,
         0x8d2045a3b83cda0a, 0xc0195b3c11a19ccd, 0xc1ed07db81a9e76d, 0x2889ea675acc5b3e,
-        0xea5de84a4b695bd1, 0xa4b56e707ccc0338, 0xb36e178aa68bf0c9, 0xe3ffa6e48197b28b)]
+        0xea5de84a4b695bd1, 0xa4b56e707ccc0338, 0xb36e178aa68bf0c9, 0xe3ffa6e48197b28b,
+        0x2dfb82df3740faf8, 0x588e4e4c990f75b3, 0xdcab8f948c9abaef, 0x716e4c4815a0ad8b,
+        0x1e2ac9675cd224bc, 0xba168b0caa106f70, 0xb2a3705d900ef9ea, 0xcc85dc992faf0e7d,
+        0xa7f64a3ac50b6acd, 0xf0bf69953bcf1f64, 0x0248139f1480cab6, 0x6bcc7ea54b2df8ce,
+        0xe8629ab738b10972, 0x6c851f2d7ceeb38f, 0x5bd96f129cbb1831, 0x008c37a3e9086209,
+        0xf61ead58537b4afc, 0xfd0364cbbc41859e, 0xb66ee9c23c055d4a, 0xfdbde0da45e5f0d8,
+        0xb05e9924e340a7f9, 0xc3c63f165f3e6b7e, 0x080c319bc3380038)]
     private void TaskToggleVariadic(EventNativeCall call)
     {
         int count = call.Arguments.Length;
