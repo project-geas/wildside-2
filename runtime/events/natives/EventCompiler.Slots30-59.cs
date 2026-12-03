@@ -322,6 +322,33 @@ public sealed partial class EventCompiler
     private void Slot53ScenarioFirstToVar(EventNativeCall call) =>
         NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.ScenarioProgress[world.Scenario].First);
 
+    /// <summary>slot31.set_shade(actor, r, g, b) (2 sites, 0x8014BCA4): sets actor model shade (r, g, b) and ShadeCode = 1.</summary>
+    [EventNative("slot31.set_shade", 0x4f761a276af0094f)]
+    private void Slot31SetShade(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+    {
+        var actor = world.Actor((short)a[0]);
+        actor.ShadeRed = (byte)a[1]; actor.ShadeGreen = (byte)a[2]; actor.ShadeBlue = (byte)a[3]; actor.ShadeCode = 1;
+    });
+
+    /// <summary>slot46.reset_actors_35_50() (2 sites, 0x8014C93C): clears Byte49 and Word4A on actors 35..50.</summary>
+    [EventNative("slot46.reset_actors_35_50", 0x19104f31644fb5d6)]
+    private void Slot46ResetActors35_50(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        for (int id = 35; id <= 50; id++)
+        {
+            var actor = world.Actor(id);
+            actor.Byte49 = 0; actor.Word4A = 0;
+        }
+    });
+
+    /// <summary>slot49.hide_if_leader_east(actor) (2 sites, 0x8014F2F4): clears actor.Word1E when leader X &gt; 0x1CFFF and Y &lt;= 0x00FFBFFF.</summary>
+    [EventNative("slot49.hide_if_leader_east", 0xc715d2644b3e55fb)]
+    private void Slot49HideIfLeaderEast(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        var pos = world.Leader.Position;
+        if (pos.X > 0x1CFFF && pos.Y <= 0x00FFBFFF) world.Actor((short)a[0]).Word1E = 0;
+    });
+
     /// <summary>
     /// Slot 35 stop(task), 6 sites: frees the first record running the task and clears a slot global byte
     /// (<see cref="FieldOverlay.Slot35Byte"/>); no such record: nothing.

@@ -1980,4 +1980,17 @@ public sealed partial class FieldOverlay
         0x6d87541fc7e50501ul, 0xdf746876f2005c15ul, 0xf66411453b2233d2ul, 0x9be126566646cbdful,
         0x864c46ccdc7ac2aeul, 0xbfc8fd40ec19562ful)]
     internal bool OverlayGpuSelfStop(FieldWorld world, int record) { Tasks[record] = 0; return false; }
+
+    /// <summary>
+    /// Self-stopping cutscene/effect task handlers (no RequestEvent) that clear <c>var[0]</c> and stop themselves
+    /// when finished so script waits unblock cleanly.
+    /// </summary>
+    [FieldTaskHandler("overlay.gpu_clear_var0",
+        0xb73107baa5b778fdul, 0xc52e7f2cabb7064cul, 0x8d63494b4bc4aca7ul, 0x828bf84bd5ec5c96ul,
+        0x3e0d2c83bc22cd36ul, 0xd95a684e22526119ul, 0xfb7916b0f1142813ul, 0x3afe1a971ddfa4dcul,
+        0x0995d7cf4621b315ul, 0x58b464c5718046b3ul, 0x157f39c2be004a0eul, 0xb8e47535f55b6f58ul,
+        0x7ec362b1ebc8459ful, 0x626200343186580cul, 0xbcbdd8b074c9a1abul, 0xe7b02006a5a16cbful,
+        0xc27f4454f625d114ul, 0x602a35107887ac74ul, 0x775b121a3bfc2117ul, 0xfa13ac3a5700e574ul,
+        0xf0b6b891eae98e10ul, 0x8690ef4567d65c15ul, 0x6d37980789b1eb68ul)]
+    internal bool OverlayGpuClearVar0(FieldWorld world, int record) { world.Variables[0] = 0; Tasks[record] = 0; return false; }
 }
