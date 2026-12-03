@@ -677,7 +677,7 @@ public partial class FieldMenu : Node2D
             if (i == _shown[CommandAt]) DrawRect(new Rect2(CommandArea.Position.X + 4, top - 4, CommandArea.Size.X - 8, 18), Box);
             int word = _text.CommandOrder[i];
             bool built = word is FieldMenuText.ItemsCommand or FieldMenuText.EquipCommand or FieldMenuText.StatusCommand or FieldMenuText.SystemCommand
-                or FieldMenuText.AutoCommand or FieldMenuText.FormCommand;
+                or FieldMenuText.AutoCommand or FieldMenuText.FormCommand or FieldMenuText.CallCommand or FieldMenuText.AlbumCommand;
             // The command's icon, its own picture of the system sheet (the executable's module of the menu,
             // 0x8008DF44): the icon of the command's word number at the column's +8, seven below the column's top,
             // drawn in two sizes that alternate every six frames (0x8008E094: the frame counter mod twelve, the

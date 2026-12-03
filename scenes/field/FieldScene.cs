@@ -108,6 +108,10 @@ public partial class FieldScene : Control
         SkillShop.Setup(_art, _content.MenuWords, _content.MenuText, _content.PersonalSkills);
         Host.Windows.AddChild(SkillShop);
         SkillShop.Closed += Host.CloseSystemScreen;
+        SpellGuild = new SpellGuildScreen { Visible = false, Name = "SpellGuild" };
+        SpellGuild.Setup(_art, _content.Spells, _content.MenuText);
+        Host.Windows.AddChild(SpellGuild);
+        SpellGuild.Closed += Host.CloseSystemScreen;
         Host.Framed += () => { SaveScreen.Tick(); LoadScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
@@ -333,7 +337,7 @@ public partial class FieldScene : Control
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || SkillShop.Press(input) || LoadScreen.Visible && LoadScreen.Press(input) || Menu.Press(input))
+        if (NameEntry.Press(input) || SaveScreen.Visible && SaveScreen.Press(input) || Select.Visible && Select.Press(input) || Shop.Press(input) || ArmShop.Press(input) || SkillShop.Press(input) || SpellGuild.Press(input) || LoadScreen.Visible && LoadScreen.Press(input) || Menu.Press(input))
             GetViewport().SetInputAsHandled();
         else if (input.IsActionPressed("ps_triangle") && OpenMenu()) GetViewport().SetInputAsHandled();
     }
@@ -388,6 +392,8 @@ public partial class FieldScene : Control
     public ArmShopScreen ArmShop { get; private set; } = null!;
     /// <summary>The Personal Skill Shop screen (<see cref="SkillShopScreen"/>).</summary>
     public SkillShopScreen SkillShop { get; private set; } = null!;
+    /// <summary>The Crest Magic Guild screen (<see cref="SpellGuildScreen"/>).</summary>
+    public SpellGuildScreen SpellGuild { get; private set; } = null!;
     /// <summary>System's Load over the field menu (the start menu's Load form).</summary>
     public Wol.Games.Wild2.Scenes.Title.StartMenu LoadScreen { get; private set; } = null!;
 
@@ -470,6 +476,11 @@ public partial class FieldScene : Control
         {
             SkillShop.Open(Host.World, Wol.Games.Wild2.Field.ShopLines.Read(Host.Slot.Image.Span, EventSlot.Base,
                 EventSlot.OffsetOf((ushort)screen.First), SkillShopScreen.LineCount));
+            return;
+        }
+        if (screen.Kind == SystemScreen.SpellGuild)
+        {
+            SpellGuild.Open(Host.World, screen.Second);
             return;
         }
         GD.PrintErr($"FIELD_SCREEN: game screen {screen} is not built yet; the field waits for it.");
