@@ -35,7 +35,11 @@ public sealed partial class BattleState
 {
     public const uint ForceTable = 0x800245AC, ForceModes = 0x800EC150;
     public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, AccessSkill = 0x87, AcceleratorSkill = 0x84, MysticSkill = 0x8C,
-        ArmTwiceSkill = 0x8A, ExtendSkill = 0x8E, DualCastSkill = 0x8F, ForceAbilities = 4;
+        ArmTwiceSkill = 0x8A, ExtendSkill = 0x8E, DualCastSkill = 0x8F,
+        FpShiftSkill = 0x90, DivideSkill = 0x92, HiComboSkill = 0x93,
+        GatLv1Skill = 0x94, GatLv2Skill = 0x95, GatLv3Skill = 0x96, GatLv4Skill = 0x97,
+        QubeleySkill = 0x98, AsgardSkill = 0x99, LuciferSkill = 0x9A, Asgard2Skill = 0x9B,
+        ForceAbilities = 4;
     /// <summary>Combine (Ashley's, Brad's and Lilka's second ability, mode 14) and Tim's Hi-Combo (mode 15): the technique
     /// of the Medium worn in equipment place 4 (record +0x66), items <see cref="FirstMedium"/> on, from the table at
     /// <see cref="MediumTechniques"/> (a skill and the mode it serves, 0 Combine, 1 Hi-Combo; 0x8009315C).</summary>
@@ -65,9 +69,12 @@ public sealed partial class BattleState
         return skills;
     }
 
-    /// <summary>Whether a force ability is built here (the others are listed but not offered).</summary>
-    public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill or AccessSkill or AcceleratorSkill or MysticSkill
-        or ArmTwiceSkill or ExtendSkill or DualCastSkill || IsCombine(skill) && skill != 0x91;
+    /// <summary>Whether a force ability is built here (all 24 force skills 0x84..0x9B across all 6 characters).</summary>
+    public static bool ForceBuilt(int skill) => skill is >= 0x84 and <= 0x9B;
+
+    /// <summary>Whether a force skill resolves on its own without a follow-up Attack/Cast/Shoot command.</summary>
+    public static bool ForceSelfContained(int skill) => skill is AccessSkill or FpShiftSkill or DivideSkill or HiComboSkill
+        or (>= GatLv1Skill and <= Asgard2Skill) || IsCombine(skill);
 
     /// <summary>Access (Ashley's Force Level 4, skill 0x87): transforms Ashley into Knight Blazer for the rest of the
     /// battle, boosting ATP, DFP, SOR and RES by 25% of their base (reverted via <see cref="Combatant.StatShifts"/> on
@@ -85,12 +92,65 @@ public sealed partial class BattleState
         member.Record.Refresh();
     }
 
-    /// <summary>The technique <paramref name="member"/>'s Combine performs (−1 without a Medium that has one).</summary>
-    public int Technique(Combatant member)
+    /// <summary>The technique <paramref name="member"/>'s Combine (mode 0) or Hi-Combo (mode 1) performs (−1 without a matching Medium).</summary>
+    public int Technique(Combatant member, bool hiCombo = false)
     {
         int medium = member.Record.Words[MediumPlace] - FirstMedium;
-        if ((uint)medium >= Mediums || _techniques.Length < 2 * Mediums || _techniques[2 * medium + 1] != 0) return -1;
+        int wantMode = hiCombo ? 1 : 0;
+        if ((uint)medium >= Mediums || _techniques.Length < 2 * Mediums || _techniques[2 * medium + 1] != wantMode) return -1;
         return _techniques[2 * medium];
+    }
+
+    /// <summary>Resolves Tim's FP Shift/Divide/Hi-Combo, Kanon's Gat Lv.1–4, and Marivel's Qubeley/Asgard/Lucifer/Asgard 2.</summary>
+    private void PerformForceSpecial(Combatant member, int skill, Combatant? target, Func<int> random, List<BattleEvent> events)
+    {
+        switch (skill)
+        {
+            case FpShiftSkill:
+            {
+                var ally = target is { Side: BattleSide.Party, Alive: true } ? target : _party.FirstOrDefault(p => p != member && p.Alive);
+                if (ally != null)
+                {
+                    int transfer = Math.Max(250, member.Record.Fp);
+                    ally.Record.Fp = Math.Min(FieldCharacter.MaxFp, ally.Record.Fp + transfer);
+                    member.Record.Fp = 0;
+                    events.Add(new BattleEvent(BattleEventKind.Ability, member, ally, transfer / 10, (int)BattleAbilityResult.Raised, skill));
+                }
+                return;
+            }
+            case DivideSkill:
+                foreach (var enemy in _enemies.Where(Pickable).ToList())
+                    Strike(member, enemy, skill, -(enemy.Record.Hp / 2), events);
+                Settle();
+                return;
+            case HiComboSkill:
+                if (Technique(member, hiCombo: true) is var hiTech and >= 0) PerformTechnique(member, hiTech, target, random, events);
+                return;
+            case >= GatLv1Skill and <= GatLv4Skill:
+            {
+                var foe = target is { Side: BattleSide.Enemies, Alive: true } ? target : RandomLiving(_enemies, random);
+                if (foe == null) return;
+                int level = skill - GatLv1Skill + 1;
+                int power = (level + 1) * 20;
+                int value = foe.Record.Stats[FieldCharacter.Dfp].Current - member.Record.Stats[FieldCharacter.Atp].Current * power / 10;
+                var action = _actions[_actions.SkillAction(skill)];
+                Strike(member, foe, skill, Vary(value, random, foe, action), events);
+                Settle();
+                return;
+            }
+            case >= QubeleySkill and <= Asgard2Skill:
+            {
+                var action = _actions[_actions.SkillAction(skill)];
+                int power = Math.Max(4, action.Power) * 10;
+                foreach (var enemy in _enemies.Where(Pickable).ToList())
+                {
+                    int value = enemy.Record.Stats[FieldCharacter.Mgr].Current - member.Record.Stats[FieldCharacter.Sor].Current * power / 10;
+                    Strike(member, enemy, skill, Vary(value, random, enemy, action), events);
+                }
+                Settle();
+                return;
+            }
+        }
     }
 
     /// <summary>A technique performed: its action on the targets its class names (5 every enemy, 4 every member, 6 the
@@ -158,7 +218,9 @@ public sealed partial class BattleState
     public bool CanForce(Combatant member, int k)
     {
         if (member.Character < 0 || (uint)k >= ForceAbilities || ForceSkills(member.Character)[k] < 0) return false;
-        if (IsCombine(ForceSkills(member.Character)[k]) && Technique(member) < 0) return false;
+        int skill = ForceSkills(member.Character)[k];
+        if (IsCombine(skill) && Technique(member, hiCombo: false) < 0) return false;
+        if (skill == HiComboSkill && Technique(member, hiCombo: true) < 0) return false;
         bool learned = k == 0 || (member.Record.Mark >> (28 + k) & 1) != 0;
         return learned && member.Record.Fp / 10 >= ForceCost(k) && !PowersBlocked(member);
     }

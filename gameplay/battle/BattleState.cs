@@ -245,7 +245,7 @@ public sealed partial class BattleState
     {
         if (member.Side != BattleSide.Party || !member.Alive) throw new InvalidOperationException($"{member.Name} cannot take a command.");
         if (command.Kind == BattleCommandKind.Flee && !CanFlee) throw new InvalidOperationException("This battle cannot be fled.");
-        if (command.Kind == BattleCommandKind.Attack && command.Force != AccessSkill && !IsCombine(command.Force) && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
+        if (command.Kind == BattleCommandKind.Attack && !ForceSelfContained(command.Force) && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
         if (command.Kind == BattleCommandKind.Item && (command.Target is not { Side: BattleSide.Party } || !Usable(command.Item)))
             throw new ArgumentException("An item needs one the party carries that heals, and a party member.");
         if (command.Kind == BattleCommandKind.Cast && (command.Spell is not { } spell || !member.Spells.Contains(spell) || !CanCast(member, spell)
@@ -392,6 +392,7 @@ public sealed partial class BattleState
                 }
                 if (IsCombine(command.Force)) { if (Technique(fighter) is var technique and >= 0) PerformTechnique(fighter, technique, command.Target, random, events); continue; }
                 if (command.Force == AccessSkill) { TransformAccess(fighter); continue; }
+                if (ForceSelfContained(command.Force)) { PerformForceSpecial(fighter, command.Force, command.Target, random, events); continue; }
                 var target = command.Target is { Alive: true } chosen ? chosen : RandomLiving(_enemies, random);
                 if (target != null) Attack(fighter, target, random, events, CriticalRoll(fighter, command.Automatic, random));
             }
