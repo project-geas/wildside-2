@@ -189,7 +189,10 @@ public partial class FieldHost
                     break;
                 case ActorMoveStep move:
                     if (move.FacingMask == 0xF && move.Motion is { } motion)
+                    {
+                        if (!ReferenceEquals(actor, World.Leader)) actor.Facing = ActorFacing.Clear;
                         _actors.PlayMotion(actor, new ActorMotion(ActorMotionKind.Motion, motion.Bank * 1000 + motion.Sequence), motion.Mode);
+                    }
                     else if (move.FacingMask != 0 && !ReferenceEquals(actor, World.Leader)) actor.Facing = ActorFacing.FromMask(move.FacingMask);
                     run.Moving = move;
                     run.TicksLeft = Math.Max(1, move.Ticks);

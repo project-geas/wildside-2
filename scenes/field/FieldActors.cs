@@ -61,6 +61,8 @@ public partial class FieldActors : Node2D, IFieldActors
         /// <summary>Clock steps a game frame: 1, or 2 for a marker sprite (see <see cref="PlaceMarkerSprites"/>).</summary>
         public int Steps = 1;
         public int LastX, LastZ;
+        public bool HasLastPosition;
+        public bool Moving;
     }
 
     private readonly Dictionary<FieldActor, ActorView> _views = new(ReferenceEqualityComparer.Instance);
@@ -186,6 +188,7 @@ public partial class FieldActors : Node2D, IFieldActors
     public void Add(FieldActor actor, EventRecord? record)
     {
         var view = View(actor);
+        view.LastX = actor.Position.X; view.LastZ = actor.Position.Z; view.HasLastPosition = true;
         // An object's +0x04 is a room model (drawn by the room view), not a motion: it shows no sprite.
         if (record is { Model: >= 0 } r && (r.Kind & 0x80) == 0) view.Motion = new ActorMotion(ActorMotionKind.Motion, r.Model);
     }
@@ -286,6 +289,8 @@ public partial class FieldActors : Node2D, IFieldActors
             if (!_views.ContainsKey(actor)) Ended(actor);
         foreach (var (actor, view) in _views)
         {
+            view.Moving = view.HasLastPosition && (actor.Position.X != view.LastX || actor.Position.Z != view.LastZ);
+            view.LastX = actor.Position.X; view.LastZ = actor.Position.Z; view.HasLastPosition = true;
             if (view.Clock is { } running && !view.Paused) for (int step = 0; step < view.Steps; step++) running.Advance();
             Choose(actor, view, yaw);
             if (actor.MotionOffset is { } offset && view.Clock is { } offsetClock) { offsetClock.Offset(offset); actor.MotionOffset = null; }
@@ -367,15 +372,13 @@ public partial class FieldActors : Node2D, IFieldActors
             // The leader's own set: standing in 16 facings, or walking in a group of five while it moves.
             int direction = actor.Facing.Kind == ActorFacingKind.Direction ? actor.Facing.Direction : 8;
             int relative = Relative(direction, yaw);
-            bool moving = actor.Position.X != view.LastX || actor.Position.Z != view.LastZ;
-            view.LastX = actor.Position.X; view.LastZ = actor.Position.Z;
             bank = ActorMotionBanks.CharacterBank;
             if (_leaderPose >= 0)
             {
                 var (offset, mirror) = Directional(relative);
                 sequence = _leaderPose + offset; mirrored = mirror;
             }
-            else if (moving)
+            else if (view.Moving)
             {
                 var (offset, mirror) = Directional(relative);
                 sequence = (_running ? LeaderRun : LeaderWalk) + offset; mirrored = mirror;
@@ -387,9 +390,35 @@ public partial class FieldActors : Node2D, IFieldActors
             bank = motion.Bank; sequence = motion.Sequence; mirrored = (view.Mode & 0x80) != 0;
             if (actor.Facing.Kind == ActorFacingKind.Direction)
             {
-                var (offset, mirror) = Directional(Relative(actor.Facing.Direction, yaw));
+                // The retail's directional selector (0x8005D2E4, established from WILDARM2.EXE): when an actor walks
+                // (moving, or behaviour 1 in 0x8005D8F4) it indexes the second half of the 16-entry table — +5 for
+                // mirrored 5-direction sprites (0x800EB808/0x800EB818) and +8 for asymmetric 8-direction sprites
+                // (Flags bit 0x40, 0x800EB828/0x800EB838). That switches standing poses (e.g. Brad's guards 1052 and
+                // Buddy 1062 in field 58) to their 4-key walking loops (1057..1061, 1067..1071) while they move.
+                int relative = Relative(actor.Facing.Direction, yaw);
+                bool walking = view.Moving || actor.Behaviour == 1;
                 var set = _banks!.Bank(bank)?.Set;
-                if (set != null && sequence + offset < set.Sequences.Count) { sequence += offset; mirrored ^= mirror; }
+                if (set != null)
+                {
+                    int standOffset;
+                    bool mirror;
+                    int walkStride;
+                    if ((actor.Flags & 0x40) != 0)
+                    {
+                        standOffset = ((relative + 1) >> 1) & 7;
+                        mirror = false;
+                        walkStride = 8;
+                    }
+                    else
+                    {
+                        (standOffset, mirror) = Directional(relative);
+                        walkStride = 5;
+                    }
+                    int offset = walking && sequence + standOffset + walkStride < set.Sequences.Count
+                        ? standOffset + walkStride
+                        : standOffset;
+                    if (sequence + offset < set.Sequences.Count) { sequence += offset; mirrored ^= mirror; }
+                }
             }
         }
         else { view.Clock = null; return; }
