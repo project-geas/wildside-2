@@ -1494,6 +1494,17 @@ public partial class BattleScreen : Control
                 break;
             case BattleOutcome.Victory:
                 Window.Visible = false;
+                int victor = _units.FindIndex(u => u.Fighter.Side == BattleSide.Party && u.Fighter.Alive);
+                if (victor >= 0)
+                {
+                    ++_cameraEpoch;
+                    double r = _facingGoal[victor] * Math.Tau / 4096;
+                    var (vx, vz) = (_at[victor].X, _at[victor].Z);
+                    var focus = PointOf(victor, 1);
+                    _shots.Steer((vx + Math.Sin(r) * 280, -62, vz + Math.Cos(r) * 280), (vx, focus.Y, vz), 100, 100);
+                    _shots.Snap();
+                    PlaceCamera();
+                }
                 var rewards = State.Rewards;
                 LevelGains = State.Win(_content.Growth, _content.ItemStats, _random);
                 DroppedItems = State.RollDrops(_random);

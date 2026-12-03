@@ -42,7 +42,7 @@ public partial class StartMenu : Node2D
     private static readonly Rect2I Question = new(65, 87, 188, 65);
     private const int QuestionTop = 98, YesTop = 113, NoTop = 129;
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f);
-    private static readonly Color Box = new(1, 1, 1, 0.26f), Dim = new(0, 0, 0, 0.5f);
+    private static readonly Color Box = new(0, 0, 0, 0.35f), BoxBorder = new(0.65f, 0.68f, 0.68f, 0.7f), Dim = new(0, 0, 0, 0.5f);
 
     /// <summary>Where the menu stands: its items, the card being checked, a block being chosen, the card at work.</summary>
     public enum Stage { Items, Checking, Blocks, Working }
@@ -246,15 +246,16 @@ public partial class StartMenu : Node2D
         int x = TextLeft;
         foreach (var (text, item) in items)
         {
-            WriteItem(text, x, ItemTop, Selected == item);
+            WriteItem(text, x, ItemTop, Selected == item, White);
             x += _art.Measure(text) + ItemGap;
         }
         if (Shown == Form.Start) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
 
         bool card = At is Stage.Blocks or Stage.Working;
-        _art.Write(this, _text.Slot1, TextLeft, Slot1Top, At == Stage.Checking ? Grey : White);
+        _art.Write(this, _text.Slot1, TextLeft, Slot1Top, card ? White : Grey);
         _art.Write(this, _text.Slot2, TextLeft, Slot2Top, Grey);
         if (card)
+        {
             for (int block = 0; block < _blocks.Length; block++)
             {
                 int left = BlockLeft + BlockStep * block;
@@ -262,7 +263,8 @@ public partial class StartMenu : Node2D
                 DrawBlock(block, left, _blocks[block] != null);
                 DrawCross(left, BlockTop + Slot2Top - Slot1Top);
             }
-        WriteCentred(_text.NotInserted, Slot2MessageTop, Grey);
+            WriteCentred(_text.NotInserted, Slot2MessageTop, Grey);
+        }
         var message = Message;
         if (At == Stage.Blocks && message.Length == 0 && _blocks[Block] is { } game) DrawSummary(game);
         else for (int line = 0; line < message.Length; line++) WriteCentred(message[line], MessageTop + (message.Length == 1 ? 0 : line * 14 - 7), White);
@@ -310,7 +312,12 @@ public partial class StartMenu : Node2D
 
     private void WriteItem(string text, int x, int top, bool selected, Color? unselected = null)
     {
-        if (selected) DrawRect(new Rect2(x - BoxLeft, top - 1, _art.Measure(text) - 1 + BoxLeft + BoxRight, BoxHeight), Box);
+        if (selected)
+        {
+            var rect = new Rect2(x - BoxLeft, top - 1, _art.Measure(text) - 1 + BoxLeft + BoxRight, BoxHeight);
+            DrawRect(rect, Box);
+            DrawRect(rect, BoxBorder, filled: false);
+        }
         _art.Write(this, text, x, top, selected ? White : unselected ?? Grey);
     }
 
