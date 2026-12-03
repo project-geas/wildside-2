@@ -444,6 +444,7 @@ public partial class FieldScene : Control
     {
         if (!Host.HasControl || Battle != null || Menu.At != FieldMenu.Stage.Closed) return false;
         Host.ControlEnabled = false;
+        Host.Compass.Visible = false;
         Menu.Open(Host.World);
         return true;
     }

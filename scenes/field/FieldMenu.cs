@@ -289,6 +289,7 @@ public partial class FieldMenu : Node2D
     public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons, CharacterGrowth growth)
     {
         _art = art; _text = text; _items = items; _names = names; _icons = icons; _growth = growth;
+        Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
         // The executable's own Equip and Form screens (the records at 0x80123BB8 and 0x80123C48, the handlers
         // 0x80088BF4 and 0x8008A4FC), which the battle opens as well.
