@@ -75,6 +75,18 @@ public sealed class BattleArchive
         return (pixels, colours);
     }
 
+    /// <summary>
+    /// The battle's common unit pages (0x800AE884): entry 0's part 23 to colour line 490 (256 × 1) and parts 24 and 25
+    /// to the 4-bit texture pages at (896, 0) and (960, 0) (64 × 256 halfwords each), which hold shared weapon and hair
+    /// art such as Ashley's bayonet.
+    /// </summary>
+    public (int X, int Y, int Width, int Height, byte[] Pixels)[] CommonUnitPages() =>
+    [
+        (0, 490, 256, 1, Part(0, 23).ToArray()),
+        (896, 0, 64, 256, Lzss.Decode(Part(0, 24), 0)),
+        (960, 0, 64, 256, Lzss.Decode(Part(0, 25), 0)),
+    ];
+
     private ReadOnlySpan<byte> Entry(int entry)
     {
         if ((uint)entry >= Count) throw new InvalidDataException($"There is no battle entry {entry}.");

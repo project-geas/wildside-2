@@ -35,11 +35,10 @@ public sealed class BattleMotion
     public const int HeaderSize = 8;
 
     /// <summary>
-    /// How many times its model's size a unit stands on a battle stage, measured on the footage's first battle (longplay
-    /// 536.5 s, stage 60 from its best-fitting camera): Ashley and the Kobold placed where the footage has them match its
-    /// heights at 2 (1.5 is clearly short, 2.5 clearly tall). Not found in the data.
+    /// Unit model scale on the battle stage: unit models are 1:1 with stage coordinates and their record's Height/Radius
+    /// when drawn with the battle's own projection distance (H = 256, 0x8002E3A8).
     /// </summary>
-    public const double BattleScale = 2;
+    public const double BattleScale = 1;
 
     /// <summary>The nodes in the order the stream first names them.</summary>
     public IReadOnlyList<BattleNode> Nodes { get; }
@@ -134,7 +133,8 @@ public sealed class BattleMotion
             int first = vertices.Count;
             foreach (var v in piece.Vertices)
             {
-                var p = Apply(turn, Add(Apply(m, [v.X, v.Y, v.Z]), t));
+                var local = Add(Apply(m, [v.X, v.Y, v.Z]), t);
+                var p = Apply(turn, [local[0], local[1], -local[2]]);
                 p = [p[0] * scale, p[1] * scale, p[2] * scale];
                 vertices.Add(new Field.RoomVertex((short)Math.Round(p[0] + x), (short)Math.Round(p[1] + y), (short)Math.Round(p[2] + z), 0));
             }
@@ -143,7 +143,6 @@ public sealed class BattleMotion
                 foreach (var primitive in piece.Primitives) primitives.Add(primitive.Shifted(first));
                 continue;
             }
-            var rotate = Multiply(turn, m);
             for (int i = 0; i < piece.Primitives.Count; i++)
             {
                 var primitive = piece.Primitives[i].Shifted(first);
@@ -152,7 +151,8 @@ public sealed class BattleMotion
                 for (int k = 0; k < colours.Length && k < 3; k++)
                 {
                     var (nx, ny, nz) = piece.Normals[lit.Normals[k]];
-                    var n = Apply(rotate, [nx, ny, nz]);
+                    var ln = Apply(m, [nx, ny, nz]);
+                    var n = Apply(turn, [ln[0], ln[1], -ln[2]]);
                     double length = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
                     var unit = length > 0 ? (n[0] / length, n[1] / length, n[2] / length) : (0.0, 0.0, 0.0);
                     var v = vertices[primitive.Indices[k]];
@@ -184,7 +184,7 @@ public sealed class BattleMotion
             if (current.Parent == 0 || current.Parent == current.Id || !byId.TryGetValue(current.Parent, out var parent)) break;
             current = parent;
         }
-        var p = Apply(Rotate(1, yaw), t);
+        var p = Apply(Rotate(1, yaw), [t[0], t[1], -t[2]]);
         return (p[0] * scale + x, p[1] * scale + y, p[2] * scale + z);
     }
 
