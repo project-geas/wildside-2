@@ -73,6 +73,10 @@ public partial class FieldScene : Control
         Menu.ControllerDefaults = _content.ControllerDefaults;
         Menu.Pictures = _content.SystemPictures;
         Menu.Monsters = _content.EnemyNames;
+        Menu.PersonalSkills = _content.PersonalSkills;
+        Menu.Arms = _content.Arms;
+        Menu.Spells = _content.Spells;
+        Menu.Actions = _content.BattleActions;
         Host.Windows.AddChild(Menu);
         Menu.Closed += () => Host.ControlEnabled = true;
         Menu.CallRequested += () =>

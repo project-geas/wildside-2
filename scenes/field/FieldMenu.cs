@@ -160,6 +160,14 @@ public partial class FieldMenu : Node2D
     /// <summary>The screen rows (0–7) of the commands shown.</summary>
     private readonly List<int> _shown = new();
     public int ItemAt { get; private set; }
+    /// <summary>The Status screen's current page (0 Parameters, 1 Personal Skills, 2 Original Powers, 3 Force Abilities, 4 Custom Command).</summary>
+    public int StatusPage { get; private set; }
+    public const int StatusPageCount = 5;
+    /// <summary>Optional retail tables for the Status screen's Personal Skills, Original Powers and Force Abilities pages.</summary>
+    public PersonalSkills? PersonalSkills { get; set; }
+    public Wol.Games.Wild2.Battle.BattleArms? Arms { get; set; }
+    public Wol.Games.Wild2.Battle.BattleSpells? Spells { get; set; }
+    public Wol.Games.Wild2.Battle.BattleActions? Actions { get; set; }
     /// <summary>The member under the cursor: the Equip screen's own while it is open.</summary>
     public int MemberAt { get => _equip.Visible ? _equip.MemberAt : _memberAt; private set => _memberAt = value; }
     private int _memberAt;
@@ -454,6 +462,11 @@ public partial class FieldMenu : Node2D
             ScrollToItem();
             QueueRedraw();
         }
+        else if (At == Stage.Status)
+        {
+            StatusPage = Wrap(StatusPage, step, StatusPageCount);
+            QueueRedraw();
+        }
     }
 
     public void Confirm()
@@ -594,6 +607,7 @@ public partial class FieldMenu : Node2D
                 }
                 break;
             case Stage.StatusMember when MemberAt < _members.Count:
+                StatusPage = 0;
                 At = Stage.Status;
                 break;
         }
@@ -1047,43 +1061,151 @@ public partial class FieldMenu : Node2D
     {
         var record = _world.Characters[character];
         var labels = _text.LabelNames;
-        _art.DrawWindow(this, StatusArea);
-        int left = StatusArea.Position.X + 8, right = StatusArea.End.X - 8, top = StatusArea.Position.Y + 6;
-        void Line(string label, string value, int x0, int x1)
+        var titleBar = new Rect2I(0, 4, 320, 24);
+        var panel = new Rect2I(0, 28, 320, 196);
+        _art.DrawWindow(this, titleBar);
+        if (_commandIcons.Length > FieldMenuText.StatusCommand && _commandIcons[FieldMenuText.StatusCommand] is { } icon)
+            DrawTextureRect(icon, new Rect2(titleBar.Position.X + ItemTitlePictureX, titleBar.Position.Y + ItemTitlePictureY, 16, 16), false);
+        string pageTitle = StatusPage switch
         {
-            _art.Write(this, label, x0, top, White);
-            _art.Write(this, value, x1 - _art.Measure(value), top, White);
+            1 => _text.SkillWords[FieldMenuText.PsPoints],
+            2 => _text.SkillWords[FieldMenuText.OriginalPowers],
+            3 => _text.SkillWords[FieldMenuText.ForceAbilities],
+            4 => _text.SkillWords[FieldMenuText.CustomCommand],
+            _ => _text.CommandNames[FieldMenuText.StatusCommand],
+        };
+        _art.Write(this, pageTitle, titleBar.Position.X + ItemTitleX, titleBar.Position.Y + 6, White);
+        string pageMark = $"{StatusPage + 1}/{StatusPageCount}";
+        _art.Write(this, pageMark, titleBar.End.X - 8 - _art.Measure(pageMark), titleBar.Position.Y + 6, Gold);
+
+        _art.DrawWindow(this, panel);
+        int left = panel.Position.X + 8, right = panel.End.X - 8, top = panel.Position.Y + 6;
+        void Line(string label, string value, int x0, int x1, Color? colour = null)
+        {
+            var c = colour ?? White;
+            _art.Write(this, label, x0, top, c);
+            _art.Write(this, value, x1 - _art.Measure(value), top, c);
         }
-        _art.Write(this, FieldWorld.NameText(_world.CharacterNames[character]), left, top, White);
-        Line(labels[FieldMenuText.Lv], (record.Level + 1).ToString(CultureInfo.InvariantCulture), left + 110, right);
+        int headerLeft = left;
+        if (character >= 0 && character < _faces.Length && _faces[character] is { } face)
+        {
+            DrawTextureRect(face, new Rect2(left, top, PartyPortrait, PartyPortrait), false);
+            headerLeft = left + PartyPortrait + 6;
+        }
+        _art.Write(this, FieldWorld.NameText(_world.CharacterNames[character]), headerLeft, top, White);
+        Line(labels[FieldMenuText.Lv], (record.Level + 1).ToString(CultureInfo.InvariantCulture), headerLeft + 110, right);
         top += LineStep;
-        Line(labels[FieldMenuText.Hp], $"{record.Hp}/{record.MaxHp}", left, left + 100);
-        Line(labels[FieldMenuText.Fp], (record.Fp / 10).ToString(CultureInfo.InvariantCulture), left + 110, right);
+        Line(labels[FieldMenuText.Hp], $"{record.Hp}/{record.MaxHp}", headerLeft, headerLeft + 104);
+        Line(labels[FieldMenuText.Fp], (record.Fp / 10).ToString(CultureInfo.InvariantCulture), headerLeft + 110, right);
         top += LineStep;
         int next = record.Level + 1 < CharacterGrowth.Levels ? Math.Max(0, _growth.Step(character, record.Level + 1).Exp - record.Exp) : 0;
-        Line(labels[FieldMenuText.Exp], record.Exp.ToString(CultureInfo.InvariantCulture), left, left + 100);
-        Line(labels[FieldMenuText.Next], next.ToString(CultureInfo.InvariantCulture), left + 110, right);
-        top += LineStep + 4;
-        for (int k = 0; k < FieldMenuText.Stats; k++)
+        Line(labels[FieldMenuText.Exp], record.Exp.ToString(CultureInfo.InvariantCulture), headerLeft, headerLeft + 104);
+        Line(labels[FieldMenuText.Next], next.ToString(CultureInfo.InvariantCulture), headerLeft + 110, right);
+        top = panel.Position.Y + 6 + PartyPortrait + 6;
+
+        switch (StatusPage)
         {
-            int x0 = k % 2 == 0 ? left : left + 110, x1 = k % 2 == 0 ? left + 100 : right;
-            Line(_text.StatNames[k], record.Stats[k].Current.ToString(CultureInfo.InvariantCulture), x0, x1);
-            if (k % 2 == 1 || k == FieldMenuText.Stats - 1) top += LineStep;
-        }
-        top += 4;
-        for (int slot = 0; slot < FieldMenuText.Slots; slot++)
-        {
-            Line(_text.SlotNames[slot], ItemName(record.Equipment(slot)), left, right);
-            top += LineStep;
-        }
-        top += 4;
-        Line(labels[FieldMenuText.Gella], _world.Gella.ToString(CultureInfo.InvariantCulture), left, left + 100);
-        Line(labels[FieldMenuText.Continue], _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture), left + 110, right);
-        if ((uint)character < (uint)_world.PartyGroups.Length)
-        {
-            top += LineStep;
-            int bullets = _world.PartyGroups[character].Entries.Where(entry => entry.Member >= 0).Sum(entry => entry.Charge);
-            Line(labels[FieldMenuText.Bullets], bullets.ToString(CultureInfo.InvariantCulture), left, left + 100);
+            case 0:
+                for (int k = 0; k < FieldMenuText.Stats; k++)
+                {
+                    int x0 = k % 2 == 0 ? left : left + 152, x1 = k % 2 == 0 ? left + 140 : right;
+                    string val = k == FieldCharacter.Stat7 ? $"{record.Stats[k].Current}%"
+                        : k == FieldCharacter.Luck ? _text.LockGrades[Math.Clamp(record.Stats[k].Current, 0, _text.LockGrades.Length - 1)]
+                        : record.Stats[k].Current.ToString(CultureInfo.InvariantCulture);
+                    Line(_text.StatNames[k], val, x0, x1);
+                    if (k % 2 == 1 || k == FieldMenuText.Stats - 1) top += LineStep;
+                }
+                top += 4;
+                for (int slot = 0; slot < FieldMenuText.Slots; slot++)
+                {
+                    Line(_text.SlotNames[slot], ItemName(record.Equipment(slot)), left, right);
+                    top += LineStep;
+                }
+                top += 4;
+                Line(labels[FieldMenuText.Gella], _world.Gella.ToString(CultureInfo.InvariantCulture), left, left + 140);
+                Line(labels[FieldMenuText.Continue], _world.ItemCounts[GimelCoin].ToString(CultureInfo.InvariantCulture), left + 152, right);
+                if ((uint)character < (uint)_world.PartyGroups.Length)
+                {
+                    top += LineStep;
+                    int bullets = _world.PartyGroups[character].Entries.Where(entry => entry.Member >= 0).Sum(entry => entry.Charge);
+                    Line(labels[FieldMenuText.Bullets], bullets.ToString(CultureInfo.InvariantCulture), left, left + 140);
+                }
+                break;
+
+            case 1:
+                Line(_text.SkillWords[FieldMenuText.PsPoints], record.SkillPoints.ToString(CultureInfo.InvariantCulture), left, right, Gold);
+                top += LineStep + 4;
+                if (PersonalSkills != null)
+                {
+                    int shown = 0;
+                    for (int s = 0; s < PersonalSkills.Count; s++)
+                    {
+                        int level = record.SkillLevel(s);
+                        if (level <= 0) continue;
+                        int x0 = shown % 2 == 0 ? left : left + 152, x1 = shown % 2 == 0 ? left + 144 : right;
+                        Line(PersonalSkills.Names[s], $"{labels[FieldMenuText.Lv]}{level}", x0, x1);
+                        if (shown % 2 == 1) top += LineStep;
+                        shown++;
+                    }
+                    if (shown == 0) _art.Write(this, _text.None, left, top, Grey);
+                }
+                break;
+
+            case 2:
+                if ((uint)character < (uint)_world.PartyGroups.Length && Arms != null)
+                {
+                    int shown = 0;
+                    foreach (var entry in _world.PartyGroups[character].Entries)
+                    {
+                        if (entry.Member < 0 || entry.Member >= Wol.Games.Wild2.Battle.BattleArms.Count) continue;
+                        int max = Math.Min(9, Arms.Bullets(entry.Member) + entry.Bonus);
+                        Line(Arms.Name(entry.Member), $"{labels[FieldMenuText.Bullets]} {entry.Charge}/{max}", left, right);
+                        top += LineStep;
+                        shown++;
+                    }
+                    if (shown == 0) _art.Write(this, _text.None, left, top, Grey);
+                }
+                else if (character == 2 && Spells != null)
+                {
+                    int shown = 0;
+                    for (int i = 0; i < _world.Spells.Length && shown < 18; i++)
+                    {
+                        int s = _world.Spells[i];
+                        if (s < 0 || s >= Wol.Games.Wild2.Battle.BattleSpells.Count) continue;
+                        var spell = Spells[s];
+                        int x0 = shown % 2 == 0 ? left : left + 152, x1 = shown % 2 == 0 ? left + 144 : right;
+                        Line(spell.Name, $"{spell.FpCost / 10} {labels[FieldMenuText.Fp]}", x0, x1);
+                        if (shown % 2 == 1) top += LineStep;
+                        shown++;
+                    }
+                    if (shown == 0) _art.Write(this, _text.None, left, top, Grey);
+                }
+                else _art.Write(this, _text.None, left, top, Grey);
+                break;
+
+            case 3:
+                if (Actions != null)
+                {
+                    var forces = Actions.ForceSkills(character);
+                    for (int k = 0; k < forces.Length; k++)
+                    {
+                        int skill = forces[k];
+                        string name = skill >= 0 ? Actions.SkillName(skill) : _text.None;
+                        bool known = skill >= 0 && ((record.Mark >> (28 + k)) & 1) != 0;
+                        Line($"LV{k + 1}  {name}", $"{(k + 1) * 25} {labels[FieldMenuText.Fp]}", left, right, known ? White : Grey);
+                        top += LineStep + 2;
+                    }
+                }
+                break;
+
+            case 4:
+            {
+                int style = Math.Clamp(record.AutoStyle, 0, 2);
+                string styleName = style < 2 ? _text.AutoStyleNames[style]
+                    : _text.AutoStyleNames[Math.Clamp(2 + character, 0, _text.AutoStyleNames.Length - 1)];
+                Line(_text.SkillWords[FieldMenuText.CustomCommand], styleName, left, right, Gold);
+                break;
+            }
         }
     }
 }

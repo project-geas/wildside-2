@@ -71,6 +71,20 @@ public sealed class BattleActions
         return System.Text.Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]);
     }
 
+    /// <summary>Character <paramref name="character"/>'s four force abilities (skill numbers from 0x800245AC, −1 for none).</summary>
+    public int[] ForceSkills(int character)
+    {
+        var skills = new[] { -1, -1, -1, -1 };
+        var table = GameExecutable.At(_executable, BattleState.ForceTable, 8 * 5);
+        for (int at = 0; at + 5 <= table.Length; at += 5)
+        {
+            if (table[at] != character) continue;
+            for (int k = 0; k < 4; k++) skills[k] = table[at + 1 + k] == 0xFF ? -1 : table[at + 1 + k];
+            break;
+        }
+        return skills;
+    }
+
     /// <summary>Action <paramref name="id"/>.</summary>
     public BattleAction this[int id]
     {
