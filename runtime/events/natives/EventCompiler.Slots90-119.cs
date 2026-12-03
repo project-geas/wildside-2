@@ -78,6 +78,10 @@ public sealed partial class EventCompiler
     [EventNative("slot93.field_cc_1", 0x3b9c16750416ad45)]
     private void Slot93FieldCC(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.FieldStateCC = 1);
 
+    /// <summary>slot97.task_mode_toggle(task, mode) (3 sites, 0x8014B258): stops the task if running, else starts it.</summary>
+    [EventNative("slot97.task_mode_toggle", 0xe5ef96ebda5f2ad3)]
+    private void Slot97TaskModeToggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSeeded(a[0], (short)a[1]));
+
     /// <summary>C0377(task, mode) (slot 94, 3 sites): see <see cref="FieldOverlay.StartSlot94Task"/>.</summary>
     [EventNative("slot94.task", 0x82678ba96b950d1d)]
     private void Slot94Task(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.StartSlot94Task(world, a[0], a[1]));
