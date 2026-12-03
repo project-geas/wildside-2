@@ -28,8 +28,8 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class FieldHost
 {
-    /// <summary>How near a search finds a place, sign or treasure, in field units (0x800670E4's caller passes 0xE0).</summary>
-    public const int SearchReach = 224;
+    /// <summary>How near a search finds a place, sign or treasure, in field units (0x800670E4's caller passes 0xE0, or 288 when expanded).</summary>
+    public const int SearchReach = 224, ExpandedSearchReach = 288;
     private const int SearchFlag = 964, SearchInsideFlag = 965, Searchable = 0x20;
 
     /// <summary>Whether the world map runs (field 0).</summary>
@@ -51,8 +51,9 @@ public partial class FieldHost
             if (marker.Record < 0 || marker.Record >= Slot.Records.Length) continue;
             var record = Slot.Records[marker.Record];
             if ((record.Kind & Searchable) == 0) continue;
+            int reach = World.Settings[MapCompassSetting] == 2 ? ExpandedSearchReach : SearchReach;
             long dx = lx - marker.X, dz = lz - marker.Z;
-            if ((int)Math.Sqrt(dx * dx + dz * dz) > SearchReach) continue;
+            if ((int)Math.Sqrt(dx * dx + dz * dz) > reach) continue;
             var shape = room.Shape(marker.Record);
             int x = marker.X + shape.OffsetX + shape.BoxOffsetX, y = marker.Y + shape.OffsetY + shape.BoxOffsetY, z = marker.Z + shape.OffsetZ + shape.BoxOffsetZ;
             int margin = marker.Record == 0x31 ? 8 : 0;

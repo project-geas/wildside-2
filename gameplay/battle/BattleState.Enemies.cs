@@ -363,7 +363,7 @@ public sealed partial class BattleState
     {
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
-        return target.Elements.Apply(value, action.Elements);
+        return EffectiveElements(target).Apply(value, action.Elements);
     }
 
     /// <summary>A value applied to a fighter: negative takes HP (with the struck fighter's FP), positive restores it.</summary>
@@ -375,7 +375,8 @@ public sealed partial class BattleState
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Attack, user, target, damage, Ability: ability));
-        if (!target.Alive) Fall(target, events);
+        if (!target.Alive) { Fall(target, events); return; }
+        if (damage > 0 && (StatusOf(target) & BattleStatus.Asleep) != 0) Cure(target, BattleStatus.Asleep, events);
     }
 
     /// <summary>A fighter falls; a body's standing parts fall with it, without rewards (0x800A0504, 0x800A8FB8).</summary>

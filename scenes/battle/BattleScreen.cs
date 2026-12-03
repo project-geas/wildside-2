@@ -338,6 +338,8 @@ public partial class BattleScreen : Control
     /// it there and it stays until the opposite direction brings it back. Of the sides only Flee (right) is built.
     /// </summary>
     public bool FixedCommand { get; set; }
+    /// <summary>System's CursorLocation (Remember): keeps the last Fight menu cursor choice between turns.</summary>
+    public bool RememberCursor { get; set; }
 
     /// <summary>System's MotionView (G+0x991, 1 Yes): an action's own camera (<see cref="BattleCamera"/>); off, the
     /// overview the whole battle.</summary>
@@ -936,8 +938,8 @@ public partial class BattleScreen : Control
         else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
         else if (_phase == Phase.Ally)
         {
-            var living = State.Party.Where(member => member.Alive).ToList();
-            _ally = (_ally + step + living.Count) % living.Count;
+            var allies = AllyTargets();
+            _ally = (_ally + step + allies.Count) % allies.Count;
             ShowAlly();
         }
         else if (_phase == Phase.Target)
@@ -1029,7 +1031,7 @@ public partial class BattleScreen : Control
                 break;
             case Phase.Command:
                 _phase = Phase.Fight;
-                _fight = FightChoice.Attack;
+                if (!RememberCursor) _fight = FightChoice.Attack;
                 ShowFight();
                 break;
             case Phase.Fight when _fight == FightChoice.Force:
@@ -1089,7 +1091,7 @@ public partial class BattleScreen : Control
                     // Accelerator: back to the Fight cross for any command (mode 0).
                     _force = skill;
                     _phase = Phase.Fight;
-                    _fight = FightChoice.Attack;
+                    if (!RememberCursor) _fight = FightChoice.Attack;
                     ShowFight();
                 }
                 break;
@@ -1138,19 +1140,19 @@ public partial class BattleScreen : Control
                 break;
             case Phase.Items:
                 _phase = Phase.Ally;
-                _ally = Math.Max(0, State.Party.Where(member => member.Alive).ToList().IndexOf(_member!));
+                _ally = Math.Max(0, AllyTargets().IndexOf(_member!));
                 ShowAlly();
                 break;
             case Phase.Ally or Phase.Target when BattleState.ForcePicksTwice(_force) && _firstPick == null:
                 // ARM x 2, DualCast: the first pick is kept and the list asked again (the second-pick flag 0x1000).
-                _firstPick = (_arm, _spell, _phase == Phase.Ally ? State.Party.Where(member => member.Alive).ToList()[_ally] : State.Enemies[_target]);
+                _firstPick = (_arm, _spell, _phase == Phase.Ally ? AllyTargets()[_ally] : State.Enemies[_target]);
                 _phase = Phase.Spells;
                 ShowSpell();
                 break;
             case Phase.Ally:
             {
                 Overlay.ShowTarget(null, null);
-                var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
+                var ally = AllyTargets()[_ally];
                 State.Command(_member!, _spell is { } healing ? Picked(new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing, Force: _force))
                     : new BattleCommand(BattleCommandKind.Item, ally, _usable[_itemAt], Force: _force));
                 NextCommand();
@@ -1268,12 +1270,23 @@ public partial class BattleScreen : Control
         return $"{name} x{State.Carried(item)}";
     }
 
+    /// <summary>Party targets selectable in Phase.Ally: includes KO'd allies for Revive/Hi-Revive spells and Down-curing items.</summary>
+    private List<Combatant> AllyTargets()
+    {
+        bool revives = _spell?.Number is 8 or 24
+            || (_spell == null && _itemAt >= 0 && _itemAt < _usable.Count && (_content.ItemStats.Cures(_usable[_itemAt]) & (int)BattleStatus.Down) != 0);
+        return revives ? State.Party.ToList() : State.Party.Where(member => member.Alive).ToList();
+    }
+
     private void ShowAlly()
     {
         Overlay.ShowSpells(null);
         Overlay.ShowList(null);
         Overlay.ShowHelp(null);
-        var ally = State.Party.Where(member => member.Alive).ToList()[_ally];
+        var allies = AllyTargets();
+        if (allies.Count == 0) return;
+        _ally = Math.Clamp(_ally, 0, allies.Count - 1);
+        var ally = allies[_ally];
         Overlay.ShowTarget(ally.Name, Mark(ally));
     }
 

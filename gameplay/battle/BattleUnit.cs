@@ -56,6 +56,8 @@ public sealed class BattleUnit
     /// the footage's "Got 4 EXP" and "Acquired 16 Gella", longplay 558 s; the party's are 0).</summary>
     public int Exp { get; private init; }
     public int Gella { get; private init; }
+    /// <summary>The unit's item drops (record +0x40..+0x45 item ids, +0x46..+0x48 rates).</summary>
+    public IReadOnlyList<(int Item, int Rate)> Drops { get; private init; } = [];
     /// <summary>The record's status word (+0x04), level (+0x2F, a byte) and nine stats (+0x16 + 2k, s16): what an enemy
     /// fights with (<see cref="Field.FieldCharacter.FromUnit"/>). The Kobold's are 0, 0, 1, 8, 11, 20, 1, 0, 2.</summary>
     public int Status { get; private init; }
@@ -120,7 +122,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>
@@ -136,7 +138,7 @@ public sealed class BattleUnit
         bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -189,6 +191,7 @@ public sealed class BattleUnit
         {
             Hp = BitConverter.ToInt32(record[0x0C..]), MaxHp = BitConverter.ToInt32(record[0x10..]),
             Exp = BitConverter.ToInt32(record[0x30..]), Gella = BitConverter.ToInt32(record[0x34..]),
+            Drops = ReadDrops(record),
             Status = BitConverter.ToInt32(record[0x04..]), Level = record[0x2F],
             Stats = stats,
             Name = System.Text.Encoding.ASCII.GetString(end < 0 ? name : name[..end]).TrimEnd(),
@@ -202,6 +205,19 @@ public sealed class BattleUnit
             Height = BitConverter.ToUInt16(record[0x76..]), Points = record.Slice(0x78, 8).ToArray(), CameraRow = record[0xB6],
             Speed = record[0x73], Reach = BitConverter.ToUInt16(record[0x62..]),
         };
+    }
+
+    private static List<(int Item, int Rate)> ReadDrops(ReadOnlySpan<byte> record)
+    {
+        var drops = new List<(int, int)>();
+        if (record.Length < 0x4C) return drops;
+        for (int i = 0; i < 3; i++)
+        {
+            int item = BitConverter.ToInt16(record[(0x40 + 2 * i)..]);
+            int rate = record[0x46 + i];
+            if (item >= 0 && item < ItemNames.Count && rate > 0) drops.Add((item, rate));
+        }
+        return drops;
     }
 
     /// <summary>A model in the units' format (an object count, then each object's vertex, normal and primitive offsets): a

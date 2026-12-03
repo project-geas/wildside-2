@@ -255,6 +255,23 @@ public partial class BattleContracts
             checkBattle.PlayRound(Random);
             checkBattle.Win(growth, items, Random);
             Expect(lilkaRec.Exp == expBefore, "Forgetful party member receives 0 EXP on Victory");
+
+            // Enemy drops (Kobold has drop items at +0x40..+0x48), Revive/Hi-Revive on KO'd ally, Force Unit (0x55) end-of-round FP, FieldElements halving damage.
+            Expect(koboldUnit.Drops.Count > 0 && checkBattle.RollDrops(() => 0).Count > 0, "Kobold decodes drop table and RollDrops awards item");
+            var revRec = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
+            var casRec = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
+            casRec.Fp = 500;
+            casRec.Equip(1, 0x55, items); // Force Unit
+            revRec.Hp = 0; revRec.Status = (int)BattleStatus.Down;
+            var fallen = new Combatant { Side = BattleSide.Party, Record = revRec, Name = "Ashley", Unit = 0, Character = 0 };
+            var healer = new Combatant { Side = BattleSide.Party, Record = casRec, Name = "Lilka", Unit = 2, Character = 2, Spells = [content.Spells[8]] };
+            var revBattle = new BattleState([healer, fallen], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            int expectedAfterCast = casRec.Fp - BattleState.SpellCost(healer, content.Spells[8]);
+            revBattle.Command(healer, new BattleCommand(BattleCommandKind.Cast, fallen, Spell: content.Spells[8])); // Revive
+            revBattle.PlayRound(Random);
+            Expect(fallen.Alive && (BattleState.StatusOf(fallen) & BattleStatus.Down) == 0, "Revive spell revives KO'd party member");
+            Expect(casRec.Fp >= expectedAfterCast + 50, $"Force Unit (0x55) restores +50 tenths FP at end of round ({casRec.Fp} >= {expectedAfterCast + 50})");
         }
     }
 }
