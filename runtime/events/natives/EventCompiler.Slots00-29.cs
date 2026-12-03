@@ -295,6 +295,27 @@ public sealed partial class EventCompiler
     [EventNative("slot19.entries_task", 0x9169477e59c3f869)]
     private void Slot19Entries(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.StartSlot19Entries(a[0]));
 
+    /// <summary>slot11.count_spells() (1 site, 0x801550F8): counts bound non-empty entries in the spell/tool list.</summary>
+    [EventNative("slot11.count_spells", 0x151d3db8675952ca)]
+    private void Slot11CountSpells(EventNativeCall call) => NativeValue(call, 0, (world, _) =>
+    {
+        int n = 0;
+        foreach (byte b in world.Spells) if (b != 0xFF) n++;
+        return n;
+    });
+
+    /// <summary>slot27.leader_west_120() (1 site, 0x8014D70C): returns 1 when leader X / 256 &lt; 120, else 0.</summary>
+    [EventNative("slot27.leader_west_120", 0xf35c5d66e465a732)]
+    private void Slot27LeaderWest120(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Leader.Position.X / 256 < 120 ? 1 : 0);
+
+    /// <summary>slot27.box_y_116() (1 site, 0x8014C798): sets actor 116's BoxSizeY to 9.</summary>
+    [EventNative("slot27.box_y_116", 0x5dbd9169000bcc7c)]
+    private void Slot27BoxY116(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        var actor = world.Actor(116);
+        actor.BoxSizeY = 9; actor.BoxFromShape = false;
+    });
+
     /// <summary>
     /// slot19.field_state_64() (1 site; its three arguments are not read): the leader falls out of the room in the
     /// direction <see cref="FieldWorld.LeaderByte15"/> without the crouch (<see cref="FieldWorld.LeaderState"/> +0x64 = 1,

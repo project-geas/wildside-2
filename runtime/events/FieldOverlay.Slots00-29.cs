@@ -1946,6 +1946,38 @@ public sealed partial class FieldOverlay
         0xb6a4f1c0d51569d3ul, 0x5f645a3c127abdf5ul, 0x966e9400c83ca11ful, 0xf24a409867a6f855ul,
         0x4fe280f64a85a58aul, 0x09f4acd4e0a756cful, 0xe369ff6b1b94931eul, 0x0b04da3892eba7bful,
         0x3f6b5b8d274e9538ul, 0x65affc6ca5345f0bul, 0xfee422a5d5c41f57ul, 0xe7a6c15ebc3989d0ul,
-        0xbbd28a766499befeul)]
+        0xbbd28a766499befeul,
+        0x6c0c6dfbe5c701e9ul, 0x3a0b0167533641a4ul, 0x885b420da0b2a808ul, 0xea232c70680edab6ul,
+        0x1e1c53ff41f0d9a3ul, 0x98e3a8194f085631ul, 0x85b0230ff72ebccbul, 0x32e2bf7ca4167fc3ul,
+        0xcd600cfa7c6d92eful, 0x27e6e73bb88fcaa0ul, 0xc6b0fded652e23f4ul, 0x36418066b0b2a24ful,
+        0x0f5f449f01679b07ul, 0x0fa5aac11c02834ful, 0x0e7e8d9f6e0bd12bul, 0x8a2b850e05fbb520ul,
+        0xe87e29d0d8c0f892ul, 0x23f6c4b793c877c0ul, 0xe9ec659ea4315535ul, 0x4532ca7969903835ul,
+        0x694c729b1cacc1a6ul, 0x55eaec8b647f6320ul, 0x38be1500bead1937ul, 0x1dc9a33aeb94e14aul,
+        0x64f6867104457554ul, 0x2625df285d77028aul, 0x6b2680da75f6ee49ul, 0xd99e94a068ccd732ul,
+        0x7cd94efc734610bbul, 0x74a702131d0572e7ul, 0x5478d40aebe8cba9ul, 0xb03933220c48b7e7ul,
+        0xd7fe4b0fffd5b620ul)]
     internal bool OverlayGpuDraw(FieldWorld world, int record) => true;
+
+    /// <summary>
+    /// Self-stopping visual/effect task handlers (no var[0] write, no RequestEvent): finish cleanly so they do not
+    /// stall waits or leak task slots.
+    /// </summary>
+    [FieldTaskHandler("overlay.gpu_self_stop",
+        0x88ec4bf96a13dce4ul, 0xc07dbdb43aa2aad6ul, 0x5c1ee26b1cf608e0ul, 0x3ad082f110b0806dul,
+        0xd996ca03f95881f0ul, 0x97a5200acc10be37ul, 0x9681971fe8064e26ul, 0x14742591b533191aul,
+        0x80b92fdf26f5ed51ul, 0x8704d9ef8fd94f36ul, 0xd24361f975a177fful, 0x746834bd395469f4ul,
+        0xb25c394387aeac44ul, 0x46adbb2f677fadbful, 0x38cbcc4f8109dfddul, 0x8b4916e1bb5dc429ul,
+        0x6ff0b9c301b553bcul, 0x4f81911bb9ad1482ul, 0x6da577d8c9df80cful, 0x2972800a8bc4d5b2ul,
+        0x4bc9a6059057c630ul, 0xec7d366cd6087fc0ul, 0xa660469827abebfful, 0x9014015ddfca5a19ul,
+        0x73f0e68f34715c9cul, 0x2890a63e0dfa8dbbul, 0xded1365e7d7088e4ul, 0x40b7ff4b36a7ad77ul,
+        0x5836ae4dbdaa7368ul, 0x2d7c6d190cd17d7bul, 0xc8e8e00f736f0570ul, 0x305549c8f090afa9ul,
+        0xd75ea1fac8da1ce6ul, 0x7ec02312ba5c1f6ful, 0xb42883fc106dd5f1ul, 0x63782f71e664a145ul,
+        0xbaff096aa291beaaul, 0x0e310ee8a18be84bul, 0xa1669ed1c225e612ul, 0x26a061c3a328234eul,
+        0xedcb68e70512c102ul, 0x0c4d33801a980560ul, 0xda7ff102a0f35a68ul, 0x60d622cdd773f41bul,
+        0x360f8d32b05eb9d5ul, 0x44272324de42e1ceul, 0x7e5128aa123ca881ul, 0x3895e58b8adbba64ul,
+        0xc03909ea7bcf4a10ul, 0xf522d716e60fdbd0ul, 0x297ca030acdafaddul, 0x23b55420514adf0dul,
+        0xbee785aa69fbf4e9ul, 0xf082666076633f47ul, 0xcd0e5acc9ac46e8cul, 0xb8615520aa150072ul,
+        0x6d87541fc7e50501ul, 0xdf746876f2005c15ul, 0xf66411453b2233d2ul, 0x9be126566646cbdful,
+        0x864c46ccdc7ac2aeul, 0xbfc8fd40ec19562ful)]
+    internal bool OverlayGpuSelfStop(FieldWorld world, int record) { Tasks[record] = 0; return false; }
 }

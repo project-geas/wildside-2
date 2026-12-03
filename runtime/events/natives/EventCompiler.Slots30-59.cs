@@ -312,6 +312,16 @@ public sealed partial class EventCompiler
     private void Slot45ClearByte48(EventNativeCall call) =>
         NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Byte48 = 0);
 
+    /// <summary>slot38.leader_west_193() (1 site, 0x80151A44): sets var[0] = 1 when leader X / 256 &lt; 193, else 0.</summary>
+    [EventNative("slot38.leader_west_193", 0xc23afb72dd27399f)]
+    private void Slot38LeaderWest193(EventNativeCall call) =>
+        NativeEffect(call, 0, (world, _) => world.Variables[0] = world.Leader.Position.X / 256 < 193 ? 1 : 0);
+
+    /// <summary>slot53.scenario_first_to_var(var) (1 site, 0x8014E71C): writes current scenario's First progress to var[a0].</summary>
+    [EventNative("slot53.scenario_first_to_var", 0x1adc0d47aaf6e0d5)]
+    private void Slot53ScenarioFirstToVar(EventNativeCall call) =>
+        NativeEffect(call, 1, (world, a) => world.Variables[a[0]] = world.ScenarioProgress[world.Scenario].First);
+
     /// <summary>
     /// Slot 35 stop(task), 6 sites: frees the first record running the task and clears a slot global byte
     /// (<see cref="FieldOverlay.Slot35Byte"/>); no such record: nothing.
