@@ -112,8 +112,8 @@ public partial class MenuScreenContracts : Node
         Expect(screen.At == EquipScreen.Stage.Item && screen.Wearable.Count == 1,
             $"the other weapon is in the list ({screen.Wearable.Count} entries)");
         Expect(screen.TotalWithCursor(Wol.Games.Wild2.Field.FieldCharacter.Atp)
-            == content.ItemStats.Effect(other, Wol.Games.Wild2.Field.FieldCharacter.Atp),
-            $"the total with the weapon under the cursor is that weapon's own share ({screen.TotalWithCursor(Wol.Games.Wild2.Field.FieldCharacter.Atp)})");
+            == world.Characters[0].DerivedStat(Wol.Games.Wild2.Field.FieldCharacter.Atp, content.ItemStats, 0, other),
+            $"the total with the weapon under the cursor is the member's derived ATP with that weapon ({screen.TotalWithCursor(Wol.Games.Wild2.Field.FieldCharacter.Atp)})");
         screen.Back();
         // Optimize: the weapon with the best attack goes on the member (the executable's effect, 0x800872B0).
         foreach (int carried in world.CarriedItems()) world.RemoveItem(carried);

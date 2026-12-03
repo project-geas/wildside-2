@@ -353,36 +353,20 @@ public partial class EquipScreen : Node2D
     private string ItemName(int item) => item < 0 ? _text.None : new string((_names[item] ?? "").Where(c => c >= ' ').ToArray());
 
     /// <summary>
-    /// The member's gear total for a stat (the executable's 0x80035434, which sums the effects of the five equipped
-    /// items into the array at 0x800F6848 and writes it in the item panel). The health and the force are not in it:
-    /// the executable's array holds the nine stats only.
+    /// The member's total for a stat with their current equipment (0x80035434, <see cref="FieldCharacter.DerivedStat"/>).
     /// </summary>
-    private int GearStat(int character, int stat)
-    {
-        var record = _world.Characters[character];
-        int total = 0;
-        for (int slot = 0; slot < FieldMenuText.Slots; slot++)
-        {
-            int item = record.Equipment(slot);
-            if (item >= 0) total += _items.Effect(item, stat);
-        }
-        return total;
-    }
+    private int GearStat(int character, int stat) => _world.Characters[character].DerivedStat(stat, _items);
 
     /// <summary>
-    /// The member's gear total for a stat with the item under the cursor on (the executable's 0x80035434, which
-    /// leaves the slot under the cursor's own item out of the second total and puts the item under the cursor in
-    /// its place). The item panel's second column shows this total and the arrow says whether it is more or less
-    /// than the member's own.
+    /// The member's total for a stat with the item under the cursor on (the executable's 0x80035434, which replaces
+    /// the slot under the cursor's own item with the item under the cursor). The item panel's second column shows this
+    /// total and the arrow says whether it is more or less than the member's own.
     /// </summary>
     public int TotalWithCursor(int stat) => MemberAt < 0 ? 0
         : TotalWith(_members[MemberAt], stat, WearAt < _wearable.Count ? _wearable[WearAt] : -1);
 
-    private int TotalWith(int character, int stat, int wearing)
-    {
-        int worn = _world.Characters[character].Equipment(SlotAt);
-        return GearStat(character, stat) - (worn >= 0 ? _items.Effect(worn, stat) : 0) + _items.Effect(wearing, stat);
-    }
+    private int TotalWith(int character, int stat, int wearing) =>
+        _world.Characters[character].DerivedStat(stat, _items, SlotAt, wearing);
 
     /// <summary>
     /// The stat's value as the executable writes it (the detail writer 0x80082F2C): the parry as a percentage
