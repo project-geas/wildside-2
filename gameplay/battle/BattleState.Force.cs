@@ -34,7 +34,7 @@ namespace Wol.Games.Wild2.Battle;
 public sealed partial class BattleState
 {
     public const uint ForceTable = 0x800245AC, ForceModes = 0x800EC150;
-    public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, AcceleratorSkill = 0x84, MysticSkill = 0x8C,
+    public const int LockOnSkill = 0x88, BoostSkill = 0x8B, FullClipSkill = 0x86, AccessSkill = 0x87, AcceleratorSkill = 0x84, MysticSkill = 0x8C,
         ArmTwiceSkill = 0x8A, ExtendSkill = 0x8E, DualCastSkill = 0x8F, ForceAbilities = 4;
     /// <summary>Combine (Ashley's, Brad's and Lilka's second ability, mode 14) and Tim's Hi-Combo (mode 15): the technique
     /// of the Medium worn in equipment place 4 (record +0x66), items <see cref="FirstMedium"/> on, from the table at
@@ -66,8 +66,24 @@ public sealed partial class BattleState
     }
 
     /// <summary>Whether a force ability is built here (the others are listed but not offered).</summary>
-    public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill or AcceleratorSkill or MysticSkill
+    public static bool ForceBuilt(int skill) => skill is LockOnSkill or BoostSkill or FullClipSkill or AccessSkill or AcceleratorSkill or MysticSkill
         or ArmTwiceSkill or ExtendSkill or DualCastSkill || IsCombine(skill) && skill != 0x91;
+
+    /// <summary>Access (Ashley's Force Level 4, skill 0x87): transforms Ashley into Knight Blazer for the rest of the
+    /// battle, boosting ATP, DFP, SOR and RES by 25% of their base (reverted via <see cref="Combatant.StatShifts"/> on
+    /// <see cref="EndBattle"/>).</summary>
+    private static void TransformAccess(Combatant member)
+    {
+        if (member.Transformed) return;
+        member.Transformed = true;
+        foreach (int stat in new[] { FieldCharacter.Atp, FieldCharacter.Dfp, FieldCharacter.Sor, FieldCharacter.Res })
+        {
+            int delta = Math.Max(1, member.Record.Stats[stat].Base / 4);
+            member.Record.Stats[stat].Bonus += delta;
+            member.StatShifts[stat] += delta;
+        }
+        member.Record.Refresh();
+    }
 
     /// <summary>The technique <paramref name="member"/>'s Combine performs (−1 without a Medium that has one).</summary>
     public int Technique(Combatant member)

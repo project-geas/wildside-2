@@ -131,12 +131,31 @@ public partial class BattleContracts
             Expect(foe.Hp == 0 && drainEvents.Any(e => e.Kind == BattleEventKind.Spell && e.Damage >= 40),
                 $"Life Drain takes the target's remaining HP ({foe.Hp} left of 40)");
 
-            // A formula that is not built yet is played as a plain attack and reported, not thrown (0x800EC528).
+            // Formula 64 (Field, spell 30, 0x800A5914): sets 1..3 random elemental bits on target's +0x2B mask by caster Luck.
             events.Clear();
+            caster.Record.Stats[FieldCharacter.Luck].Middle = 4; caster.Record.Stats[FieldCharacter.Luck].Bonus = 0; caster.Record.Refresh();
             magic.Cast(caster, spells[30], enemy, Random, events);
-            Expect(magic.UnbuiltFormulas.Contains(64) && events.Count > 0,
-                $"an unbuilt formula is played as a plain attack and reported ({string.Join(",", magic.UnbuiltFormulas)})");
-            GD.Print($"BATTLE_FORMULAS: MageWeapon gives half the ATP base, Shield a twenty-seventh of the DFP base, Air Screen half the stat 7, Quick half the RES and the stat 7; Revive restores the vitality in tenths and Life Drain takes the remaining HP; the unbuilt formulas are {string.Join(",", magic.UnbuiltFormulas)}");
+            Expect(magic.UnbuiltFormulas.Count == 0 && System.Numerics.BitOperations.PopCount(enemy.FieldElements) == 3,
+                $"Field (formula 64) at luck 4 sets 3 element bits with 0 unbuilt formulas (bits 0x{enemy.FieldElements:X2}, unbuilt {magic.UnbuiltFormulas.Count})");
+            GD.Print($"BATTLE_FORMULAS: MageWeapon gives half the ATP base, Shield a twenty-seventh of the DFP base, Air Screen half the stat 7, Quick half the RES and the stat 7; Revive restores the vitality in tenths, Life Drain takes the remaining HP and Field sets element bits; unbuilt formulas: {magic.UnbuiltFormulas.Count}");
+        }
+
+        // Access (Knight Blazer, skill 0x87): transforms Ashley and boosts combat stats, reverted on EndBattle.
+        {
+            var ashleyRec = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
+            ashleyRec.Fp = FieldCharacter.MaxFp;
+            ashleyRec.Mark |= 1u << 31;
+            int atpBefore = ashleyRec.Stats[FieldCharacter.Atp].Current;
+            var ashley = new Combatant { Side = BattleSide.Party, Record = ashleyRec, Name = "Ashley", Unit = 0, Character = 0 };
+            var accessBattle = new BattleState([ashley], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            Expect(BattleState.ForceBuilt(BattleState.AccessSkill) && accessBattle.CanForce(ashley, 3), "Ashley can use Access at 100 FP");
+            accessBattle.Command(ashley, new BattleCommand(BattleCommandKind.Attack, Force: BattleState.AccessSkill));
+            accessBattle.PlayRound(Random);
+            Expect(ashley.Transformed && ashleyRec.Stats[FieldCharacter.Atp].Current > atpBefore,
+                $"Access transforms Ashley into Knight Blazer (transformed {ashley.Transformed}, ATP {atpBefore} -> {ashleyRec.Stats[FieldCharacter.Atp].Current})");
+            accessBattle.EndBattle();
+            Expect(ashleyRec.Stats[FieldCharacter.Atp].Current == atpBefore, "EndBattle reverts Access stat shifts");
         }
 
         // The Critical Heal: Heal with Hi-Heal make it (the pair 7 of 0x800EC300), and it reaches every member.
