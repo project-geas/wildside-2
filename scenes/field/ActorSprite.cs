@@ -55,10 +55,16 @@ public partial class ActorSprite : Node2D
     /// <summary>Shows <paramref name="frame"/> of <paramref name="set"/> (null: nothing), mirrored or not; redraws only on a change.</summary>
     public void Show(SpriteSet set, ISpritePictures pictures, SpriteFrame? frame, bool mirrored)
     {
-        if (!ReferenceEquals(set, _set)) { _textures.Clear(); _set = set; }
-        _pictures = pictures;
+        if (!ReferenceEquals(set, _set) || !ReferenceEquals(pictures, _pictures)) { _textures.Clear(); _set = set; _pictures = pictures; }
         if (_frame == frame && _mirrored == mirrored) return;
         _frame = frame; _mirrored = mirrored;
+        QueueRedraw();
+    }
+
+    /// <summary>Drops cached part textures so a colour-table edit on the underlying VRAM takes effect on the next draw.</summary>
+    public void InvalidateTextures()
+    {
+        _textures.Clear();
         QueueRedraw();
     }
 

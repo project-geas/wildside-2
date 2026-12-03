@@ -21,6 +21,9 @@ public interface IFieldRoom
     /// </summary>
     Godot.Texture2D? Vram { get; }
 
+    /// <summary>The live mutable video memory copy of the room shown (updated by <see cref="EditClut"/>), or null for headless stubs.</summary>
+    FieldVram? LiveVram => null;
+
     /// <summary>
     /// The room's depth as the field camera sees it (<see cref="Wol.Games.Wild2.Runtime.Field.FieldRoomView.Depth"/>):
     /// in each pixel of the room's picture the nearest opaque texel's camera distance, so a draw in the room can tell

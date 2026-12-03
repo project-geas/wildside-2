@@ -37,25 +37,35 @@ public sealed class ActorMotionBanks
     /// loaded (with that room's pixels).</summary>
     private readonly (SpriteSet Set, ISpritePictures Pictures)?[] _loaded = new (SpriteSet, ISpritePictures)?[FieldRoom.Banks];
 
+    private readonly FieldVram? _liveVram;
+    private readonly ISpritePictures _leaderPictures;
+
     /// <summary>
     /// The banks of <paramref name="room"/> for <paramref name="leader"/>. A room bank the room's sections leave empty
     /// keeps what <paramref name="previous"/> had loaded there: the room load fills only the banks the room has, so
     /// field 71 (Brad's Gremalkin hall, which has none) shows the actors of field 70's bank 4 that its scripts name
-    /// (motion 4046 after the battle).
+    /// (motion 4046 after the battle). When <paramref name="liveVram"/> is supplied, the room's banks, shared sets and
+    /// leader palette read from that mutable VRAM so colour-table edits (such as sepia) reach actor sprites too.
     /// </summary>
-    public ActorMotionBanks(FieldRoom room, CharacterRecord leader, ActorMotionBanks? previous = null)
+    public ActorMotionBanks(FieldRoom room, CharacterRecord leader, ActorMotionBanks? previous = null, FieldVram? liveVram = null)
     {
-        Room = room; Leader = leader;
+        Room = room; Leader = leader; _liveVram = liveVram;
+        var vram = liveVram ?? room.Vram;
+        _leaderPictures = liveVram != null ? leader.WithVram(liveVram) : leader;
         for (int bank = 0; bank < FieldRoom.Banks; bank++)
-            _loaded[bank] = room.MotionBanks[bank] is { } set ? (set, room.Vram) : previous?._loaded[bank];
+            _loaded[bank] = room.MotionBanks[bank] is { } set ? (set, vram) : previous?._loaded[bank];
     }
+
+    /// <summary>Where <paramref name="set"/>'s pixels and live palettes come from (the live room VRAM when supplied, so colour-table edits apply).</summary>
+    public ISpritePictures Pictures(SpriteSet set) =>
+        ReferenceEquals(set, Leader.Character) ? _leaderPictures : _liveVram ?? Room.Vram;
 
     /// <summary>The bank's set and where its pixels are, or null when the bank is empty or names no set.</summary>
     public (SpriteSet Set, ISpritePictures Pictures)? Bank(int bank) => bank switch
     {
         >= 0 and < FieldRoom.Banks => _loaded[bank],
-        >= SharedFirstBank and < SharedFirstBank + CharacterRecord.SharedSets => (Leader.Shared[bank - SharedFirstBank], Room.Vram),
-        CharacterBank => (Leader.Character, Leader),
+        >= SharedFirstBank and < SharedFirstBank + CharacterRecord.SharedSets => (Leader.Shared[bank - SharedFirstBank], _liveVram ?? Room.Vram),
+        CharacterBank => (Leader.Character, _leaderPictures),
         _ => null,
     };
 

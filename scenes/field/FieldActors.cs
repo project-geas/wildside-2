@@ -117,6 +117,11 @@ public partial class FieldActors : Node2D, IFieldActors
         else _views[leader] = AddView();
     }
 
+    public void InvalidateTextures()
+    {
+        foreach (var view in _views.Values) view.Sprite.InvalidateTextures();
+    }
+
     private ActorView AddView()
     {
         var sprite = new ActorSprite();
@@ -359,8 +364,7 @@ public partial class FieldActors : Node2D, IFieldActors
     /// <summary>The projection distance field sprites are sized for (see <see cref="Frame"/>).</summary>
     private const float SpriteProjection = 512f;
 
-    private Wol.Games.Wild2.Field.ISpritePictures Pictures(SpriteSet set) =>
-        ReferenceEquals(set, _banks!.Leader.Character) ? _banks.Leader : _banks.Room.Vram;
+    private Wol.Games.Wild2.Field.ISpritePictures Pictures(SpriteSet set) => _banks!.Pictures(set);
 
     /// <summary>Picks the sequence the actor shows this frame and restarts its clock when it changes.</summary>
     private void Choose(FieldActor actor, ActorView view, int yaw)

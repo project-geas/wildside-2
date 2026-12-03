@@ -87,6 +87,8 @@ public partial class FieldRoomView : Node3D, IFieldRoom
 
     /// <summary>The room's video memory as a texture (see <see cref="IFieldRoom.Vram"/>), shared by the room's materials.</summary>
     public Texture2D? Vram { get; private set; }
+    /// <summary>The live mutable video memory copy of the room shown (updated by <see cref="EditClut"/>).</summary>
+    public FieldVram? LiveVram => _vram;
     private FieldVram? _vram;
 
     /// <summary>

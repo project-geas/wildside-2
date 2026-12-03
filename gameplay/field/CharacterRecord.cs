@@ -108,11 +108,17 @@ public sealed class CharacterRecord : ISpritePictures
     /// <summary>The byte length of cel <paramref name="cel"/> as the table stores it.</summary>
     public int CelLength(int cel) => _cels[cel + 1] - _cels[cel];
 
+    /// <summary>The VRAM colour row where the retail engine uploads the leading character's 256-colour palette (below the room's rows 480..495; sepia covers 479..495).</summary>
+    public const int PaletteRow = 479;
+
     /// <summary>
     /// A part of <see cref="Character"/>: its cel drawn with the palette its clut word's column names. The characters'
     /// parts are not semi-transparent, so every drawn texel counts as opaque.
     /// </summary>
-    public RasterImage Picture(SpritePart part, SpriteTexels texels = SpriteTexels.All)
+    public RasterImage Picture(SpritePart part, SpriteTexels texels = SpriteTexels.All) => Picture(part, texels, null);
+
+    /// <summary>Same as <see cref="Picture(SpritePart, SpriteTexels)"/>, reading the 256-colour palette from <paramref name="vram"/> row <see cref="PaletteRow"/> when supplied so room colour-table edits (such as sepia) affect the leader too.</summary>
+    public RasterImage Picture(SpritePart part, SpriteTexels texels, FieldVram? vram)
     {
         if (texels == SpriteTexels.Blended) return new RasterImage(part.Width, part.Height);
         if (part.Cel >= CelCount) throw new InvalidDataException($"CH0 record {Index} has no cel {part.Cel}.");
@@ -125,8 +131,17 @@ public sealed class CharacterRecord : ISpritePictures
             for (int x = 0; x < part.Width; x++)
             {
                 int index = (_record[start + y * rowBytes + x / 2] >> (x % 2 * 4)) & 0x0F;
-                picture.SetPixel(x, y, FieldVram.Colour(Palettes[palette * 16 + index]));
+                ushort raw = vram != null ? vram[palette * 16 + index, PaletteRow] : Palettes[palette * 16 + index];
+                picture.SetPixel(x, y, FieldVram.Colour(raw));
             }
         return picture;
+    }
+
+    /// <summary>A view of this character's pictures whose palette comes from <paramref name="vram"/> row <see cref="PaletteRow"/>.</summary>
+    public ISpritePictures WithVram(FieldVram vram) => new VramPictures(this, vram);
+
+    private sealed class VramPictures(CharacterRecord record, FieldVram vram) : ISpritePictures
+    {
+        public RasterImage Picture(SpritePart part, SpriteTexels texels = SpriteTexels.All) => record.Picture(part, texels, vram);
     }
 }
