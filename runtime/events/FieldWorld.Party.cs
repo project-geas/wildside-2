@@ -299,6 +299,7 @@ public sealed partial class FieldWorld
         PackBag();
         Gella = Math.Min(data.Gella, MaximumGella);
         data.Spells.CopyTo(Spells, 0);
+        RedMagicMask = 0;
         PartyRevision++;
     }
 
@@ -306,6 +307,68 @@ public sealed partial class FieldWorld
     /// (character 2) casts them; whose list it is beyond her is not established.</summary>
     public readonly byte[] Spells = new byte[NewGameData.SpellSlots];
     public const int SpellCaster = 2;
+
+    /// <summary>Marivel's learned Red Magic bitmask (bit <c>spell - 74</c> for spell numbers 74..105).</summary>
+    public uint RedMagicMask;
+
+    /// <summary>Records a Red Magic spell learned via Skil Drain (spell numbers 74..105).</summary>
+    public void LearnRedMagic(int spellNumber)
+    {
+        int bit = spellNumber - 74;
+        if ((uint)bit < 32) RedMagicMask |= 1u << bit;
+    }
+
+    /// <summary>
+    /// Casts a field-usable healing, revive or cure spell (7 Heal, 8 Revive, 23 Hi-Heal, 24 Hi-Revive, 31 Restore,
+    /// 50 First Aid, 55 Full Heal) from <paramref name="casterIndex"/> onto <paramref name="targetIndex"/> (or all
+    /// living party members for First Aid). Returns true when the cast takes effect.
+    /// </summary>
+    public bool CastFieldSpell(Wol.Games.Wild2.Battle.BattleSpells spells, Wol.Games.Wild2.Battle.BattleActions actions,
+        int casterIndex, int spellNumber, int targetIndex)
+    {
+        if ((uint)casterIndex >= Characters.Length || (uint)targetIndex >= Characters.Length) return false;
+        var caster = Characters[casterIndex];
+        if (caster.Hp <= 0) return false;
+        var spell = spells[spellNumber];
+        var action = actions[spell.Action];
+        bool partyWide = action.TargetClass == 4;
+        var targets = new System.Collections.Generic.List<FieldCharacter>();
+        if (partyWide)
+        {
+            for (int i = 0; i < PartySize; i++)
+                if (PartyMembers[Scenario * PartySize + i] is var m and >= 0 && Characters[m].Hp > 0)
+                    targets.Add(Characters[m]);
+        }
+        else targets.Add(Characters[targetIndex]);
+        bool anyEffect = false;
+        int sor = caster.Stats[FieldCharacter.Sor].Current;
+        foreach (var t in targets)
+        {
+            if (spellNumber == 31) // Restore: cures 0xFFE
+            {
+                int cleared = t.Status & 0xFFE;
+                if (cleared != 0) { t.Status &= ~0xFFE; anyEffect = true; }
+                continue;
+            }
+            if (spellNumber is 8 or 24) // Revive / Hi-Revive
+            {
+                if (t.Hp > 0) continue;
+                t.Status &= ~(int)Wol.Games.Wild2.Battle.BattleStatus.Down;
+                int restored = spellNumber == 24 ? t.MaxHp : Math.Clamp(t.Stats[FieldCharacter.Vit].Current * action.Power, 1, t.MaxHp);
+                t.Hp = restored;
+                anyEffect = true;
+                continue;
+            }
+            if (spellNumber is 7 or 23 or 50 or 55) // Heal / Hi-Heal / First Aid / Full Heal
+            {
+                if (t.Hp <= 0 || t.Hp >= t.MaxHp || (t.Status & (int)Wol.Games.Wild2.Battle.BattleStatus.Disease) != 0) continue;
+                int heal = spellNumber == 55 ? t.MaxHp - t.Hp : Math.Clamp(sor * action.Power, 1, t.MaxHp - t.Hp);
+                t.Hp += heal;
+                anyEffect = true;
+            }
+        }
+        return anyEffect;
+    }
 
     /// <summary>
     /// The names of the people met in the story (text code <c>0A n</c>, name entry bank 4), <see cref="NameLength"/>

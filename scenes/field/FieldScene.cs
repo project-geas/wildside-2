@@ -252,8 +252,13 @@ public partial class FieldScene : Control
             for (int i = 0; i < count; i++) list.Add(_content.Spells[66 + i]);
             return list;
         }
-        if (member == 5) // Marivel: Life Drain (74) and Skil Drain (75)
-            return [_content.Spells[74], _content.Spells[75]];
+        if (member == 5) // Marivel: Life Drain (74), Skil Drain (75), plus any learned Red Magic (76..105)
+        {
+            var list = new List<BattleSpell> { _content.Spells[74], _content.Spells[75] };
+            for (int bit = 2; bit < 32; bit++)
+                if ((world.RedMagicMask & 1u << bit) != 0) list.Add(_content.Spells[74 + bit]);
+            return list;
+        }
         return [];
     }
 
@@ -327,6 +332,7 @@ public partial class FieldScene : Control
             foreach (var arm in fighter.Arms)
                 foreach (var entry in world.PartyGroups[fighter.Character].Entries)
                     if (entry.Member >= 0 && world.PartyGroups[fighter.Character].RecordBase + entry.Member == arm.Record) entry.Charge = arm.Bullets;
+        foreach (int learned in Battle.State.LearnedRedMagic) world.LearnRedMagic(learned);
         if (outcome == BattleOutcome.Victory)
         {
             world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);
