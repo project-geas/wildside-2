@@ -26,8 +26,8 @@ public partial class SkillShopScreen : Node2D
 
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f),
         Box = new(1, 1, 1, 0.26f);
-    private static readonly Rect2I MessageArea = new(8, 8, 304, 28), MemberArea = new(8, 40, 96, 80), SkillArea = new(108, 40, 204, 152),
-        DescriptionArea = new(8, 196, 304, 24), AskArea = new(8, 124, 72, 32);
+    private static readonly Rect2I MessageArea = new(8, 12, 304, 28), MemberArea = new(8, 42, 96, 80), SkillArea = new(108, 42, 204, 144),
+        DescriptionArea = new(10, 189, 300, 28), AskArea = new(8, 128, 72, 32);
     private const int LineStep = 12;
 
     private WindowArt _art = null!;
