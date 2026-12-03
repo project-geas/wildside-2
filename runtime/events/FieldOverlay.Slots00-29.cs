@@ -1856,6 +1856,16 @@ public sealed partial class FieldOverlay
         0x49295b38d288ee26ul, 0x4a096bbbb4de5bb9ul, 0x76bfe2d393dd90abul,
         0x2fc098f91010881dul, 0x8662cb04b5249e77ul, 0xf555b158100f8caeul, 0x5ddb34e7f323f190ul,
         0x381442275c0cc470ul, 0x0d2ca85c1402747aul, 0x80da822715738289ul, 0x454621440fe97743ul,
-        0x2fd1f8d191d21e56ul)]
+        0x2fd1f8d191d21e56ul,
+        0x8e0730dbe09f5b63ul, 0x04788c29617c9de4ul, 0x6cdb0d520585785dul, 0x01141434a8c80558ul,
+        0x1b37208f6ce527f4ul, 0x08538472683a3ec4ul, 0xbffc0c6385ba89c5ul, 0x01d0ebc8b8636e0eul,
+        0x0976ff63e476579ful, 0x82b4ec8e20300a59ul, 0x05ae986002aaadc9ul, 0x37343904c8e29622ul,
+        0xa47929682f87432eul, 0x0cb503db5402ce51ul, 0x33d332a77365f744ul, 0x1a8099bfd5fa10f4ul,
+        0x3692239311338691ul, 0xbf31fd2b3804b1d0ul, 0xb31be57bdbc6a5b2ul, 0xdec83efce03f6c18ul,
+        0x7c7d579518b0147bul, 0xb0f81154e1cb0746ul, 0xb90c260afc6b338cul, 0xa1923e129a8fb24cul,
+        0x671964b409d67601ul, 0x231ab9abd621ded1ul, 0x85c2b3297300a963ul, 0xb130339ce864a5c7ul,
+        0xda130624325dae4dul, 0x92a57de0e4d52eb2ul, 0x9a159eb7139ccec7ul, 0x529c42207a8ece9cul,
+        0xcaa55b8e45f32b44ul, 0xfe53d7ec15875147ul, 0x44f382326624c6b6ul, 0x00833cee8d7bf2b0ul,
+        0x48b9980e1731bfecul, 0x624e8e72c45e240aul)]
     internal bool OverlayGpuDraw(FieldWorld world, int record) => true;
 }

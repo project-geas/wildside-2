@@ -27,6 +27,11 @@ public sealed partial class EventCompiler
     [EventNative("slot30.flag50_20_set", 0xc11b6bd680a74a91)]
     private void Slot30FlagSet(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Flags50 |= 0x20);
 
+    /// <summary>Slot 30 set_model_rotation(actor, rx, ry, rz) (3 sites, 0x8014B6C0): sets the actor model's rotation halfwords (+8, +10, +12).</summary>
+    [EventNative("slot30.set_model_rotation", 0x0aaccbdd5112db27)]
+    private void Slot30SetModelRotation(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
+        world.Actor(EventActor.WithId((short)a[0])).SetRotation((short)a[1], (short)a[2], (short)a[3]));
+
     /// <summary>
     /// palette_task_toggle(task): see <see cref="FieldOverlay.TogglePaletteTask"/>; when the palette edit is due the stage
     /// applies <see cref="FieldOverlay.TranslucentPalette"/>. 11 sites in slot 30 (task 2).

@@ -328,6 +328,14 @@ public sealed partial class EventCompiler
     [EventNative("slot86.toggle", 0x2aab68935ce7bb35)]
     private void Slot86Toggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.ToggleSlot86(a[0]));
 
+    /// <summary>slot74.toggle(task, arg) (3 sites, 0x8014B294): stops the task if running, else starts it.</summary>
+    [EventNative("slot74.toggle", 0x1ccb354bc42a81ff)]
+    private void Slot74Toggle(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Overlay.ToggleSeeded(a[0], (short)a[1]));
+
+    /// <summary>slot86.gpu_toggle(task) (3 sites, 0x8014B3DC): stops the task if running, else starts it.</summary>
+    [EventNative("slot86.gpu_toggle", 0xed5f45a92ce69a5e)]
+    private void Slot86GpuToggle(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Overlay.ToggleSeeded(a[0]));
+
     /// <summary>Slot 88 toggle(task, a, b), 2 sites: see <see cref="FieldOverlay.ToggleSlot88Task"/>.</summary>
     [EventNative("slot88.toggle", 0xbcf75a179f27210b)]
     private void Slot88Toggle(EventNativeCall call) => NativeEffect(call, 3, (world, a) => world.Overlay.ToggleSlot88Task(a[0], a[1], a[2]));
