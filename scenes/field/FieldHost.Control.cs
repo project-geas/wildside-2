@@ -497,6 +497,8 @@ public partial class FieldHost
             // ticks from field 89's first column into the gap of its second, 96 units east).
             if ((record.Kind & 0x80) != 0) added.Speed = 1 << 8;
             added.Position.Set(marker.X << 8, y << 8, marker.Z << 8);
+            if ((record.Kind & 0x40) != 0 && (record.Kind & 0x80) == 0)
+                added.Facing = new ActorFacing(ActorFacingKind.Direction, 8);
             TakeShape(added);
             World.Actors.Add(added);
             _actors.Add(added, record);
