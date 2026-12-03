@@ -433,6 +433,12 @@ public partial class BattleContracts : Node
                 for (int f = 0; f < 30; f++) effects.Frame();
                 Expect(hit == 1, $"ARM effect group {group} hurts once ({hit})");
             }
+            // All 209 BATLOVR effect groups decode their texture page and palette cleanly.
+            for (int group = 1; group <= BattleEffectData.MaxGroup; group++)
+            {
+                var groupData = content.EffectData(group);
+                Expect(groupData.Texture.Length == 0x8000, $"BATLOVR effect group {group} decodes");
+            }
             // Choice 7 (routine 5, 0x800C2C10): frames the targets' centre.
             Expect(camera.Action(7, () => actorSubject, () => [targetSubject], () => 1), "routine 5 (choice 7) is built");
             // The run-up shots (routines 23–27): each choice naming one is built and stays near the fight as the actor runs in.
