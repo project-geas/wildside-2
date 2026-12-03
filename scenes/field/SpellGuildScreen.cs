@@ -151,7 +151,7 @@ public partial class SpellGuildScreen : Node2D
             bool bound = BoundIndex(id) >= 0;
             _art.Write(this, spell.Name, x, y, bound ? Gold : White);
             string fp = (spell.FpCost / 10).ToString(CultureInfo.InvariantCulture);
-            _art.Write(this, fp, x + ColumnStep - 18 - _art.Measure(fp), y, bound ? Gold : Grey);
+            _art.Write(this, fp, x + ColumnStep - 18 - _art.Measure(fp), y, bound ? Gold : i == SpellAt ? White : Grey);
         }
         _art.DrawWindow(this, InfoArea);
         if (SelectedSpell >= 0)

@@ -267,8 +267,8 @@ public partial class ShopScreen : Node2D
         }
         _art.DrawWindow(this, GellaArea);
         string gella = _world.Gella.ToString(CultureInfo.InvariantCulture);
-        _art.Write(this, _words.ShopWords[FieldMenuText.ShopGella], GellaArea.Position.X + 8, GellaArea.Position.Y + 6, White);
-        _art.Write(this, gella, GellaArea.End.X - 8 - _art.Measure(gella), GellaArea.Position.Y + 6, White);
+        _art.Write(this, _words.ShopWords[FieldMenuText.ShopGella], GellaArea.Position.X + 8, GellaArea.Position.Y + 3, White);
+        _art.Write(this, gella, GellaArea.End.X - 8 - _art.Measure(gella), GellaArea.Position.Y + 14, White);
         bool buying = At is Stage.BuyList or Stage.BuyAsk or Stage.BuyCount or Stage.BuyConfirm or Stage.EquipAsk or Stage.EquipWho
             || At == Stage.Notice && _after == Stage.BuyList;
         bool selling = At is Stage.SellList or Stage.SellCount or Stage.SellConfirm || At == Stage.Notice && _after == Stage.SellList;

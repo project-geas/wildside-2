@@ -27,12 +27,20 @@ public partial class MenuScreenContracts : Node
         if (!content.Installed) { Fail(content.Failure); return; }
         try
         {
+            string capture = "";
+            foreach (string arg in OS.GetCmdlineUserArgs())
+                if (arg.StartsWith("--capture=", StringComparison.Ordinal)) capture = arg["--capture=".Length..];
             var world = new FieldWorld();
             world.BeginNewGame(content.NewGame, content.Growth, content.ItemStats, content.Arms);
             Equip(content, world);
             Form(content, world);
             Status(content, world);
             Battle(content, world);
+            if (capture.Length > 0)
+            {
+                CaptureShops(content, capture);
+                return;
+            }
             GD.Print($"MENU_SCREEN_CONTRACTS_OK: {_checks} checks; the Equip and Form screens put on an item and change the ranks, and the battle's cross opens them");
             GetTree().Quit(0);
         }
@@ -308,6 +316,72 @@ public partial class MenuScreenContracts : Node
         Expect(!world.Spells.Contains((byte)0), "Magic Guild unbinds Break back to 0xFF");
         guild.Back();
         Expect(guild.At == SpellGuildScreen.Stage.Closed, "Magic Guild closes on Back");
+    }
+
+    private async void CaptureShops(RetailContent content, string directory)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(directory);
+            var view = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            AddChild(view);
+            view.AddChild(new ColorRect { Color = new Color(0.08f, 0.1f, 0.14f), Size = new Vector2(640, 480) });
+            var art = new WindowArt(content.Title, content.MenuSkin);
+            var world = new FieldWorld();
+            world.BeginNewGame(content.NewGame, content.Growth, content.ItemStats, content.Arms);
+            for (int i = 0; i < content.DefaultNames.CharacterNames.Count && i < world.CharacterNames.Length; i++)
+                FieldWorld.SetName(world.CharacterNames[i], content.DefaultNames.CharacterNames[i]);
+            world.Gella = 5000;
+            world.Characters[0].SkillPoints = 10;
+            world.JoinParty(1);
+            world.JoinParty(2);
+            var slot1 = EventSlot.Read(new Installation.RetailInstallation(content.GlobalRoot), 1);
+
+            async System.Threading.Tasks.Task Grab(Node2D node, string name)
+            {
+                node.QueueRedraw();
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                string path = System.IO.Path.Combine(directory, name + ".png");
+                view.GetTexture().GetImage().SavePng(path);
+                GD.Print($"MENU_CAPTURE_OK: {path}");
+                node.QueueFree();
+            }
+
+            var shop = new ShopScreen();
+            shop.Setup(art, content.MenuWords, content.MenuText, content.ItemStats, content.ItemNames, content.ItemIcon);
+            view.AddChild(shop);
+            shop.Open(world, ItemShop.Read(slot1.Image.Span, EventSlot.Base, 0x3CE4, 0x3ED0));
+            shop.Confirm();
+            await Grab(shop, "shop_buy");
+
+            var arm = new ArmShopScreen();
+            arm.Setup(art, content.MenuWords, content.MenuText, content.Arms);
+            view.AddChild(arm);
+            arm.Open(world, ArmShop.Read(slot1.Image.Span, EventSlot.Base, 0x4C8C, content.ArmUpgradeCosts));
+            arm.Confirm();
+            await Grab(arm, "arm_shop");
+
+            var skill = new SkillShopScreen();
+            skill.Setup(art, content.MenuWords, content.MenuText, content.PersonalSkills);
+            view.AddChild(skill);
+            skill.Open(world, ShopLines.Read(slot1.Image.Span, EventSlot.Base, 0x3FC0, SkillShopScreen.LineCount));
+            skill.Confirm();
+            await Grab(skill, "skill_shop");
+
+            var guild = new SpellGuildScreen();
+            guild.Setup(art, content.Spells, content.MenuText);
+            view.AddChild(guild);
+            guild.Open(world, 1);
+            await Grab(guild, "spell_guild");
+
+            GD.Print($"MENU_SCREEN_CONTRACTS_OK: {_checks} checks; captured 4 shop/guild screens");
+            GetTree().Quit(0);
+        }
+        catch (Exception e)
+        {
+            Fail(e.Message);
+        }
     }
 
     private void Expect(bool condition, string what)
