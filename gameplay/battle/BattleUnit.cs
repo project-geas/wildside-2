@@ -113,32 +113,40 @@ public sealed class BattleUnit
     public BattleUnit InSlot(int slot)
     {
         if (slot == 0 || Uploads.Count == 0) return this;
-        var page = Uploads[0];
-        int clutRow = -1;
-        foreach (var u in Uploads) if (u.Height == 1) { clutRow = u.Y; break; }
-        bool Own(RoomPrimitive p) => p.PageX == page.X && p.PageY == page.Y;
+        var pages = Uploads.Where(u => u.Height > 1).ToList();
+        var clutRows = new HashSet<int>(Uploads.Where(u => u.Height == 1).Select(u => u.Y));
+        bool Own(RoomPrimitive p) => pages.Any(u => p.PageX >= u.X && p.PageX < u.X + u.Width && p.PageY >= u.Y && p.PageY < u.Y + u.Height) && clutRows.Contains(p.ClutY);
         var uploads = new List<(int, int, int, int, byte[])>();
         foreach (var u in Uploads) uploads.Add(u.Height == 1 ? (u.X, u.Y + slot, u.Width, u.Height, u.Pixels) : (u.X + 64 * slot, u.Y, u.Width, u.Height, u.Pixels));
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
-            pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(piece.Primitives, p => Own(p) && p.ClutY == clutRow ? p.Moved(slot, slot) : p))));
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
+            pieces.Add(new BattleUnitPiece(piece.Vertices, piece.Primitives.Select(p => Own(p) ? p.Moved(slot, slot) : p).ToList()) { Normals = piece.Normals, Lighting = piece.Lighting });
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>
-    /// This unit without the primitives that read art outside its own uploads: Ashley's (unit 0) 48 triangles on texture
-    /// page x 960 and colour table row 490 (34 on colour table column 176, 14 on 192), her weapon (a long blade) and, by
-    /// the footage's blue hair her own art lacks, probably her hair. Neither her entries nor BATL entries 0–2 upload
-    /// there; where the battle loads that art from is not established.
+    /// This unit without the primitives that read art outside its own uploads (such as Ashley's 48 triangles on the
+    /// common battle page at x 960 and colour table row 490, <see cref="BattleArchive.CommonUnitPages"/>).
     /// </summary>
     public BattleUnit OwnArtOnly()
     {
         if (Uploads.Count == 0) return this;
-        var page = Uploads[0];
-        bool Own(RoomPrimitive p) => !p.Textured || p.PageX >= page.X && p.PageX < page.X + page.Width && p.PageY >= page.Y && p.PageY < page.Y + page.Height;
+        var pages = Uploads.Where(u => u.Height > 1).ToList();
+        bool Own(RoomPrimitive p) => !p.Textured || pages.Any(u => p.PageX >= u.X && p.PageX < u.X + u.Width && p.PageY >= u.Y && p.PageY < u.Y + u.Height);
         var pieces = new List<BattleUnitPiece>();
-        foreach (var piece in Pieces) pieces.Add(new BattleUnitPiece(piece.Vertices, System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(piece.Primitives, Own))));
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
+        foreach (var piece in Pieces)
+        {
+            var kept = new List<RoomPrimitive>();
+            var lighting = new List<(int[], bool)?>();
+            for (int i = 0; i < piece.Primitives.Count; i++)
+            {
+                if (!Own(piece.Primitives[i])) continue;
+                kept.Add(piece.Primitives[i]);
+                if (i < piece.Lighting.Count) lighting.Add(piece.Lighting[i]);
+            }
+            pieces.Add(new BattleUnitPiece(piece.Vertices, kept) { Normals = piece.Normals, Lighting = lighting });
+        }
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
@@ -264,12 +272,11 @@ public sealed class BattleUnit
                 for (int i = 0; i < n; i++, p += KindSizes[kind])
                 {
                     var data = model.Slice(p, KindSizes[kind]);
-                    primitives.Add((kind < 2 ? Lit(data, kind, obj, count, normals, unit) : BattleStage.Primitive(data, kind, obj, 0, count, unit)).Reversed());
+                    primitives.Add(kind < 2 ? Lit(data, kind, obj, count, normals, unit) : BattleStage.Primitive(data, kind, obj, 0, count, unit));
                     if (kind >= 2) { lighting.Add(null); continue; }
-                    // The corners' normals, in the reversed order (corners 1 and 2 swapped, as Reversed does).
                     int[] corners = new int[3];
                     for (int k = 0; k < 3; k++) corners[k] = BitConverter.ToUInt16(data[(kind == 0 ? 12 : 12 + 4 * k)..]);
-                    lighting.Add(([corners[0], corners[2], corners[1]], kind == 1));
+                    lighting.Add(([corners[0], corners[1], corners[2]], kind == 1));
                 }
             }
             if (p != end) throw new InvalidDataException($"Battle unit {unit}'s object {obj} ends at 0x{p:X}, not 0x{end:X}.");

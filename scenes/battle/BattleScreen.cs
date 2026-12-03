@@ -73,7 +73,7 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 public partial class BattleScreen : Control
 {
     /// <summary>The preset distance's factor that matches the footage at the field's projection (fitted; see Begin).</summary>
-    public const double EyeScale = 2;
+    public const double EyeScale = 1;
     private (int X, int Z)[] _places = new (int, int)[EnemyFormation.Places];
 
     /// <summary>Enemy <paramref name="i"/>'s place (place 6 + i; past the arrangement's last, the last place again).</summary>
@@ -237,12 +237,10 @@ public partial class BattleScreen : Control
         _screen.AddChild(_view);
         _camera = new FieldCameraRig();
         _screen.AddChild(_camera);
+        _camera.UseProjection(256f, FieldCameraRig.CentreY);
         _camera.Current = true;
-        // The overview camera (camera routine 5) from the formation's preset. Its yaw and pitch are the footage's exactly
-        // (Kobold, preset 0: yaw 1536, pitch 128); the footage is matched at the field's screen distance with the eye twice
-        // as far as the preset puts it. The game's own battle projection is the boot's 256 (0x8002E3A4), which would want
-        // the preset's distance as it is but frames the stage wider than the footage; where the factor 2 comes from is
-        // not established, so the footage's framing is kept (EyeScale).
+        // The overview camera (camera routine 5) from the formation's preset, using the battle's own GTE projection
+        // distance H = 256 (0x8002E3A8) at the preset's exact distance (EyeScale = 1).
         _shots = BattleCamera.Read(content.Executable);
         _cameraRandom = random;
         _shots.Overview(content.Executable, state.CameraPreset, state.Layout, 100);
@@ -252,10 +250,11 @@ public partial class BattleScreen : Control
         _stage = BattleStage.Decode(content.Battle, stage);
         _light = BattleLighting.ForStage(BattleStage.LightingOf(content.Battle, stage));
         var vram = _stage.Vram();
+        foreach (var (ux, uy, width, height, pixels) in content.Battle.CommonUnitPages()) vram.Upload(ux, uy, width, height, pixels);
         int slot = 0;
         void Add(Combatant fighter, int x, int z, int yaw)
         {
-            var unit = BattleUnit.Decode(content.Battle, fighter.Unit).OwnArtOnly().InSlot(slot++);
+            var unit = BattleUnit.Decode(content.Battle, fighter.Unit).InSlot(slot++);
             foreach (var (ux, uy, width, height, pixels) in unit.Uploads) vram.Upload(ux, uy, width, height, pixels);
             var stance = BattleMotion.Decode(content.Battle.Part(BattleUnit.Entry(fighter.Unit), MotionPart));
             _units.Add((fighter, unit, stance, x, z, yaw));
@@ -374,7 +373,8 @@ public partial class BattleScreen : Control
         int x = (int)_at[i].X, z = (int)_at[i].Z;
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
         int node = unit.Points.Count > n ? unit.Points[n] : 255;
-        var at = node == 255 ? null : _playing[i].Motion.PointOf(node, x, 0, z, _facing[i], BattleMotion.BattleScale, KeyOf(i));
+        int modelYaw = _units[i].Fighter.Side == BattleSide.Party ? (_facing[i] + 2048) & 0xFFF : _facing[i];
+        var at = node == 255 ? null : _playing[i].Motion.PointOf(node, x, 0, z, modelYaw, BattleMotion.BattleScale, KeyOf(i));
         return at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
     }
 
@@ -2018,7 +2018,8 @@ void fragment() {
             }
             int first = primitives.Count;
             var (ox, oz) = DodgeOffset(i);
-            playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), _facing[i], vertices, primitives, BattleMotion.BattleScale, at,
+            int modelYaw = fighter.Side == BattleSide.Party ? (_facing[i] + 2048) & 0xFFF : _facing[i];
+            playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), modelYaw, vertices, primitives, BattleMotion.BattleScale, at,
                 _light, ScreenDepth);
             if (_frozen.Contains(i))
                 for (int k = first; k < primitives.Count; k++) primitives[k] = primitives[k].Retextured(FrozenClut, FrozenPage, FrozenWindow);
