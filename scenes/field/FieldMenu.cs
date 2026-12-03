@@ -834,6 +834,8 @@ public partial class FieldMenu : Node2D
             var record = _world.Characters[member];
             if (member < _faces.Length && _faces[member] != null) DrawTexture(_faces[member], new Vector2(x + 4, y + 2));
             _art.Write(this, FieldWorld.NameText(_world.CharacterNames[member]), x + 40, y + 2, White);
+            string tag = FieldStatusTag(record.Status);
+            if (tag.Length > 0) _art.WriteSmall(this, tag, x + 96, y + 4, SystemPictures.HpLowPalette);
             // The rows of the panel, as the retail's own party panel (0x80086B78) writes them: the HP at +40, +14 with
             // its number at +58, the level at +4, +35 with its number at +22, the FP at +40, +23 with its number at +64
             // and the EXP to the next level at +40, +41 with its number at +64. The labels and the numbers stand in the
@@ -866,6 +868,10 @@ public partial class FieldMenu : Node2D
             DrawRect(new Rect2(x + 58, y + 32, span > 0 ? 52 * won / span : 0, 6), ExpFill);
         }
     }
+
+    private static string FieldStatusTag(int status) =>
+        (status & 0x02) != 0 ? "VPS" : (status & 0x04) != 0 ? "PSN" : (status & 0x08) != 0 ? "DIS"
+        : (status & 0x10) != 0 ? "FRG" : (status & 0x20) != 0 ? "BLK" : (status & 0x40) != 0 ? "DNH" : "";
 
     /// <summary>
     /// The palette the HP's number stands in: the retail's 0x8003703C gives a full HP the gold, an HP above a third of
@@ -929,8 +935,11 @@ public partial class FieldMenu : Node2D
         // The three commands are all written in the same colour (the executable gives the text writer colour zero
         // for each of them); the cursor's command is marked with a frame, which the retail draws round the word.
         for (int i = 0; i < _text.ItemCommands.Length; i++)
-            _art.Write(this, _text.ItemCommands[i], ItemCommandArea.Position.X + ItemCommandX[i],
-                ItemCommandArea.Position.Y + 6, White);
+        {
+            int cx = ItemCommandArea.Position.X + ItemCommandX[i], cy = ItemCommandArea.Position.Y + 6;
+            if (i == ItemCommandAt) DrawRect(new Rect2(cx - 4, cy - 1, _art.Measure(_text.ItemCommands[i]) + 8, 12), Box);
+            _art.Write(this, _text.ItemCommands[i], cx, cy, White);
+        }
         for (int slot = 0; slot < ItemColumns * ItemRows; slot++)
         {
             int index = _itemScroll + slot;

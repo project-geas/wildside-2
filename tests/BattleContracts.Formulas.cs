@@ -272,6 +272,25 @@ public partial class BattleContracts
             revBattle.PlayRound(Random);
             Expect(fallen.Alive && (BattleState.StatusOf(fallen) & BattleStatus.Down) == 0, "Revive spell revives KO'd party member");
             Expect(casRec.Fp >= expectedAfterCast + 50, $"Force Unit (0x55) restores +50 tenths FP at end of round ({casRec.Fp} >= {expectedAfterCast + 50})");
+
+            // Status Lock (spell 61) grants StatusProof (0x10000), blocking status infliction; Defend grants action FP.
+            int fpBeforeDefend = revRec.Fp;
+            revBattle.Cast(healer, content.Spells[61], fallen, Random, evs);
+            revBattle.Inflict(fallen, BattleStatus.Poison, () => 0, evs);
+            Expect((BattleState.StatusOf(fallen) & BattleStatus.Poison) == 0, "Status Lock (spell 61) blocks status infliction");
+            revBattle.Command(healer, new BattleCommand(BattleCommandKind.Defend));
+            revBattle.Command(fallen, new BattleCommand(BattleCommandKind.Defend));
+            revBattle.PlayRound(Random);
+            Expect(revRec.Fp > fpBeforeDefend, "Defend command grants action FP");
+
+            // Auto Battle (AutoPowers) revives KO'd ally automatically.
+            revRec.Hp = 0; revRec.Status = (int)BattleStatus.Down;
+            casRec.Fp = FieldCharacter.MaxFp;
+            casRec.AutoStyle = FieldCharacter.AutoPowers;
+            var autoRevBattle = new BattleState([healer, fallen], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items) { Auto = true };
+            autoRevBattle.PlayRound(Random);
+            Expect(fallen.Alive, "Auto Battle (AutoPowers) casts Revive on KO'd ally");
         }
     }
 }

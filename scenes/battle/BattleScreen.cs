@@ -1290,6 +1290,23 @@ public partial class BattleScreen : Control
         Overlay.ShowTarget(ally.Name, Mark(ally));
     }
 
+    private static string BattleStatusTag(Combatant fighter)
+    {
+        var s = BattleState.StatusOf(fighter);
+        if ((s & BattleStatus.Petrified) != 0) return "PTR";
+        if ((s & BattleStatus.Paralysed) != 0) return "PAR";
+        if ((s & BattleStatus.Nightmare) != 0) return "NGT";
+        if ((s & BattleStatus.Asleep) != 0) return "SLP";
+        if ((s & BattleStatus.Confused) != 0) return "CNF";
+        if ((s & BattleStatus.VilePoison) != 0) return "VPS";
+        if ((s & BattleStatus.Poison) != 0) return "PSN";
+        if ((s & BattleStatus.Disease) != 0) return "DIS";
+        if ((s & BattleStatus.Blocked) != 0) return "BLK";
+        if ((s & BattleStatus.Forgetful) != 0) return "FRG";
+        if ((s & BattleStatus.Downhearted) != 0) return "DNH";
+        return fighter.Reflecting ? "RFL" : "";
+    }
+
     private List<Combatant> LivingEnemies() => State.Enemies.Where(enemy => enemy.Alive).ToList();
 
     private void ShowTarget()
@@ -1312,7 +1329,7 @@ public partial class BattleScreen : Control
             _member = member;
             _phase = Phase.Command;
             Window.Selected = BattleWindow.FightIcon;
-            Window.Show(member.Name, member.Record.Hp, member.Record.MaxHp, member.Record.Fp / 10);
+            Window.Show(member.Name, member.Record.Hp, member.Record.MaxHp, member.Record.Fp / 10, BattleStatusTag(member));
             return;
         }
         _member = null;
@@ -1436,7 +1453,7 @@ public partial class BattleScreen : Control
                     break;
             }
             var shown = State.Party[0];
-            Window.Show(shown.Name, shown.Record.Hp, shown.Record.MaxHp, shown.Record.Fp / 10);
+            Window.Show(shown.Name, shown.Record.Hp, shown.Record.MaxHp, shown.Record.Fp / 10, BattleStatusTag(shown));
             return;
         }
         switch (State.Outcome)

@@ -232,6 +232,12 @@ public sealed partial class BattleState
     {
         if (member.Record.AutoStyle == FieldCharacter.AutoPowers && !PowersBlocked(member))
         {
+            if (_party.FirstOrDefault(p => !p.Alive) is { } fallen
+                && member.Spells.Where(s => s.Number is 8 or 24 && CanCast(member, s)).Select(s => (BattleSpell?)s).FirstOrDefault() is { } revive)
+                return new BattleCommand(BattleCommandKind.Cast, fallen, Spell: revive);
+            if (_party.FirstOrDefault(p => p.Alive && p.Record.Hp < p.Record.MaxHp / 2) is { } wounded
+                && member.Spells.Where(s => s.Number is 7 or 23 or 43 && CanCast(member, s)).Select(s => (BattleSpell?)s).FirstOrDefault() is { } heal)
+                return new BattleCommand(BattleCommandKind.Cast, wounded, Spell: heal);
             if (member.Arms.FirstOrDefault(arm => arm.Bullets > 0) is { } arm) return new BattleCommand(BattleCommandKind.Shoot, Arm: arm);
             if (member.Spells.Where(spell => spell.OnEnemy && CanCast(member, spell)).Select(spell => (BattleSpell?)spell).FirstOrDefault() is { } spell)
                 return new BattleCommand(BattleCommandKind.Cast, Spell: spell);
@@ -334,7 +340,7 @@ public sealed partial class BattleState
                 if (fighter.Command is not { } command || command.Kind == BattleCommandKind.Flee) continue;
                 // A force command's ability acts first (its own entry ahead of the command's, 0x80093D48).
                 if (command.Force >= 0) Force(fighter, command.Force, events, command.Target);
-                if (command.Kind == BattleCommandKind.Defend) { events.Add(new BattleEvent(BattleEventKind.Defend, fighter)); continue; }
+                if (command.Kind == BattleCommandKind.Defend) { GainFp(fighter, AttackFp); events.Add(new BattleEvent(BattleEventKind.Defend, fighter)); continue; }
                 if (command.Kind == BattleCommandKind.Item)
                 {
                     if (_itemCounts[command.Item] <= 0) continue;
@@ -574,6 +580,13 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
             return;
         }
+        if (spell.Number == 61)
+        {
+            // Status Lock (spell 61): grants StatusProof (0x10000) for the rest of the battle.
+            target.Record.Status |= StatusProof;
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
+            return;
+        }
         // Hostile magic bounces off a Reflecting target back onto the caster.
         if (target.Reflecting && target != caster && action.Formula is MagicDamageFormula or AbsoluteZeroFormula or LifeDrainFormula)
         {
@@ -641,6 +654,7 @@ public sealed partial class BattleState
             if (spell.Number is 8 or 24 && !target.Alive) t.Status &= ~(int)BattleStatus.Down;
             int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0 : Math.Clamp(value, 0, t.MaxHp - t.Hp);
             t.Hp += restored;
+            Afflict(target, action, random, events);
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, restored, spell.Number));
             return;
         }
@@ -662,6 +676,7 @@ public sealed partial class BattleState
     public void Shoot(Combatant shooter, BattleArm arm, Combatant target, Func<int> random, List<BattleEvent> events, int force = -1)
     {
         arm.Bullets--;
+        GainFp(shooter, AttackFp);
         var action = _actions[arm.Action];
         // Lock On, Boost and Full Clip make the shot sure (battle unit +0x7D4 bit 0x800000, 0x800B3E04 and 0x800AA554);
         // Lock On and Boost scale its value by their action's power × 5 percent (0x80093118, applied at 0x800A9C90).
