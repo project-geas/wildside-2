@@ -193,10 +193,10 @@
       "id": "brad_prologue_start",
       "suite": "prologue",
       "capture_file": "prologue/brad_slot24_field62.png",
-      "longplay_time_s": 2040.0,
-      "search_window_s": 180.0,
+      "longplay_time_s": 1849.5,
+      "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad prologue opening scene (field 62)"
+      "notes": "Brad prologue flashback scene (field 62)"
     },
     {
       "id": "brad_name_entry",
@@ -211,17 +211,17 @@
       "id": "brad_forest_chase",
       "suite": "prologue",
       "capture_file": "prologue/brad_slot24_field58.png",
-      "longplay_time_s": 2550.0,
-      "search_window_s": 45.0,
+      "longplay_time_s": 1834.0,
+      "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad prologue forest entrance (field 58)"
+      "notes": "Brad prologue riverbank scene (field 58)"
     },
     {
       "id": "brad_control_field58",
       "suite": "prologue",
       "capture_file": "prologue/brad_control_slot24_field58.png",
-      "longplay_time_s": 2610.0,
-      "search_window_s": 45.0,
+      "longplay_time_s": 1908.0,
+      "search_window_s": 6.0,
       "mode": "field",
       "notes": "Brad first player control in field 58"
     },

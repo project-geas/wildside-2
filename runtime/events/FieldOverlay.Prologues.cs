@@ -121,6 +121,10 @@ public sealed partial class FieldOverlay
             Particles[i, 3] = (short)(state + 1);
             if (Particles[i, 3] >= 6) Particles[i, 3] = 0;
         }
+        // After the falling lines and splashes, retail links a full-screen semi-transparent flat quad (GP0 0x2A,
+        // RGB (0x00, 0x10, 0x30), draw mode 0xE1000200 / ScreenBlend.Average; slot 24 0x80152eb8..0x80152f78).
+        var wash = new ScreenColor(0x00, 0x10, 0x30);
+        Draws.Add(new ScreenColourQuad(new(0, 0, wash), new(320, 0, wash), new(0, 224, wash), new(320, 224, wash), ScreenBlend.Average));
         return true;
     }
 

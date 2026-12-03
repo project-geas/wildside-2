@@ -24,6 +24,9 @@ public interface IFieldActors
     /// </summary>
     void EnterRoom(ActorMotionBanks banks, FieldActor leader, bool fresh = false);
 
+    /// <summary>Drops cached sprite textures so a colour-table edit (<see cref="IFieldRoom.EditClut"/>) shows on actors on the next frame.</summary>
+    void InvalidateTextures() { }
+
     /// <summary>
     /// The room's marker sprites (<see cref="EventRecord.MarkerSprite"/>): a motion played at each point, whole field
     /// units, in place of those placed before, until the next <see cref="EnterRoom"/>.

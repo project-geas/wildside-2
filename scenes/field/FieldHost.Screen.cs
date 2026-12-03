@@ -257,7 +257,8 @@ public partial class FieldHost
                 }
                 case ScreenColourQuad quad:
                 {
-                    Vector2 At(ScreenVertex v) => new(v.X, v.Y + PictureTop);
+                    bool fullHeight = quad.A.Y == 0 && quad.B.Y == 0 && quad.C.Y == 224 && quad.D.Y == 224;
+                    Vector2 At(ScreenVertex v) => new(v.X, fullHeight ? (v.Y == 0 ? 0 : 240) : v.Y + PictureTop);
                     Color Lit(ScreenVertex v) => Colour(v.Colour.Red, v.Colour.Green, v.Colour.Blue);
                     Quad([At(quad.A), At(quad.B), At(quad.C), At(quad.D)], [Lit(quad.A), Lit(quad.B), Lit(quad.C), Lit(quad.D)], null,
                         (ushort)((int)(quad.Blend ?? 0) << 5), 0, false, quad.Blend != null);

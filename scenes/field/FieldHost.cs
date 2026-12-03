@@ -452,12 +452,13 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 Runtime.AdvanceTick();
                 StartField();
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
+                World.Camera.Point14.Set(World.Camera.FocusApplied.X >> 8, World.Camera.FocusApplied.Y >> 8, World.Camera.FocusApplied.Z >> 8);
                 World.Overlay.RunTasks(World, Slot);
                 SkyFrame();
                 RainFrame();
                 PillarFrame();
                 RadarFrame();
-                foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) _room.EditClut(clut.Edit);
+                foreach (var draw in World.Overlay.Draws) if (draw is TaskClutEdit clut) EditClut(clut.Edit);
                 CallFrame();
                 StartRequestedEvent();
                 FollowLeader();
@@ -581,7 +582,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             World.RoomModels = room.Models;
             int character = World.PartyLeaders[World.Scenario];
             var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
-            _banks = new ActorMotionBanks(room, record, _banks);
+            if (_room.LiveVram is { } liveVram)
+                for (int i = 0; i < record.Palettes.Length; i++) liveVram[i, CharacterRecord.PaletteRow] = record.Palettes[i];
+            _banks = new ActorMotionBanks(room, record, _banks, _room.LiveVram);
             _actors.EnterRoom(_banks, World.Leader, fresh);
             // The game's field.enter handler (0x80076B9C) sets the main loop's room bits (0x800F5F5A): 0x04 for a change
             // that keeps the running slot, which leaves the sound alone (the music plays on across the room), and 0x0E for
@@ -659,7 +662,11 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private void FollowLeader() => _room.Follow(World.Leader.Position.X >> 8, World.Leader.Position.Z >> 8, flag => World.Flags[flag] != 0);
 
     public void SetTileAnimation(in TileAnimation animation) => _room.SetTileAnimation(animation);
-    public void EditClut(in ClutEdit edit) => _room.EditClut(edit);
+    public void EditClut(in ClutEdit edit)
+    {
+        _room.EditClut(edit);
+        _actors.InvalidateTextures();
+    }
     public int GroundHeight(int x, int y, int z, int mode) => _room.GroundHeight(x, y, z, mode);
 
     public void OpenSystemScreen(in SystemScreen screen, in PresentationReceipt receipt)
