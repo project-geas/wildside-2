@@ -109,6 +109,23 @@ public partial class FieldControlContracts : Node
             FieldControlContracts.Walk(host, FieldPad.None, 3);
             Expect(scene.Actors.Showing(leader) is var (up, upMirror) && up == 0 && !upMirror,
                 $"the leader facing north shows the picture 0 (the back): {scene.Actors.Showing(leader)}");
+            // A moving NPC switches from its standing group (base + 0..4) to its walking group (base + 5..9, retail
+            // 0x8005D2E4 / 0x800EB808), and returns to standing once it stops.
+            int savedGuardX = guardActor.Position.X;
+            var savedGuardFacing = guardActor.Facing;
+            guardActor.Facing = new ActorFacing(ActorFacingKind.Direction, 8);
+            Walk(host, FieldPad.None, 2);
+            Expect(scene.Actors.Showing(guardActor) is var (standSeq, _) && standSeq == 103,
+                $"the standing Musketeer facing south shows sequence 103 (99 + 4): {scene.Actors.Showing(guardActor)}");
+            guardActor.Position.X += 4 << 8;
+            Walk(host, FieldPad.None, 1);
+            Expect(scene.Actors.Showing(guardActor) is var (walkSeq, _) && walkSeq == 108,
+                $"the walking Musketeer facing south switches to sequence 108 (99 + 5 + 4): {scene.Actors.Showing(guardActor)}");
+            Walk(host, FieldPad.None, 2);
+            Expect(scene.Actors.Showing(guardActor) is var (stoppedSeq, _) && stoppedSeq == 103,
+                $"the stopped Musketeer returns to sequence 103: {scene.Actors.Showing(guardActor)}");
+            guardActor.Position.X = savedGuardX;
+            guardActor.Facing = savedGuardFacing;
 
 
             // The dash: from walking it gains a unit every three frames up to 8.
