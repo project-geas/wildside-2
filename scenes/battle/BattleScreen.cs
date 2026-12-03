@@ -93,6 +93,7 @@ public partial class BattleScreen : Control
 
     /// <summary>The picture as shown (the screen's texture over the whole host).</summary>
     private TextureRect _shown = null!;
+    private BattleBackdrop _backdrop = null!;
 
     /// <summary>
     /// System's ScreenLocation (G+0x998, G+0x99A: −8..8 each, in the 320 × 240 screen's pixels; the executable moves the
@@ -217,10 +218,12 @@ public partial class BattleScreen : Control
         _content = content; State = state; _random = random;
         _text = BattleText.Read(content.Executable);
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
+        _backdrop = new BattleBackdrop { Name = "Backdrop", AnchorRight = 1, AnchorBottom = 1 };
+        _backdrop.Configure(stage, BattleStage.SkyOf(content.Battle, stage));
+        AddChild(_backdrop);
         // The 3D picture fills the window at its own resolution (see Resize); the camera keeps the original screen's
         // height, so a wider window sees more of the stage at the sides.
-        _screen = new SubViewport { Size = new Vector2I(640, 480), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        _screen = new SubViewport { Size = new Vector2I(640, 480), OwnWorld3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
         _shown = new TextureRect
         {
@@ -323,7 +326,7 @@ public partial class BattleScreen : Control
                 _casts.RemoveAt(c);
                 start();
             }
-        if (stepped) { StepArea(); _light?.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { StepArea(); _light?.Step(); _backdrop.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
@@ -2236,5 +2239,66 @@ void fragment() {
         if (stream.Length < 5 || stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) { part = 22; stream = _content.Battle.Part(entry, part); }
         if (stream.Length <= BattleMotion.HeaderSize || stream[BattleMotion.HeaderSize + 1] != 0x48) return;
         _playing[i] = new UnitMotion(BattleMotion.Decode(stream), _key, loops, part, holds);
+    }
+
+    /// <summary>
+    /// The battle stage's sky backdrop behind the transparent 3D viewport: the three-band vertical gradient from stage
+    /// scenery part 0x22 (0x800BFD34), or the animated four-corner olive-gold gradient on stages 62 and 100 (Millennium
+    /// Puzzle, 0x800AEA04 / 0x800C82F8), or solid black when a stage has no sky.
+    /// </summary>
+    private sealed partial class BattleBackdrop : Control
+    {
+        private ((byte R, byte G, byte B) Top, (byte R, byte G, byte B) Mid, (byte R, byte G, byte B) Bottom)? _gradient;
+        private bool _puzzleSky;
+        private readonly int[] _phases = new int[4];
+
+        public void Configure(int stage, ((byte R, byte G, byte B) Top, (byte R, byte G, byte B) Mid, (byte R, byte G, byte B) Bottom)? gradient)
+        {
+            _gradient = gradient;
+            _puzzleSky = stage is 62 or 100;
+            Array.Clear(_phases);
+            QueueRedraw();
+        }
+
+        public void Step()
+        {
+            if (!_puzzleSky) return;
+            _phases[0] = (_phases[0] + 32) & 0xFFF;
+            _phases[1] = (_phases[1] + 64) & 0xFFF;
+            _phases[2] = (_phases[2] + 48) & 0xFFF;
+            _phases[3] = (_phases[3] + 70) & 0xFFF;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var size = Size;
+            if (size.X <= 0 || size.Y <= 0) return;
+            if (_puzzleSky)
+            {
+                static byte Channel(int value) => (uint)value < 256 ? (byte)value : (byte)255;
+                var corners = new Color[4];
+                int red = 0, green = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    int phase = _phases[k];
+                    red = (FieldOverlay.Sine(k == 0 ? phase : phase + red) >> 6) + 64;
+                    green = (FieldOverlay.Sine(k == 0 ? phase + 512 : phase + green) >> 6) + 64;
+                    corners[k] = new Color(Channel(red) / 255f, Channel(green) / 255f, 0f);
+                }
+                DrawPolygon([new(0, 0), new(size.X, 0), new(size.X, size.Y), new(0, size.Y)], [corners[0], corners[1], corners[3], corners[2]]);
+                return;
+            }
+            if (_gradient is { } sky)
+            {
+                static Color C((byte R, byte G, byte B) c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
+                Color top = C(sky.Top), mid = C(sky.Mid), bottom = C(sky.Bottom);
+                float half = size.Y * 0.5f;
+                DrawPolygon([new(0, 0), new(size.X, 0), new(size.X, half), new(0, half)], [top, top, mid, mid]);
+                DrawPolygon([new(0, half), new(size.X, half), new(size.X, size.Y), new(0, size.Y)], [mid, mid, bottom, bottom]);
+                return;
+            }
+            DrawRect(new Rect2(Vector2.Zero, size), Colors.Black);
+        }
     }
 }

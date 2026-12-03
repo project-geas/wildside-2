@@ -67,6 +67,17 @@ public sealed class BattleStage
         return archive.Parts(scenery) > 0x22 ? archive.Part(scenery, 0x22) : [];
     }
 
+    /// <summary>
+    /// The stage's three-band sky gradient from scenery part 0x22 (bytes +0x04..+0x0F, 0x800BFD34): top, horizon and
+    /// bottom RGB triplets when any band flag (+0x07, +0x0B, +0x0F) is set; null when the stage has no gradient sky.
+    /// </summary>
+    public static ((byte R, byte G, byte B) Top, (byte R, byte G, byte B) Mid, (byte R, byte G, byte B) Bottom)? SkyOf(BattleArchive archive, int stage)
+    {
+        var section = LightingOf(archive, stage);
+        if (section.Length < 16 || (section[7] == 0 && section[11] == 0 && section[15] == 0)) return null;
+        return ((section[4], section[5], section[6]), (section[8], section[9], section[10]), (section[12], section[13], section[14]));
+    }
+
     public static BattleStage Decode(BattleArchive archive, int stage)
     {
         if ((uint)stage >= Count) throw new InvalidDataException($"There is no battle stage {stage}.");
