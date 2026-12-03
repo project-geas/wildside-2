@@ -1274,8 +1274,12 @@ public partial class BattleScreen : Control
         Overlay.ShowTarget(null, null);
         Overlay.ShowList(null);
         Overlay.ShowHelp(null);
-        // A member with ARMs (Ashley, Brad) lists them with their bullets; Lilka her spells with their FP cost.
-        if (_member!.Arms.Count > 0) Overlay.ShowSpells(_member.Arms.Select(arm => (arm.Name, arm.Bullets, arm.Bullets > 0)).ToList(), _spellAt);
+        // A member with ARMs (Ashley, Brad) lists them with their bullet count (cur/max); Lilka her spells with their FP cost.
+        if (_member!.Arms.Count > 0)
+            Overlay.ShowSpells(
+                _member.Arms.Select(arm => (arm.Name, arm.Bullets, arm.Bullets > 0)).ToList(),
+                _spellAt,
+                _member.Arms.Select(arm => $"{arm.Bullets}/{(arm.MaxBullets > 0 ? arm.MaxBullets : arm.Bullets)}").ToList());
         else Overlay.ShowSpells(_member.Spells.Select(spell => (spell.Name, BattleState.SpellCost(_member, spell) / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
     }
 
