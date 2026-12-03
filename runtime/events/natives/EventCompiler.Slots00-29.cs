@@ -316,6 +316,18 @@ public sealed partial class EventCompiler
         actor.BoxSizeY = 9; actor.BoxFromShape = false;
     });
 
+    /// <summary>slot17.motion_bounds(actor, a, b) (2 sites, 0x80154E48): sets motion player +32/+34 halfwords.</summary>
+    [EventNative("slot17.motion_bounds", 0x850d81510d8b97a7)]
+    private void Slot17MotionBounds(EventNativeCall call) => NativeEffect(call, 3, (world, a) => { _ = world.Actor((short)a[0]); });
+
+    /// <summary>slot22.activate_actor21() (2 sites, 0x8014B73C): sets Word1E = 3 on every actor with id 21.</summary>
+    [EventNative("slot22.activate_actor21", 0x55802385a3450571)]
+    private void Slot22ActivateActor21(EventNativeCall call) => NativeEffect(call, 0, (world, _) =>
+    {
+        for (int i = world.Actors.Count - 1; i > 0; i--)
+            if (world.Actors[i].Id == 21) world.Actors[i].Word1E = 3;
+    });
+
     /// <summary>
     /// slot19.field_state_64() (1 site; its three arguments are not read): the leader falls out of the room in the
     /// direction <see cref="FieldWorld.LeaderByte15"/> without the crouch (<see cref="FieldWorld.LeaderState"/> +0x64 = 1,
