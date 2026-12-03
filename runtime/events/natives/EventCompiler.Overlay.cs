@@ -82,4 +82,17 @@ public sealed partial class EventCompiler
             }
         });
     }
+
+    /// <summary>task_is_running(id) (slots 26, 32, 100, 117): returns 1-based record index if task <c>id</c> is running, else 0.</summary>
+    [EventNative("task_is_running", 0x03931284b2e8d9dd, 0x35520f60ea8b3086, 0x2187235c13d7e3f7, 0x95b333ae4f3a4f7c)]
+    private void TaskIsRunning(EventNativeCall call) => NativeValue(call, 1, (world, a) => world.Overlay.FindTask(a[0]) + 1);
+
+    /// <summary>slot14.camera_angles_to_vars(var) (2 sites, 0x8014FDB4): writes camera pitch/yaw/distance targets to var..var+2.</summary>
+    [EventNative("slot14.camera_angles_to_vars", 0x1a87bdb491cda03f)]
+    private void Slot14CameraAnglesToVars(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
+    {
+        world.Variables[a[0]] = world.Camera.PitchTarget;
+        world.Variables[a[0] + 1] = world.Camera.YawTarget;
+        world.Variables[a[0] + 2] = world.Camera.DistanceTarget;
+    });
 }
