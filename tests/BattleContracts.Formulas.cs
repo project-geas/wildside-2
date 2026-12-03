@@ -317,6 +317,20 @@ public partial class BattleContracts
             itemBattle.Enemies[0].Record.Hp = 0; itemBattle.Enemies[1].Record.Hp = 0;
             Expect(itemBattle.LuckyCardUsed && itemBattle.Rewards.Exp == koboldUnit.Exp * remaining * 2 && itemBattle.Rewards.Gella == koboldUnit.Gella * remaining * 2,
                 $"Lucky Card doubles battle EXP ({itemBattle.Rewards.Exp}) and Gella ({itemBattle.Rewards.Gella})");
+
+            // Offensive thrown items (48 Stone) and elemental gems (58 Fire Rage) target and damage enemies.
+            var atkCounts = (int[])data.ItemCounts.Clone();
+            atkCounts[48] = 1; // Stone
+            atkCounts[58] = 1; // Fire Rage (Fire 0x04, AoE)
+            var atkBattle = new BattleState([p1, p2], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true, atkCounts, items);
+            atkBattle.Enemies[0].Record.MaxHp = atkBattle.Enemies[0].Record.Hp = 1000;
+            atkBattle.Enemies[1].Record.MaxHp = atkBattle.Enemies[1].Record.Hp = 1000;
+            Expect(atkBattle.Usable(48) && atkBattle.Usable(58), "Stone (48) and Fire Rage (58) are usable in battle");
+            atkBattle.Command(p1, new BattleCommand(BattleCommandKind.Item, atkBattle.Enemies[0], 48));
+            atkBattle.Command(p2, new BattleCommand(BattleCommandKind.Item, atkBattle.Enemies[1], 58));
+            atkBattle.PlayRound(Random);
+            Expect(atkBattle.Enemies[0].Record.Hp < 1000 && atkBattle.Enemies[1].Record.Hp < 1000,
+                $"Stone & Fire Rage damage enemies ({atkBattle.Enemies[0].Record.Hp}, {atkBattle.Enemies[1].Record.Hp})");
         }
     }
 }

@@ -256,8 +256,12 @@ public sealed partial class BattleState
         if (member.Side != BattleSide.Party || !member.Alive) throw new InvalidOperationException($"{member.Name} cannot take a command.");
         if (command.Kind == BattleCommandKind.Flee && !CanFlee) throw new InvalidOperationException("This battle cannot be fled.");
         if (command.Kind == BattleCommandKind.Attack && !ForceSelfContained(command.Force) && command.Target is not { Side: BattleSide.Enemies }) throw new ArgumentException("An attack needs an enemy target.");
-        if (command.Kind == BattleCommandKind.Item && (command.Target is not { Side: BattleSide.Party } || !Usable(command.Item)))
-            throw new ArgumentException("An item needs one the party carries that heals, and a party member.");
+        if (command.Kind == BattleCommandKind.Item)
+        {
+            bool offensive = ItemStats.IsAttackItem(command.Item);
+            if (!Usable(command.Item) || command.Target is not { } tgt || tgt.Side != (offensive ? BattleSide.Enemies : BattleSide.Party))
+                throw new ArgumentException("An item needs one the party carries and a valid target.");
+        }
         if (command.Kind == BattleCommandKind.Cast && (command.Spell is not { } spell || !member.Spells.Contains(spell) || !CanCast(member, spell)
             || command.Target is not { } aim || (aim.Side == BattleSide.Enemies) != spell.OnEnemy))
             throw new ArgumentException("A spell needs one the member knows and has the FP for, and a target on the side it is cast on.");
@@ -352,6 +356,27 @@ public sealed partial class BattleState
                     {
                         LuckyCardUsed = true;
                         events.Add(new BattleEvent(BattleEventKind.Item, fighter, fighter, 0, command.Item));
+                        continue;
+                    }
+                    if (ItemStats.IsAttackItem(command.Item))
+                    {
+                        int elem = ItemStats.AttackItemElement(command.Item);
+                        bool gem = command.Item >= 56;
+                        int basePower = gem ? 120 : (command.Item - 47) * 40;
+                        var foes = gem || command.Force == MysticSkill
+                            ? _enemies.Where(Pickable).ToList()
+                            : (command.Target is { Alive: true } aimed ? [aimed] : RandomLiving(_enemies, random) is { } any ? [any] : []);
+                        foreach (var foe in foes)
+                        {
+                            int raw = -basePower - (gem ? fighter.Record.Stats[FieldCharacter.Sor].Current * 2 : fighter.Record.Stats[FieldCharacter.Atp].Current);
+                            int val = EffectiveElements(foe).Apply(raw, elem);
+                            int dmg = Math.Max(0, -val);
+                            foe.Record.Hp = Math.Clamp(foe.Record.Hp - dmg, 0, foe.Record.MaxHp);
+                            StruckFp(foe, dmg);
+                            events.Add(new BattleEvent(BattleEventKind.Item, fighter, foe, dmg, command.Item));
+                            if (!foe.Alive) Fall(foe, events);
+                        }
+                        Settle();
                         continue;
                     }
                     int cures = _items.Cures(command.Item);
@@ -466,7 +491,7 @@ public sealed partial class BattleState
     public const int GimelCoin = 47;
 
     public bool Usable(int item) => item >= 0 && item < _itemCounts.Length && _itemCounts[item] > 0
-        && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0 || _items.Cures(item) != 0 || item is LuckyCardItem or BulletLoadItem);
+        && (_items.HpEffect(item) != 0 || _items.FpEffect(item) != 0 || _items.Cures(item) != 0 || item is LuckyCardItem or BulletLoadItem || ItemStats.IsAttackItem(item));
 
     /// <summary>The items <see cref="Usable"/> in battle, by number.</summary>
     public IEnumerable<int> UsableItems => Enumerable.Range(0, _itemCounts.Length).Where(Usable);
