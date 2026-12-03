@@ -147,6 +147,15 @@ public partial class FieldMenu : Node2D
     /// <summary>The item's picture (the executable's 0x80083B20), asked of the content that owns it.</summary>
     private Func<int, Texture2D?> _icons = null!;
     private List<int> _carried = new();
+    /// <summary>Active Items command: 0 Use, 1 Sort, 2 Trash (switched via L1/R1 or <see cref="SelectItemCommand"/>).</summary>
+    public int ItemCommandAt { get; private set; }
+
+    public void SelectItemCommand(int command)
+    {
+        ItemCommandAt = ((command % 3) + 3) % 3;
+        if (ItemCommandAt == 1 && _carried.Count > 1) { _carried.Sort(); ItemAt = 0; }
+        QueueRedraw();
+    }
     private List<int> _members = new();
     /// <summary>The first item the grid shows: the retail's list scrolls with the cursor (the panel shows two columns
     /// of twelve rows).</summary>
@@ -409,6 +418,8 @@ public partial class FieldMenu : Node2D
             QueueRedraw();
             return true;
         }
+        if (At == Stage.Items && input.IsActionPressed("ps_l1")) { SelectItemCommand(ItemCommandAt - 1); return true; }
+        if (At == Stage.Items && input.IsActionPressed("ps_r1")) { SelectItemCommand(ItemCommandAt + 1); return true; }
         // The item list is a grid of two columns: up and down move a row, left and right a column.
         int row = At == Stage.Items || At == Stage.ItemMember ? ItemColumns : 1;
         if (input.IsActionPressed("ps_up")) Move(-row);
@@ -593,6 +604,15 @@ public partial class FieldMenu : Node2D
                 _equip.Open(_world, _world.PartyLeaders[_world.Scenario]);
                 _equip.Visible = true;
                 At = Stage.EquipMember;
+                break;
+            case Stage.Items when ItemAt < _carried.Count && ItemCommandAt == 2:
+                _world.RemoveItem(_carried[ItemAt]);
+                ListItems();
+                ItemAt = Math.Min(ItemAt, Math.Max(0, _carried.Count - 1));
+                break;
+            case Stage.Items when ItemAt < _carried.Count && ItemCommandAt == 1:
+                _carried.Sort();
+                ItemAt = 0;
                 break;
             case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
                 ListMembers(); At = Stage.ItemMember;

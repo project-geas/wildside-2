@@ -145,6 +145,7 @@ public sealed partial class BattleState
             if ((now & BattleStatus.Poison) != 0) change -= record.MaxHp * 7 / 100;
             if ((now & BattleStatus.Nightmare) != 0) change -= record.MaxHp * 7 / 100;
             if (record.Words[GearPlace] == RegenerationItem && (now & BattleStatus.Disease) == 0) change += record.MaxHp / 10;
+            if (record.Words[GearPlace] == FpItem) GainFp(fighter, 50);
             if (change == 0) continue;
             record.Hp = Math.Clamp(record.Hp + change, 0, record.MaxHp);
             events.Add(new BattleEvent(BattleEventKind.Tick, fighter, fighter, change));

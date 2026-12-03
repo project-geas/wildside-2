@@ -342,8 +342,11 @@ public sealed partial class BattleState
                     GainFp(fighter, AttackFp);
                     int cures = _items.Cures(command.Item);
                     var ally = command.Target!.Alive || (cures & (int)BattleStatus.Down) != 0 ? command.Target : fighter;
-                    // Mystic: the item reaches every member standing (see BattleState.Force's remarks).
-                    foreach (var member in command.Force == MysticSkill ? _party.Where(member => member.Alive).ToList() : [ally])
+                    // Mystic: the item reaches every member standing (or every member when reviving KO'd allies).
+                    var targets = command.Force == MysticSkill
+                        ? ((cures & (int)BattleStatus.Down) != 0 ? _party.ToList() : _party.Where(member => member.Alive).ToList())
+                        : [ally];
+                    foreach (var member in targets)
                     {
                         int beforeStatus = member.Record.Status;
                         int healed = (StatusOf(member) & BattleStatus.Disease) != 0 && (cures & (int)BattleStatus.Disease) == 0
@@ -368,7 +371,8 @@ public sealed partial class BattleState
                 }
                 if (command.Kind == BattleCommandKind.Cast && command.Spell is { } spell)
                 {
-                    var on = command.Target is { Alive: true } aimed ? aimed : spell.OnEnemy ? RandomLiving(_enemies, random) : fighter;
+                    bool revives = spell.Number is 8 or 24;
+                    var on = command.Target is { } aimed && (aimed.Alive || revives) ? aimed : spell.OnEnemy ? RandomLiving(_enemies, random) : fighter;
                     if (on == null) { Settle(); continue; }
                     // DualCast: a matched pair may combine (0x8009B038); otherwise both are cast in turn.
                     if (command.Spell2 is { } second && Combination(fighter, spell, second, random) is { } combined)
@@ -391,7 +395,7 @@ public sealed partial class BattleState
                     else
                     {
                         foreach (var reached in Spread(fighter, spell, on, command.Force))
-                            if (reached.Alive && CanCast(fighter, spell)) Cast(fighter, spell, reached, random, events, command.Force == ExtendSkill && reached != on,
+                            if ((reached.Alive || revives) && CanCast(fighter, spell)) Cast(fighter, spell, reached, random, events, command.Force == ExtendSkill && reached != on,
                                 command.Force == ExtendSkill ? ForcePercent(ExtendSkill) : 100);
                         if (command.Spell2 is { } next && Outcome == BattleOutcome.None)
                         {
@@ -510,7 +514,7 @@ public sealed partial class BattleState
         attacker.Charge = 0; attacker.Doubled = false;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
-        value = target.Elements.Apply(value, action.Elements);
+        value = EffectiveElements(target).Apply(value, action.Elements);
         if (value > 0) value = 0;
         int damage = -value;
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
@@ -631,9 +635,10 @@ public sealed partial class BattleState
         value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
-        value = target.Elements.Apply(value, action.Elements);
+        value = EffectiveElements(target).Apply(value, action.Elements);
         if (heals)
         {
+            if (spell.Number is 8 or 24 && !target.Alive) t.Status &= ~(int)BattleStatus.Down;
             int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0 : Math.Clamp(value, 0, t.MaxHp - t.Hp);
             t.Hp += restored;
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, restored, spell.Number));
@@ -674,7 +679,7 @@ public sealed partial class BattleState
         value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
-        value = target.Elements.Apply(value, action.Elements);
+        value = EffectiveElements(target).Apply(value, action.Elements);
         int damage = Math.Max(0, -value);
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
@@ -836,6 +841,11 @@ public sealed partial class BattleState
         GainFp(target, tenths);
     }
 
+    /// <summary>The target's elemental affinities combined with any <see cref="Combatant.FieldElements"/> set by Field (formula 64).</summary>
+    private static BattleElements EffectiveElements(Combatant target) =>
+        target.FieldElements == 0 ? target.Elements
+            : new BattleElements(target.Elements.Halved | target.FieldElements, target.Elements.Nullified, target.Elements.Absorbed, target.Elements.Weak);
+
     /// <summary>A party member at most a tenth of its max HP (0x800A16A0): the near-death skills' condition.</summary>
     public static bool NearDeath(Combatant fighter) => fighter.Side == BattleSide.Party && fighter.Alive && fighter.Record.Hp <= fighter.Record.MaxHp / 10;
 
@@ -917,6 +927,19 @@ public sealed partial class BattleState
 
     /// <summary>The beaten enemies' EXP and Gella.</summary>
     public BattleRewards Rewards => new(_enemies.Where(Beaten).Sum(enemy => enemy.Exp), _enemies.Where(Beaten).Sum(enemy => enemy.Gella));
+
+    /// <summary>Rolls item drops for each beaten enemy using its unit record's drop table (+0x40..+0x48).</summary>
+    public IReadOnlyList<int> RollDrops(Func<int> random)
+    {
+        var dropped = new List<int>();
+        foreach (var enemy in _enemies.Where(Beaten))
+        {
+            if (enemy.Source is not { Drops.Count: > 0 } source) continue;
+            foreach (var (item, rate) in source.Drops)
+                if (random() % 100 < rate) { dropped.Add(item); break; }
+        }
+        return dropped;
+    }
 
     /// <summary>The Album cards a won battle gives (0x800A8F38 through 0x8009E0A4): each beaten enemy's unit − 12 (units
     /// 0–11 are the party's), its parts' too, at most 16; a fled enemy gives none.</summary>
