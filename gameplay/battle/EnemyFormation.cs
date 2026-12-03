@@ -76,16 +76,17 @@ public readonly record struct EnemyFormation(int Number, int Level, int First, i
 
     /// <summary>
     /// The battle's overview camera, as camera routine 5 sets it (0x800C2C10) from preset <paramref name="preset"/> (the
-    /// formation's <see cref="Low"/>): the distance, taken × 4 / 3 unless the arrangement is 11 or more or the preset 5 or
-    /// more; a = yaw + 2048; the focus (sin a × radius, focus height, radius + cos a × radius) and the eye (focus.x +
-    /// sin yaw × distance, height, focus.z + cos yaw × distance), sines in 4096ths (0x800DBE70 sine, 0x800DBF40 cosine).
+    /// formation's <see cref="Low"/>): the distance, taken × 4 / 3 when the arrangement is 11 or more and the preset is
+    /// under 5 (0x800C2C84..0x800C2CD4); a = yaw + 2048; the focus (sin a × radius, focus height, radius + cos a ×
+    /// radius) and the eye (focus.x + sin yaw × distance, height, focus.z + cos yaw × distance), sines in 4096ths
+    /// (0x800DBE70 sine, 0x800DBF40 cosine).
     /// </summary>
     public static ((int X, int Y, int Z) Eye, (int X, int Y, int Z) Focus) CameraOf(System.ReadOnlySpan<byte> executable, int preset, int layout)
     {
         var bytes = Wol.Games.Wild2.Installation.GameExecutable.At(executable, CameraPresets + 10u * (uint)preset, 10).ToArray();
         short S(int k) => System.BitConverter.ToInt16(bytes, 2 * k);
         int distance = S(0), height = S(1), yaw = S(2), radius = S(3), focusHeight = S(4);
-        if (layout < 11 && preset < 5) distance = distance * 4 / 3;
+        if (layout >= 11 && preset < 5) distance = distance * 4 / 3;
         static int Sin(int angle) => (int)System.Math.Round(System.Math.Sin(angle * System.Math.Tau / 4096) * 4096);
         static int Cos(int angle) => (int)System.Math.Round(System.Math.Cos(angle * System.Math.Tau / 4096) * 4096);
         int a = (yaw + 0x800) & 0xFFF;

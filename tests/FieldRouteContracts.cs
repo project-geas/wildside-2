@@ -721,6 +721,12 @@ public partial class FieldRouteContracts : Node
             if (_capture.Length == 0) return;
             for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var picture = shown.GetViewport().GetTexture().GetImage();
+            if (shown.GetViewport().UseHdr2D)
+            {
+                picture.Convert(Image.Format.Rgbaf);
+                for (int y = 0; y < picture.GetHeight(); y++)
+                    for (int x = 0; x < picture.GetWidth(); x++) picture.SetPixel(x, y, picture.GetPixel(x, y).LinearToSrgb());
+            }
             picture.Convert(Image.Format.Rgba8);
             picture.SavePng(System.IO.Path.Combine(_capture, $"route_battle_{name}.png"));
         }
