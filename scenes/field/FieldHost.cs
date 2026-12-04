@@ -476,6 +476,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 CompassFrame();
                 ScreenFrame();
                 ShowObjects();
+                RefreshLeaderSprite();
                 _actors.Frame(World);  // the actors' pictures and their clocks, the game frame
             }
             _camera.Frame(World.Camera);
@@ -582,6 +583,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             _stepRuns.Clear();
             World.RoomModels = room.Models;
             int character = World.PartyLeaders[World.Scenario];
+            _shownLeader = character;
             var record = GetNode<RetailContent>("/root/RetailContent").Character(Math.Clamp(character, 0, CharacterRecord.Count - 1));
             if (_room.LiveVram is { } liveVram)
                 for (int i = 0; i < record.Palettes.Length; i++) liveVram[i, CharacterRecord.PaletteRow] = record.Palettes[i];
