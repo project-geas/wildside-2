@@ -33,12 +33,12 @@ public partial class TitleSequence : Control
     public const string SettingsItem = "Settings";
     // Measured on retail footage: PUSH START BUTTON centred with its top on line 362, drawn 4/3 its stored width, 30
     // frames shown and 30 hidden.
-    private const int PushStartTop = 362, BlinkFrames = 30;
+    private const int PushStartTop = 362, BlinkFrames = 30, AttractDelayFrames = 900;
     private const int LogoFadeFrames = 24, LogoHoldFrames = 150, LogoGapFrames = 12,
         LogoTotalFrames = LogoFadeFrames * 2 + LogoHoldFrames + LogoGapFrames;
     private const float PushStartStretch = 4f / 3f;
 
-    private enum Stage { Logos, Opening, PressStart, Menu, CharacterSelect, Started }
+    private enum Stage { Logos, Attract, Opening, PressStart, Menu, CharacterSelect, Started }
     private Stage _stage;
     private RetailContent _content = null!;
     private SubViewport _screen = null!;
@@ -65,7 +65,7 @@ public partial class TitleSequence : Control
     /// <summary>The screen currently presented (logos, opening, press_start, menu, character_select, started), for the checks.</summary>
     public string Screen => _stage switch
     {
-        Stage.Logos => "logos", Stage.Opening => "opening", Stage.PressStart => "press_start", Stage.Menu => "menu",
+        Stage.Logos => "logos", Stage.Attract => "attract", Stage.Opening => "opening", Stage.PressStart => "press_start", Stage.Menu => "menu",
         Stage.CharacterSelect => "character_select", _ => "started",
     };
     public int LogoIndex => _logoIndex;
@@ -113,7 +113,7 @@ public partial class TitleSequence : Control
         stream.File = _content.MovieFile(OpeningMovie);
         _movie = new VideoStreamPlayer { Stream = stream, Expand = true, Visible = false };
         _screen.AddChild(_movie);
-        _movie.Finished += ShowCharacterSelect;
+        _movie.Finished += OnMovieFinished;
 
         var art = _content.Title;
         var picture = ImageTexture.CreateFromImage(RetailContent.ImageOf(art.Screen));
@@ -192,7 +192,11 @@ public partial class TitleSequence : Control
         FitScreen();
         _frame++;
         if (_stage == Stage.Logos) StepLogo();
-        else if (_stage == Stage.PressStart) _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
+        else if (_stage == Stage.PressStart)
+        {
+            _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
+            if (_frame >= AttractDelayFrames) PlayMovie(Stage.Attract);
+        }
         _menu.Tick();
     }
 
@@ -208,6 +212,11 @@ public partial class TitleSequence : Control
             case Stage.Logos when input.IsActionPressed("ps_cross"):
                 Handled();
                 NextLogo();
+                break;
+            case Stage.Attract when input.IsActionPressed("ps_start") || input.IsActionPressed("ps_cross") || input.IsActionPressed("ps_circle"):
+                Handled();
+                _movie.Stop();
+                ShowPressStart();
                 break;
             case Stage.Opening when input.IsActionPressed("ps_start"):
                 Handled();
@@ -232,9 +241,11 @@ public partial class TitleSequence : Control
     /// <summary>The lines of the video mode the opening movie plays in, which fill the screen's height.</summary>
     private const int MovieModeLines = 224;
 
-    private void PlayOpening()
+    private void PlayOpening() => PlayMovie(Stage.Opening);
+
+    private void PlayMovie(Stage target)
     {
-        _stage = Stage.Opening;
+        _stage = target;
         _title.Visible = false;
         _menu.Visible = false;
         _sound.StopSequence(_theme);
@@ -251,6 +262,12 @@ public partial class TitleSequence : Control
             _movie.Size = size;
             _movie.Position = new Vector2(0, (480 - size.Y) / 2);
         }
+    }
+
+    private void OnMovieFinished()
+    {
+        if (_stage == Stage.Attract) ShowPressStart();
+        else if (_stage == Stage.Opening) ShowCharacterSelect();
     }
 
     /// <summary>
