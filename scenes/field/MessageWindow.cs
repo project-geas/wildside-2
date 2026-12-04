@@ -366,8 +366,15 @@ public partial class MessageWindow : Node2D
         float top = Mathf.Floor((Window.Position.Y + TextTop + slot * LinePitch) * 2) / 2;
         int x = Window.Position.X + TextLeft;
         string text = Text(line);
-        if (line.Centred) x = Window.Position.X + (Window.Size.X - _art.Measure(text)) / 2;
-        if (highlighted) DrawRect(new Rect2(x - 1, top - 1, _art.Measure(text) + 9, 14), Highlight);
+        int width = _art.Measure(text);
+        foreach (var run in line.Runs)
+        {
+            if (run is MessageButton) width += 11;
+            else if (run is MessageItemIcon icon && _itemIcons?.Invoke(_world.Variables[icon.Slot]) != null) width += 13;
+            else if (run is MessageToolIcon toolIcon && _toolIcons?.Invoke(_world.Variables[toolIcon.Slot]) != null) width += 13;
+        }
+        if (line.Centred) x = Window.Position.X + (Window.Size.X - width) / 2;
+        if (highlighted) DrawRect(new Rect2(x - 1, top - 1, width + 9, 14), Highlight);
         var transform = Transform2D.Identity.Translated(new Vector2(0, top - (int)top));
         DrawSetTransformMatrix(transform);
         int row = (int)top;
