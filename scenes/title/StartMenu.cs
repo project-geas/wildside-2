@@ -42,7 +42,7 @@ public partial class StartMenu : Node2D
     private static readonly Rect2I Question = new(65, 87, 188, 65);
     private const int QuestionTop = 98, YesTop = 113, NoTop = 129;
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f);
-    private static readonly Color Box = new(0, 0, 0, 0.35f), BoxBorder = new(0.65f, 0.68f, 0.68f, 0.7f), Dim = new(0, 0, 0, 0.5f);
+    private static readonly Color Box = new(1, 1, 1, 0.26f), Dim = new(0, 0, 0, 0.5f);
 
     /// <summary>Where the menu stands: its items, the card being checked, a block being chosen, the card at work.</summary>
     public enum Stage { Items, Checking, Blocks, Working }
@@ -316,7 +316,6 @@ public partial class StartMenu : Node2D
         {
             var rect = new Rect2(x - BoxLeft, top - 1, _art.Measure(text) - 1 + BoxLeft + BoxRight, BoxHeight);
             DrawRect(rect, Box);
-            DrawRect(rect, BoxBorder, filled: false);
         }
         _art.Write(this, text, x, top, selected ? White : unselected ?? Grey);
     }
