@@ -174,7 +174,7 @@ public partial class FieldHost
         for (int i = 0; i < World.Actors.Count; i++)
         {
             var actor = World.Actors[i];
-            if (ReferenceEquals(actor, World.Leader) || actor.Id < 0 || actor.Id >= Slot.Records.Length || (Slot.Records[actor.Id].Kind & 0x80) == 0) continue;
+            if (ReferenceEquals(actor, World.Leader) || actor.Word1E == 0 || actor.Id < 0 || actor.Id >= Slot.Records.Length || (Slot.Records[actor.Id].Kind & 0x80) == 0) continue;
             var (halfX, halfZ, _) = ObjectBox(actor, Slot.Records[actor.Id]);
             if (Math.Abs(px - (actor.Position.X >> 8) - actor.BoxOffsetX) <= halfX && Math.Abs(pz - (actor.Position.Z >> 8) - actor.BoxOffsetZ) <= halfZ) return (actor.Id, i);
         }
@@ -216,7 +216,7 @@ public partial class FieldHost
         for (int i = 0; i < World.Actors.Count; i++)
         {
             var actor = World.Actors[i];
-            if (ReferenceEquals(actor, World.Leader) || actor.Id < 0 || actor.Id >= Slot.Records.Length) continue;
+            if (ReferenceEquals(actor, World.Leader) || actor.Word1E == 0 || actor.Id < 0 || actor.Id >= Slot.Records.Length) continue;
             var record = Slot.Records[actor.Id];
             if ((record.Kind & 0x80) == 0) continue;
             // The executable's test (0x80066F08): |dx| and |dz| within the half sizes, the point from the base up to the top.
