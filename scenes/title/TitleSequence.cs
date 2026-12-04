@@ -22,8 +22,9 @@ namespace Wol.Games.Wild2.Scenes.Title;
 /// (<see cref="CharacterSelectArt"/>). The title is the PlayStation's 640 by 480 screen.
 /// </summary>
 /// <remarks>
-/// The title, PUSH START BUTTON, the start menu and the character select match retail footage. Start skips the movie
-/// to the character select. Still to come: the company logos before the title.
+/// The company logos (Sony Computer Entertainment America, Contrail, Media.Vision from <c>SCUS_944.84</c>), the title,
+/// PUSH START BUTTON, the start menu and the character select match retail footage. Start skips the logos to the title
+/// screen and skips the movie to the character select.
 /// </remarks>
 public partial class TitleSequence : Control
 {
@@ -33,13 +34,18 @@ public partial class TitleSequence : Control
     // Measured on retail footage: PUSH START BUTTON centred with its top on line 362, drawn 4/3 its stored width, 30
     // frames shown and 30 hidden.
     private const int PushStartTop = 362, BlinkFrames = 30;
+    private const int LogoFadeFrames = 24, LogoHoldFrames = 150, LogoGapFrames = 12,
+        LogoTotalFrames = LogoFadeFrames * 2 + LogoHoldFrames + LogoGapFrames;
     private const float PushStartStretch = 4f / 3f;
 
-    private enum Stage { Opening, PressStart, Menu, CharacterSelect, Started }
+    private enum Stage { Logos, Opening, PressStart, Menu, CharacterSelect, Started }
     private Stage _stage;
     private RetailContent _content = null!;
     private SubViewport _screen = null!;
     private VideoStreamPlayer _movie = null!;
+    private Sprite2D _logo = null!;
+    private Texture2D[] _logos = Array.Empty<Texture2D>();
+    private int _logoIndex, _logoFrame;
     private Node2D _title = null!;
     private Sprite2D _pushStart = null!;
     private StartMenu _menu = null!;
@@ -56,12 +62,13 @@ public partial class TitleSequence : Control
     /// <summary>The prologue the character select chose, once it has.</summary>
     public PrologueStart? Started { get; private set; }
 
-    /// <summary>The screen currently presented (opening, press_start, menu, character_select, started), for the checks.</summary>
+    /// <summary>The screen currently presented (logos, opening, press_start, menu, character_select, started), for the checks.</summary>
     public string Screen => _stage switch
     {
-        Stage.Opening => "opening", Stage.PressStart => "press_start", Stage.Menu => "menu",
+        Stage.Logos => "logos", Stage.Opening => "opening", Stage.PressStart => "press_start", Stage.Menu => "menu",
         Stage.CharacterSelect => "character_select", _ => "started",
     };
+    public int LogoIndex => _logoIndex;
     public bool PushStartShown => _pushStart.Visible;
     public bool SettingsOpen => _settings.Visible;
     public StartMenu Menu => _menu;
@@ -140,13 +147,19 @@ public partial class TitleSequence : Control
             NewGameStarted?.Invoke(start);
             HandOff(field => field.Begin(start));
         };
+        _logo = new Sprite2D { Centered = false, Visible = false };
+        _screen.AddChild(_logo);
+        var logoArt = _content.Logos;
+        _logos = new Texture2D[logoArt.Logos.Count];
+        for (int i = 0; i < _logos.Length; i++) _logos[i] = ImageTexture.CreateFromImage(RetailContent.ImageOf(logoArt.Logos[i]));
+
         _settings = new SettingsDialog { Name = "Settings", Visible = false };
         AddChild(_settings);
         _sound = new SoundDriver { Name = "Sound" };
         AddChild(_sound);
         _sound.Boot(_content.Executable);
 
-        ShowPressStart();
+        ShowLogos();
     }
 
     /// <summary>
@@ -178,7 +191,8 @@ public partial class TitleSequence : Control
     {
         FitScreen();
         _frame++;
-        if (_stage == Stage.PressStart) _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
+        if (_stage == Stage.Logos) StepLogo();
+        else if (_stage == Stage.PressStart) _pushStart.Visible = _frame / BlinkFrames % 2 == 0;
         _menu.Tick();
     }
 
@@ -187,6 +201,14 @@ public partial class TitleSequence : Control
         if (_settings.Visible) return;
         switch (_stage)
         {
+            case Stage.Logos when input.IsActionPressed("ps_start"):
+                Handled();
+                ShowPressStart();
+                break;
+            case Stage.Logos when input.IsActionPressed("ps_cross"):
+                Handled();
+                NextLogo();
+                break;
             case Stage.Opening when input.IsActionPressed("ps_start"):
                 Handled();
                 _movie.Stop();
@@ -242,16 +264,53 @@ public partial class TitleSequence : Control
     {
         _stage = Stage.CharacterSelect;
         Started = null;
+        _logo.Visible = false;
         _movie.Visible = false;
         _title.Visible = false;
         _menu.Visible = false;
         _select.Open(choices);
     }
 
+    private void ShowLogos()
+    {
+        if (_logos.Length == 0) { ShowPressStart(); return; }
+        _stage = Stage.Logos;
+        _logoIndex = 0;
+        _logoFrame = 0;
+        _logo.Texture = _logos[0];
+        _logo.Modulate = new Color(0, 0, 0, 1);
+        _logo.Visible = true;
+        _movie.Visible = false;
+        _title.Visible = false;
+        _menu.Visible = false;
+        _select.Visible = false;
+    }
+
+    private void StepLogo()
+    {
+        _logoFrame++;
+        if (_logoFrame >= LogoTotalFrames) { NextLogo(); return; }
+        float bright = _logoFrame < LogoFadeFrames ? (float)_logoFrame / LogoFadeFrames
+            : _logoFrame < LogoFadeFrames + LogoHoldFrames ? 1f
+            : _logoFrame < LogoFadeFrames * 2 + LogoHoldFrames ? 1f - (float)(_logoFrame - LogoFadeFrames - LogoHoldFrames) / LogoFadeFrames
+            : 0f;
+        _logo.Modulate = new Color(bright, bright, bright, 1);
+    }
+
+    private void NextLogo()
+    {
+        _logoIndex++;
+        if (_logoIndex >= _logos.Length) { ShowPressStart(); return; }
+        _logoFrame = 0;
+        _logo.Texture = _logos[_logoIndex];
+        _logo.Modulate = new Color(0, 0, 0, 1);
+    }
+
     private void ShowPressStart()
     {
         _stage = Stage.PressStart;
         _frame = 0;
+        _logo.Visible = false;
         _movie.Visible = false;
         _title.Visible = true;
         _menu.Visible = false;
