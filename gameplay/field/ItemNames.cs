@@ -79,7 +79,7 @@ public sealed class ItemNames
             int descAt = Offset(BitConverter.ToUInt32(executable[(DescriptionTableOffset + i * 4)..]));
             var descRest = executable[descAt..];
             int descEnd = descRest.IndexOf((byte)0);
-            descriptions[i] = descEnd > 0 ? Encoding.ASCII.GetString(descRest[..descEnd]) : "";
+            descriptions[i] = descEnd > 0 ? CleanDescription(descRest[..descEnd]) : "";
         }
         var tools = new string[ToolCount];
         for (int i = 0; i < ToolCount; i++)
@@ -90,5 +90,23 @@ public sealed class ItemNames
             tools[i] = toolEnd > 0 ? Encoding.ASCII.GetString(toolRest[..toolEnd]) : "";
         }
         return new ItemNames(names, descriptions, tools, icons);
+    }
+
+    /// <summary>Strips retail inline status-icon escape codes (<c>0x12</c> + two digits, e.g. <c>\x1201</c>) from
+    /// item descriptions so plain-text help strips render cleanly.</summary>
+    private static string CleanDescription(ReadOnlySpan<byte> raw)
+    {
+        var sb = new StringBuilder(raw.Length);
+        for (int i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] == 0x12 && i + 2 < raw.Length && raw[i + 1] >= '0' && raw[i + 1] <= '9' && raw[i + 2] >= '0' && raw[i + 2] <= '9')
+            {
+                i += 2;
+                if (i + 1 < raw.Length && raw[i + 1] == ' ') i++;
+                continue;
+            }
+            if (raw[i] >= 0x20 && raw[i] < 0x7F) sb.Append((char)raw[i]);
+        }
+        return sb.ToString().Replace("'' & '' ", "", StringComparison.Ordinal).Trim();
     }
 }
