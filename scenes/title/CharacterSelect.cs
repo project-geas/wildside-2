@@ -39,7 +39,7 @@ public partial class CharacterSelect : Node2D
     public enum Phase { Waiting, FadingIn, Choosing, Turning, Confirming, Done }
 
     public const int WaitFrames = 60, FadeInFrames = 32, TurnFrames = 12, ConfirmFrames = 64;
-    private const int BackgroundTop = 8, CardWidth = 110, CardHeight = 171, FrontTop = 46, BackTop = 59, CentreX = 160;
+    private const int CardWidth = 110, CardHeight = 171, FrontTop = 41, BackTop = 54, CentreX = 160;
     private const float BackOffset = 73, BackBrightness = 0.5f;
     // Confirming: the front card's approach per frame, its rise and drift over the first 14 frames, and the side cards'
     // outward speed and turn per frame.
@@ -174,7 +174,7 @@ public partial class CharacterSelect : Node2D
     {
         if (Current is Phase.Waiting or Phase.Done) return;
 
-        DrawTexture(_background, new Vector2(0, BackgroundTop));
+        DrawTextureRect(_background, new Rect2(0, 0, 320, 240), false);
         var order = new List<(float Depth, int Index)>();
         for (int i = 0; i < _choices.Count; i++) order.Add((MathF.Cos(Angle(i) * MathF.PI / 180), i));
         order.Sort((a, b) => a.Depth.CompareTo(b.Depth));
