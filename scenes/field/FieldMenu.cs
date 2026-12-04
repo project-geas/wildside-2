@@ -1193,12 +1193,15 @@ public partial class FieldMenu : Node2D
             case 2:
                 if ((uint)character < (uint)_world.PartyGroups.Length && Arms != null)
                 {
+                    var group = _world.PartyGroups[character];
                     int shown = 0;
-                    foreach (var entry in _world.PartyGroups[character].Entries)
+                    foreach (var entry in group.Entries)
                     {
-                        if (entry.Member < 0 || entry.Member >= Wol.Games.Wild2.Battle.BattleArms.Count) continue;
-                        int max = Math.Min(9, Arms.Bullets(entry.Member) + entry.Bonus);
-                        Line(Arms.Name(entry.Member), $"{labels[FieldMenuText.Bullets]} {entry.Charge}/{max}", left, right);
+                        if (entry.Member < 0) continue;
+                        int armRecord = group.RecordBase + entry.Member;
+                        if ((uint)armRecord >= Wol.Games.Wild2.Battle.BattleArms.Count) continue;
+                        int max = group.Maximum(entry);
+                        Line(Arms.Name(armRecord), $"{labels[FieldMenuText.Bullets]} {entry.Charge}/{max}", left, right);
                         top += LineStep;
                         shown++;
                     }
@@ -1232,6 +1235,12 @@ public partial class FieldMenu : Node2D
                         string name = skill >= 0 ? Actions.SkillName(skill) : _text.None;
                         bool known = skill >= 0 && ((record.Mark >> (28 + k)) & 1) != 0;
                         Line($"LV{k + 1}  {name}", $"{(k + 1) * 25} {labels[FieldMenuText.Fp]}", left, right, known ? White : Grey);
+                        top += LineStep;
+                        if (skill >= 0)
+                        {
+                            string help = Actions.SkillHelp(skill);
+                            if (help.Length > 0) _art.Write(this, help, left + 16, top, known ? Gold : Grey);
+                        }
                         top += LineStep + 2;
                     }
                 }
