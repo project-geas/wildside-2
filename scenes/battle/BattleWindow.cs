@@ -86,6 +86,7 @@ public partial class BattleWindow : Node2D
     private string _name = "", _statusTag = "";
     private int _hp, _maxHp, _fp;
     private int _selected = -1;
+    private System.Collections.Generic.IReadOnlyList<(string Name, int Hp, int MaxHp, int Fp, string StatusTag)>? _party;
 
     /// <summary>The member shown and the values drawn.</summary>
     public string MemberName => _name;
@@ -123,6 +124,18 @@ public partial class BattleWindow : Node2D
         QueueRedraw();
     }
 
+    /// <summary>Updates all active party members for the multi-member running status strip.</summary>
+    public void ShowParty(System.Collections.Generic.IReadOnlyList<(string Name, int Hp, int MaxHp, int Fp, string StatusTag)> members)
+    {
+        _party = members;
+        if (members.Count > 0)
+        {
+            var first = members[0];
+            _name = first.Name; _hp = first.Hp; _maxHp = first.MaxHp; _fp = first.Fp; _statusTag = first.StatusTag;
+        }
+        QueueRedraw();
+    }
+
     private static ImageTexture Label(BattleSystemArt art, (int X, int Y, int Width, int Height) at)
     {
         var image = Image.CreateEmpty(at.Width, at.Height, false, Image.Format.Rgba8);
@@ -147,6 +160,25 @@ public partial class BattleWindow : Node2D
                 else DrawTexture(_icons[k], IconCells[k]);
                 DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
             }
+        if (_selected < 0 && _party is { Count: > 1 } party)
+        {
+            int colW = Area.Size.X / party.Count;
+            for (int i = 0; i < party.Count; i++)
+            {
+                var m = party[i];
+                int left = 8 + i * colW;
+                _art.Write(this, m.Name, left, 179, Colors.White);
+                if (m.StatusTag.Length > 0) _art.Write(this, m.StatusTag, left + _art.Measure(m.Name) + 4, 179, Yellow);
+                string hpText = $"{m.Hp}/{m.MaxHp}";
+                _art.Write(this, "HP", left, 193, LabelGreen);
+                _art.Write(this, hpText, left + 18, 193, Yellow);
+                _art.Write(this, "FP", left, 207, LabelGreen);
+                _art.Write(this, m.Fp.ToString(System.Globalization.CultureInfo.InvariantCulture), left + 18, 207, Colors.White);
+                DrawFpBarAt(new Rect2I(left + 40, 210, 34, 3), m.Fp);
+                DrawForceGaugeAt(new Rect2I(left + 40, 214, 8, 4), m.Fp);
+            }
+            return;
+        }
         _art.Write(this, _name, NameX, TextTop, Colors.White);
         if (_statusTag.Length > 0) _art.Write(this, _statusTag, NameX + _art.Measure(_name) + 6, TextTop, Yellow);
         DrawLabel(_hpLabel, HpLabelAt);
@@ -165,41 +197,45 @@ public partial class BattleWindow : Node2D
     }
 
     /// <summary>The FP bar: the trough, the gradient fill, the light line under it and the cap at its right end.</summary>
-    private void DrawFpBar()
+    private void DrawFpBar() => DrawFpBarAt(FpBar, _fp);
+
+    private void DrawFpBarAt(Rect2I bar, int fp)
     {
-        DrawRect(FpBar, BarTrough);
-        DrawRect(new Rect2(FpBar.Position, new Vector2(FpBar.Size.X, 1)), BarTroughTop);
-        int width = System.Math.Clamp(_fp * FpBar.Size.X / 100, 0, FpBar.Size.X);
+        DrawRect(bar, BarTrough);
+        DrawRect(new Rect2(bar.Position, new Vector2(bar.Size.X, 1)), BarTroughTop);
+        int width = System.Math.Clamp(fp * bar.Size.X / 100, 0, bar.Size.X);
         for (int k = 0; k < width; k++)
         {
             float step = width > 1 ? k / (float)(width - 1) : 0f;
-            DrawRect(new Rect2(FpBar.Position + new Vector2(k, 1), new Vector2(1, 2)), new Color(0f, step, 1f));
+            DrawRect(new Rect2(bar.Position + new Vector2(k, 1), new Vector2(1, 2)), new Color(0f, step, 1f));
         }
-        if (width > 0) DrawRect(new Rect2(FpBar.Position, new Vector2(width, 1)), BarFillTop);
-        DrawRect(new Rect2(FpBar.Position.X, FpBarEdge, FpBar.Size.X + 1, 1), BarEdge);
-        DrawRect(new Rect2(FpBar.Position.X + FpBar.Size.X, FpBar.Position.Y, 1, FpBar.Size.Y), BarRight);
-        DrawRect(new Rect2(FpBarCap, FpBar.Position.Y, 1, FpBar.Size.Y + 1), BarCap);
+        if (width > 0) DrawRect(new Rect2(bar.Position, new Vector2(width, 1)), BarFillTop);
+        DrawRect(new Rect2(bar.Position.X, bar.Position.Y + bar.Size.Y, bar.Size.X + 1, 1), BarEdge);
+        DrawRect(new Rect2(bar.Position.X + bar.Size.X, bar.Position.Y, 1, bar.Size.Y), BarRight);
+        DrawRect(new Rect2(bar.Position.X + bar.Size.X + 1, bar.Position.Y, 1, bar.Size.Y + 1), BarCap);
     }
 
     /// <summary>The four force cells under the FP bar: one for each force ability the member can pay for.</summary>
-    private void DrawForceGauge()
+    private void DrawForceGauge() => DrawForceGaugeAt(ForceGauge, _fp);
+
+    private void DrawForceGaugeAt(Rect2I gauge, int fp)
     {
-        int lit = System.Math.Clamp(_fp / ForceCost, 0, ForceCells);
+        int lit = System.Math.Clamp(fp / ForceCost, 0, ForceCells);
         for (int k = 0; k < ForceCells; k++)
         {
-            int x = ForceGauge.Position.X + ForceCellPitch * k;
+            int x = gauge.Position.X + ForceCellPitch * k;
             bool on = k < lit;
-            DrawRect(new Rect2(x, ForceGauge.Position.Y, ForceGauge.Size.X, 1), on ? ForceTopOn : ForceTop);
-            DrawRect(new Rect2(x, ForceGauge.Position.Y + 1, ForceGauge.Size.X, 1), on ? ForceFillOn : ForceFill);
-            DrawRect(new Rect2(x, ForceGauge.Position.Y + 2, ForceGauge.Size.X, 1), on ? ForceMiddleOn : ForceMiddle);
-            DrawRect(new Rect2(x, ForceGauge.Position.Y + 3, ForceGauge.Size.X, 1), on ? ForceBottomOn : ForceBottom);
+            DrawRect(new Rect2(x, gauge.Position.Y, gauge.Size.X, 1), on ? ForceTopOn : ForceTop);
+            DrawRect(new Rect2(x, gauge.Position.Y + 1, gauge.Size.X, 1), on ? ForceFillOn : ForceFill);
+            DrawRect(new Rect2(x, gauge.Position.Y + 2, gauge.Size.X, 1), on ? ForceMiddleOn : ForceMiddle);
+            DrawRect(new Rect2(x, gauge.Position.Y + 3, gauge.Size.X, 1), on ? ForceBottomOn : ForceBottom);
         }
         for (int k = 1; k < ForceCells; k++)
         {
-            int x = ForceGauge.Position.X + ForceCellPitch * k - 1;
-            DrawRect(new Rect2(x, ForceGauge.Position.Y, 1, 1), ForceTop);
-            DrawRect(new Rect2(x, ForceGauge.Position.Y + 1, 1, 2), ForceLine);
-            DrawRect(new Rect2(x, ForceGauge.Position.Y + 3, 1, 1), ForceBottom);
+            int x = gauge.Position.X + ForceCellPitch * k - 1;
+            DrawRect(new Rect2(x, gauge.Position.Y, 1, 1), ForceTop);
+            DrawRect(new Rect2(x, gauge.Position.Y + 1, 1, 2), ForceLine);
+            DrawRect(new Rect2(x, gauge.Position.Y + 3, 1, 1), ForceBottom);
         }
     }
 

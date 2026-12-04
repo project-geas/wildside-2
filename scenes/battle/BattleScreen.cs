@@ -1305,7 +1305,8 @@ public partial class BattleScreen : Control
         Overlay.ShowSpells(null);
         Overlay.ShowTarget(null, null);
         Overlay.ShowList(_usable.Select(item => (Name: ItemLine(item), Help: "")).ToList(), _itemAt);
-        Overlay.ShowHelp(null);
+        string desc = _itemAt >= 0 && _itemAt < _usable.Count ? _content.ItemNames.Description(_usable[_itemAt]) : "";
+        Overlay.ShowHelp(desc.Length > 0 ? [new BattleTextRun(desc, 0)] : null);
     }
 
     /// <summary>An item's line in the item list: its name and how many are carried.</summary>
@@ -1401,6 +1402,7 @@ public partial class BattleScreen : Control
                     break;
                 case BattleEventKind.Missed:
                     Overlay.ShowMessage(null);
+                    if (happened.Target != null && Mark(happened.Target) is { } missedAt) Overlay.AddMiss(missedAt);
                     PlayMotion(happened.Actor, ActMotion, 1);
                     if (happened.Target is { } missed) Dodge(_units.FindIndex(u => ReferenceEquals(u.Fighter, missed.Body ?? missed)));
                     break;
@@ -1505,7 +1507,9 @@ public partial class BattleScreen : Control
             var shown = happened.Actor.Side == BattleSide.Party ? happened.Actor
                 : happened.Target is { Side: BattleSide.Party } partyTarget ? partyTarget
                 : State.Party[0];
-            Window.Show(shown.Name, shown.Record.Hp, shown.Record.MaxHp, shown.Record.Fp / 10, BattleStatusTag(shown));
+            if (State.Party.Count > 1)
+                Window.ShowParty(State.Party.Select(m => (m.Name, m.Record.Hp, m.Record.MaxHp, m.Record.Fp / 10, BattleStatusTag(m))).ToList());
+            else Window.Show(shown.Name, shown.Record.Hp, shown.Record.MaxHp, shown.Record.Fp / 10, BattleStatusTag(shown));
             return;
         }
         switch (State.Outcome)

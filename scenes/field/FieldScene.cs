@@ -222,10 +222,12 @@ public partial class FieldScene : Control
             world.BattleMusicImage >= 0 ? _content.BattleSound.Image(world.BattleMusicImage) : null);
         int loadMusic = world.Variables[FieldWorld.BattleLoadMusicVariable];
         Sound.PlayBattleMusic((loadMusic & 0x040000) != 0 ? loadMusic : world.Variables[FieldWorld.BattleMusicVariable]);
+        var shatterImage = DisplayServer.GetName() != "headless" ? GetViewport().GetTexture()?.GetImage() : null;
         Battle = new Wol.Games.Wild2.Scenes.Battle.BattleScreen { Name = "Battle", Sound = Sound, World = world };
         AddChild(Battle);
         Battle.Finished += EndBattle;
         Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));
+        if (shatterImage is { } snap && !snap.IsEmpty()) AddChild(new BattleShatter(snap));
     }
 
     /// <summary>
@@ -345,7 +347,17 @@ public partial class FieldScene : Control
         Sound.LeaveBattle(new Wol.Games.Wild2.Events.SoundSets(world.MusicBank, world.EffectBank, MusicKept: false, EffectsKept: false));
         if (outcome == BattleOutcome.Defeat)
         {
-            _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene);
+            if (DisplayServer.GetName() == "headless")
+            {
+                _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene);
+                return;
+            }
+            var fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 100 };
+            fade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            AddChild(fade);
+            var tween = CreateTween();
+            tween.TweenProperty(fade, "color:a", 1.0f, 0.5f);
+            tween.TweenCallback(Callable.From(() => _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene)));
             return;
         }
         Host.EndBattle();
@@ -555,5 +567,78 @@ public partial class FieldScene : Control
             else if (b >= 0x20 && b < 0x7F) prompt.Append((char)b);
         }
         return prompt.ToString();
+    }
+
+    /// <summary>
+    /// Retail battle-entry glass-shatter transition: tessellates the frozen field snapshot into 96 tumbling triangle
+    /// shards (8 × 6 cells × 2) that burst outward and darken over 28 frames before clearing.
+    /// </summary>
+    private sealed partial class BattleShatter : Node2D
+    {
+        private const int Columns = 8, Rows = 6, TotalFrames = 28;
+        private readonly ImageTexture _texture;
+        private readonly Vector2 _size;
+        private readonly (Vector2[] Local, Vector2[] Uvs, Vector2 Center, Vector2 Velocity, float Spin)[] _shards;
+        private int _frame;
+
+        public BattleShatter(Image snapshot)
+        {
+            ZIndex = 100;
+            _texture = ImageTexture.CreateFromImage(snapshot);
+            _size = new Vector2(snapshot.GetWidth(), snapshot.GetHeight());
+            _shards = new (Vector2[], Vector2[], Vector2, Vector2, float)[Columns * Rows * 2];
+            float cw = _size.X / Columns, ch = _size.Y / Rows;
+            var mid = _size * 0.5f;
+            int idx = 0;
+            for (int r = 0; r < Rows; r++)
+                for (int c = 0; c < Columns; c++)
+                {
+                    Vector2 p00 = new(c * cw, r * ch), p10 = new((c + 1) * cw, r * ch), p01 = new(c * cw, (r + 1) * ch), p11 = new((c + 1) * cw, (r + 1) * ch);
+                    Vector2 u00 = new((float)c / Columns, (float)r / Rows), u10 = new((float)(c + 1) / Columns, (float)r / Rows),
+                        u01 = new((float)c / Columns, (float)(r + 1) / Rows), u11 = new((float)(c + 1) / Columns, (float)(r + 1) / Rows);
+                    AddShard(idx++, p00, p10, p01, u00, u10, u01, mid);
+                    AddShard(idx++, p10, p11, p01, u10, u11, u01, mid);
+                }
+        }
+
+        private void AddShard(int idx, Vector2 a, Vector2 b, Vector2 c, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 mid)
+        {
+            var center = (a + b + c) / 3f;
+            var outDir = (center - mid).Normalized();
+            uint h = (uint)(idx * 2654435761u);
+            float speed = 4f + (h & 7) * 1.4f;
+            float jitter = ((int)((h >> 4) & 15) - 8) * 0.6f;
+            float spin = (((h >> 8) & 1) == 0 ? 1f : -1f) * (0.08f + ((h >> 9) & 7) * 0.025f);
+            _shards[idx] = ([a - center, b - center, c - center], [ua, ub, uc], center, outDir * speed + new Vector2(jitter, -3f), spin);
+        }
+
+        public override void _Process(double delta)
+        {
+            if (++_frame >= TotalFrames) { QueueFree(); return; }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            float t = _frame;
+            float fade = Math.Clamp(1f - t / TotalFrames, 0f, 1f);
+            DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color(0, 0, 0, fade));
+            var scale = GetViewportRect().Size / _size;
+            var tint = new Color(fade, fade, fade, fade);
+            Color[] colors = [tint, tint, tint];
+            foreach (var (local, uvs, center, vel, spin) in _shards)
+            {
+                float angle = spin * t;
+                float cs = MathF.Cos(angle), sn = MathF.Sin(angle);
+                var pos = center + vel * t + new Vector2(0, 0.45f * t * t);
+                Vector2[] pts =
+                [
+                    (pos + new Vector2(local[0].X * cs - local[0].Y * sn, local[0].X * sn + local[0].Y * cs)) * scale,
+                    (pos + new Vector2(local[1].X * cs - local[1].Y * sn, local[1].X * sn + local[1].Y * cs)) * scale,
+                    (pos + new Vector2(local[2].X * cs - local[2].Y * sn, local[2].X * sn + local[2].Y * cs)) * scale,
+                ];
+                DrawPolygon(pts, colors, uvs, _texture);
+            }
+        }
     }
 }

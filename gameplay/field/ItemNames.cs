@@ -20,15 +20,16 @@ namespace Wol.Games.Wild2.Field;
 public sealed class ItemNames
 {
     /// <summary>The table's file offset.</summary>
-    public const int TableOffset = 0x1AB0;
+    public const int TableOffset = 0x1AB0, DescriptionTableOffset = 0x2DE8;
     public const int Count = 384;
     /// <summary>The icon byte of an unused item number.</summary>
     public const byte Unused = 0xFF;
 
     private readonly string[] _names;
+    private readonly string[] _descriptions;
     private readonly byte[] _icons;
 
-    private ItemNames(string[] names, byte[] icons) { _names = names; _icons = icons; }
+    private ItemNames(string[] names, string[] descriptions, byte[] icons) { _names = names; _descriptions = descriptions; _icons = icons; }
 
     /// <summary>Item <paramref name="item"/>'s icon byte: its icon's palette, 32 + the byte of SY0's (the colour table
     /// column (byte + 17) × 16 on row 480, <see cref="SystemPictures.ItemIcon"/>); <see cref="Unused"/> for an unused
@@ -37,6 +38,9 @@ public sealed class ItemNames
 
     /// <summary>The name of item <paramref name="item"/>: empty for an unused number, null outside the list.</summary>
     public string? this[int item] => (uint)item < Count ? _names[item] : null;
+
+    /// <summary>The help description of item <paramref name="item"/> (from <see cref="DescriptionTableOffset"/>, 0x8001370C).</summary>
+    public string Description(int item) => (uint)item < Count ? _descriptions[item] : "";
 
     /// <summary>Reads the list from the installed executable (a PS-X EXE: 0x800 bytes of header, then its text loaded at
     /// the header's +0x18).</summary>
@@ -55,19 +59,24 @@ public sealed class ItemNames
         const int table = TableOffset;
         if (Offset(BitConverter.ToUInt32(executable[table..])) != table + Count * 4) throw new InvalidDataException("WILDARM2.EXE's item name table is not followed by its first entry.");
         var names = new string[Count];
+        var descriptions = new string[Count];
         var icons = new byte[Count];
         for (int i = 0; i < Count; i++)
         {
             int entry = Offset(BitConverter.ToUInt32(executable[(table + i * 4)..]));
             icons[i] = executable[entry];
-            if (executable[entry] == Unused) { names[i] = ""; continue; }
+            if (executable[entry] == Unused) { names[i] = ""; descriptions[i] = ""; continue; }
             var rest = executable[(entry + 1)..];
             int end = rest.IndexOf((byte)0);
             if (end < 0 || end > 16) throw new InvalidDataException($"WILDARM2.EXE's item {i} has no name.");
             foreach (byte b in rest[..end])
                 if (b < 0x20 || b >= 0x7F) throw new InvalidDataException($"WILDARM2.EXE's item {i} is not a name.");
             names[i] = Encoding.ASCII.GetString(rest[..end]);
+            int descAt = Offset(BitConverter.ToUInt32(executable[(DescriptionTableOffset + i * 4)..]));
+            var descRest = executable[descAt..];
+            int descEnd = descRest.IndexOf((byte)0);
+            descriptions[i] = descEnd > 0 ? Encoding.ASCII.GetString(descRest[..descEnd]) : "";
         }
-        return new ItemNames(names, icons);
+        return new ItemNames(names, descriptions, icons);
     }
 }
