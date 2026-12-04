@@ -210,11 +210,11 @@ public partial class FieldHost
                 if (Input.IsActionPressed("ps_r1")) World.Camera.YawTarget = World.Camera.YawApplied = (short)(World.Camera.YawTarget + 64);
             }
             bool start = Input.IsActionPressed("ps_start");
-            if (start && !_startHeld) CycleLeader();
+            if (start && !_startHeld && World.FieldBlock78Word04 == 0) CycleLeader();
             _startHeld = start;
             bool l2 = Input.IsActionPressed("ps_l2"), r2 = Input.IsActionPressed("ps_r2");
-            if (l2 && !_l2Held) CycleTool(-1);
-            if (r2 && !_r2Held) CycleTool(1);
+            if (l2 && !_l2Held && World.FieldBlock78Word04 == 0 && !OnWorldMap) CycleTool(-1);
+            if (r2 && !_r2Held && World.FieldBlock78Word04 == 0 && !OnWorldMap) CycleTool(1);
             _l2Held = l2; _r2Held = r2;
             bool select = Input.IsActionPressed("ps_select");
             if (select && !_selectHeld && OnWorldMap)
@@ -281,8 +281,11 @@ public partial class FieldHost
         int next = active[(active.IndexOf(current) + 1) % active.Count];
         World.PartyLeaders[World.Scenario] = next;
         RefreshLeaderSprite();
-        int tool = World.Characters[next].CurrentTool;
-        ToolChanged?.Invoke(next, tool == FieldWorld.NoTool ? -1 : tool);
+        if (!OnWorldMap)
+        {
+            int tool = World.Characters[next].CurrentTool;
+            ToolChanged?.Invoke(next, tool == FieldWorld.NoTool ? -1 : tool);
+        }
     }
 
     /// <summary>Cycles the current leader's equipped tool (<see cref="FieldCharacter.ByteA1"/>) through owned tools (L2/R2).</summary>
