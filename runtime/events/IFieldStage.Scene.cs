@@ -34,6 +34,8 @@ public readonly record struct SystemScreen(int Kind, int First, int Second, int 
     public const int ItemShop = 4, ArmUpgradeShop = 1, PersonalSkillShop = 2;
     /// <summary>Not a screen: the request <see cref="IFieldStage.RequestChapterSave"/> (see opcode 0x16).</summary>
     public const int ChapterSave = 9;
+    /// <summary>FMV movie playback (UTIL.OVR module 11, 0x8017a2a0): plays movie <c>var[52]</c> (0–5: WA2OP1..WA2ED2).</summary>
+    public const int Movie = 11;
 }
 
 /// <summary>How opcode 0x20 uses a map marker.</summary>
