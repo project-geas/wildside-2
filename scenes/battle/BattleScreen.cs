@@ -1218,6 +1218,7 @@ public partial class BattleScreen : Control
             case Phase.Equip: _equip.Back(); break;
             case Phase.Form: _form.Back(); break;
             case Phase.Fight: Overlay.ShowTarget(null, null); Overlay.ShowList(null); Overlay.ShowHelp(null); _force = -1; _phase = Phase.Command; break;
+            case Phase.Command when State.CancelLastCommand(): NextCommand(); break;
         }
     }
 
