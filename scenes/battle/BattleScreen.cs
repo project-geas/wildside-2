@@ -1305,7 +1305,8 @@ public partial class BattleScreen : Control
     {
         Overlay.ShowSpells(null);
         Overlay.ShowTarget(null, null);
-        Overlay.ShowList(_usable.Select(item => (Name: ItemLine(item), Help: "")).ToList(), _itemAt);
+        Overlay.ShowList(_usable.Select(item => (Name: ItemLine(item), Help: "")).ToList(), _itemAt,
+            _usable.Select(item => _content.ItemIcon(item)).ToList());
         string desc = _itemAt >= 0 && _itemAt < _usable.Count ? _content.ItemNames.Description(_usable[_itemAt]) : "";
         Overlay.ShowHelp(desc.Length > 0 ? [new BattleTextRun(desc, 0)] : null);
     }

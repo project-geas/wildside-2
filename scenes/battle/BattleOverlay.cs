@@ -103,14 +103,15 @@ public partial class BattleOverlay : Node2D
     public void ShowTarget(string? name, Vector2? arrow, IReadOnlyList<Vector2>? extraArrows = null) { _target = name; _arrow = arrow; _extraArrows = extraArrows; QueueRedraw(); }
 
     private IReadOnlyList<(string Name, string Help)>? _list;
+    private IReadOnlyList<Texture2D?>? _listIcons;
     private int _listCursor;
     private IReadOnlyList<BattleTextRun>? _help;
 
     /// <summary>Opens the command list on <paramref name="entries"/> (the name and the help line of each) with the cursor
     /// on <paramref name="cursor"/>, or closes it.</summary>
-    public void ShowList(IReadOnlyList<(string Name, string Help)>? entries, int cursor = 0)
+    public void ShowList(IReadOnlyList<(string Name, string Help)>? entries, int cursor = 0, IReadOnlyList<Texture2D?>? icons = null)
     {
-        _list = entries; _listCursor = cursor;
+        _list = entries; _listCursor = cursor; _listIcons = icons;
         QueueRedraw();
     }
 
@@ -224,7 +225,13 @@ public partial class BattleOverlay : Node2D
                 int i = first + row;
                 int y = CommandListTop + CommandListStep * row;
                 if (i == _listCursor) DrawRect(new Rect2(CommandListArea.Position.X + 6, y - 1, CommandListArea.Size.X - 12, CommandListStep), new Color(1, 1, 1, 0.26f));
-                _art.Write(this, list[i].Name, CommandListLeft, y, Colors.White);
+                int textX = CommandListLeft;
+                if (_listIcons != null && i < _listIcons.Count && _listIcons[i] is { } icon)
+                {
+                    DrawTextureRect(icon, new Rect2(CommandListLeft, y, 10, 10), false);
+                    textX += 12;
+                }
+                _art.Write(this, list[i].Name, textX, y, Colors.White);
             }
         }
         if (_arrow is { } arrow)
