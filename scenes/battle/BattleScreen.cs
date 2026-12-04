@@ -1339,7 +1339,8 @@ public partial class BattleScreen : Control
         var allies = AllyTargets();
         if (allies.Count == 0) return;
         _ally = Math.Clamp(_ally, 0, allies.Count - 1);
-        if ((_spell?.IsMultiTarget == true || _force is BattleState.ExtendSkill or BattleState.MysticSkill) && allies.Count > 1)
+        bool megaBerry = _spell == null && _itemAt >= 0 && _itemAt < _usable.Count && _usable[_itemAt] == BattleState.MegaBerryItem;
+        if ((_spell?.IsMultiTarget == true || _force is BattleState.ExtendSkill or BattleState.MysticSkill || megaBerry) && allies.Count > 1)
         {
             var marks = allies.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
             Overlay.ShowTarget("All Allies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null);
