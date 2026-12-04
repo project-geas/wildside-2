@@ -192,6 +192,7 @@ public partial class ShopScreen : Node2D
                 break;
             }
             case Stage.SellList when _list.Count > 0:
+                if (ItemShop.SalePrice(_items, Item, 1) <= 0) break;
                 Count = 1; At = Stage.SellCount; _message = _shop.Line(ItemShop.SellHowMany);
                 break;
             case Stage.SellCount:
@@ -287,7 +288,9 @@ public partial class ShopScreen : Node2D
                 var icon = _icons(item);
                 if (icon != null) DrawTexture(icon, new Vector2(ListArea.Position.X + ListIconX, top));
                 string right = (buying ? _items.Price(item) : _world.ItemCounts[item]).ToString(CultureInfo.InvariantCulture);
-                var colour = buying ? (_items.Price(item) <= _world.Gella ? White : Grey) : White;
+                var colour = buying
+                    ? (_items.Price(item) <= _world.Gella ? White : Grey)
+                    : (ItemShop.SalePrice(_items, item, 1) > 0 ? White : Grey);
                 _art.Write(this, name, ListArea.Position.X + ListNameX, top, colour);
                 // The price stands in a six-character field a hundred from the window's left: the retail prints it with
                 // "%6d" (the string at 0x8001865A), so the number is right-aligned in the field's six characters.
@@ -324,9 +327,11 @@ public partial class ShopScreen : Node2D
         if (At == Stage.EquipWho)
         {
             _art.DrawWindow(this, AskArea);
-            for (int i = 0; i < _members.Count && i < 2; i++)
+            int first = Math.Max(0, Math.Min(MemberAt - 1, _members.Count - 2));
+            for (int row = 0; row < 2 && first + row < _members.Count; row++)
             {
-                int top = AskArea.Position.Y + 6 + LineStep * i;
+                int i = first + row;
+                int top = AskArea.Position.Y + 6 + LineStep * row;
                 if (i == MemberAt) DrawRect(new Rect2(AskArea.Position.X + 4, top - 1, AskArea.Size.X - 8, LineStep), Box);
                 _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[i]]), AskArea.Position.X + 8, top, White);
             }
