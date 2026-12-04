@@ -381,7 +381,7 @@ public partial class BattleScreen : Control
         int x = (int)_at[i].X, z = (int)_at[i].Z;
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
         int node = unit.Points.Count > n ? unit.Points[n] : 255;
-        int modelYaw = _units[i].Fighter.Side == BattleSide.Party ? (_facing[i] + 2048) & 0xFFF : _facing[i];
+        int modelYaw = (_facing[i] + 2048) & 0xFFF;
         var at = node == 255 ? null : _playing[i].Motion.PointOf(node, x, 0, z, modelYaw, BattleMotion.BattleScale, KeyOf(i));
         return at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
     }
@@ -2028,7 +2028,7 @@ void fragment() {
             }
             int first = primitives.Count;
             var (ox, oz) = DodgeOffset(i);
-            int modelYaw = fighter.Side == BattleSide.Party ? (_facing[i] + 2048) & 0xFFF : _facing[i];
+            int modelYaw = (_facing[i] + 2048) & 0xFFF;
             playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), modelYaw, vertices, primitives, BattleMotion.BattleScale, at,
                 _light, ScreenDepth);
             if (_frozen.Contains(i))

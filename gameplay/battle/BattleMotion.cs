@@ -133,8 +133,7 @@ public sealed class BattleMotion
             int first = vertices.Count;
             foreach (var v in piece.Vertices)
             {
-                var local = Add(Apply(m, [v.X, v.Y, v.Z]), t);
-                var p = Apply(turn, [local[0], local[1], -local[2]]);
+                var p = Apply(turn, Add(Apply(m, [v.X, v.Y, v.Z]), t));
                 p = [p[0] * scale, p[1] * scale, p[2] * scale];
                 vertices.Add(new Field.RoomVertex((short)Math.Round(p[0] + x), (short)Math.Round(p[1] + y), (short)Math.Round(p[2] + z), 0));
             }
@@ -151,8 +150,7 @@ public sealed class BattleMotion
                 for (int k = 0; k < colours.Length && k < 3; k++)
                 {
                     var (nx, ny, nz) = piece.Normals[lit.Normals[k]];
-                    var ln = Apply(m, [nx, ny, nz]);
-                    var n = Apply(turn, [ln[0], ln[1], -ln[2]]);
+                    var n = Apply(turn, Apply(m, [nx, ny, nz]));
                     double length = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
                     var unit = length > 0 ? (n[0] / length, n[1] / length, n[2] / length) : (0.0, 0.0, 0.0);
                     var v = vertices[primitive.Indices[k]];
@@ -184,7 +182,7 @@ public sealed class BattleMotion
             if (current.Parent == 0 || current.Parent == current.Id || !byId.TryGetValue(current.Parent, out var parent)) break;
             current = parent;
         }
-        var p = Apply(Rotate(1, yaw), [t[0], t[1], -t[2]]);
+        var p = Apply(Rotate(1, yaw), t);
         return (p[0] * scale + x, p[1] * scale + y, p[2] * scale + z);
     }
 
