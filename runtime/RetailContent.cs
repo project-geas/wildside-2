@@ -251,6 +251,16 @@ public partial class RetailContent : Node
         return _itemIcons[item] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.ItemIcon(item, icon)));
     }
 
+    private readonly Dictionary<int, Texture2D> _toolIcons = new();
+
+    /// <summary>Field tool <paramref name="tool"/>'s 16 by 16 icon from SY0 picture 1 (<see cref="SystemPictures.ToolIcon"/>).</summary>
+    public Texture2D? ToolIcon(int tool)
+    {
+        if (tool < 0 || tool >= SystemPictures.ToolIcons) return null;
+        if (_toolIcons.TryGetValue(tool, out var texture)) return texture;
+        return _toolIcons[tool] = ImageTexture.CreateFromImage(ImageOf(SystemPictures.ToolIcon(tool)));
+    }
+
     private readonly Dictionary<int, Texture2D> _faces = new();
 
     /// <summary>
