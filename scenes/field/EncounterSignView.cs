@@ -24,7 +24,7 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// </remarks>
 public partial class EncounterSignView : Node2D
 {
-    public const int Picture = 4, Width = 22, Height = 16, ForcedX = 185, CancellableX = 233, SourceY = 0;
+    public const int Picture = 4, Width = 22, Height = 16, ForcedX = 185, GreenX = 209, CancellableX = 233, SourceY = 0;
     public const int OffsetX = -12, OffsetY = -56;
 
     private static readonly Color Clear = new(0, 0, 0, 0);
@@ -37,6 +37,15 @@ public partial class EncounterSignView : Node2D
         Rgb(186, 130, 120), Rgb(199, 191, 185), Rgb(235, 230, 232),
     ];
 
+    /// <summary>The green balloon's colours (over-level cancellable encounter, x 209): indices 6..10 green body, 13..15 white "!".</summary>
+    private static readonly Color[] GreenColours =
+    [
+        Clear, Clear, Clear, Clear, Clear, Clear,
+        Rgb(8, 48, 12), Rgb(12, 92, 20), Rgb(18, 136, 30), Rgb(26, 168, 44), Rgb(44, 198, 64),
+        Clear, Clear,
+        Rgb(140, 198, 152), Rgb(192, 224, 198), Rgb(235, 245, 236),
+    ];
+
     /// <summary>The white balloon's footage colours, indices 0..15 (0 transparent; 2..10 do not occur).</summary>
     private static readonly Color[] CancellableColours =
     [
@@ -46,8 +55,9 @@ public partial class EncounterSignView : Node2D
 
     private static Color Rgb(int r, int g, int b) => new(r / 255f, g / 255f, b / 255f);
 
-    private ImageTexture? _forced, _cancellable;
+    private ImageTexture? _forced, _green, _cancellable;
     private EncounterSign _sign;
+    private bool _isGreen;
     private Vector2 _at;
 
     /// <summary>The sign shown now.</summary>
@@ -63,11 +73,12 @@ public partial class EncounterSignView : Node2D
     }
 
     /// <summary>One game frame: <paramref name="sign"/> over the leader projected at <paramref name="leader"/> (null when the
-    /// leader is off screen).</summary>
-    public void Frame(EncounterSign sign, Vector2? leader)
+    /// leader is off screen). <paramref name="green"/> selects the green over-level cancellable balloon (x 209).</summary>
+    public void Frame(EncounterSign sign, Vector2? leader, bool green = false)
     {
-        if (sign == EncounterSign.None || leader is not { } point) { _sign = EncounterSign.None; Visible = false; return; }
+        if (sign == EncounterSign.None || leader is not { } point) { _sign = EncounterSign.None; _isGreen = false; Visible = false; return; }
         _sign = sign;
+        _isGreen = sign == EncounterSign.Cancellable && green;
         _at = point + new Vector2(OffsetX, OffsetY);
         Visible = true;
         QueueRedraw();
@@ -79,7 +90,9 @@ public partial class EncounterSignView : Node2D
         var pictures = GetNode<RetailContent>("/root/RetailContent").SystemPictures;
         var texture = _sign == EncounterSign.Forced
             ? _forced ??= Texture(pictures, ForcedX, ForcedColours)
-            : _cancellable ??= Texture(pictures, CancellableX, CancellableColours);
+            : _isGreen
+                ? _green ??= Texture(pictures, GreenX, GreenColours)
+                : _cancellable ??= Texture(pictures, CancellableX, CancellableColours);
         DrawTexture(texture, _at);
     }
 
