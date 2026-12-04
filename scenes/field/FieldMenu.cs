@@ -868,11 +868,11 @@ public partial class FieldMenu : Node2D
             // The EXP still to be won stands in the seven characters the retail writes it in (the executable's writer
             // 0x80082BB8 writes it with "%7d"), in the gothic font.
             _art.Write(this, next.ToString(CultureInfo.InvariantCulture).PadLeft(7), x + 64, y + 41, White);
-            // The bar of the EXP the level has won: from the level's own EXP to the next level's.
-            int span = _growth.Step(member, level + 1).Exp - _growth.Step(member, level).Exp;
+            // The bar of the EXP the level has won: from the level's own EXP to the next level's (full at max level).
+            int span = level + 1 < CharacterGrowth.Levels ? _growth.Step(member, level + 1).Exp - _growth.Step(member, level).Exp : 0;
             int won = span > 0 ? Math.Clamp(record.Exp - _growth.Step(member, level).Exp, 0, span) : 0;
             DrawRect(new Rect2(x + 58, y + 32, 52, 6), ExpTrough);
-            DrawRect(new Rect2(x + 58, y + 32, span > 0 ? 52 * won / span : 0, 6), ExpFill);
+            DrawRect(new Rect2(x + 58, y + 32, level + 1 >= CharacterGrowth.Levels ? 52 : span > 0 ? 52 * won / span : 0, 6), ExpFill);
         }
     }
 
