@@ -161,11 +161,11 @@ public partial class BattleWindow : Node2D
                 if (m.StatusTag.Length > 0) _art.Write(this, m.StatusTag, left + _art.Measure(m.Name) + 4, 200, Yellow);
                 string hpStr = m.Hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     maxStr = m.MaxHp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var hpColour = m.Hp <= 0 ? Red : m.MaxHp > 0 && m.Hp * 4 <= m.MaxHp ? Yellow : Colors.White;
+                var hpColour = HpColour(m.Hp, m.MaxHp);
                 _art.Write(this, "HP", left, 213, LabelGreen);
                 int hx = _art.Write(this, hpStr, left + 22, 213, hpColour);
                 hx = _art.Write(this, "/", hx + 1, 213, Green);
-                _art.Write(this, maxStr, hx + 1, 213, Colors.White);
+                _art.Write(this, maxStr, hx + 1, 213, hpColour);
                 _art.Write(this, "FP", left, 226, LabelGreen);
                 _art.Write(this, m.Fp.ToString(System.Globalization.CultureInfo.InvariantCulture), left + 22, 226, Colors.White);
                 DrawFpBarAt(new Rect2I(left + 44, 228, 34, 3), m.Fp);
@@ -191,16 +191,21 @@ public partial class BattleWindow : Node2D
         DrawLabel(_fpLabel, FpLabelAt);
         string max = _maxHp.ToString(System.Globalization.CultureInfo.InvariantCulture), hp = _hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
             fp = _fp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var soloHpColour = HpColour(_hp, _maxHp);
         int x = HpRight - _art.Measure(max);
-        _art.Write(this, max, x, TextTop, Colors.White);
+        _art.Write(this, max, x, TextTop, soloHpColour);
         x -= _art.Measure("/") + 1;
         _art.Write(this, "/", x, TextTop, Green);
         x -= _art.Measure(hp) + _art.Measure(" ");
-        _art.Write(this, hp, x, TextTop, _hp <= 0 ? Red : _maxHp > 0 && _hp * 4 <= _maxHp ? Yellow : Colors.White);
+        _art.Write(this, hp, x, TextTop, soloHpColour);
         _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Colors.White);
         DrawFpBar();
         DrawForceGauge();
     }
+
+    /// <summary>Retail HP colour rule (0x8003703C): gold at full HP, white above 1/3 max, red at or below 1/3 max.</summary>
+    private static Color HpColour(int hp, int maxHp) =>
+        maxHp > 0 && hp >= maxHp ? Yellow : maxHp > 0 && hp > maxHp / 3 ? Colors.White : Red;
 
     /// <summary>The FP bar: the trough, the gradient fill, the light line under it and the cap at its right end.</summary>
     private void DrawFpBar() => DrawFpBarAt(FpBar, _fp);
