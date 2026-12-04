@@ -1446,8 +1446,13 @@ public partial class BattleScreen : Control
                 case BattleEventKind.Ability:
                 {
                     ActionCamera(happened.Actor, happened.Target ?? happened.Actor, _content.BattleActions.SkillAction(happened.Ability));
-                    Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
                     var result = (BattleAbilityResult)happened.Item;
+                    Overlay.ShowMessage(result switch
+                    {
+                        BattleAbilityResult.Fled => _text.Format(BattleText.RanAway, happened.Actor.Name),
+                        BattleAbilityResult.Joined => _text.Format(BattleText.AllyAppeared),
+                        _ => [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)],
+                    });
                     if (happened.Ability == BattleState.AccessSkill && happened.Actor.Transformed)
                     {
                         int u = _units.FindIndex(entry => ReferenceEquals(entry.Fighter, happened.Actor));
@@ -1472,7 +1477,7 @@ public partial class BattleScreen : Control
                         _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
                     }
                     if (result is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && happened.Damage > 0
-                        && Mark(happened.Target!) is { } over) Overlay.AddNumber(happened.Damage, over);
+                        && Mark(happened.Target!) is { } over) Overlay.AddNumber(happened.Damage, over, heal: result == BattleAbilityResult.Raised);
                     PlayMotion(happened.Actor, ActMotion, 1);
                     if (happened.Target != null && result != BattleAbilityResult.Joined) Effect(happened.Actor, happened.Target, _content.BattleActions.SkillAction(happened.Ability));
                     Pose();
@@ -1501,7 +1506,7 @@ public partial class BattleScreen : Control
                     ActionCamera(happened.Actor, happened.Target, _content.Spells[happened.Item].Action);
                     Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
                     bool healSpell = happened.Target!.Side == happened.Actor.Side;
-                    if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck, heal: healSpell);
+                    if ((!healSpell || happened.Damage > 0) && Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck, heal: healSpell);
                     // A spread cast (Extend) is one effect over all its targets: its other targets' events follow at once.
                     var spread = new List<Combatant> { happened.Target! };
                     while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Spell && ReferenceEquals(next.Actor, happened.Actor)
@@ -1509,7 +1514,7 @@ public partial class BattleScreen : Control
                     {
                         _events.Dequeue();
                         spread.Add(other);
-                        if (Mark(other) is { } alsoStruck) Overlay.AddNumber(next.Damage, alsoStruck, heal: healSpell);
+                        if ((!healSpell || next.Damage > 0) && Mark(other) is { } alsoStruck) Overlay.AddNumber(next.Damage, alsoStruck, heal: healSpell);
                     }
                     int spellAction = _content.Spells[happened.Item].Action;
                     if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }
@@ -1523,14 +1528,33 @@ public partial class BattleScreen : Control
                     Land(happened.Actor, happened.Target!, _content.Arms.Action(happened.Item));
                     break;
                 case BattleEventKind.Item:
+                {
                     Overlay.ShowMessage([new BattleTextRun(new string((_content.ItemNames[happened.Item] ?? "").Where(c => c >= ' ').ToArray()), 0)]);
-                    if (ItemStats.IsAttackItem(happened.Item) && happened.Target != null)
+                    bool attackItem = ItemStats.IsAttackItem(happened.Item);
+                    void ApplyItemTarget(Combatant? target, int damage)
                     {
-                        int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, happened.Target.Body ?? happened.Target));
-                        if (ti >= 0) { Hurt(ti); PlaySound(0x40001); }
+                        if (target == null) return;
+                        if (attackItem)
+                        {
+                            int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
+                            if (ti >= 0) Hurt(ti);
+                        }
+                        if (damage > 0 && Mark(target) is { } mark) Overlay.AddNumber(damage, mark, heal: target.Side == happened.Actor.Side);
                     }
-                    if (happened.Damage > 0 && Mark(happened.Target!) is { } healed) Overlay.AddNumber(happened.Damage, healed, heal: happened.Target!.Side == happened.Actor.Side);
+                    if (attackItem) PlaySound(0x40001);
+                    ApplyItemTarget(happened.Target, happened.Damage);
+                    // Group consecutive AoE item events (Mega Berry / Mystic) from the same actor and item.
+                    var seen = new List<Combatant>();
+                    if (happened.Target != null) seen.Add(happened.Target);
+                    while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Item && ReferenceEquals(next.Actor, happened.Actor)
+                        && next.Item == happened.Item && next.Target is { } other && !seen.Contains(other))
+                    {
+                        _events.Dequeue();
+                        seen.Add(other);
+                        ApplyItemTarget(other, next.Damage);
+                    }
                     break;
+                }
                 case BattleEventKind.FleeFailed:
                     Overlay.ShowMessage(_text.Format(BattleText.FailedToEscape));
                     break;
