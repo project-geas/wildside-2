@@ -424,7 +424,7 @@ public partial class FieldMenu : Node2D
         if (At == Stage.Items && input.IsActionPressed("ps_l1")) { SelectItemCommand(ItemCommandAt - 1); return true; }
         if (At == Stage.Items && input.IsActionPressed("ps_r1")) { SelectItemCommand(ItemCommandAt + 1); return true; }
         // The item list is a grid of two columns: up and down move a row, left and right a column.
-        int row = At == Stage.Items || At == Stage.ItemMember ? ItemColumns : 1;
+        int row = At == Stage.Items ? ItemColumns : 1;
         if (input.IsActionPressed("ps_up")) Move(-row);
         else if (input.IsActionPressed("ps_down")) Move(row);
         else if (input.IsActionPressed("ps_left")) MoveRank(-1);
@@ -470,10 +470,20 @@ public partial class FieldMenu : Node2D
     {
         if (_equip.Visible) { _equip.MoveRank(step); SyncScreen(); return; }
         if (_form.Visible) { _form.MoveRank(step); SyncScreen(); return; }
-        if (At == Stage.Items || At == Stage.ItemMember)
+        if (At == Stage.Items)
         {
             ItemAt = Wrap(ItemAt, step, _carried.Count);
             ScrollToItem();
+            QueueRedraw();
+        }
+        else if (At == Stage.Auto)
+        {
+            AutoChoice ^= 1;
+            QueueRedraw();
+        }
+        else if (At == Stage.AutoMember && _members.Count > 3)
+        {
+            MemberAt = Wrap(MemberAt, step * 3, _members.Count);
             QueueRedraw();
         }
         else if (At == Stage.Status)
