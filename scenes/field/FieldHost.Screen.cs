@@ -272,7 +272,8 @@ public partial class FieldHost
                     ushort page = (ushort)((int)(primitive.Blend ?? 0) << 5);
                     if (primitive.Kind == TaskPrimitiveKind.Rectangle)
                     {
-                        float x0 = primitive.X0, y0 = primitive.Y0 + PictureTop, x1 = x0 + primitive.X1, y1 = y0 + primitive.Y1;
+                        bool fullHeight = primitive.Y0 == 0 && primitive.Y1 >= 224;
+                        float x0 = primitive.X0, y0 = fullHeight ? 0 : primitive.Y0 + PictureTop, x1 = x0 + primitive.X1, y1 = fullHeight ? 240 : y0 + primitive.Y1;
                         Quad([new(x0, y0), new(x1, y0), new(x0, y1), new(x1, y1)], [colour, colour, colour, colour], null, page, 0, false, primitive.Blend != null);
                     }
                     else
