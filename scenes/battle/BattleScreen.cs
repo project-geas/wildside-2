@@ -901,18 +901,20 @@ public partial class BattleScreen : Control
         if (input is InputEventKey { Echo: true }) return;
         bool handled = true;
         if (_phase == Phase.Command && !FixedCommand && DirectionReleased(input)) Window.Selected = BattleWindow.FightIcon;
-        else if (_phase == Phase.Fight && input.IsActionPressed("ps_up")) Move(-1);
-        else if (_phase == Phase.Fight && input.IsActionPressed("ps_down")) Move(1);
-        else if (_phase == Phase.Force && input.IsActionPressed("ps_up")) Move(-1);
-        else if (_phase == Phase.Force && input.IsActionPressed("ps_down")) Move(1);
-        else if (_phase == Phase.Command && input.IsActionPressed("ps_left")) Window.Selected = BattleWindow.AutoIcon;
-        else if (_phase == Phase.Command && input.IsActionPressed("ps_right")) Window.Selected = BattleWindow.FleeIcon;
-        else if (_phase == Phase.Command && input.IsActionPressed("ps_up")) Window.Selected = BattleWindow.EquipIcon;
-        else if (_phase == Phase.Command && input.IsActionPressed("ps_down")) Window.Selected = BattleWindow.FormIcon;
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_left"))
+            Window.Selected = FixedCommand && Window.Selected == BattleWindow.FleeIcon ? BattleWindow.FightIcon : BattleWindow.AutoIcon;
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_right"))
+            Window.Selected = FixedCommand && Window.Selected == BattleWindow.AutoIcon ? BattleWindow.FightIcon : BattleWindow.FleeIcon;
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_up"))
+            Window.Selected = FixedCommand && Window.Selected == BattleWindow.FormIcon ? BattleWindow.FightIcon : BattleWindow.EquipIcon;
+        else if (_phase == Phase.Command && input.IsActionPressed("ps_down"))
+            Window.Selected = FixedCommand && Window.Selected == BattleWindow.EquipIcon ? BattleWindow.FightIcon : BattleWindow.FormIcon;
         else if (_phase is Phase.Equip or Phase.Form && input.IsActionPressed("ps_left")) MoveRank(-1);
         else if (_phase is Phase.Equip or Phase.Form && input.IsActionPressed("ps_right")) MoveRank(1);
-        else if (input.IsActionPressed("ps_left")) Move(-1);
-        else if (input.IsActionPressed("ps_right")) Move(1);
+        else if (_phase == Phase.Equip && input.IsActionPressed("ps_l1")) _equip.SwitchMember(-1);
+        else if (_phase == Phase.Equip && input.IsActionPressed("ps_r1")) _equip.SwitchMember(1);
+        else if (input.IsActionPressed("ps_up") || input.IsActionPressed("ps_left")) Move(-1);
+        else if (input.IsActionPressed("ps_down") || input.IsActionPressed("ps_right")) Move(1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
         else if (input.IsActionPressed("ps_circle")) Back();
         else handled = false;
@@ -942,11 +944,12 @@ public partial class BattleScreen : Control
             ShowFight();
         }
         else if (_phase == Phase.Force) { _forceAt = (_forceAt + step + BattleState.ForceAbilities) % BattleState.ForceAbilities; ShowForce(); }
-        else if (_phase == Phase.Spells) { int count = PowerCount(_member!); _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
-        else if (_phase == Phase.Items) { _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
+        else if (_phase == Phase.Spells) { int count = PowerCount(_member!); if (count == 0) return; _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
+        else if (_phase == Phase.Items) { if (_usable.Count == 0) return; _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
         else if (_phase == Phase.Ally)
         {
             var allies = AllyTargets();
+            if (allies.Count == 0) return;
             _ally = (_ally + step + allies.Count) % allies.Count;
             ShowAlly();
         }
