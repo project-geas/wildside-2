@@ -332,7 +332,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         var call = _communicator ??= EventCompiler.Compile(GetNode<RetailContent>("/root/RetailContent").Communicator);
         Runtime = new FlowRuntime<FieldWorld, EventCommand>(World, [.. Script.Programs, .. call.Programs], this);
         var content = GetNodeOrNull<Wol.Games.Wild2.Runtime.RetailContent>("/root/RetailContent");
-        Messages.Setup(_art, World, Runtime, AnchorPoint, content != null ? content.ItemIcon : null);
+        Messages.Setup(_art, World, Runtime, AnchorPoint, content != null ? content.ItemIcon : null, content != null ? content.ToolIcon : null);
         _fieldStarted = false;
         _event = -1;
         World.EventRequests.Clear();

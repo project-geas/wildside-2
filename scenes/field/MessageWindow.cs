@@ -70,7 +70,7 @@ public partial class MessageWindow : Node2D
     private FieldWorld _world = null!;
     private IFlowControl<FieldWorld> _events = null!;
     private Func<MessagePlacement, Vector2> _anchor = null!;
-    private Func<int, Texture2D?>? _itemIcons;
+    private Func<int, Texture2D?>? _itemIcons, _toolIcons;
 
     public MessagePhase Phase { get; private set; }
     /// <summary>The message the window shows, or null.</summary>
@@ -106,9 +106,9 @@ public partial class MessageWindow : Node2D
 
     /// <summary>Gives the window its art, the world its names are read from, the runtime it completes receipts on, and
     /// the projection of a placement's anchor to the 320 by 240 screen.</summary>
-    public void Setup(WindowArt art, FieldWorld world, IFlowControl<FieldWorld> events, Func<MessagePlacement, Vector2> anchor, Func<int, Texture2D?>? itemIcons = null)
+    public void Setup(WindowArt art, FieldWorld world, IFlowControl<FieldWorld> events, Func<MessagePlacement, Vector2> anchor, Func<int, Texture2D?>? itemIcons = null, Func<int, Texture2D?>? toolIcons = null)
     {
-        _art = art; _world = world; _events = events; _anchor = anchor; _itemIcons = itemIcons;
+        _art = art; _world = world; _events = events; _anchor = anchor; _itemIcons = itemIcons; _toolIcons = toolIcons;
         Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
     }
@@ -379,6 +379,13 @@ public partial class MessageWindow : Node2D
                     if (_itemIcons?.Invoke(_world.Variables[icon.Slot]) is { } tex)
                     {
                         DrawTextureRect(tex, new Rect2(x, row, 12, 12), false);
+                        x += 13;
+                    }
+                    break;
+                case MessageToolIcon icon:
+                    if (_toolIcons?.Invoke(_world.Variables[icon.Slot]) is { } toolTex)
+                    {
+                        DrawTextureRect(toolTex, new Rect2(x, row, 12, 12), false);
                         x += 13;
                     }
                     break;

@@ -51,6 +51,7 @@ public partial class BattleOverlay : Node2D
         Green = new(92 / 255f, 167 / 255f, 96 / 255f), Purple = new(160 / 255f, 90 / 255f, 200 / 255f);
 
     private WindowArt? _art;
+    private Texture2D? _spellIcon, _armIcon;
     private IReadOnlyList<BattleTextRun>? _message;
     private string? _target;
     private Vector2? _arrow;
@@ -67,6 +68,8 @@ public partial class BattleOverlay : Node2D
     public void Setup(RetailContent content)
     {
         _art = new WindowArt(content.Title, content.MenuSkin);
+        _spellIcon = content.ItemIcon(20);
+        _armIcon = content.ItemIcon(BattleState.BulletLoadItem);
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -165,7 +168,8 @@ public partial class BattleOverlay : Node2D
                 }
                 else if (hasLabel)
                 {
-                    DrawRect(new Rect2(SpellArea.Position.X + 9, y + 3, 5, 4), new Color(0.85f, 0.72f, 0.45f));
+                    if (_armIcon != null) DrawTextureRect(_armIcon, new Rect2(SpellArea.Position.X + 7, y, 10, 10), false);
+                    else DrawRect(new Rect2(SpellArea.Position.X + 9, y + 3, 5, 4), new Color(0.85f, 0.72f, 0.45f));
                     _art.Write(this, spells[i].Name, SpellArea.Position.X + 18, y, colour);
                     string label = _spellLabels![i];
                     int right = SpellCostRight;
@@ -182,7 +186,8 @@ public partial class BattleOverlay : Node2D
                 }
                 else
                 {
-                    DrawCircle(new Vector2(SpellArea.Position.X + 12, y + 5), 3, Purple);
+                    if (_spellIcon != null) DrawTextureRect(_spellIcon, new Rect2(SpellArea.Position.X + 7, y, 10, 10), false);
+                    else DrawCircle(new Vector2(SpellArea.Position.X + 12, y + 5), 3, Purple);
                     _art.Write(this, spells[i].Name, SpellArea.Position.X + 18, y, colour);
                     string cost = spells[i].Cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     int costX = SpellCostRight - _art.Measure(cost);
