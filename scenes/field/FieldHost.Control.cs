@@ -484,13 +484,15 @@ public partial class FieldHost
         {
             var actor = World.Actors[i];
             if (ReferenceEquals(actor, World.Leader) || actor.Id >= Slot.Records.Length || Slot.Records[actor.Id].Trigger != EventTrigger.Talk || !_actors.Shown(actor)) continue;
+            if ((Slot.Records[actor.Id].Kind & 0x80) != 0 && actor.Word1E == 0) continue;
+            if (Math.Abs((at.Y >> 8) - (actor.Position.Y >> 8)) > 48) continue;
             if (actor.BoxSizeX != 0 && actor.BoxSizeZ != 0
                 && Math.Abs(px - (actor.Position.X >> 8) - actor.BoxOffsetX) * 2 <= actor.BoxSizeX && Math.Abs(pz - (actor.Position.Z >> 8) - actor.BoxOffsetZ) * 2 <= actor.BoxSizeZ)
                 return (actor.Id, i);
             Consider(actor.Id, i, actor.Position.X >> 8, actor.Position.Z >> 8);
         }
-        foreach (var (record, x, _, z) in Areas(EventTrigger.Talk))
-            if (!World.Actors.Exists(actor => actor.Id == record && !ReferenceEquals(actor, World.Leader))) Consider(record, -1, x, z);
+        foreach (var (record, x, y, z) in Areas(EventTrigger.Talk))
+            if (Math.Abs((at.Y >> 8) - y) <= 48 && !World.Actors.Exists(actor => actor.Id == record && !ReferenceEquals(actor, World.Leader))) Consider(record, -1, x, z);
         if (best != null) return best;
         // An examined spot: an area record that is no touch area, with a box in the room's record shapes, whose box holds
         // the point ahead (see ExaminedArea).
