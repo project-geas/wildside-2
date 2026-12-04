@@ -204,12 +204,24 @@ public partial class EquipScreen : Node2D
         QueueRedraw();
     }
 
-    /// <summary>Moves the cursor between the ranks (the left and right directions).</summary>
+    /// <summary>Moves the cursor between the ranks or toggles the horizontal command bar (left and right).</summary>
     public void MoveRank(int step)
     {
+        if (At == Stage.Choice) { EquipChoice ^= 1; QueueRedraw(); return; }
         if (At != Stage.Member) return;
         Rank = Wrap(Rank, step, 2);
         Clamp();
+        QueueRedraw();
+    }
+
+    /// <summary>Switches the active party member while viewing equipment slots (L1 and R1).</summary>
+    public void SwitchMember(int step)
+    {
+        if (At != Stage.Slot || _members.Count <= 1) return;
+        MemberAt = Wrap(MemberAt, step, _members.Count);
+        int place = _places[MemberAt];
+        Rank = place / FieldWorld.RankSize;
+        Column = place % FieldWorld.RankSize;
         QueueRedraw();
     }
 

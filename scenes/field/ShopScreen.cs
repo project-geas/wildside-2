@@ -97,8 +97,10 @@ public partial class ShopScreen : Node2D
         if (At == Stage.Closed) return false;
         if (input.IsActionPressed("ps_up")) Move(-1);
         else if (input.IsActionPressed("ps_down")) Move(1);
-        else if (input.IsActionPressed("ps_left")) Move(-10);
-        else if (input.IsActionPressed("ps_right")) Move(10);
+        else if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_l1"))
+            Move(At is Stage.BuyCount or Stage.SellCount ? 10 : -1);
+        else if (input.IsActionPressed("ps_right") || input.IsActionPressed("ps_r1"))
+            Move(At is Stage.BuyCount or Stage.SellCount ? -10 : 1);
         else if (input.IsActionPressed("ps_cross")) Confirm();
         else if (input.IsActionPressed("ps_circle")) Back();
         else return false;
