@@ -19,7 +19,8 @@ public readonly record struct BattleTextRun(string Text, int Colour);
 /// the command help); which routine prints which is not traced, so each is named by its text.</remarks>
 public sealed class BattleText
 {
-    public const uint GotExp = 0x8001DCD6, AcquiredGella = 0x8001DCE4, AcquiredItem = 0x8001DD61, AchievedLevel = 0x8001DC0E, RanAway = 0x8001DBF0,
+    public const uint GotExp = 0x8001DCD6, AcquiredGella = 0x8001DCE4, AcquiredItem = 0x8001DD61, AcquiredItems = 0x8001DD73,
+        AchievedLevel = 0x8001DC0E, Exhausted = 0x8001DC36, PartyExhausted = 0x8001DD0A, RanAway = 0x8001DBF0,
         PartyRanAway = 0x8001DBFC, FailedToEscape = 0x8001DC91, CannotEscape = 0x8001E3A3, Attack = 0x8001E2D5, Items = 0x8001E2DC, OriginalPowers = 0x8001E2E2, CustomCommand = 0x8001E2F2, Defend = 0x8001E301;
     /// <summary>The five commands' legends (the executable's table at 0x8001E0F0, the entries 1 to 5): "1Fight0: Start
     /// attacking the enemy", "1Auto0: Direct actions in battle", "1Equip0: Change weapons &amp; armor", "1Form0: Change

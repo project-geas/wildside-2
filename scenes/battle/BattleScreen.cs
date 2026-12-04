@@ -1569,9 +1569,18 @@ public partial class BattleScreen : Control
                 DroppedItems = State.RollDrops(_random);
                 _results.Enqueue(_text.Format(BattleText.GotExp, numbers: [rewards.Exp]));
                 _results.Enqueue(_text.Format(BattleText.AcquiredGella, numbers: [rewards.Gella]));
+                var dropOrder = new List<int>();
+                var dropCounts = new Dictionary<int, int>();
                 foreach (int drop in DroppedItems)
+                {
+                    if (!dropCounts.TryGetValue(drop, out int n)) dropOrder.Add(drop);
+                    dropCounts[drop] = n + 1;
+                }
+                foreach (int drop in dropOrder)
                     if (_content.ItemNames[drop] is { Length: > 0 } dropName)
-                        _results.Enqueue(_text.Format(BattleText.AcquiredItem, words: [dropName]));
+                        _results.Enqueue(dropCounts[drop] > 1
+                            ? _text.Format(BattleText.AcquiredItems, numbers: [dropCounts[drop]], words: [dropName])
+                            : _text.Format(BattleText.AcquiredItem, words: [dropName]));
                 foreach (var gain in LevelGains) _results.Enqueue(_text.Format(BattleText.AchievedLevel, gain.Member.Name, [gain.Level]));
                 _phase = Phase.Result;
                 NextResult();
@@ -1598,7 +1607,12 @@ public partial class BattleScreen : Control
         PlaySound(0x15);
         _phase = Phase.Defeated;
         int coins = State.Carried(BattleState.GimelCoin);
-        if (coins == 0) return;
+        if (coins == 0)
+        {
+            if (State.Party.Count > 0)
+                Overlay.ShowMessage(_text.Format(State.Party.Count > 1 ? BattleText.PartyExhausted : BattleText.Exhausted, State.Party[0].Name));
+            return;
+        }
         Overlay.ShowMessage(_text.Format(BattleText.CoinCount, numbers: [coins], words: [_content.ItemNames[BattleState.GimelCoin] ?? ""]));
         Continue = new ContinueScreen { Name = "Continue" };
         _hud.AddChild(Continue);
