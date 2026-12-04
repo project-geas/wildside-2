@@ -1431,12 +1431,40 @@ public partial class BattleScreen : Control
             switch (happened.Kind)
             {
                 case BattleEventKind.Attack:
-                    ActionCamera(happened.Actor, happened.Target, happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack);
-                    RunAt(happened.Actor, happened.Target!);
+                {
+                    int atkAction = happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack;
+                    ActionCamera(happened.Actor, happened.Target, atkAction);
                     Overlay.ShowMessage(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
+                    var spread = new List<Combatant>();
+                    if (happened.Target != null) spread.Add(happened.Target);
                     if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
-                    Land(happened.Actor, happened.Target!, happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack);
+                    if (happened.Ability >= 0)
+                    {
+                        while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Attack && ReferenceEquals(next.Actor, happened.Actor)
+                            && next.Ability == happened.Ability && next.Target is { } other && !spread.Contains(other))
+                        {
+                            _events.Dequeue();
+                            spread.Add(other);
+                            if (Mark(other) is { } alsoAt) Overlay.AddNumber(next.Damage, alsoAt);
+                        }
+                    }
+                    if (spread.Count > 1)
+                    {
+                        PlayMotion(happened.Actor, ActMotion, 1);
+                        foreach (var foe in spread)
+                        {
+                            int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, foe.Body ?? foe));
+                            if (ti >= 0) Hurt(ti);
+                        }
+                        Effect(happened.Actor, happened.Target!, atkAction, spread);
+                    }
+                    else
+                    {
+                        RunAt(happened.Actor, happened.Target!);
+                        Land(happened.Actor, happened.Target!, atkAction);
+                    }
                     break;
+                }
                 case BattleEventKind.Missed:
                     Overlay.ShowMessage(null);
                     if (happened.Target != null && Mark(happened.Target) is { } missedAt) Overlay.AddMiss(missedAt);
