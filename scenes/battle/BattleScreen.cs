@@ -1333,6 +1333,12 @@ public partial class BattleScreen : Control
         var allies = AllyTargets();
         if (allies.Count == 0) return;
         _ally = Math.Clamp(_ally, 0, allies.Count - 1);
+        if ((_spell?.IsMultiTarget == true || _force == BattleState.ExtendSkill) && allies.Count > 1)
+        {
+            var marks = allies.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
+            Overlay.ShowTarget("All Allies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null);
+            return;
+        }
         var ally = allies[_ally];
         Overlay.ShowTarget(ally.Name, Mark(ally));
     }
@@ -1361,6 +1367,13 @@ public partial class BattleScreen : Control
         Overlay.ShowSpells(null);
         Overlay.ShowList(null);
         Overlay.ShowHelp(null);
+        var living = LivingEnemies();
+        if ((_spell?.IsMultiTarget == true || _force == BattleState.ExtendSkill) && living.Count > 1)
+        {
+            var marks = living.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
+            Overlay.ShowTarget("All Enemies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null);
+            return;
+        }
         var enemy = State.Enemies[_target];
         Overlay.ShowTarget($"{enemy.Name} {enemy.Letter}", Mark(enemy));
     }
