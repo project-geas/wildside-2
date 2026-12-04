@@ -201,6 +201,7 @@ public partial class BattleOverlay : Node2D
                     _art.Write(this, "FP", costX - _art.Measure("FP") - 3, y, Green);
                 }
             }
+            DrawScrollArrows(SpellArea, first > 0, first + fits < spells.Count);
         }
         if (_target != null)
         {
@@ -233,6 +234,7 @@ public partial class BattleOverlay : Node2D
                 }
                 _art.Write(this, list[i].Name, textX, y, Colors.White);
             }
+            DrawScrollArrows(CommandListArea, first > 0, first + fits < list.Count);
         }
         if (_arrow is { } arrow)
         {
@@ -252,5 +254,12 @@ public partial class BattleOverlay : Node2D
             foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) }) _art.Write(this, text, x + dx, y + dy, Colors.Black);
             _art.Write(this, text, x, y, colour);
         }
+    }
+
+    private void DrawScrollArrows(Rect2I area, bool moreAbove, bool moreBelow)
+    {
+        float cx = area.End.X - 7;
+        if (moreAbove) DrawColoredPolygon([new(cx, area.Position.Y + 4), new(cx - 3, area.Position.Y + 7), new(cx + 3, area.Position.Y + 7)], Yellow);
+        if (moreBelow) DrawColoredPolygon([new(cx, area.End.Y - 4), new(cx - 3, area.End.Y - 7), new(cx + 3, area.End.Y - 7)], Yellow);
     }
 }
