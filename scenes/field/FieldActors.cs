@@ -122,6 +122,17 @@ public partial class FieldActors : Node2D, IFieldActors
         foreach (var view in _views.Values) view.Sprite.InvalidateTextures();
     }
 
+    public void SwapLeaderBank(ActorMotionBanks banks)
+    {
+        _banks = banks;
+        if (_leader != null && _views.TryGetValue(_leader, out var view))
+        {
+            view.Clock = null;
+            view.Sequence = -1;
+            view.Sprite.InvalidateTextures();
+        }
+    }
+
     private ActorView AddView()
     {
         var sprite = new ActorSprite();

@@ -265,6 +265,14 @@ public partial class FieldHost
         if (active.Count < 2) return;
         int next = active[(active.IndexOf(current) + 1) % active.Count];
         World.PartyLeaders[World.Scenario] = next;
+        if (_room.Room is { } room && Content != null)
+        {
+            var record = Content.Character(Math.Clamp(next, 0, CharacterRecord.Count - 1));
+            if (_room.LiveVram is { } liveVram)
+                for (int i = 0; i < record.Palettes.Length; i++) liveVram[i, CharacterRecord.PaletteRow] = record.Palettes[i];
+            _banks = new ActorMotionBanks(room, record, _banks, _room.LiveVram);
+            _actors.SwapLeaderBank(_banks);
+        }
         int tool = World.Characters[next].CurrentTool;
         ToolChanged?.Invoke(next, tool == FieldWorld.NoTool ? -1 : tool);
     }
