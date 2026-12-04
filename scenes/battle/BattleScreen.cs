@@ -1506,8 +1506,23 @@ public partial class BattleScreen : Control
                     }
                     if (result is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && happened.Damage > 0
                         && Mark(happened.Target!) is { } over) Overlay.AddNumber(happened.Damage, over, heal: result == BattleAbilityResult.Raised);
+                    var spread = new List<Combatant>();
+                    if (happened.Target != null) spread.Add(happened.Target);
+                    if (result != BattleAbilityResult.Joined && happened.Ability >= 0)
+                    {
+                        while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Ability && ReferenceEquals(next.Actor, happened.Actor)
+                            && next.Ability == happened.Ability && (BattleAbilityResult)next.Item != BattleAbilityResult.Joined
+                            && next.Target is { } other && !spread.Contains(other))
+                        {
+                            _events.Dequeue();
+                            spread.Add(other);
+                            var nextResult = (BattleAbilityResult)next.Item;
+                            if (nextResult is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && next.Damage > 0
+                                && Mark(other) is { } alsoOver) Overlay.AddNumber(next.Damage, alsoOver, heal: nextResult == BattleAbilityResult.Raised);
+                        }
+                    }
                     PlayMotion(happened.Actor, ActMotion, 1);
-                    if (happened.Target != null && result != BattleAbilityResult.Joined) Effect(happened.Actor, happened.Target, _content.BattleActions.SkillAction(happened.Ability));
+                    if (happened.Target != null && result != BattleAbilityResult.Joined) Effect(happened.Actor, happened.Target, _content.BattleActions.SkillAction(happened.Ability), spread);
                     Pose();
                     break;
                 }
