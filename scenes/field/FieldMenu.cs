@@ -637,12 +637,17 @@ public partial class FieldMenu : Node2D
             case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
                 ListMembers(); At = Stage.ItemMember;
                 break;
+            case Stage.Items when ItemAt < _carried.Count:
+                Sound?.PlaySound(3, 0);
+                break;
             case Stage.ItemMember when MemberAt < _members.Count:
                 int item = _carried[ItemAt];
-                if (_world.UseItem(item, _members[MemberAt], _items) && _world.ItemCounts[item] == 0)
+                if (!_world.UseItem(item, _members[MemberAt], _items)) { Sound?.PlaySound(3, 0); break; }
+                if (_world.ItemCounts[item] == 0)
                 {
                     ListItems();
                     ItemAt = Math.Min(ItemAt, Math.Max(0, _carried.Count - 1));
+                    ScrollToItem();
                     At = Stage.Items;
                 }
                 break;
