@@ -148,6 +148,31 @@ public partial class BattleWindow : Node2D
     public override void _Draw()
     {
         if (_art is null || _hpLabel is null || _fpLabel is null) return;
+        if (_selected < 0 && _party is { Count: > 0 } party)
+        {
+            DrawRect(new Rect2(0, 196, Screen.X, 44), new Color(0, 0, 0, 0.72f));
+            const int colW = 104;
+            int startX = (Screen.X - colW * party.Count) / 2;
+            for (int i = 0; i < party.Count; i++)
+            {
+                var m = party[i];
+                int left = startX + i * colW + 4;
+                _art.Write(this, m.Name, left, 200, Colors.White);
+                if (m.StatusTag.Length > 0) _art.Write(this, m.StatusTag, left + _art.Measure(m.Name) + 4, 200, Yellow);
+                string hpStr = m.Hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    maxStr = m.MaxHp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var hpColour = m.Hp <= 0 ? Red : m.MaxHp > 0 && m.Hp * 4 <= m.MaxHp ? Yellow : Colors.White;
+                _art.Write(this, "HP", left, 213, LabelGreen);
+                int hx = _art.Write(this, hpStr, left + 22, 213, hpColour);
+                hx = _art.Write(this, "/", hx + 1, 213, Green);
+                _art.Write(this, maxStr, hx + 1, 213, Colors.White);
+                _art.Write(this, "FP", left, 226, LabelGreen);
+                _art.Write(this, m.Fp.ToString(System.Globalization.CultureInfo.InvariantCulture), left + 22, 226, Colors.White);
+                DrawFpBarAt(new Rect2I(left + 44, 228, 34, 3), m.Fp);
+                DrawForceGaugeAt(new Rect2I(left + 44, 232, 8, 4), m.Fp);
+            }
+            return;
+        }
         _art.DrawWindow(this, Area);
         if (_selected >= 0)
             for (int k = 0; k < IconCells.Length; k++)
@@ -160,29 +185,6 @@ public partial class BattleWindow : Node2D
                 else DrawTexture(_icons[k], IconCells[k]);
                 DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
             }
-        if (_selected < 0 && _party is { Count: > 1 } party)
-        {
-            int colW = Area.Size.X / party.Count;
-            for (int i = 0; i < party.Count; i++)
-            {
-                var m = party[i];
-                int left = 8 + i * colW;
-                _art.Write(this, m.Name, left, 179, Colors.White);
-                if (m.StatusTag.Length > 0) _art.Write(this, m.StatusTag, left + _art.Measure(m.Name) + 4, 179, Yellow);
-                string hpStr = m.Hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    maxStr = m.MaxHp.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var hpColour = m.Hp <= 0 ? Red : m.MaxHp > 0 && m.Hp * 4 <= m.MaxHp ? Yellow : Colors.White;
-                _art.Write(this, "HP", left, 193, LabelGreen);
-                int hx = _art.Write(this, hpStr, left + 18, 193, hpColour);
-                hx = _art.Write(this, "/", hx, 193, Green);
-                _art.Write(this, maxStr, hx, 193, Colors.White);
-                _art.Write(this, "FP", left, 207, LabelGreen);
-                _art.Write(this, m.Fp.ToString(System.Globalization.CultureInfo.InvariantCulture), left + 18, 207, Colors.White);
-                DrawFpBarAt(new Rect2I(left + 40, 210, 34, 3), m.Fp);
-                DrawForceGaugeAt(new Rect2I(left + 40, 214, 8, 4), m.Fp);
-            }
-            return;
-        }
         _art.Write(this, _name, NameX, TextTop, Colors.White);
         if (_statusTag.Length > 0) _art.Write(this, _statusTag, NameX + _art.Measure(_name) + 6, TextTop, Yellow);
         DrawLabel(_hpLabel, HpLabelAt);

@@ -1505,12 +1505,7 @@ public partial class BattleScreen : Control
                     Pose();
                     break;
             }
-            var shown = happened.Actor.Side == BattleSide.Party ? happened.Actor
-                : happened.Target is { Side: BattleSide.Party } partyTarget ? partyTarget
-                : State.Party[0];
-            if (State.Party.Count > 1)
-                Window.ShowParty(State.Party.Select(m => (m.Name, m.Record.Hp, m.Record.MaxHp, m.Record.Fp / 10, BattleStatusTag(m))).ToList());
-            else Window.Show(shown.Name, shown.Record.Hp, shown.Record.MaxHp, shown.Record.Fp / 10, BattleStatusTag(shown));
+            Window.ShowParty(State.Party.Select(m => (m.Name, m.Record.Hp, m.Record.MaxHp, m.Record.Fp / 10, BattleStatusTag(m))).ToList());
             return;
         }
         switch (State.Outcome)
