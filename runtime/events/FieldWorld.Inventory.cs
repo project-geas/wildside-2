@@ -128,11 +128,18 @@ public sealed partial class FieldWorld
                     Characters[member].UseItem(items, item);
             }
         }
-        else if (item == Wol.Games.Wild2.Battle.BattleState.BulletLoadItem && (uint)character < (uint)PartyGroups.Length)
+        else if (item == Wol.Games.Wild2.Battle.BattleState.BulletLoadItem)
         {
+            if ((uint)character >= (uint)PartyGroups.Length) return false;
             var group = PartyGroups[character];
+            bool refilled = false;
             foreach (var entry in group.Entries)
-                if (entry.Member >= 0) entry.Charge = Math.Max(entry.Charge, group.Maximum(entry));
+                if (entry.Member >= 0 && entry.Charge < group.Maximum(entry))
+                {
+                    entry.Charge = group.Maximum(entry);
+                    refilled = true;
+                }
+            if (!refilled) return false;
         }
         else
         {
