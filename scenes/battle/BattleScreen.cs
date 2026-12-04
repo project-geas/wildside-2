@@ -1492,7 +1492,7 @@ public partial class BattleScreen : Control
                 }
                 case BattleEventKind.Tick:
                     Overlay.ShowMessage(null);
-                    if (Mark(happened.Target!) is { } ticked) Overlay.AddNumber(Math.Abs(happened.Damage), ticked, heal: happened.Damage < 0);
+                    if (Mark(happened.Target!) is { } ticked) Overlay.AddNumber(Math.Abs(happened.Damage), ticked, heal: happened.Damage > 0);
                     break;
                 case BattleEventKind.Guarded:
                     Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
