@@ -70,6 +70,7 @@ public partial class MessageWindow : Node2D
     private FieldWorld _world = null!;
     private IFlowControl<FieldWorld> _events = null!;
     private Func<MessagePlacement, Vector2> _anchor = null!;
+    private Func<int, Texture2D?>? _itemIcons;
 
     public MessagePhase Phase { get; private set; }
     /// <summary>The message the window shows, or null.</summary>
@@ -105,9 +106,9 @@ public partial class MessageWindow : Node2D
 
     /// <summary>Gives the window its art, the world its names are read from, the runtime it completes receipts on, and
     /// the projection of a placement's anchor to the 320 by 240 screen.</summary>
-    public void Setup(WindowArt art, FieldWorld world, IFlowControl<FieldWorld> events, Func<MessagePlacement, Vector2> anchor)
+    public void Setup(WindowArt art, FieldWorld world, IFlowControl<FieldWorld> events, Func<MessagePlacement, Vector2> anchor, Func<int, Texture2D?>? itemIcons = null)
     {
-        _art = art; _world = world; _events = events; _anchor = anchor;
+        _art = art; _world = world; _events = events; _anchor = anchor; _itemIcons = itemIcons;
         Scale = new Vector2(2, 2);
         TextureFilter = TextureFilterEnum.Nearest;
     }
@@ -370,9 +371,16 @@ public partial class MessageWindow : Node2D
                     if (time > _pageFrame) { DrawSetTransformMatrix(Transform2D.Identity); return time; }
                     break;
                 case MessageColour code: colour = code.Colour switch { 0 => White, 1 => Yellow, _ => Green }; break;
-                case MessageButton:
-                    DrawRect(new Rect2(x, row + 2, 8, 8), colour, filled: false, width: 1);
-                    x += 10;
+                case MessageButton button:
+                    DrawButtonGlyph(button.Button, x, row + 1);
+                    x += 11;
+                    break;
+                case MessageItemIcon icon:
+                    if (_itemIcons?.Invoke(_world.Variables[icon.Slot]) is { } tex)
+                    {
+                        DrawTextureRect(tex, new Rect2(x, row, 12, 12), false);
+                        x += 13;
+                    }
                     break;
                 default:
                     x = _art.Write(this, Text(run), x, row, colour);
@@ -391,7 +399,32 @@ public partial class MessageWindow : Node2D
         return text.ToString();
     }
 
-    /// <summary>What a run writes: its glyphs, a name from the world's name table, an item's name, or a number.</summary>
+    private void DrawButtonGlyph(int button, int x, int y)
+    {
+        var center = new Vector2(x + 4.5f, y + 4.5f);
+        DrawCircle(center, 4.5f, new Color(0.16f, 0.18f, 0.22f));
+        switch (button)
+        {
+            case 0: // Triangle (green)
+                DrawPolyline([new(x + 4.5f, y + 1.5f), new(x + 7.5f, y + 7f), new(x + 1.5f, y + 7f), new(x + 4.5f, y + 1.5f)], new Color(0.32f, 0.88f, 0.56f), 1.1f);
+                break;
+            case 1: // Circle (red)
+                DrawArc(center, 2.8f, 0, MathF.Tau, 12, new Color(0.95f, 0.36f, 0.36f), 1.1f);
+                break;
+            case 2: // Cross (blue)
+                DrawLine(new(x + 2f, y + 2f), new(x + 7f, y + 7f), new Color(0.45f, 0.65f, 0.98f), 1.1f);
+                DrawLine(new(x + 7f, y + 2f), new(x + 2f, y + 7f), new Color(0.45f, 0.65f, 0.98f), 1.1f);
+                break;
+            case 3: // Square (pink)
+                DrawRect(new Rect2(x + 2f, y + 2f, 5f, 5f), new Color(0.92f, 0.48f, 0.78f), filled: false, width: 1.1f);
+                break;
+            default:
+                DrawRect(new Rect2(x + 1f, y + 1f, 7f, 7f), White, filled: false, width: 1f);
+                break;
+        }
+    }
+
+    /// <summary>What a run writes: its glyphs, a name from the world's name table, an item's or tool's name, or a number.</summary>
     private string Text(MessageRun run) => run switch
     {
         MessageGlyphs glyphs => glyphs.Text,
@@ -399,6 +432,7 @@ public partial class MessageWindow : Node2D
         MessageCharacterName name => FieldWorld.NameText(_world.Names[name.Name]),
         MessageNumber number => number.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
         MessageItemName item => _world.ItemNames?[_world.Variables[item.Slot]] ?? "",
+        MessageToolName tool => _world.ItemNames?.Tool(_world.Variables[tool.Slot]) ?? "",
         _ => "",
     };
 }
