@@ -359,7 +359,7 @@ public partial class FieldScene : Control
 
     private void HandleGameMode(int mode)
     {
-        if (mode == 1000) { ReturnToTitle(); return; }
+        if (mode is 1000 or 999 or 998) { ReturnToTitle(); return; }
         GD.Print($"FIELD_MODE: game mode {mode} requested");
     }
 
