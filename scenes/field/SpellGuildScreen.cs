@@ -156,9 +156,18 @@ public partial class SpellGuildScreen : Node2D
         _art.DrawWindow(this, InfoArea);
         if (SelectedSpell >= 0)
         {
+            string help = _spells.Help(SelectedSpell);
             bool bound = BoundIndex(SelectedSpell) >= 0;
-            string status = bound ? "Bound - Cross to unbind" : FreeSlot() >= 0 ? "Cross to bind Crest spell" : "No free Crest slots";
-            _art.Write(this, status, InfoArea.Position.X + 8, InfoArea.Position.Y + 9, White);
+            string status = bound ? "Bound" : FreeSlot() >= 0 ? "Unbound" : "Full";
+            if (help.Length > 0)
+            {
+                _art.Write(this, help, InfoArea.Position.X + 8, InfoArea.Position.Y + 9, White);
+                _art.Write(this, status, InfoArea.End.X - 8 - _art.Measure(status), InfoArea.Position.Y + 9, bound ? Gold : Grey);
+            }
+            else
+            {
+                _art.Write(this, status, InfoArea.Position.X + 8, InfoArea.Position.Y + 9, bound ? Gold : White);
+            }
         }
         if (At == Stage.Confirm)
         {
