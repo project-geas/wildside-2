@@ -51,7 +51,7 @@ public sealed class BattleActions
     /// action in its first half-word) and their names through the pointer table at <see cref="SkillNameTable"/>. A queued
     /// action names its ability (the battle's queue entry +0x0C: (Normal Attack) 0xE8, Critical 0xE9, Advanced Guard
     /// 0xD3).</summary>
-    public const uint SkillNameTable = 0x80019BC8;
+    public const uint SkillNameTable = 0x80019BC8, SkillHelpTable = 0x8001C16C;
     public const int NormalAttackSkill = 0xE8, CriticalSkill = 0xE9, AdvancedGuardSkill = 0xD3;
 
     /// <summary>The action ability <paramref name="skill"/> performs (Critical: action 246, formula 30 at power 4).</summary>
@@ -70,6 +70,14 @@ public sealed class BattleActions
     public string SkillName(int skill)
     {
         var bytes = GameExecutable.From(_executable, BitConverter.ToUInt32(GameExecutable.At(_executable, SkillNameTable + 4u * (uint)skill, 4)));
+        int end = bytes.IndexOf((byte)0);
+        return System.Text.Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]);
+    }
+
+    /// <summary>Ability <paramref name="skill"/>'s help line (from <see cref="SkillHelpTable"/>, 0x8001C16C).</summary>
+    public string SkillHelp(int skill)
+    {
+        var bytes = GameExecutable.From(_executable, BitConverter.ToUInt32(GameExecutable.At(_executable, SkillHelpTable + 4u * (uint)skill, 4)));
         int end = bytes.IndexOf((byte)0);
         return System.Text.Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]);
     }

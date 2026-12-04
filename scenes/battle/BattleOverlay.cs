@@ -74,16 +74,19 @@ public partial class BattleOverlay : Node2D
 
     private IReadOnlyList<(string Name, int Cost, bool Castable)>? _spells;
     private IReadOnlyList<string>? _spellLabels;
+    private bool _spellIsForce;
     private int _spellCursor;
 
-    /// <summary>Opens the spell/ARM window on <paramref name="spells"/> (name, whole FP cost or bullets, whether
-    /// usable) with the cursor on <paramref name="cursor"/>, or closes it. When <paramref name="costLabels"/> is
-    /// provided (ARMs), each row renders that label (e.g. <c>7/7</c>) without an <c>FP</c> prefix.</summary>
-    public void ShowSpells(IReadOnlyList<(string Name, int Cost, bool Castable)>? spells, int cursor = 0, IReadOnlyList<string>? costLabels = null)
+    /// <summary>Opens the spell/ARM/Force window on <paramref name="spells"/> (name, whole FP cost, whether usable)
+    /// with the cursor on <paramref name="cursor"/>, or closes it. When <paramref name="costLabels"/> is provided
+    /// (ARMs), each row shows that bullet label (e.g. <c>7/7</c>) alongside its FP cost; when
+    /// <paramref name="forceList"/> is set, each row shows its <c>LV1</c>–<c>LV4</c> prefix.</summary>
+    public void ShowSpells(IReadOnlyList<(string Name, int Cost, bool Castable)>? spells, int cursor = 0, IReadOnlyList<string>? costLabels = null, bool forceList = false)
     {
         _spells = spells;
         _spellCursor = cursor;
         _spellLabels = costLabels;
+        _spellIsForce = forceList;
         QueueRedraw();
     }
 
@@ -151,12 +154,28 @@ public partial class BattleOverlay : Node2D
                 if (i == _spellCursor) DrawRect(new Rect2(SpellArea.Position.X + 6, y - 1, SpellArea.Size.X - 12, SpellLineStep), new Color(1, 1, 1, 0.18f));
                 var colour = spells[i].Castable ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
                 bool hasLabel = _spellLabels is { } labels && i < labels.Count;
-                if (hasLabel)
+                if (_spellIsForce)
+                {
+                    int lvX = _art.Write(this, "LV", SpellArea.Position.X + 8, y, Green);
+                    _art.Write(this, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), lvX, y, colour);
+                    _art.Write(this, spells[i].Name, SpellArea.Position.X + 30, y, colour);
+                }
+                else if (hasLabel)
                 {
                     DrawRect(new Rect2(SpellArea.Position.X + 9, y + 3, 5, 4), new Color(0.85f, 0.72f, 0.45f));
                     _art.Write(this, spells[i].Name, SpellArea.Position.X + 18, y, colour);
                     string label = _spellLabels![i];
-                    _art.Write(this, label, SpellCostRight - _art.Measure(label), y, colour);
+                    int right = SpellCostRight;
+                    if (spells[i].Cost > 0)
+                    {
+                        string cost = spells[i].Cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        int costX = SpellCostRight - _art.Measure(cost);
+                        _art.Write(this, cost, costX, y, colour);
+                        int fpX = costX - _art.Measure("FP") - 1;
+                        _art.Write(this, "FP", fpX, y, Green);
+                        right = fpX - 4;
+                    }
+                    _art.Write(this, label, right - _art.Measure(label), y, colour);
                 }
                 else
                 {

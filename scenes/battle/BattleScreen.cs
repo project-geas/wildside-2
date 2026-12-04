@@ -1226,10 +1226,11 @@ public partial class BattleScreen : Control
     {
         Overlay.ShowTarget(null, null);
         Overlay.ShowList(null);
-        Overlay.ShowHelp(null);
         var skills = State.ForceSkills(_member!.Character);
-        Overlay.ShowSpells(Enumerable.Range(0, BattleState.ForceAbilities).Select(k => (skills[k] < 0 ? "" : _content.BattleActions.SkillName(skills[k]),
-            BattleState.ForceCost(k), skills[k] >= 0 && State.CanForce(_member, k) && BattleState.ForceBuilt(skills[k]))).ToList(), _forceAt);
+        int selected = _forceAt >= 0 && _forceAt < skills.Length ? skills[_forceAt] : -1;
+        Overlay.ShowHelp(selected >= 0 ? [new BattleTextRun(_content.BattleActions.SkillHelp(selected), 0)] : null);
+        Overlay.ShowSpells(Enumerable.Range(0, BattleState.ForceAbilities).Select(k => (skills[k] < 0 ? "--------" : _content.BattleActions.SkillName(skills[k]),
+            BattleState.ForceCost(k), skills[k] >= 0 && State.CanForce(_member, k) && BattleState.ForceBuilt(skills[k]))).ToList(), _forceAt, forceList: true);
     }
 
     private void ShowFight()
@@ -1281,14 +1282,22 @@ public partial class BattleScreen : Control
     {
         Overlay.ShowTarget(null, null);
         Overlay.ShowList(null);
-        Overlay.ShowHelp(null);
-        // A member with ARMs (Ashley, Brad) lists them with their bullet count (cur/max); Lilka her spells with their FP cost.
+        // A member with ARMs (Ashley, Brad) lists them with their bullet count (cur/max) and FP cost; Lilka her spells with their FP cost.
         if (_member!.Arms.Count > 0)
+        {
+            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < _member.Arms.Count
+                ? [new BattleTextRun(_content.BattleActions.SkillHelp(_member.Arms[_spellAt].Record), 0)] : null);
             Overlay.ShowSpells(
-                _member.Arms.Select(arm => (arm.Name, arm.Bullets, arm.Bullets > 0)).ToList(),
+                _member.Arms.Select(arm => (arm.Name, _content.BattleActions.SkillCost(arm.Record) / 10, arm.Bullets > 0)).ToList(),
                 _spellAt,
                 _member.Arms.Select(arm => $"{arm.Bullets}/{(arm.MaxBullets > 0 ? arm.MaxBullets : arm.Bullets)}").ToList());
-        else Overlay.ShowSpells(_member.Spells.Select(spell => (spell.Name, BattleState.SpellCost(_member, spell) / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
+        }
+        else
+        {
+            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < _member.Spells.Count
+                ? [new BattleTextRun(_content.BattleActions.SkillHelp(BattleSpells.FirstSkill + _member.Spells[_spellAt].Number), 0)] : null);
+            Overlay.ShowSpells(_member.Spells.Select(spell => (spell.Name, BattleState.SpellCost(_member, spell) / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
+        }
     }
 
     private void ShowItem()
