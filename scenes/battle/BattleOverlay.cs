@@ -55,6 +55,7 @@ public partial class BattleOverlay : Node2D
     private IReadOnlyList<BattleTextRun>? _message;
     private string? _target;
     private Vector2? _arrow;
+    private IReadOnlyList<Vector2>? _extraArrows;
     private readonly List<(string Text, Vector2 At, double Age)> _numbers = new();
     private double _time;
 
@@ -97,8 +98,9 @@ public partial class BattleOverlay : Node2D
     public IReadOnlyList<(string Name, int Cost, bool Castable)>? SpellLines => _spells;
     public int SpellCursor => _spellCursor;
 
-    /// <summary>Opens the target window on <paramref name="name"/> with the arrow at <paramref name="arrow"/>, or closes it.</summary>
-    public void ShowTarget(string? name, Vector2? arrow) { _target = name; _arrow = arrow; QueueRedraw(); }
+    /// <summary>Opens the target window on <paramref name="name"/> with the arrow at <paramref name="arrow"/> (and any
+    /// additional <paramref name="extraArrows"/> for multi-target spells), or closes it.</summary>
+    public void ShowTarget(string? name, Vector2? arrow, IReadOnlyList<Vector2>? extraArrows = null) { _target = name; _arrow = arrow; _extraArrows = extraArrows; QueueRedraw(); }
 
     private IReadOnlyList<(string Name, string Help)>? _list;
     private int _listCursor;
@@ -222,8 +224,13 @@ public partial class BattleOverlay : Node2D
         if (_arrow is { } arrow)
         {
             float bob = 3f * MathF.Sin((float)_time * 8f);
-            var tip = arrow + new Vector2(0, bob);
-            DrawPolygon([tip, tip + new Vector2(-6, -8), tip + new Vector2(6, -8)], [ArrowGreen, ArrowGreen, ArrowGreen]);
+            void DrawArrowAt(Vector2 at)
+            {
+                var tip = at + new Vector2(0, bob);
+                DrawPolygon([tip, tip + new Vector2(-6, -8), tip + new Vector2(6, -8)], [ArrowGreen, ArrowGreen, ArrowGreen]);
+            }
+            DrawArrowAt(arrow);
+            if (_extraArrows != null) foreach (var extra in _extraArrows) DrawArrowAt(extra);
         }
         foreach (var (text, at, age) in _numbers)
         {
