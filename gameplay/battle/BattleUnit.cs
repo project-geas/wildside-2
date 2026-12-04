@@ -36,7 +36,7 @@ public sealed record BattleUnitPiece(IReadOnlyList<RoomVertex> Vertices, IReadOn
 /// <para>Every unit's data is loaded to the same rectangles (texture page (320, 0), colour table row 480) and its
 /// primitives read them there, so units in one battle need their own places (<see cref="InSlot"/>; the game's slot rule
 /// is not established). Some of Ashley's primitives read page x 960 and row 490, data not in her entry.
-/// Unit triangles face the other way from a room's: their corners 1 and 2 are swapped so they show from outside.</para>
+/// Unit triangles are wound clockwise when viewed from outside (matching PS1 NCLIP &gt; 0 and Godot's cull_back).</para>
 /// <para>Lit primitives keep their normals (<see cref="BattleUnitPiece.Lighting"/>); <see cref="BattleLighting"/> colours
 /// them as the model is posed.</para>
 /// </remarks>
