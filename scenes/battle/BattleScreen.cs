@@ -1464,7 +1464,7 @@ public partial class BattleScreen : Control
                 }
                 case BattleEventKind.Tick:
                     Overlay.ShowMessage(null);
-                    if (Mark(happened.Target!) is { } ticked) Overlay.AddNumber(Math.Abs(happened.Damage), ticked);
+                    if (Mark(happened.Target!) is { } ticked) Overlay.AddNumber(Math.Abs(happened.Damage), ticked, heal: happened.Damage < 0);
                     break;
                 case BattleEventKind.Guarded:
                     Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
@@ -1477,7 +1477,8 @@ public partial class BattleScreen : Control
                 {
                     ActionCamera(happened.Actor, happened.Target, _content.Spells[happened.Item].Action);
                     Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
-                    if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck);
+                    bool healSpell = happened.Target!.Side == happened.Actor.Side;
+                    if (Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck, heal: healSpell);
                     // A spread cast (Extend) is one effect over all its targets: its other targets' events follow at once.
                     var spread = new List<Combatant> { happened.Target! };
                     while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Spell && ReferenceEquals(next.Actor, happened.Actor)
@@ -1485,7 +1486,7 @@ public partial class BattleScreen : Control
                     {
                         _events.Dequeue();
                         spread.Add(other);
-                        if (Mark(other) is { } alsoStruck) Overlay.AddNumber(next.Damage, alsoStruck);
+                        if (Mark(other) is { } alsoStruck) Overlay.AddNumber(next.Damage, alsoStruck, heal: healSpell);
                     }
                     int spellAction = _content.Spells[happened.Item].Action;
                     if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }
@@ -1505,7 +1506,7 @@ public partial class BattleScreen : Control
                         int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, happened.Target.Body ?? happened.Target));
                         if (ti >= 0) { Hurt(ti); PlaySound(0x40001); }
                     }
-                    if (happened.Damage > 0 && Mark(happened.Target!) is { } healed) Overlay.AddNumber(happened.Damage, healed);
+                    if (happened.Damage > 0 && Mark(happened.Target!) is { } healed) Overlay.AddNumber(happened.Damage, healed, heal: happened.Target!.Side == happened.Actor.Side);
                     break;
                 case BattleEventKind.FleeFailed:
                     Overlay.ShowMessage(_text.Format(BattleText.FailedToEscape));
