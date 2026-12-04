@@ -136,8 +136,8 @@ public partial class ArmShopScreen : Node2D
                     Stage.Attribute => _shop.Line(ArmShop.What),
                     _ => _shop.Line(ArmShop.Whose),
                 };
-                if (_after == Stage.Farewell) Confirm();
-                return;
+                if (_after == Stage.Farewell) { Confirm(); return; }
+                break;
             case Stage.Farewell:
                 At = Stage.Closed; Visible = false; Closed?.Invoke();
                 return;
@@ -207,12 +207,12 @@ public partial class ArmShopScreen : Node2D
         for (int a = 1; a <= ArmShop.Attributes; a++)
         {
             int top = AttributeArea.Position.Y + 4 + LineStep * a;
-            if (a == Attribute) DrawRect(new Rect2(AttributeArea.Position.X + 4, top - 1, AttributeArea.Size.X - 60, LineStep), Box);
+            if (a == Attribute) DrawRect(new Rect2(AttributeArea.Position.X + 4, top - 1, AttributeArea.Size.X - 8, LineStep), Box);
             int cost = Cost(a);
             var colour = cost >= 0 && cost <= _world.Gella ? White : Grey;
             _art.Write(this, _words.ArmWords[words[a - 1]], AttributeArea.Position.X + 8, top, colour);
             _art.Write(this, Number(Entry.Level(a)), AttributeArea.Position.X + 48, top, colour);
-            if (cost >= 0) Right(Number(cost), AttributeArea with { Size = new Vector2I(AttributeArea.Size.X - 40, AttributeArea.Size.Y) }, top, colour);
+            if (cost >= 0) Right(Number(cost), AttributeArea, top, colour);
         }
         if (At == Stage.Confirm)
         {
