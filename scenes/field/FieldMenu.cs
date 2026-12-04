@@ -423,6 +423,10 @@ public partial class FieldMenu : Node2D
         }
         if (At == Stage.Items && input.IsActionPressed("ps_l1")) { SelectItemCommand(ItemCommandAt - 1); return true; }
         if (At == Stage.Items && input.IsActionPressed("ps_r1")) { SelectItemCommand(ItemCommandAt + 1); return true; }
+        if (At == Stage.Status && input.IsActionPressed("ps_l1")) { Move(-1); return true; }
+        if (At == Stage.Status && input.IsActionPressed("ps_r1")) { Move(1); return true; }
+        if (At == Stage.EquipSlot && input.IsActionPressed("ps_l1")) { _equip.SwitchMember(-1); SyncScreen(); return true; }
+        if (At == Stage.EquipSlot && input.IsActionPressed("ps_r1")) { _equip.SwitchMember(1); SyncScreen(); return true; }
         // The item list is a grid of two columns: up and down move a row, left and right a column.
         int row = At == Stage.Items ? ItemColumns : 1;
         if (input.IsActionPressed("ps_up")) Move(-row);

@@ -110,10 +110,10 @@ public partial class FormScreen : Node2D
         QueueRedraw();
     }
 
-    /// <summary>Moves the cursor between the ranks (the left and right directions).</summary>
+    /// <summary>Moves the cursor between the ranks or toggles the horizontal command bar (left and right).</summary>
     public void MoveRank(int step)
     {
-        if (At == Stage.Choice) return;
+        if (At == Stage.Choice) { FormChoice ^= 1; QueueRedraw(); return; }
         Rank = Wrap(Rank, step, 2);
         Clamp();
         QueueRedraw();
