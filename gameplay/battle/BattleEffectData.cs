@@ -95,8 +95,14 @@ public sealed class BattleEffectData
         return seqs >= 0x10 && seqs + 4 <= s && BitConverter.ToUInt16(m[seqs..]) > 0;
     }
 
-    /// <summary>Whether model section <paramref name="section"/> (typically 16) is non-empty.</summary>
-    public bool HasModel(int section = 16) => SectionOf(_data, section).Size > 0;
+    /// <summary>Whether model section <paramref name="section"/> (typically 16) holds at least one model object.</summary>
+    public bool HasModel(int section = 16)
+    {
+        var (o, s) = SectionOf(_data, section);
+        if (s < 16) return false;
+        uint objects = BitConverter.ToUInt32(_data, o);
+        return objects > 0 && 4 + 12L * objects <= s;
+    }
 
     /// <summary>The 16 colours of palette (<paramref name="clut"/> &amp; 63) × 16 on line clut ÷ 64 (the effect's own lines only).</summary>
     public ReadOnlySpan<ushort> Palette(int clut)
