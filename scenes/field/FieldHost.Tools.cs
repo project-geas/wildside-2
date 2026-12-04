@@ -286,13 +286,24 @@ public partial class FieldHost
     {
         var shot = World.Shot;
         int angle = shot.Facing << 8;
-        var colour = new ScreenColor(255, 160, 64);
+        var colour = shot.Tool switch
+        {
+            Knife => new ScreenColor(224, 232, 248),
+            1 => new ScreenColor(255, 112, 48),
+            7 => new ScreenColor(112, 216, 255),
+            8 => new ScreenColor(192, 128, 255),
+            13 => new ScreenColor(196, 208, 224),
+            16 => new ScreenColor(255, 240, 96),
+            _ => new ScreenColor(255, 160, 64),
+        };
         for (int i = 0; i < 7 && i <= shot.Frames - ShotFlight; i++)
         {
             int back = 12 * i * 256;
             int x = shot.Position.X - (FieldOverlay.Sine(angle) * back >> 12), z = shot.Position.Z - (FieldOverlay.Cosine(angle) * back >> 12);
             byte fade = (byte)(255 - 32 * i);
-            World.Overlay.Draws.Add(new TaskDustPuff(x >> 8, shot.Position.Y >> 8, z >> 8, new ScreenColor(fade, (byte)(colour.Green * fade / 255), (byte)(colour.Blue * fade / 255)), i == 0 ? 0x10000 : 0xC000));
+            World.Overlay.Draws.Add(new TaskDustPuff(x >> 8, shot.Position.Y >> 8, z >> 8,
+                new ScreenColor((byte)(colour.Red * fade / 255), (byte)(colour.Green * fade / 255), (byte)(colour.Blue * fade / 255)),
+                i == 0 ? 0x10000 : 0xC000));
         }
     }
 }
