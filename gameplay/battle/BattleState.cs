@@ -250,6 +250,20 @@ public sealed partial class BattleState
     /// <summary>The next living party member without a command this round, or null when all have one.</summary>
     public Combatant? NextCommander => _party.FirstOrDefault(member => member.Alive && member.Command == null && !Automatic(member));
 
+    /// <summary>Clears the most recently assigned party member's command this round (retail Circle cancel in multi-member
+    /// command selection) and returns whether a previous member's command was undone.</summary>
+    public bool CancelLastCommand()
+    {
+        for (int i = _party.Count - 1; i >= 0; i--)
+        {
+            var member = _party[i];
+            if (!member.Alive || member.Command == null || Automatic(member)) continue;
+            member.Command = null;
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>Gives <paramref name="member"/> its command for this round. A flee is the whole party's.</summary>
     public void Command(Combatant member, BattleCommand command)
     {
