@@ -38,7 +38,7 @@ public partial class ActorSprite : Node2D
     private readonly ShaderMaterial?[] _materials = new ShaderMaterial?[5];
     private static readonly Shader?[] Shaders = new Shader?[5];
     private Texture2D? _depth;
-    private float _distance, _rise;
+    private float _distance, _rise, _bias = DepthBias;
     private Vector2 _origin, _viewSize = new(640, 480);
 
     /// <summary>How far, in field units, the room may stand in front of a sprite's foot point and still not hide it: a
@@ -75,9 +75,9 @@ public partial class ActorSprite : Node2D
     /// its upper texels are nearer), <paramref name="origin"/> the room picture's top-left on this canvas and
     /// <paramref name="viewSize"/> its size there.
     /// </summary>
-    public void Occlude(Texture2D? depth, float distance, float rise, Vector2 origin, Vector2 viewSize)
+    public void Occlude(Texture2D? depth, float distance, float rise, Vector2 origin, Vector2 viewSize, float bias = DepthBias)
     {
-        _depth = depth; _distance = distance; _rise = rise; _origin = origin; _viewSize = viewSize;
+        _depth = depth; _distance = distance; _rise = rise; _origin = origin; _viewSize = viewSize; _bias = bias;
         for (int i = 0; i < _materials.Length; i++) if (_materials[i] is { } material) Apply(material);
         if (depth != null && Material == null) Material = MaterialOf(-1);
     }
@@ -88,6 +88,7 @@ public partial class ActorSprite : Node2D
         material.SetShaderParameter("occluded", _depth != null);
         material.SetShaderParameter("distance", _distance);
         material.SetShaderParameter("rise", _rise);
+        material.SetShaderParameter("bias", _bias);
         material.SetShaderParameter("anchor_y", GlobalPosition.Y);
         material.SetShaderParameter("origin", _origin);
         material.SetShaderParameter("view_size", _viewSize);
@@ -106,6 +107,7 @@ public partial class ActorSprite : Node2D
                 uniform bool occluded;
                 uniform float distance;
                 uniform float rise;
+                uniform float bias;
                 uniform float anchor_y;
                 uniform vec2 origin;
                 uniform vec2 view_size;
@@ -118,7 +120,7 @@ public partial class ActorSprite : Node2D
                     if (occluded)
                     {
                         float room = room_depth_distance(room_depth, (at - origin) / view_size, {{Wol.Games.Wild2.Runtime.Field.FieldRoomView.DepthRange:0.0}});
-                        if (room > 0.0 && room < distance + (anchor_y - at.y) * rise - {{DepthBias:0.0}}) discard;
+                        if (room > 0.0 && room < distance + max(0.0, anchor_y - at.y) * rise - bias) discard;
                     }
                 }
                 """),
