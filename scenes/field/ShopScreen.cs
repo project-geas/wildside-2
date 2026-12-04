@@ -206,7 +206,7 @@ public partial class ShopScreen : Node2D
                 {
                     _world.Gella = Math.Min(ItemShop.MaximumGella, _world.Gella + ItemShop.SalePrice(_items, Item, Count));
                     for (int i = 0; i < Count; i++) _world.RemoveItem(Item);
-                    if (_world.ItemCounts[Item] == 0) { _list.RemoveAt(ListAt); ListAt = Math.Max(0, Math.Min(ListAt, _list.Count - 1)); }
+                    if (_world.ItemCounts[Item] == 0) { _list.RemoveAt(ListAt); ListAt = Math.Max(0, Math.Min(ListAt, _list.Count - 1)); ScrollToList(); }
                 }
                 At = Stage.SellList; _message = _shop.Line(ItemShop.SellWhat);
                 break;
