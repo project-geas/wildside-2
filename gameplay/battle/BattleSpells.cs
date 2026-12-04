@@ -65,4 +65,14 @@ public sealed class BattleSpells
                 action, BitConverter.ToUInt16(skill[4..]), BitConverter.ToUInt16(skill[6..]), targetClass);
         }
     }
+
+    /// <summary>Spell <paramref name="number"/>'s retail help line from <see cref="BattleActions.SkillHelpTable"/>.</summary>
+    public string Help(int number)
+    {
+        if ((uint)number >= Count) return "";
+        var bytes = GameExecutable.From(_executable, BitConverter.ToUInt32(
+            GameExecutable.At(_executable, BattleActions.SkillHelpTable + 4u * (uint)(FirstSkill + number), 4)));
+        int end = bytes.IndexOf((byte)0);
+        return Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]).TrimEnd();
+    }
 }
