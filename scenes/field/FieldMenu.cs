@@ -1207,20 +1207,38 @@ public partial class FieldMenu : Node2D
                     }
                     if (shown == 0) _art.Write(this, _text.None, left, top, Grey);
                 }
-                else if (character == 2 && Spells != null)
+                else if (Spells != null)
                 {
-                    int shown = 0;
-                    for (int i = 0; i < _world.Spells.Length && shown < 18; i++)
+                    var ids = new List<int>();
+                    if (character == FieldWorld.SpellCaster)
                     {
-                        int s = _world.Spells[i];
-                        if (s < 0 || s >= Wol.Games.Wild2.Battle.BattleSpells.Count) continue;
-                        var spell = Spells[s];
+                        for (int i = 0; i < _world.Spells.Length && ids.Count < 18; i++)
+                            if (_world.Spells[i] is var s and >= 0 and < Wol.Games.Wild2.Battle.BattleSpells.Count) ids.Add(s);
+                    }
+                    else if (character == 3)
+                    {
+                        int medium = record.Words[Wol.Games.Wild2.Battle.BattleState.MediumPlace] - Wol.Games.Wild2.Battle.BattleState.FirstMedium;
+                        if ((uint)medium < Wol.Games.Wild2.Battle.BattleState.Mediums) { ids.Add(32 + 2 * medium); ids.Add(33 + 2 * medium); }
+                    }
+                    else if (character == 4)
+                    {
+                        int count = Math.Clamp(1 + record.Level / 6, 1, 8);
+                        for (int i = 0; i < count; i++) ids.Add(66 + i);
+                    }
+                    else if (character == 5)
+                    {
+                        ids.Add(74); ids.Add(75);
+                        for (int bit = 2; bit < 32 && ids.Count < 18; bit++)
+                            if ((_world.RedMagicMask & 1u << bit) != 0) ids.Add(74 + bit);
+                    }
+                    for (int shown = 0; shown < ids.Count; shown++)
+                    {
+                        var spell = Spells[ids[shown]];
                         int x0 = shown % 2 == 0 ? left : left + 152, x1 = shown % 2 == 0 ? left + 144 : right;
                         Line(spell.Name, $"{spell.FpCost / 10} {labels[FieldMenuText.Fp]}", x0, x1);
                         if (shown % 2 == 1) top += LineStep;
-                        shown++;
                     }
-                    if (shown == 0) _art.Write(this, _text.None, left, top, Grey);
+                    if (ids.Count == 0) _art.Write(this, _text.None, left, top, Grey);
                 }
                 else _art.Write(this, _text.None, left, top, Grey);
                 break;
