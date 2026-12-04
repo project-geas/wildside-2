@@ -248,6 +248,9 @@ public partial class FieldHost
 
     private bool _fallFade, _dashInAir, _searchHeld, _startHeld, _l2Held, _r2Held, _selectHeld;
 
+    /// <summary>Raised when the player cycles the field leader (Start) or active tool (L2/R2): (character, tool or -1).</summary>
+    public event Action<int, int>? ToolChanged;
+
     /// <summary>Cycles the field leader among the active scenario's party members (Start button, ChangeCharacter).</summary>
     public void CycleLeader()
     {
@@ -262,6 +265,8 @@ public partial class FieldHost
         if (active.Count < 2) return;
         int next = active[(active.IndexOf(current) + 1) % active.Count];
         World.PartyLeaders[World.Scenario] = next;
+        int tool = World.Characters[next].CurrentTool;
+        ToolChanged?.Invoke(next, tool == FieldWorld.NoTool ? -1 : tool);
     }
 
     /// <summary>Cycles the current leader's equipped tool (<see cref="FieldCharacter.ByteA1"/>) through owned tools (L2/R2).</summary>
@@ -274,7 +279,12 @@ public partial class FieldHost
         for (int i = 1; i <= FieldCharacter.ToolPlaces; i++)
         {
             int candidate = ((cur + step * i) % FieldCharacter.ToolPlaces + FieldCharacter.ToolPlaces) % FieldCharacter.ToolPlaces;
-            if (character.Tool(candidate) != FieldWorld.NoTool) { character.ByteA1 = (byte)candidate; return; }
+            if (character.Tool(candidate) != FieldWorld.NoTool)
+            {
+                character.ByteA1 = (byte)candidate;
+                ToolChanged?.Invoke(leader, character.Tool(candidate));
+                return;
+            }
         }
     }
 

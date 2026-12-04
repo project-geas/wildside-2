@@ -112,7 +112,14 @@ public partial class FieldScene : Control
         SpellGuild.Setup(_art, _content.Spells, _content.MenuText);
         Host.Windows.AddChild(SpellGuild);
         SpellGuild.Closed += Host.CloseSystemScreen;
-        Host.Framed += () => { SaveScreen.Tick(); LoadScreen.Tick(); if (Host.HasControl) _savedBlock = null; };
+        var toolToast = new ToolToast(_art) { Name = "ToolToast" };
+        Host.Windows.AddChild(toolToast);
+        Host.ToolChanged += (character, tool) =>
+        {
+            string label = tool >= 0 ? _content.ItemNames.Tool(tool) : FieldWorld.NameText(Host.World.CharacterNames[character]);
+            toolToast.Show(tool >= 0 ? _content.ToolIcon(tool) : null, label);
+        };
+        Host.Framed += () => { SaveScreen.Tick(); LoadScreen.Tick(); toolToast.Tick(); if (Host.HasControl) _savedBlock = null; };
         Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
         Select.Setup(_content.CharacterSelect);
         Host.Windows.AddChild(Select);
@@ -639,6 +646,51 @@ public partial class FieldScene : Control
                 ];
                 DrawPolygon(pts, colors, uvs, _texture);
             }
+        }
+    }
+
+    /// <summary>Compact top-left HUD toast displaying the active tool's icon and name when cycling leader (Start) or tool (L2/R2).</summary>
+    private sealed partial class ToolToast(WindowArt art) : Node2D
+    {
+        private static readonly Rect2I Box = new(8, 8, 136, 24);
+        private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f);
+        private Texture2D? _icon;
+        private string _label = "";
+        private int _frames;
+
+        public override void _Ready()
+        {
+            Scale = new Vector2(2, 2);
+            TextureFilter = TextureFilterEnum.Nearest;
+            Visible = false;
+        }
+
+        public void Show(Texture2D? icon, string label)
+        {
+            _icon = icon;
+            _label = label;
+            _frames = 45;
+            Visible = true;
+            QueueRedraw();
+        }
+
+        public void Tick()
+        {
+            if (_frames <= 0) return;
+            if (--_frames == 0) Visible = false;
+        }
+
+        public override void _Draw()
+        {
+            if (!Visible) return;
+            art.DrawWindow(this, Box);
+            int x = Box.Position.X + 8;
+            if (_icon != null)
+            {
+                DrawTexture(_icon, new Vector2(x, Box.Position.Y + 4));
+                x += 20;
+            }
+            art.Write(this, _label, x, Box.Position.Y + 6, White);
         }
     }
 }
