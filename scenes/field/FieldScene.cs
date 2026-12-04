@@ -125,6 +125,7 @@ public partial class FieldScene : Control
         Host.Windows.AddChild(Select);
         Select.Chosen += BeginNextPrologue;
         Host.ChapterSaveRequested += EndChapter;
+        Host.GameModeRequested += HandleGameMode;
         Host.SystemScreenOpened += OpenScreen;
         Host.BattleStarted += OpenBattle;
         NameEntry.Closed += CloseNameEntry;
@@ -352,22 +353,29 @@ public partial class FieldScene : Control
         Battle.QueueFree();
         Battle = null;
         Sound.LeaveBattle(new Wol.Games.Wild2.Events.SoundSets(world.MusicBank, world.EffectBank, MusicKept: false, EffectsKept: false));
-        if (outcome == BattleOutcome.Defeat)
+        if (outcome == BattleOutcome.Defeat) { ReturnToTitle(); return; }
+        Host.EndBattle();
+    }
+
+    private void HandleGameMode(int mode)
+    {
+        if (mode == 1000) { ReturnToTitle(); return; }
+        GD.Print($"FIELD_MODE: game mode {mode} requested");
+    }
+
+    private void ReturnToTitle()
+    {
+        if (DisplayServer.GetName() == "headless")
         {
-            if (DisplayServer.GetName() == "headless")
-            {
-                _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene);
-                return;
-            }
-            var fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 100 };
-            fade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-            AddChild(fade);
-            var tween = CreateTween();
-            tween.TweenProperty(fade, "color:a", 1.0f, 0.5f);
-            tween.TweenCallback(Callable.From(() => _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene)));
+            _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene);
             return;
         }
-        Host.EndBattle();
+        var fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore, ZIndex = 100 };
+        fade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        AddChild(fade);
+        var tween = CreateTween();
+        tween.TweenProperty(fade, "color:a", 1.0f, 0.5f);
+        tween.TweenCallback(Callable.From(() => _ = GetNode<Wol.Engine.SceneManager>("/root/SceneManager").ChangeScene(Wol.Games.Wild2.Scenes.Startup.Startup.TitleScene)));
     }
 
     /// <summary>System's Screensaver (<see cref="ScreensaverView"/>).</summary>
