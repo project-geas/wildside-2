@@ -79,11 +79,11 @@ public partial class FieldHost
         var encounters = World.Encounters;
         bool stepped = _stepped && !_encountersOff;
         _stepped = false;
+        // The Cancel button's press this game frame (the circle), for a cancellable sign; always track edge state.
+        bool held = Input.IsActionPressed("ps_circle") || CancelPressed, pressed = held && !_cancelWasHeld;
+        _cancelWasHeld = Input.IsActionPressed("ps_circle"); CancelPressed = false;
         if (encounters.Sign == EncounterSign.None && !stepped) return;
         var record = EncounterRecord;
-        // The Cancel button's press this game frame (the circle), for a cancellable sign.
-        bool held = Input.IsActionPressed("ps_circle") || CancelPressed, pressed = held && !_cancelWasHeld;
-        _cancelWasHeld = held; CancelPressed = false;
         var step = encounters.Frame(record, number => Content.Formations[number], World.EncounterParty(), stepped, Movement.Dashing,
             World.LeaderState.Air != 0, World.FieldState54 != 0, () => World.NextRandom(EncounterState.RandomRange),
             pressed, World.Settings[FieldWorld.EncounterSetting] != 0);
