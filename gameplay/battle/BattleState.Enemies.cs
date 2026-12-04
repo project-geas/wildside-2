@@ -153,11 +153,24 @@ public sealed partial class BattleState
         {
             if (actionId < 0 || !user.Alive || Outcome != BattleOutcome.None) continue;
             var action = _actions[actionId];
-            var target = action.TargetClass == 6 ? user : Pick(user, mode, random);
-            if (target == null) continue;
-            Resolve(user, target, ability, action, random, events);
-            if (action.Formula is not (PhysicalFormulaNumber or 71)) Afflict(target, action, random, events);
-            Settle();
+            var opposing = user.Side == BattleSide.Enemies ? _party : _enemies;
+            var allied = user.Side == BattleSide.Enemies ? _enemies : _party;
+            List<Combatant> targets = action.TargetClass switch
+            {
+                3 or 5 => opposing.Where(Pickable).ToList(),
+                4 => allied.Where(fighter => fighter.Alive).ToList(),
+                2 => allied.Where(fighter => fighter.Alive).OrderBy(fighter => fighter.Record.Hp).Take(1).ToList(),
+                6 => [user],
+                _ => Pick(user, mode, random) is { } single ? [single] : [],
+            };
+            foreach (var target in targets)
+            {
+                if (!user.Alive || Outcome != BattleOutcome.None) break;
+                if (!target.Alive) continue;
+                Resolve(user, target, ability, action, random, events);
+                if (action.Formula is not (PhysicalFormulaNumber or 71)) Afflict(target, action, random, events);
+                Settle();
+            }
         }
     }
 
@@ -371,7 +384,7 @@ public sealed partial class BattleState
     private void Strike(Combatant user, Combatant target, int ability, int value, List<BattleEvent> events)
     {
         var t = target.Record;
-        if (value >= 0) { t.Hp = Math.Min(t.MaxHp, t.Hp + value); events.Add(new BattleEvent(BattleEventKind.Ability, user, target, value, (int)BattleAbilityResult.Used, ability)); return; }
+        if (value >= 0) { t.Hp = Math.Min(t.MaxHp, t.Hp + value); events.Add(new BattleEvent(BattleEventKind.Ability, user, target, value, (int)(value > 0 ? BattleAbilityResult.Raised : BattleAbilityResult.Used), ability)); return; }
         int damage = -value;
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
