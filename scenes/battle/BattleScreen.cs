@@ -2031,6 +2031,7 @@ void fragment() {
             int modelYaw = (_facing[i] + 2048) & 0xFFF;
             playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), modelYaw, vertices, primitives, BattleMotion.BattleScale, at,
                 _light, ScreenDepth);
+            unit.AddShadow((int)(_at[i].X + ox), (int)(_at[i].Z + oz), modelYaw, vertices, primitives);
             if (_frozen.Contains(i))
                 for (int k = first; k < primitives.Count; k++) primitives[k] = primitives[k].Retextured(FrozenClut, FrozenPage, FrozenWindow);
         }

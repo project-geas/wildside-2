@@ -149,6 +149,32 @@ public sealed class BattleUnit
         return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
     }
 
+    /// <summary>
+    /// Appends this unit's retail floor shadow (0x800BF3C0): an 8-triangle subtractive Gouraud fan (<c>POLY_G3</c>,
+    /// code <c>0x32</c>, blend mode 2) of radius <c>3/2 × Radius × Scale / 4096</c>, centre colour (128, 128, 128)
+    /// fading to (0, 0, 0) at the rim.
+    /// </summary>
+    public void AddShadow(int x, int z, int yaw, List<RoomVertex> vertices, List<RoomPrimitive> primitives)
+    {
+        int scale = Scale == 0 ? 4096 : Scale;
+        int r = Radius * scale / 4096 * 3 / 2;
+        if (r <= 0) return;
+        int first = vertices.Count;
+        vertices.Add(new RoomVertex((short)x, -1, (short)z, 0));
+        for (int k = 0; k < 8; k++)
+        {
+            double a = (yaw + k * 512) * Math.Tau / 4096;
+            vertices.Add(new RoomVertex((short)Math.Round(x + Math.Sin(a) * r), -1, (short)Math.Round(z + Math.Cos(a) * r), 0));
+        }
+        (byte, byte, byte)[] colours = [(128, 128, 128), (0, 0, 0), (0, 0, 0)];
+        (byte, byte)[] uvs = [(0, 0), (0, 0), (0, 0)];
+        for (int k = 0; k < 8; k++)
+        {
+            ushort[] indices = [(ushort)first, (ushort)(first + 1 + k), (ushort)(first + 1 + ((k + 1) & 7)), 0];
+            primitives.Add(new RoomPrimitive(0x32, 0, indices, colours, uvs, 0, 2 << 5, RoomPrimitive.UntexturedAttribute));
+        }
+    }
+
     /// <summary>The archive entry that holds unit <paramref name="unit"/>'s motions, model and record.</summary>
     public static int Entry(int unit) => 314 + 2 * unit;
 
