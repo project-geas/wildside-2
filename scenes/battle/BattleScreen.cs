@@ -978,6 +978,7 @@ public partial class BattleScreen : Control
     {
         if ((State.CommandFlags & 0x04) != 0) { Overlay.ShowMessage(_text.Format(BattleText.CannotChangeEquipment)); return; }
         if (World is not { } world) return;
+        Overlay.ShowMessage(null);
         _equip.Open(world, _member?.Character ?? -1);
         _equip.Visible = true;
         Window.Visible = false;
@@ -996,6 +997,7 @@ public partial class BattleScreen : Control
         if ((State.CommandFlags & 0x02) != 0) { Overlay.ShowMessage(_text.Format(BattleText.CannotChangePlaces)); return; }
         if ((State.CommandFlags & 0x01) != 0) { Overlay.ShowMessage(_text.Format(BattleText.TimeIsHalted)); return; }
         if (World is not { } world) return;
+        Overlay.ShowMessage(null);
         _form.Open(world);
         _form.Visible = true;
         Window.Visible = false;
@@ -1005,10 +1007,21 @@ public partial class BattleScreen : Control
     /// <summary>The screen closes itself: the command cross comes back.</summary>
     private void CloseScreens()
     {
+        bool fromEquip = _equip.Visible;
         _equip.Visible = false;
         _form.Visible = false;
         Window.Visible = true;
         _phase = Phase.Command;
+        if (fromEquip)
+        {
+            foreach (var member in State.Party)
+            {
+                if (member.Character != 3) continue;
+                int medium = member.Record.Words[BattleState.MediumPlace] - BattleState.FirstMedium;
+                member.Spells = (uint)medium < BattleState.Mediums
+                    ? [_content.Spells[32 + 2 * medium], _content.Spells[33 + 2 * medium]] : [];
+            }
+        }
     }
 
     /// <summary>The cross: Fight opens the target choice, Flee flees, a target attacks it, a result line goes on.</summary>
