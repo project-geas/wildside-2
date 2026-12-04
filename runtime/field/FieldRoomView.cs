@@ -338,7 +338,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         ImageTexture.CreateFromImage(Image.CreateFromData(FieldVram.Width, FieldVram.Height, false, Image.Format.Rg8, vram.ToBytes()));
 
     /// <summary>The material of the opaque pass (<paramref name="blend"/> -1) or of one PlayStation blend mode.</summary>
-    private static ShaderMaterial Material(Texture2D vram, int blend)
+    private ShaderMaterial Material(Texture2D vram, int blend)
     {
         string mode = blend switch
         {
@@ -355,6 +355,13 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         };
         var material = new ShaderMaterial { Shader = shader };
         material.SetShaderParameter("vram", vram);
+        if (Room != null && Room.Index != WorldField && blend < 0)
+        {
+            // Gentle GTE-style far-plane depth cueing for field rooms (battle stages handle depth cueing in BattleLighting).
+            material.SetShaderParameter("fog_near", 768f * UnitScale);
+            material.SetShaderParameter("fog_far", 2200f * UnitScale);
+            material.SetShaderParameter("fog_color", Vector3.Zero);
+        }
         return material;
     }
 

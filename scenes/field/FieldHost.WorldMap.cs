@@ -118,7 +118,12 @@ public partial class FieldHost
         foreach (int sign in (ReadOnlySpan<int>)[1, -1])
             if (_camera.Project(leader.X + sign * (dx << 8), leader.Y, leader.Z + sign * (dz << 8)) is { } point && (ahead is not { } best || point.Y < best.Y)) ahead = point;
         if (ahead is not { } horizonPoint) return;
-        int horizon = (int)horizonPoint.Y + SkyHorizonDrop - TaskDrawLayer.PictureTop;
+        int rawHorizon = (int)horizonPoint.Y + SkyHorizonDrop - TaskDrawLayer.PictureTop;
+        _horizonHistory[_horizonAt++ & 3] = rawHorizon;
+        if (_horizonCount < 4) _horizonCount++;
+        int horizonSum = 0;
+        for (int i = 0; i < _horizonCount; i++) horizonSum += _horizonHistory[i];
+        int horizon = horizonSum / _horizonCount;
         int sideways = (int)horizonPoint.X;
         _skyScroll = (_skyScroll + (mode == 0 ? SkyDrift : 2 * SkyDrift) + (_skySideways is int last ? (sideways - last) << 7 : 0)) & 0xFFFF;
         _skySideways = sideways;
@@ -201,6 +206,8 @@ public partial class FieldHost
     private const ushort SkyPage = 0x6F, SkyClut = 0x7A80;
     private int _skyScroll;
     private int? _skySideways;
+    private readonly int[] _horizonHistory = new int[4];
+    private int _horizonAt, _horizonCount;
 
     /// <summary>
     /// The world map's rain while flag 123 is set (the executable's 0x80042B20, called from the map's frame at
@@ -350,6 +357,13 @@ public partial class FieldHost
         byte glow = (byte)Math.Max(0, 220 - c * 11);
         World.Overlay.Draws.Add(new TaskScreenRing((short)radar.X, (short)radar.Y, (short)radar.Z,
             (short)(c * 8), (short)(c * 10 + 16), new ScreenColor(0, glow, glow), new ScreenColor(0, 0, 0)));
+        if (c >= 4)
+        {
+            int ic = c - 4;
+            byte innerGlow = (byte)Math.Max(0, 180 - ic * 11);
+            World.Overlay.Draws.Add(new TaskScreenRing((short)radar.X, (short)radar.Y, (short)radar.Z,
+                (short)(ic * 6), (short)(ic * 8 + 10), new ScreenColor(0, innerGlow, innerGlow), new ScreenColor(0, 0, 0)));
+        }
         _radar = c + 1 >= RadarFrames ? null : radar with { Count = c + 1 };
     }
 }
