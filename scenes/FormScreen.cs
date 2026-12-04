@@ -222,11 +222,10 @@ public partial class FormScreen : Node2D
                 string name = member >= 0 ? FieldWorld.NameText(_world.CharacterNames[member]) : "";
                 int line = area.Position.Y + 6 + RowStep * column;
                 if (At is Stage.Place or Stage.Target && place == PlaceAt)
-                {
                     DrawRect(new Rect2(area.Position.X + 4, line - 1, area.Size.X - 8, RowStep), Box);
-                    if (At == Stage.Target && place == FirstPlace) DrawRect(new Rect2(area.Position.X + 4, line - 1, area.Size.X - 8, RowStep), new Color(1, 1, 1, 0.4f));
-                }
-                _art.Write(this, name, area.Position.X + 8, line, member >= 0 ? White : Grey);
+                if (At == Stage.Target && place == FirstPlace)
+                    DrawRect(new Rect2(area.Position.X + 4, line - 1, area.Size.X - 8, RowStep), new Color(1, 1, 1, 0.35f));
+                _art.Write(this, name, area.Position.X + 8, line, At == Stage.Target && place == FirstPlace ? WindowArt.Ink1 : member >= 0 ? White : Grey);
             }
         }
         _art.DrawWindow(this, ForwardLabel);
