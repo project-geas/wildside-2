@@ -134,13 +134,14 @@ public partial class BattleOverlay : Node2D
     public override void _Process(double delta)
     {
         _time += delta;
+        bool expired = false;
         for (int i = _numbers.Count - 1; i >= 0; i--)
         {
             var number = _numbers[i];
             number.Age += delta;
-            if (number.Age >= NumberSeconds) _numbers.RemoveAt(i); else _numbers[i] = number;
+            if (number.Age >= NumberSeconds) { _numbers.RemoveAt(i); expired = true; } else _numbers[i] = number;
         }
-        if (_numbers.Count > 0 || _arrow != null) QueueRedraw();
+        if (_numbers.Count > 0 || expired || _arrow != null) QueueRedraw();
     }
 
     public override void _Draw()
@@ -171,6 +172,13 @@ public partial class BattleOverlay : Node2D
                     int lvX = _art.Write(this, "LV", SpellArea.Position.X + 8, y, Green);
                     _art.Write(this, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), lvX, y, colour);
                     _art.Write(this, spells[i].Name, SpellArea.Position.X + 30, y, colour);
+                    if (spells[i].Cost > 0 && spells[i].Name != "--------")
+                    {
+                        string cost = spells[i].Cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        int costX = SpellCostRight - _art.Measure(cost);
+                        _art.Write(this, cost, costX, y, colour);
+                        _art.Write(this, "FP", costX - _art.Measure("FP") - 3, y, Green);
+                    }
                 }
                 else if (hasLabel)
                 {
