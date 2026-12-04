@@ -84,6 +84,12 @@ public partial class CommunicatorView : Node2D
     public override void _Draw()
     {
         var green = new Color(0, _shownLevel / 4 / 255f, 0);
+        float top = _offset.Y + GlowTop, bottom = _offset.Y + GlowBottom;
+        DrawPolygon([new(_offset.X, top), new(_offset.X + GlowWidth, top), new(_offset.X + GlowWidth, bottom), new(_offset.X, bottom)],
+            [green, Colors.Black, Colors.Black, green]);
+        float right = _offset.X + Width - GlowWidth;
+        DrawPolygon([new(right, top), new(right + GlowWidth, top), new(right + GlowWidth, bottom), new(right, bottom)],
+            [Colors.Black, green, green, Colors.Black]);
         foreach (var (x, h) in _shown)
         {
             if (x < 0) continue;
@@ -91,11 +97,5 @@ public partial class CommunicatorView : Node2D
             DrawLine(new Vector2(x + 2, Middle - h), new Vector2(x + 6, Middle + h), green);
             DrawLine(new Vector2(x + 6, Middle + h), new Vector2(x + 8, Middle), green);
         }
-        float top = _offset.Y + GlowTop, bottom = _offset.Y + GlowBottom;
-        DrawPolygon([new(_offset.X, top), new(_offset.X + GlowWidth, top), new(_offset.X + GlowWidth, bottom), new(_offset.X, bottom)],
-            [green, Colors.Black, Colors.Black, green]);
-        float right = _offset.X + Width - GlowWidth;
-        DrawPolygon([new(right, top), new(right + GlowWidth, top), new(right + GlowWidth, bottom), new(right, bottom)],
-            [Colors.Black, green, green, Colors.Black]);
     }
 }
