@@ -155,7 +155,7 @@ public partial class FieldMenu : Node2D
     {
         ItemCommandAt = ((command % 3) + 3) % 3;
         _reorderFrom = -1;
-        if (ItemCommandAt == 2 && _carried.Count > 1) { _carried.Sort(); ItemAt = 0; _itemScroll = 0; }
+        if (ItemCommandAt == 2 && _carried.Count > 1) { _world.PackBag(); ListItems(); ItemAt = 0; _itemScroll = 0; }
         QueueRedraw();
     }
     private List<int> _members = new();
@@ -609,13 +609,14 @@ public partial class FieldMenu : Node2D
                 At = Stage.EquipMember;
                 break;
             case Stage.Items when ItemAt < _carried.Count && ItemCommandAt == 2:
-                if (_carried.Count > 1) { _carried.Sort(); ItemAt = 0; _itemScroll = 0; }
+                if (_carried.Count > 1) { _world.PackBag(); ListItems(); ItemAt = 0; _itemScroll = 0; }
                 break;
             case Stage.Items when ItemAt < _carried.Count && ItemCommandAt == 1:
                 if (_reorderFrom < 0) _reorderFrom = ItemAt;
                 else
                 {
-                    (_carried[_reorderFrom], _carried[ItemAt]) = (_carried[ItemAt], _carried[_reorderFrom]);
+                    _world.SwapBagItems(_carried[_reorderFrom], _carried[ItemAt]);
+                    ListItems();
                     _reorderFrom = -1;
                 }
                 break;
