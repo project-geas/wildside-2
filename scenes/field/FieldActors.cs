@@ -350,7 +350,11 @@ public partial class FieldActors : Node2D, IFieldActors
             float up = camera.DepthAt(actor.Position.X, actor.Position.Y - 256, actor.Position.Z) - distance;
             var (origin, size) = RoomPicture?.Invoke() ?? (Vector2.Zero, new Vector2(640, 480));
             // A field unit at the sprite is scale × the layer's global scale canvas pixels (the layer is scaled to the output).
-            view.Sprite.Occlude(RoomDepth, distance, scale > 0 ? up / (scale * GetParent<Node2D>().GlobalScale.Y) : 0, origin, size);
+            // On the world map (ProjectionDistance 256, shallow pitch), flat ground immediately in front of the leader's
+            // legs sits closer than the 16-unit field bias, so scale the occlusion bias with the projection ratio.
+            float bias = ActorSprite.DepthBias * MathF.Max(1f, SpriteProjection / camera.ProjectionDistance * 3f);
+            view.Sprite.Occlude(RoomDepth, distance, scale > 0 ? up / (scale * GetParent<Node2D>().GlobalScale.Y) : 0, origin, size,
+                camera.ProjectionDistance < SpriteProjection ? bias : ActorSprite.DepthBias);
             view.Sprite.Show(clock.Set, Pictures(clock.Set), clock.Frame, view.Mirrored);
         }
         // Draw order: farther (smaller scale) first, so nearer sprites cover them; by child order, so the layer stays
