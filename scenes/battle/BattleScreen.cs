@@ -1555,7 +1555,7 @@ public partial class BattleScreen : Control
                 _results.Enqueue(_text.Format(BattleText.AcquiredGella, numbers: [rewards.Gella]));
                 foreach (int drop in DroppedItems)
                     if (_content.ItemNames[drop] is { Length: > 0 } dropName)
-                        _results.Enqueue([new BattleTextRun($"{dropName} acquired.", 0)]);
+                        _results.Enqueue(_text.Format(BattleText.AcquiredItem, words: [dropName]));
                 foreach (var gain in LevelGains) _results.Enqueue(_text.Format(BattleText.AchievedLevel, gain.Member.Name, [gain.Level]));
                 _phase = Phase.Result;
                 NextResult();
@@ -1587,6 +1587,7 @@ public partial class BattleScreen : Control
         Continue = new ContinueScreen { Name = "Continue" };
         _hud.AddChild(Continue);
         Continue.Setup(_content.BattleDefeat);
+        Resize();
     }
 
     /// <summary>The defeat screen while it shows (the party fell with Gimel Coins carried), null otherwise.</summary>
