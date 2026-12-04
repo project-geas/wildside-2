@@ -56,7 +56,7 @@ public partial class BattleOverlay : Node2D
     private string? _target;
     private Vector2? _arrow;
     private IReadOnlyList<Vector2>? _extraArrows;
-    private readonly List<(string Text, Vector2 At, double Age)> _numbers = new();
+    private readonly List<(string Text, Vector2 At, double Age, Color Colour)> _numbers = new();
     private double _time;
 
     /// <summary>The message line shown (null for none), its text without codes.</summary>
@@ -124,11 +124,11 @@ public partial class BattleOverlay : Node2D
     /// <summary>The help line's runs (null when there is none).</summary>
     public IReadOnlyList<BattleTextRun>? HelpRuns => _help;
 
-    /// <summary>Starts a damage number of <paramref name="value"/> at <paramref name="at"/> (screen layout).</summary>
-    public void AddNumber(int value, Vector2 at) { _numbers.Add((value.ToString(System.Globalization.CultureInfo.InvariantCulture), at, 0)); QueueRedraw(); }
+    /// <summary>Starts a damage or healing number of <paramref name="value"/> at <paramref name="at"/> (screen layout).</summary>
+    public void AddNumber(int value, Vector2 at, bool heal = false) { _numbers.Add((value.ToString(System.Globalization.CultureInfo.InvariantCulture), at, 0, heal ? ArrowGreen : Colors.White)); QueueRedraw(); }
 
     /// <summary>Starts a retail "MISS" pop-up at <paramref name="at"/> (screen layout).</summary>
-    public void AddMiss(Vector2 at) { _numbers.Add(("MISS", at, 0)); QueueRedraw(); }
+    public void AddMiss(Vector2 at) { _numbers.Add(("MISS", at, 0, Colors.White)); QueueRedraw(); }
 
     public override void _Process(double delta)
     {
@@ -232,12 +232,12 @@ public partial class BattleOverlay : Node2D
             DrawArrowAt(arrow);
             if (_extraArrows != null) foreach (var extra in _extraArrows) DrawArrowAt(extra);
         }
-        foreach (var (text, at, age) in _numbers)
+        foreach (var (text, at, age, colour) in _numbers)
         {
             float rise = age < 0.3 ? 10f * MathF.Sin((float)(age / 0.3 * Math.PI)) : 0f;
             int x = (int)at.X - _art.Measure(text) / 2, y = (int)(at.Y - rise);
             foreach (var (dx, dy) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) }) _art.Write(this, text, x + dx, y + dy, Colors.Black);
-            _art.Write(this, text, x, y, Colors.White);
+            _art.Write(this, text, x, y, colour);
         }
     }
 }
