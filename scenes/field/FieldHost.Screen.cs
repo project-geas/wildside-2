@@ -241,14 +241,16 @@ public partial class FieldHost
                 }
                 case ScreenBackdrop back:
                 {
-                    Vector2 At(ScreenVertex v) => new(v.X, v.Y + PictureTop);
+                    bool fullHeight = back.A.Y == 0 && back.B.Y == 0 && back.C.Y >= 224 && back.D.Y >= 224;
+                    Vector2 At(ScreenVertex v) => new(v.X, fullHeight ? (v.Y == 0 ? 0 : 240) : v.Y + PictureTop);
                     Color Lit(ScreenVertex v) => Colour(v.Colour.Red, v.Colour.Green, v.Colour.Blue);
                     Quad([At(back.A), At(back.B), At(back.C), At(back.D)], [Lit(back.A), Lit(back.B), Lit(back.C), Lit(back.D)], null, 0, 0, false, false);
                     break;
                 }
                 case ScreenTexturedBackdrop back:
                 {
-                    Vector2 At(OverlayVertex v) => new(v.X, v.Y + PictureTop);
+                    bool fullHeight = back.A.Y == 0 && back.B.Y == 0 && back.C.Y >= 224 && back.D.Y >= 224;
+                    Vector2 At(OverlayVertex v) => new(v.X, fullHeight ? (v.Y == 0 ? 0 : 240) : v.Y + PictureTop);
                     Color Lit(OverlayVertex v) => Colour(v.Red, v.Green, v.Blue);
                     Quad([At(back.A), At(back.B), At(back.C), At(back.D)], [Lit(back.A), Lit(back.B), Lit(back.C), Lit(back.D)],
                         [new(back.A.U, back.A.V), new(back.B.U, back.B.V), new(back.C.U, back.C.V), new(back.D.U, back.D.V)],
