@@ -148,11 +148,14 @@ public partial class SkillShopScreen : Node2D
         if (At == Stage.Closed || _art == null) return;
         _art.DrawWindow(this, MessageArea);
         _art.Write(this, _message, MessageArea.Position.X + 8, MessageArea.Position.Y + 9, White);
-        var members = MemberArea with { Size = new Vector2I(MemberArea.Size.X, 8 + 2 * LineStep * _members.Count) };
+        int memberFits = Math.Min(_members.Count, 5);
+        int memberFirst = Math.Max(0, Math.Min(MemberAt - memberFits / 2, _members.Count - memberFits));
+        var members = MemberArea with { Size = new Vector2I(MemberArea.Size.X, 8 + 2 * LineStep * Math.Max(1, memberFits)) };
         _art.DrawWindow(this, members);
-        for (int i = 0; i < _members.Count; i++)
+        for (int row = 0; row < memberFits && memberFirst + row < _members.Count; row++)
         {
-            int top = members.Position.Y + 4 + 2 * LineStep * i;
+            int i = memberFirst + row;
+            int top = members.Position.Y + 4 + 2 * LineStep * row;
             if (i == MemberAt) DrawRect(new Rect2(members.Position.X + 4, top - 1, members.Size.X - 8, 2 * LineStep), Box);
             _art.Write(this, FieldWorld.NameText(_world.CharacterNames[_members[i]]), members.Position.X + 8, top, White);
             _art.Write(this, _words.SkillWords[FieldMenuText.PsPoints], members.Position.X + 8, top + LineStep, White);
