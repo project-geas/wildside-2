@@ -44,6 +44,9 @@ void fragment()
 	if (!blended) discard;
 #if BLEND_MODE == 0
 	ALPHA = 0.5;
+#elif BLEND_MODE == 2
+	ALPHA = clamp(max(colour.r, max(colour.g, colour.b)), 0.0, 1.0);
+	colour = vec3(0.0);
 #else
 	ALPHA = 1.0;
 #endif

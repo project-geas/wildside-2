@@ -252,8 +252,8 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         {
             if (IsMarker(primitive)) continue;
             if (!primitive.SemiTransparent || primitive.Textured) surfaces[0].Add(vertices, primitive);
-            // An untextured primitive names no texture page, so its blend mode is not in the data: mode 0 is assumed.
-            if (primitive.SemiTransparent) surfaces[1 + (primitive.Textured ? primitive.Blend : 0)].Add(vertices, primitive);
+            // Untextured room primitives have TexturePage 0 (blend mode 0); explicit untextured effects (e.g. battle shadows) set TexturePage's blend bits.
+            if (primitive.SemiTransparent) surfaces[1 + primitive.Blend].Add(vertices, primitive);
         }
         var arrays = new ArrayMesh();
         // The depth pass draws only the opaque surface: semi-transparent texels hide nothing behind them.
@@ -345,7 +345,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
             -1 => "blend_mix",
             0 => "blend_mix",       // (B + F) / 2
             1 => "blend_add",       // B + F
-            2 => "blend_sub",       // B - F
+            2 => "blend_mix",       // B - F darkened in-place without punching alpha holes in transparent battle viewports
             _ => "blend_add",       // B + F / 4
         };
         string defines = blend < 0 ? "" : $"#define BLEND_PASS\n#define BLEND_MODE {blend}\n";
