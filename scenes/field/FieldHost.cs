@@ -471,7 +471,10 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 ToolFrame();
                 EncounterFrame();
                 // The "!" stays up once its battle has begun, until the battle takes the screen (footage 528.9 s).
-                Sign.Frame(Battle?.Random is { } encounter ? encounter.Sign : World.Encounters.Sign, _camera.Project(World.Leader.Position.X, World.Leader.Position.Y, World.Leader.Position.Z));
+                var encounter = Battle?.Random ?? World.Encounters.Pending;
+                Sign.Frame(Battle?.Random is { } active ? active.Sign : World.Encounters.Sign,
+                    _camera.Project(World.Leader.Position.X, World.Leader.Position.Y, World.Leader.Position.Z),
+                    encounter is { Group: not 1 });
                 Gem.Frame(HasControl, Sign.Sign != EncounterSign.None);
                 CompassFrame();
                 ScreenFrame();
