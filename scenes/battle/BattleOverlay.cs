@@ -44,7 +44,7 @@ public partial class BattleOverlay : Node2D
     public static readonly Rect2I CommandListArea = new(132, 171, 166, 63);
     /// <summary>The help line's strip: the executable's (0, 136, 320, 24), above the command window.</summary>
     public static readonly Rect2I HelpArea = new(0, 147, 320, 24);
-    public const int CommandListTop = 173, CommandListStep = 12, CommandListLeft = 140;
+    public const int CommandListTop = 175, CommandListStep = 11, CommandListLeft = 140;
     public const int SpellLineTop = 177, SpellLineStep = 12, SpellCostRight = 148;
     public const double NumberSeconds = 1.0;
     private static readonly Color Yellow = new(248 / 255f, 186 / 255f, 0), ArrowGreen = new(114 / 255f, 209 / 255f, 119 / 255f),
@@ -178,7 +178,7 @@ public partial class BattleOverlay : Node2D
                         string cost = spells[i].Cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
                         int costX = SpellCostRight - _art.Measure(cost);
                         _art.Write(this, cost, costX, y, colour);
-                        int fpX = costX - _art.Measure("FP") - 1;
+                        int fpX = costX - _art.Measure("FP") - 3;
                         _art.Write(this, "FP", fpX, y, Green);
                         right = fpX - 4;
                     }
@@ -192,7 +192,7 @@ public partial class BattleOverlay : Node2D
                     string cost = spells[i].Cost.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     int costX = SpellCostRight - _art.Measure(cost);
                     _art.Write(this, cost, costX, y, colour);
-                    _art.Write(this, "FP", costX - _art.Measure("FP") - 1, y, Green);
+                    _art.Write(this, "FP", costX - _art.Measure("FP") - 3, y, Green);
                 }
             }
         }
