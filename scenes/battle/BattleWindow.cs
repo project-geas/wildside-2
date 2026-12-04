@@ -68,7 +68,7 @@ public partial class BattleWindow : Node2D
     public static readonly Rect2I ForceGauge = new(277, 195, 8, 4);
     public const int ForceCells = 4, ForceCellPitch = 9, ForceCost = 25;
 
-    private static readonly Color Yellow = Rgb(248, 186, 0), Green = Rgb(114, 209, 119), LabelGreen = Rgb(92, 167, 96),
+    private static readonly Color Yellow = Rgb(248, 186, 0), Red = Rgb(236, 72, 72), Green = Rgb(114, 209, 119), LabelGreen = Rgb(92, 167, 96),
         BoxTop = Rgb(40, 52, 104), BoxBottom = Rgb(8, 10, 40), BoxEdge = Rgb(150, 150, 120);
     /// <summary>The FP bar's colours, measured on the footage.</summary>
     private static readonly Color BarTrough = Rgb(7, 16, 30), BarTroughTop = Rgb(12, 23, 39), BarFillTop = Rgb(0, 20, 60),
@@ -169,9 +169,13 @@ public partial class BattleWindow : Node2D
                 int left = 8 + i * colW;
                 _art.Write(this, m.Name, left, 179, Colors.White);
                 if (m.StatusTag.Length > 0) _art.Write(this, m.StatusTag, left + _art.Measure(m.Name) + 4, 179, Yellow);
-                string hpText = $"{m.Hp}/{m.MaxHp}";
+                string hpStr = m.Hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    maxStr = m.MaxHp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var hpColour = m.Hp <= 0 ? Red : m.MaxHp > 0 && m.Hp * 4 <= m.MaxHp ? Yellow : Colors.White;
                 _art.Write(this, "HP", left, 193, LabelGreen);
-                _art.Write(this, hpText, left + 18, 193, Yellow);
+                int hx = _art.Write(this, hpStr, left + 18, 193, hpColour);
+                hx = _art.Write(this, "/", hx, 193, Green);
+                _art.Write(this, maxStr, hx, 193, Colors.White);
                 _art.Write(this, "FP", left, 207, LabelGreen);
                 _art.Write(this, m.Fp.ToString(System.Globalization.CultureInfo.InvariantCulture), left + 18, 207, Colors.White);
                 DrawFpBarAt(new Rect2I(left + 40, 210, 34, 3), m.Fp);
@@ -186,11 +190,11 @@ public partial class BattleWindow : Node2D
         string max = _maxHp.ToString(System.Globalization.CultureInfo.InvariantCulture), hp = _hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
             fp = _fp.ToString(System.Globalization.CultureInfo.InvariantCulture);
         int x = HpRight - _art.Measure(max);
-        _art.Write(this, max, x, TextTop, Yellow);
+        _art.Write(this, max, x, TextTop, Colors.White);
         x -= _art.Measure("/") + 1;
         _art.Write(this, "/", x, TextTop, Green);
         x -= _art.Measure(hp) + _art.Measure(" ");
-        _art.Write(this, hp, x, TextTop, Yellow);
+        _art.Write(this, hp, x, TextTop, _hp <= 0 ? Red : _maxHp > 0 && _hp * 4 <= _maxHp ? Yellow : Colors.White);
         _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Colors.White);
         DrawFpBar();
         DrawForceGauge();
