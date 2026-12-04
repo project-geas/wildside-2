@@ -345,9 +345,18 @@ public partial class MessageWindow : Node2D
             for (int option = 0; option < Options.Length; option++, slot++) DrawLine(Options[option], slot, White, int.MinValue, option == _choice);
         if (AwaitingButton && !choosing)
         {
-            float bounce = (_frames / 8 % 2) * 1f;
-            float x = Window.Position.X + Window.Size.X / 2f - 2, y = Window.End.Y - 8 + bounce;
-            DrawColoredPolygon(new[] { new Vector2(x - 4, y), new Vector2(x + 4, y), new Vector2(x, y + 8) }, Marker);
+            // Retail advance prompt: a spinning faceted emerald diamond in the bottom-right corner of the box.
+            float phase = _frames * (MathF.Tau / 32f);
+            float halfW = MathF.Max(1.2f, 3.2f * MathF.Abs(MathF.Cos(phase)));
+            float cx = Window.End.X - 14, cy = Window.End.Y - 12 + MathF.Sin(phase) * 0.6f;
+            var top = new Vector2(cx, cy - 5.5f);
+            var bot = new Vector2(cx, cy + 5.5f);
+            var left = new Vector2(cx - halfW, cy);
+            var right = new Vector2(cx + halfW, cy);
+            var bright = new Color(72 / 255f, 232 / 255f, 168 / 255f);
+            var dark = new Color(12 / 255f, 128 / 255f, 88 / 255f);
+            DrawColoredPolygon([top, left, bot], MathF.Cos(phase) >= 0 ? bright : Marker);
+            DrawColoredPolygon([top, bot, right], MathF.Cos(phase) >= 0 ? dark : Marker);
         }
     }
 
