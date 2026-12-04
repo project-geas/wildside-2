@@ -110,7 +110,7 @@ public partial class FieldMenu : Node2D
     /// <summary>The item screen's windows, as the executable's module of the item list lays them out (the layout
     /// table at 0x800117BC): the title bar, the bar of the three item commands and the list panel.</summary>
     private static readonly Rect2I ItemTitleArea = new(0, 4, 320, 24), ItemCommandArea = new(0, 28, 320, 24),
-        ItemPanelArea = new(0, 52, 320, 167);
+        ItemPanelArea = new(0, 52, 320, 167), ItemHelpArea = new(0, 219, 320, 21);
     /// <summary>The grid in the list panel (the executable's 0x8008C038): two columns of twelve rows, the column 140
     /// and the row 13 apart; the item's picture (12 by 12) at the cell's +2, the name at +14, the count at +98 (right
     /// aligned in two cells) and the selection frame 116 by 12 at the cell's left edge.</summary>
@@ -963,6 +963,12 @@ public partial class FieldMenu : Node2D
             _art.Write(this, count, x + ItemCountOffset, y, usable ? White : Grey);
         }
         DrawItemScrollbar();
+        _art.DrawWindow(this, ItemHelpArea);
+        if (ItemAt >= 0 && ItemAt < _carried.Count)
+        {
+            string desc = _names.Description(_carried[ItemAt]);
+            if (desc.Length > 0) _art.Write(this, desc, ItemHelpArea.Position.X + 8, ItemHelpArea.Position.Y + 5, White);
+        }
     }
 
     /// <summary>The list panel's scrollbar, as the executable draws it (the routine 0x80080AB8): the thumb's height is

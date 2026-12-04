@@ -1408,6 +1408,7 @@ public partial class BattleScreen : Control
                     break;
                 case BattleEventKind.Ability:
                 {
+                    ActionCamera(happened.Actor, happened.Target ?? happened.Actor, _content.BattleActions.SkillAction(happened.Ability));
                     Overlay.ShowMessage([new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)]);
                     var result = (BattleAbilityResult)happened.Item;
                     if (happened.Ability == BattleState.AccessSkill && happened.Actor.Transformed)
@@ -1416,7 +1417,7 @@ public partial class BattleScreen : Control
                         if (u >= 0)
                         {
                             const int KnightBlazerUnit = 8;
-                            var kb = BattleUnit.Decode(_content.Battle, KnightBlazerUnit).OwnArtOnly().InSlot(u);
+                            var kb = BattleUnit.Decode(_content.Battle, KnightBlazerUnit).InSlot(u);
                             foreach (var (ux, uy, width, height, pixels) in kb.Uploads) _view.Upload(ux, uy, width, height, pixels);
                             var kbStance = BattleMotion.Decode(_content.Battle.Part(BattleUnit.Entry(KnightBlazerUnit), MotionPart));
                             var old = _units[u];
