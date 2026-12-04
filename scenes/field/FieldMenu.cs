@@ -988,7 +988,7 @@ public partial class FieldMenu : Node2D
         int track = ItemPanelArea.Size.Y;
         int thumb = (track - 16) * visible / total;
         if (thumb > track - 16) thumb = track - 16;
-        int y = ItemPanelArea.Position.Y + (track - thumb) * _itemScroll / (total - visible);
+        int y = ItemPanelArea.Position.Y + Math.Min(track - thumb, (track - thumb) * _itemScroll / (total - visible));
         DrawRect(new Rect2(ScrollbarX, ItemPanelArea.Position.Y, ScrollbarWidth, track), ScrollbarRail);
         DrawRect(new Rect2(ScrollbarGrooveX, ItemPanelArea.Position.Y, ScrollbarGrooveWidth, track), ScrollbarGroove);
         DrawRect(new Rect2(ScrollbarEdgeX, ItemPanelArea.Position.Y, ScrollbarEdgeWidth, track), ScrollbarEdge);
@@ -1009,9 +1009,8 @@ public partial class FieldMenu : Node2D
     private void ScrollToItem()
     {
         int slots = ItemColumns * ItemRows;
-        if (ItemAt < _itemScroll) _itemScroll = ItemAt;
-        else if (ItemAt >= _itemScroll + slots) _itemScroll = ItemAt - slots + 1;
-        _itemScroll &= ~1;
+        if (ItemAt < _itemScroll) _itemScroll = ItemAt & ~1;
+        else if (ItemAt >= _itemScroll + slots) _itemScroll = (ItemAt - slots + ItemColumns) & ~1;
         int last = Math.Max(0, (_carried.Count - 1) / ItemColumns * ItemColumns);
         if (_itemScroll > last) _itemScroll = last;
         _itemScroll &= ~1;
