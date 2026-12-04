@@ -1214,7 +1214,8 @@ public partial class BattleScreen : Control
         switch (_phase)
         {
             case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
-            case Phase.Target when BattleState.IsCombine(_force): _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Target when _attackItem >= 0: _attackItem = -1; _phase = Phase.Items; ShowItem(); break;
+            case Phase.Target when BattleState.IsCombine(_force) || _force is BattleState.HiComboSkill or (>= BattleState.GatLv1Skill and <= BattleState.GatLv4Skill): _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Spells or Phase.Items when _force >= 0: _force = -1; _firstPick = null; _phase = Phase.Force; ShowForce(); break;
             case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
@@ -1338,7 +1339,7 @@ public partial class BattleScreen : Control
         var allies = AllyTargets();
         if (allies.Count == 0) return;
         _ally = Math.Clamp(_ally, 0, allies.Count - 1);
-        if ((_spell?.IsMultiTarget == true || _force == BattleState.ExtendSkill) && allies.Count > 1)
+        if ((_spell?.IsMultiTarget == true || _force is BattleState.ExtendSkill or BattleState.MysticSkill) && allies.Count > 1)
         {
             var marks = allies.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
             Overlay.ShowTarget("All Allies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null);
@@ -1373,7 +1374,7 @@ public partial class BattleScreen : Control
         Overlay.ShowList(null);
         Overlay.ShowHelp(null);
         var living = LivingEnemies();
-        if ((_spell?.IsMultiTarget == true || _force == BattleState.ExtendSkill) && living.Count > 1)
+        if ((_spell?.IsMultiTarget == true || _force is BattleState.ExtendSkill or BattleState.MysticSkill) && living.Count > 1)
         {
             var marks = living.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
             Overlay.ShowTarget("All Enemies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null);
