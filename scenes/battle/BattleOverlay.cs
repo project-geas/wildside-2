@@ -156,9 +156,12 @@ public partial class BattleOverlay : Node2D
         if (_spells is { } spells)
         {
             _art.DrawWindow(this, SpellArea);
-            for (int i = 0; i < spells.Count; i++)
+            const int fits = 5;
+            int first = Math.Max(0, Math.Min(_spellCursor - fits / 2, spells.Count - fits));
+            for (int row = 0; row < fits && first + row < spells.Count; row++)
             {
-                int y = SpellLineTop + SpellLineStep * i;
+                int i = first + row;
+                int y = SpellLineTop + SpellLineStep * row;
                 if (i == _spellCursor) DrawRect(new Rect2(SpellArea.Position.X + 6, y - 1, SpellArea.Size.X - 12, SpellLineStep), new Color(1, 1, 1, 0.18f));
                 var colour = spells[i].Castable ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
                 bool hasLabel = _spellLabels is { } labels && i < labels.Count;
@@ -214,9 +217,12 @@ public partial class BattleOverlay : Node2D
         if (_list is { } list)
         {
             _art.DrawWindow(this, CommandListArea);
-            for (int i = 0; i < list.Count; i++)
+            const int fits = 5;
+            int first = Math.Max(0, Math.Min(_listCursor - fits / 2, list.Count - fits));
+            for (int row = 0; row < fits && first + row < list.Count; row++)
             {
-                int y = CommandListTop + CommandListStep * i;
+                int i = first + row;
+                int y = CommandListTop + CommandListStep * row;
                 if (i == _listCursor) DrawRect(new Rect2(CommandListArea.Position.X + 6, y - 1, CommandListArea.Size.X - 12, CommandListStep), new Color(1, 1, 1, 0.26f));
                 _art.Write(this, list[i].Name, CommandListLeft, y, Colors.White);
             }
