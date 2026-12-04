@@ -91,8 +91,18 @@ public partial class TitleContracts : Node
     /// <summary>Each yield waits that many frames; a button press is held one frame.</summary>
     private IEnumerable<int> Steps()
     {
-        yield return 2;
-        Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "the title comes first, without the movie");
+        // Company logos (SCEA, Contrail, Media.Vision) from SCUS_944.84 before the title screen.
+        yield return 30;
+        Expect(_title.Screen == "logos" && _title.LogoIndex == 0, "SCEA company logo comes first");
+        Capture("0_logo_scea");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 30;
+        Expect(_title.Screen == "logos" && _title.LogoIndex == 1, "Cross advances to Contrail logo");
+        Capture("0_logo_contrail");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 30;
+        Expect(_title.Screen == "logos" && _title.LogoIndex == 2, "Cross advances to Media.Vision logo");
+        Capture("0_logo_mediavision");
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
+        Expect(_title.Screen == "press_start" && !_title.Movie.IsPlaying(), "Start skips logos to the title screen, without the movie");
         Expect(_title.Sound.Failure.Length == 0 && _title.ThemePlaying, $"the retail driver plays the title theme (TIT.BIN) on the title screen {_title.Sound.Failure}");
         Capture("1_press_start");
         var runs = new List<int>();
@@ -279,7 +289,8 @@ public partial class TitleContracts : Node
         loading.FieldStarted += scene => loaded = scene;
         yield return 2;
         loading.Menu.Card = card;
-        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // skip logos to press_start
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // open StartMenu
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
         Expect(loading.Menu.At == StartMenu.Stage.Checking && loading.Menu.Message[0] == content.MenuText.Checking, "Load checks the card first");
         yield return 40;

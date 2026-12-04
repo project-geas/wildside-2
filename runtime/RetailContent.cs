@@ -102,6 +102,11 @@ public partial class RetailContent : Node
     /// engine's audio sandbox), read on first use.</summary>
     public byte[] Executable => _executable ??= System.IO.File.ReadAllBytes(DiscFile(StageMap.ExecutableFile));
 
+    private LogoArt? _logos;
+
+    /// <summary>The three company logos shown before the title screen (<c>SCUS_944.84</c>), decoded on first use.</summary>
+    public LogoArt Logos => _logos ??= LogoArt.Decode(System.IO.File.ReadAllBytes(DiscFile(LogoArt.File)));
+
     /// <summary>The title's sound image (SYS/TIT.BIN): the title theme, its bank and the menu's sound effects.</summary>
     public SoundImage TitleSound => _titleSound ??= SoundImage.Decode(System.IO.File.ReadAllBytes(DiscFile(TitleSoundFile)));
 
