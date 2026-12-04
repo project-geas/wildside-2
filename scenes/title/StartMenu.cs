@@ -272,7 +272,9 @@ public partial class StartMenu : Node2D
         if (!Confirming) return;
         if (At != Stage.Blocks) DrawRect(new Rect2(0, 0, 320, 240), Dim);
         _art.DrawWindow(this, Question);
-        WriteCentred(At == Stage.Blocks ? Shown == Form.Save ? _text.ConfirmSave : _text.ConfirmLoad : _text.ConfirmNewGame, QuestionTop, White);
+        WriteCentred(At == Stage.Blocks
+            ? Shown == Form.Save ? (_blocks[Block] != null ? _text.ConfirmOverwrite : _text.ConfirmSave) : _text.ConfirmLoad
+            : _text.ConfirmNewGame, QuestionTop, White);
         string[] answers = { _text.Yes, _text.No };
         int[] tops = { YesTop, NoTop };
         for (int i = 0; i < 2; i++) WriteItem(answers[i], 160 - (_art.Measure(answers[i]) - 1) / 2, tops[i], ConfirmChoice == i, White);

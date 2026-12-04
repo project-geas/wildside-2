@@ -29,6 +29,7 @@ public sealed class MenuText
     public string PlayTime { get; }
     public string ConfirmLoad { get; }
     public string ConfirmSave { get; }
+    public string ConfirmOverwrite { get; }
     public string Loading { get; }
     public string LoadFailed { get; }
     public string Saving { get; }
@@ -60,6 +61,7 @@ public sealed class MenuText
         SaveCompleted = Read(exe, 0xE2AD);
         SaveFailed = Read(exe, 0xE2BC);
         DoNotRemove = Read(exe, 0xE401);
+        ConfirmOverwrite = Read(exe, 0xE422);
         Yes = Read(exe, 0x8541);
         No = Read(exe, 0x8545);
     }
