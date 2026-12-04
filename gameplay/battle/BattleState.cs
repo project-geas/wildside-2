@@ -384,6 +384,13 @@ public sealed partial class BattleState
                         {
                             int raw = -basePower - (gem ? fighter.Record.Stats[FieldCharacter.Sor].Current * 2 : fighter.Record.Stats[FieldCharacter.Atp].Current);
                             int val = EffectiveElements(foe).Apply(raw, elem);
+                            if (val > 0)
+                            {
+                                int absorbed = Math.Clamp(val, 0, foe.Record.MaxHp - foe.Record.Hp);
+                                foe.Record.Hp += absorbed;
+                                events.Add(new BattleEvent(BattleEventKind.Item, fighter, foe, -absorbed, command.Item));
+                                continue;
+                            }
                             int dmg = Math.Max(0, -val);
                             foe.Record.Hp = Math.Clamp(foe.Record.Hp - dmg, 0, foe.Record.MaxHp);
                             StruckFp(foe, dmg);
@@ -808,6 +815,13 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, restored, spell.Number));
             return;
         }
+        if (value > 0)
+        {
+            int absorbed = Math.Clamp(value, 0, t.MaxHp - t.Hp);
+            t.Hp += absorbed;
+            events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, -absorbed, spell.Number));
+            return;
+        }
         int damage = Math.Max(0, -value);
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         if (action.Formula == LifeDrainDrainFormula && damage > 0 && (StatusOf(caster) & BattleStatus.Disease) == 0)
@@ -828,7 +842,8 @@ public sealed partial class BattleState
     /// </summary>
     public void Shoot(Combatant shooter, BattleArm arm, Combatant target, Func<int> random, List<BattleEvent> events, int force = -1)
     {
-        arm.Bullets--;
+        int shots = force == FullClipSkill ? Math.Max(1, arm.Bullets) : 1;
+        arm.Bullets = force == FullClipSkill ? 0 : arm.Bullets - 1;
         GainFp(shooter, AttackFp);
         var action = _actions[arm.Action];
         // Lock On, Boost and Full Clip make the shot sure (battle unit +0x7D4 bit 0x800000, 0x800B3E04 and 0x800AA554);
@@ -837,7 +852,6 @@ public sealed partial class BattleState
         if (!sure && (random() >> 4) % 100 >= arm.Accuracy)
         {
             events.Add(new BattleEvent(BattleEventKind.Missed, shooter, target));
-            if (force == FullClipSkill) arm.Bullets = 0;
             return;
         }
         int percent = force is LockOnSkill or BoostSkill ? _actions[_actions.SkillAction(force)].Power * 5 : 100;
@@ -848,12 +862,10 @@ public sealed partial class BattleState
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
         value = EffectiveElements(target).Apply(value, action.Elements);
-        int damage = Math.Max(0, -value);
+        int damage = Math.Max(0, -value) * shots;
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
         StruckFp(target, damage);
         events.Add(new BattleEvent(BattleEventKind.Shot, shooter, target, damage, arm.Record));
-        // Full Clip (battle flag 0x31, formula 48): the shot spends the ARM's every bullet (0x800A4FD8).
-        if (force == FullClipSkill) arm.Bullets = 0;
         if (!target.Alive) { Fall(target, events); return; }
         Afflict(target, action, random, events);
     }

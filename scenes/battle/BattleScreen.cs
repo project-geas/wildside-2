@@ -1505,8 +1505,8 @@ public partial class BattleScreen : Control
                 {
                     ActionCamera(happened.Actor, happened.Target, _content.Spells[happened.Item].Action);
                     Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
-                    bool healSpell = happened.Target!.Side == happened.Actor.Side;
-                    if ((!healSpell || happened.Damage > 0) && Mark(happened.Target!) is { } struck) Overlay.AddNumber(happened.Damage, struck, heal: healSpell);
+                    bool healSpell = happened.Target!.Side == happened.Actor.Side || happened.Damage < 0;
+                    if ((!healSpell || happened.Damage != 0) && Mark(happened.Target!) is { } struck) Overlay.AddNumber(Math.Abs(happened.Damage), struck, heal: healSpell);
                     // A spread cast (Extend) is one effect over all its targets: its other targets' events follow at once.
                     var spread = new List<Combatant> { happened.Target! };
                     while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Spell && ReferenceEquals(next.Actor, happened.Actor)
@@ -1514,7 +1514,8 @@ public partial class BattleScreen : Control
                     {
                         _events.Dequeue();
                         spread.Add(other);
-                        if ((!healSpell || next.Damage > 0) && Mark(other) is { } alsoStruck) Overlay.AddNumber(next.Damage, alsoStruck, heal: healSpell);
+                        bool nextHeal = other.Side == happened.Actor.Side || next.Damage < 0;
+                        if ((!nextHeal || next.Damage != 0) && Mark(other) is { } alsoStruck) Overlay.AddNumber(Math.Abs(next.Damage), alsoStruck, heal: nextHeal);
                     }
                     int spellAction = _content.Spells[happened.Item].Action;
                     if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }
@@ -1539,7 +1540,7 @@ public partial class BattleScreen : Control
                             int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, target.Body ?? target));
                             if (ti >= 0) Hurt(ti);
                         }
-                        if (damage > 0 && Mark(target) is { } mark) Overlay.AddNumber(damage, mark, heal: target.Side == happened.Actor.Side);
+                        if (damage != 0 && Mark(target) is { } mark) Overlay.AddNumber(Math.Abs(damage), mark, heal: target.Side == happened.Actor.Side || damage < 0);
                     }
                     if (attackItem) PlaySound(0x40001);
                     ApplyItemTarget(happened.Target, happened.Damage);
