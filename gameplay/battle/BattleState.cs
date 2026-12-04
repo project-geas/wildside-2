@@ -466,8 +466,18 @@ public sealed partial class BattleState
                             }
                         if (command.Spell2 is { } next && Outcome == BattleOutcome.None)
                         {
-                            var on2 = command.Target2 is { Alive: true } aimed2 ? aimed2 : next.OnEnemy ? RandomLiving(_enemies, random) : fighter;
-                            if (on2 != null && CanCast(fighter, next)) Cast(fighter, next, on2, random, events);
+                            bool revives2 = next.Number is 8 or 24;
+                            var on2 = command.Target2 is { } aimed2 && (aimed2.Alive || revives2) ? aimed2 : next.OnEnemy ? RandomLiving(_enemies, random) : fighter;
+                            if (on2 != null)
+                            {
+                                bool paid2 = false;
+                                foreach (var reached in Spread(fighter, next, on2, -1))
+                                    if ((reached.Alive || revives2) && (paid2 || CanCast(fighter, next)))
+                                    {
+                                        Cast(fighter, next, reached, random, events, spread: paid2);
+                                        paid2 = true;
+                                    }
+                            }
                         }
                     }
                     Settle();
