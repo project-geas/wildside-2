@@ -27,6 +27,9 @@ public interface IFieldActors
     /// <summary>Drops cached sprite textures so a colour-table edit (<see cref="IFieldRoom.EditClut"/>) shows on actors on the next frame.</summary>
     void InvalidateTextures() { }
 
+    /// <summary>Replaces the leader's motion bank in place (when cycling party leader on the field) without clearing room actors.</summary>
+    void SwapLeaderBank(ActorMotionBanks banks) { }
+
     /// <summary>
     /// The room's marker sprites (<see cref="EventRecord.MarkerSprite"/>): a motion played at each point, whole field
     /// units, in place of those placed before, until the next <see cref="EnterRoom"/>.
