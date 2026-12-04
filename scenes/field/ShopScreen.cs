@@ -292,6 +292,15 @@ public partial class ShopScreen : Node2D
                 _art.Write(this, right, ListArea.Position.X + ListPriceX + _art.Measure(right.PadLeft(ListPriceWidth)) - _art.Measure(right), top, colour);
             }
         }
+        if (At is Stage.BuyList or Stage.SellList && ListAt >= 0 && ListAt < _list.Count)
+        {
+            _art.DrawWindow(this, AskArea);
+            string desc = _names.Description(Item);
+            if (desc.Length > 0) _art.Write(this, desc, AskArea.Position.X + 8, AskArea.Position.Y + 6, White);
+            _art.Write(this, _words.ShopWords[FieldMenuText.NumberOwned], AskArea.Position.X + 8, AskArea.Position.Y + 6 + LineStep, White);
+            string owned = _world.ItemCounts[Item].ToString(CultureInfo.InvariantCulture);
+            _art.Write(this, owned, AskArea.End.X - 8 - _art.Measure(owned), AskArea.Position.Y + 6 + LineStep, White);
+        }
         if (At is Stage.BuyCount or Stage.SellCount)
         {
             _art.DrawWindow(this, AskArea);

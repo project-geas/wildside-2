@@ -73,7 +73,7 @@ public partial class EquipScreen : Node2D
     /// detail, the slot list, the item list and the item panel's header.</summary>
     public static readonly Rect2I TitleArea = new(0, 4, 320, 24), BarArea = new(0, 28, 320, 24),
         MemberArea = new(0, 52, 212, 166), DetailArea = new(0, 52, 160, 166), SlotArea = new(212, 52, 108, 166),
-        HeaderArea = new(160, 52, 160, 24), ItemArea = new(160, 76, 160, 142);
+        HeaderArea = new(160, 52, 160, 24), ItemArea = new(160, 76, 160, 142), HelpArea = new(0, 218, 320, 22);
     /// <summary>The lists' lines are 12 apart, as the field menu's are.</summary>
     public const int LineStep = 12;
     /// <summary>Where the detail column's arrow stands: the executable's arrow column (the tail of the detail
@@ -408,6 +408,14 @@ public partial class EquipScreen : Node2D
         // The executable shows the member list and the slot list together, and the item panel alone (0x80087AF4).
         if (At == Stage.Item) DrawItems();
         else { DrawMembers(); DrawSlots(); }
+        _art.DrawWindow(this, HelpArea);
+        int helpItem = At == Stage.Item && WearAt >= 0 && WearAt < _wearable.Count ? _wearable[WearAt]
+            : At == Stage.Slot && MemberAt >= 0 && MemberAt < _members.Count ? _world.Characters[_members[MemberAt]].Equipment(SlotAt) : -1;
+        if (helpItem >= 0)
+        {
+            string desc = _names.Description(helpItem);
+            if (desc.Length > 0) _art.Write(this, desc, HelpArea.Position.X + 8, HelpArea.Position.Y + 6, White);
+        }
     }
 
     /// <summary>The second bar's command: its word, in the white the executable writes it in, and the box round the
