@@ -147,13 +147,15 @@ public partial class FieldMenu : Node2D
     /// <summary>The item's picture (the executable's 0x80083B20), asked of the content that owns it.</summary>
     private Func<int, Texture2D?> _icons = null!;
     private List<int> _carried = new();
-    /// <summary>Active Items command: 0 Use, 1 Sort, 2 Trash (switched via L1/R1 or <see cref="SelectItemCommand"/>).</summary>
+    /// <summary>Active Items command: 0 Use, 1 Reorder, 2 Organize (switched via L1/R1 or <see cref="SelectItemCommand"/>).</summary>
     public int ItemCommandAt { get; private set; }
+    private int _reorderFrom = -1;
 
     public void SelectItemCommand(int command)
     {
         ItemCommandAt = ((command % 3) + 3) % 3;
-        if (ItemCommandAt == 1 && _carried.Count > 1) { _carried.Sort(); ItemAt = 0; }
+        _reorderFrom = -1;
+        if (ItemCommandAt == 2 && _carried.Count > 1) { _carried.Sort(); ItemAt = 0; _itemScroll = 0; }
         QueueRedraw();
     }
     private List<int> _members = new();
@@ -607,13 +609,15 @@ public partial class FieldMenu : Node2D
                 At = Stage.EquipMember;
                 break;
             case Stage.Items when ItemAt < _carried.Count && ItemCommandAt == 2:
-                _world.RemoveItem(_carried[ItemAt]);
-                ListItems();
-                ItemAt = Math.Min(ItemAt, Math.Max(0, _carried.Count - 1));
+                if (_carried.Count > 1) { _carried.Sort(); ItemAt = 0; _itemScroll = 0; }
                 break;
             case Stage.Items when ItemAt < _carried.Count && ItemCommandAt == 1:
-                _carried.Sort();
-                ItemAt = 0;
+                if (_reorderFrom < 0) _reorderFrom = ItemAt;
+                else
+                {
+                    (_carried[_reorderFrom], _carried[ItemAt]) = (_carried[ItemAt], _carried[_reorderFrom]);
+                    _reorderFrom = -1;
+                }
                 break;
             case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
                 ListMembers(); At = Stage.ItemMember;
@@ -639,6 +643,7 @@ public partial class FieldMenu : Node2D
     {
         if (_equip.Visible) { _equip.Back(); SyncScreen(); return; }
         if (_form.Visible) { _form.Back(); SyncScreen(); return; }
+        if (At == Stage.Items && _reorderFrom >= 0) { _reorderFrom = -1; QueueRedraw(); return; }
         At = At switch
         {
             Stage.ItemMember => Stage.Items,
@@ -954,13 +959,14 @@ public partial class FieldMenu : Node2D
             if (index == ItemAt) DrawRect(new Rect2(x, y, ItemCellWidth, ItemRowStep - 1), Box);
             var icon = _icons(item);
             if (icon != null) DrawTexture(icon, new Vector2(x + ItemIconOffset, y));
-            _art.Write(this, ItemName(item), x + ItemNameOffset, y, usable ? White : Grey);
+            var ink = index == _reorderFrom ? Gold : usable ? White : Grey;
+            _art.Write(this, ItemName(item), x + ItemNameOffset, y, ink);
             // The count stands eighty-four past the name's own place (the executable's 0x80083CE4) and is written
             // there in the same font as the name, as the two characters the retail's own format gives it: the count is
             // written with "%2d" (the format string at 0x8001861F, the table's pointer at 0x800185CC), so a single
             // digit stands in the second character and the numbers line up in one column.
             string count = _world.ItemCounts[item].ToString(CultureInfo.InvariantCulture).PadLeft(2);
-            _art.Write(this, count, x + ItemCountOffset, y, usable ? White : Grey);
+            _art.Write(this, count, x + ItemCountOffset, y, ink);
         }
         DrawItemScrollbar();
         _art.DrawWindow(this, ItemHelpArea);
@@ -1256,7 +1262,7 @@ public partial class FieldMenu : Node2D
                     {
                         int skill = forces[k];
                         string name = skill >= 0 ? Actions.SkillName(skill) : _text.None;
-                        bool known = skill >= 0 && ((record.Mark >> (28 + k)) & 1) != 0;
+                        bool known = skill >= 0 && (k == 0 || ((record.Mark >> (28 + k)) & 1) != 0);
                         Line($"LV{k + 1}  {name}", $"{(k + 1) * 25} {labels[FieldMenuText.Fp]}", left, right, known ? White : Grey);
                         top += LineStep;
                         if (skill >= 0)
