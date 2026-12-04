@@ -254,7 +254,9 @@ public partial class ShopScreen : Node2D
     {
         if (At == Stage.Closed || _art == null) return;
         _art.DrawWindow(this, MessageArea);
-        _art.Write(this, _message, MessageArea.Position.X + 8, MessageArea.Position.Y + 9, White);
+        string topLine = At is Stage.BuyList or Stage.SellList && ListAt >= 0 && ListAt < _list.Count && _names.Description(Item) is { Length: > 0 } itemDesc
+            ? itemDesc : _message;
+        _art.Write(this, topLine, MessageArea.Position.X + 8, MessageArea.Position.Y + 9, White);
         _art.DrawWindow(this, ChoiceArea);
         string[] choices = [_words.ShopWords[FieldMenuText.Buy], _words.ShopWords[FieldMenuText.Sell]];
         int[] places = [BuyX, SellX];
@@ -295,11 +297,9 @@ public partial class ShopScreen : Node2D
         if (At is Stage.BuyList or Stage.SellList && ListAt >= 0 && ListAt < _list.Count)
         {
             _art.DrawWindow(this, AskArea);
-            string desc = _names.Description(Item);
-            if (desc.Length > 0) _art.Write(this, desc, AskArea.Position.X + 8, AskArea.Position.Y + 6, White);
-            _art.Write(this, _words.ShopWords[FieldMenuText.NumberOwned], AskArea.Position.X + 8, AskArea.Position.Y + 6 + LineStep, White);
+            _art.Write(this, _words.ShopWords[FieldMenuText.NumberOwned], AskArea.Position.X + 8, AskArea.Position.Y + 9, White);
             string owned = _world.ItemCounts[Item].ToString(CultureInfo.InvariantCulture);
-            _art.Write(this, owned, AskArea.End.X - 8 - _art.Measure(owned), AskArea.Position.Y + 6 + LineStep, White);
+            _art.Write(this, owned, AskArea.End.X - 8 - _art.Measure(owned), AskArea.Position.Y + 9, White);
         }
         if (At is Stage.BuyCount or Stage.SellCount)
         {

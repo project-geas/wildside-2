@@ -139,6 +139,12 @@ public partial class SpellGuildScreen : Node2D
         _art.DrawWindow(this, MessageArea);
         string title = $"Magic Guild  LV {Level.ToString(CultureInfo.InvariantCulture)}";
         _art.Write(this, title, MessageArea.Position.X + 8, MessageArea.Position.Y + 9, White);
+        if (SelectedSpell >= 0)
+        {
+            bool bound = BoundIndex(SelectedSpell) >= 0;
+            string status = bound ? "Bound" : FreeSlot() >= 0 ? "Unbound" : "Full";
+            _art.Write(this, status, MessageArea.End.X - 8 - _art.Measure(status), MessageArea.Position.Y + 9, bound ? Gold : Grey);
+        }
         _art.DrawWindow(this, ListArea);
         for (int i = 0; i < _offered.Count; i++)
         {
@@ -157,17 +163,7 @@ public partial class SpellGuildScreen : Node2D
         if (SelectedSpell >= 0)
         {
             string help = _spells.Help(SelectedSpell);
-            bool bound = BoundIndex(SelectedSpell) >= 0;
-            string status = bound ? "Bound" : FreeSlot() >= 0 ? "Unbound" : "Full";
-            if (help.Length > 0)
-            {
-                _art.Write(this, help, InfoArea.Position.X + 8, InfoArea.Position.Y + 9, White);
-                _art.Write(this, status, InfoArea.End.X - 8 - _art.Measure(status), InfoArea.Position.Y + 9, bound ? Gold : Grey);
-            }
-            else
-            {
-                _art.Write(this, status, InfoArea.Position.X + 8, InfoArea.Position.Y + 9, bound ? Gold : White);
-            }
+            if (help.Length > 0) _art.Write(this, help, InfoArea.Position.X + 8, InfoArea.Position.Y + 9, White);
         }
         if (At == Stage.Confirm)
         {
