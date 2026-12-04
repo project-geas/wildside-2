@@ -302,6 +302,27 @@ public partial class MenuScreenContracts : Node
         Expect(!screen.ChoosingForm && screen.Overlay.MessageText != null, "the flag 0x02 refuses the Form command");
         state.CommandFlags = 0;
 
+        // Every effect group claiming HasModel(16) must decode Model(16) cleanly without throwing.
+        for (int g = 1; g <= BattleEffectData.MaxGroup; g++)
+        {
+            var data = content.EffectData(g);
+            if (data.HasModel(16)) Expect(data.Model(16).Count > 0, $"effect group {g} model 16 decodes cleanly");
+        }
+        // Mystic (Lilka's Lv1 Force ability) must open the item list cleanly without recursive Confirm() overflow.
+        var lilkaRec = FieldCharacter.Begin(2, content.NewGame.Levels[2], content.NewGame.EquipmentOf(2), content.NewGame.ToolsOf(2), content.Growth, content.ItemStats, () => 0);
+        var lilka = new Combatant { Side = BattleSide.Party, Record = lilkaRec, Name = "Lilka", Unit = 2, Character = 2, Spells = [content.Spells[0]] };
+        var mState = new BattleState([lilka], [BattleUnit.Decode(content.Battle, 18)], content.BattleActions, content.Executable, canFlee: true, (int[])content.NewGame.ItemCounts.Clone(), content.ItemStats);
+        lilkaRec.Fp = 550;
+        var mScreen = new BattleScreen { Name = "MysticCheck", World = world };
+        AddChild(mScreen);
+        mScreen.Begin(content, 60, mState, () => 0);
+        mScreen.Confirm(); // Fight
+        mScreen.Move(mScreen.FightCommands.IndexOf(BattleScreen.FightChoice.Force));
+        mScreen.Confirm(); // Force -> Mystic (slot 0)
+        mScreen.Confirm(); // Mystic -> opens Item list without StackOverflow
+        Expect(mScreen.Overlay.ListLines != null && mScreen.Overlay.ListLines.Count > 0, "Mystic opens the battle item list without stack overflow");
+        mScreen.QueueFree();
+
         // Crest Magic Guild (SystemScreen.SpellGuild): binds and unbinds Level 1/2 Crest spells in FieldWorld.Spells.
         var guild = new SpellGuildScreen();
         guild.Setup(new WindowArt(content.Title, content.MenuSkin), content.Spells, content.MenuText);
@@ -375,7 +396,121 @@ public partial class MenuScreenContracts : Node
             guild.Open(world, 1);
             await Grab(guild, "spell_guild");
 
-            GD.Print($"MENU_SCREEN_CONTRACTS_OK: {_checks} checks; captured 4 shop/guild screens");
+            // Equip screen with retail item description in HelpArea.
+            var equip = new EquipScreen { Scale = new Vector2(2, 2) };
+            equip.Setup(art, content.MenuWords, content.ItemStats, content.ItemNames, content.ItemIcon, content.Face, content.Arrow, content.CommandIcon);
+            view.AddChild(equip);
+            equip.Open(world, 0);
+            equip.Confirm(); // Slot stage on Ashley's weapon (Bayonet)
+            await Grab(equip, "equip_screen");
+
+            // FieldMenu captures: Status Page 2 (Brad ARMs), Status Page 3 (Force help), Auto checkboxes, and Items ailment tags.
+            world.Characters[1].Status = 0x0008; // Disease on Brad
+            world.Characters[2].Status = 0x0004; // Poison on Lilka
+            world.AddItem(0); // Heal Berry
+            var menu = new FieldMenu();
+            menu.Setup(art, content.MenuWords, content.ItemStats, content.ItemNames, content.ItemIcon, content.Growth);
+            menu.Pictures = content.SystemPictures;
+            menu.PersonalSkills = content.PersonalSkills;
+            menu.Arms = content.Arms;
+            menu.Spells = content.Spells;
+            menu.Actions = content.BattleActions;
+            view.AddChild(menu);
+
+            async System.Threading.Tasks.Task GrabKeep(string name)
+            {
+                menu.QueueRedraw();
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                string path = System.IO.Path.Combine(directory, name + ".png");
+                view.GetTexture().GetImage().SavePng(path);
+                GD.Print($"MENU_CAPTURE_OK: {path}");
+            }
+
+            menu.Open(world);
+            while (menu.Command != FieldMenuText.StatusCommand) menu.Move(1);
+            menu.Confirm(); // StatusMember
+            menu.Move(1);   // Brad
+            menu.Confirm(); // Status Page 0
+            menu.MoveRank(1); // Page 1 (Personal Skills)
+            menu.MoveRank(1); // Page 2 (Original Powers: Brad ARMs)
+            await GrabKeep("status_brad_arms");
+            menu.MoveRank(1); // Page 3 (Force Abilities + retail help)
+            await GrabKeep("status_force");
+            menu.Back(); // StatusMember
+            menu.Back(); // Commands
+
+            while (menu.Command != FieldMenuText.AutoCommand) menu.Move(1);
+            menu.Confirm(); // Auto
+            await GrabKeep("menu_auto");
+            menu.Back(); // Commands
+
+            while (menu.Command != 0) menu.Move(1);
+            menu.Confirm(); // Items
+            menu.Confirm(); // ItemMember (Heal Berry -> shows DIS/PSN ailment tags)
+            await GrabKeep("menu_items_ailment");
+            menu.QueueFree();
+            view.QueueFree();
+
+            // 3-member Disc 1 battle captures: battle item list with icons & scroll, multi-target arrows, and 3-column action HUD + green heal number.
+            foreach (int it in new[] { 0, 1, 2, 4, 5, 6, 7 }) world.AddItem(it); // 7 usable battle items -> tests 5-row scroll & SY0.BIN icons
+            for (int sp = 0; sp < 8; sp++) world.Spells[sp] = (byte)sp;
+            world.Characters[0].Hp = 60; // damaged Ashley (white HP)
+            world.Characters[1].Hp = 25; // low-HP Brad (red HP) + Disease
+            world.Characters[2].Hp = 60; // full-HP Lilka (gold HP) + Poison
+            var aoeSpell = Enumerable.Range(0, 32).Select(i => content.Spells[i]).First(s => s.IsMultiTarget && s.OnEnemy);
+            var party = new[]
+            {
+                new Combatant { Side = BattleSide.Party, Record = world.Characters[0], Name = "Ashley", Unit = 0, Character = 0 },
+                new Combatant { Side = BattleSide.Party, Record = world.Characters[1], Name = "Brad", Unit = 1, Character = 1 },
+                new Combatant { Side = BattleSide.Party, Record = world.Characters[2], Name = "Lilka", Unit = 2, Character = 2, Spells = new[] { aoeSpell }.Concat(Enumerable.Range(0, 7).Select(i => content.Spells[i])).ToList() },
+            };
+            var enemies = new[] { BattleUnit.Decode(content.Battle, 18), BattleUnit.Decode(content.Battle, 18) };
+            var state = new BattleState(party, enemies, content.BattleActions, content.Executable, canFlee: true, world.ItemCounts, content.ItemStats);
+            var battle = new BattleScreen { Name = "BattleCapture", World = world };
+            AddChild(battle);
+            battle.Begin(content, 60, state, () => 0);
+            world.Characters[2].Fp = 800;
+
+            async System.Threading.Tasks.Task GrabMain(string name)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                string path = System.IO.Path.Combine(directory, name + ".png");
+                GetViewport().GetTexture().GetImage().SavePng(path);
+                GD.Print($"MENU_CAPTURE_OK: {path}");
+            }
+
+            // 1) Ashley opens Item list (5-row scroll + decoded SY0.BIN item icons)
+            battle.Confirm(); // Fight
+            int itemRow = battle.FightCommands.IndexOf(BattleScreen.FightChoice.Items);
+            battle.Move(itemRow);
+            battle.Confirm(); // Item list
+            await GrabMain("battle_3party_items");
+
+            // Ashley uses Heal Berry (index 0) on Brad (index 1, 25/95 HP) -> advances to Brad
+            battle.Confirm(); // Heal Berry
+            battle.Move(1);   // Brad
+            battle.Confirm(); // Target Brad
+            // Brad defends -> advances to Lilka
+            battle.Confirm(); // Fight
+            battle.Move(battle.FightCommands.IndexOf(BattleScreen.FightChoice.Defend));
+            battle.Confirm(); // Defend
+            // 2) Lilka selects an AoE Crest spell -> multi-target All Enemies + 2 bobbing green arrows
+            battle.Confirm(); // Fight
+            battle.Move(battle.FightCommands.IndexOf(BattleScreen.FightChoice.Powers));
+            battle.Confirm(); // Magic list
+            battle.Confirm(); // First spell (AoE) -> multi-target All Enemies
+            await GrabMain("battle_3party_aoe");
+
+            // 3) Confirm to start action phase -> capture 3-column translucent dark action HUD + green healing number
+            battle.Confirm();
+            for (int f = 0; f < 30; f++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await GrabMain("battle_3party_action");
+            battle.QueueFree();
+
+            GD.Print($"MENU_SCREEN_CONTRACTS_OK: {_checks} checks; captured 12 menu/shop/battle screens");
             GetTree().Quit(0);
         }
         catch (Exception e)

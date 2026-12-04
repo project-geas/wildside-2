@@ -1089,10 +1089,14 @@ public partial class BattleScreen : Control
                 else if (skill == BattleState.MysticSkill)
                 {
                     // Mystic goes on to the item list (mode 1).
-                    if (!State.UsableItems.Any()) return;
+                    _usable = State.UsableItems.ToList();
+                    if (_usable.Count == 0) return;
                     _force = skill;
-                    _fight = FightChoice.Items;
-                    Confirm();
+                    _spell = null;
+                    _attackItem = -1;
+                    _phase = Phase.Items;
+                    _itemAt = 0;
+                    ShowItem();
                 }
                 else
                 {
