@@ -20,16 +20,17 @@ namespace Wol.Games.Wild2.Field;
 public sealed class ItemNames
 {
     /// <summary>The table's file offset.</summary>
-    public const int TableOffset = 0x1AB0, DescriptionTableOffset = 0x2DE8;
-    public const int Count = 384;
+    public const int TableOffset = 0x1AB0, DescriptionTableOffset = 0x2DE8, ToolTableOffset = 0x13824;
+    public const int Count = 384, ToolCount = 18;
     /// <summary>The icon byte of an unused item number.</summary>
     public const byte Unused = 0xFF;
 
     private readonly string[] _names;
     private readonly string[] _descriptions;
+    private readonly string[] _tools;
     private readonly byte[] _icons;
 
-    private ItemNames(string[] names, string[] descriptions, byte[] icons) { _names = names; _descriptions = descriptions; _icons = icons; }
+    private ItemNames(string[] names, string[] descriptions, string[] tools, byte[] icons) { _names = names; _descriptions = descriptions; _tools = tools; _icons = icons; }
 
     /// <summary>Item <paramref name="item"/>'s icon byte: its icon's palette, 32 + the byte of SY0's (the colour table
     /// column (byte + 17) × 16 on row 480, <see cref="SystemPictures.ItemIcon"/>); <see cref="Unused"/> for an unused
@@ -41,6 +42,9 @@ public sealed class ItemNames
 
     /// <summary>The help description of item <paramref name="item"/> (from <see cref="DescriptionTableOffset"/>, 0x8001370C).</summary>
     public string Description(int item) => (uint)item < Count ? _descriptions[item] : "";
+
+    /// <summary>The name of tool <paramref name="tool"/> (0..17, from <see cref="ToolTableOffset"/>, 0x80024148).</summary>
+    public string Tool(int tool) => (uint)tool < ToolCount ? _tools[tool] : "";
 
     /// <summary>Reads the list from the installed executable (a PS-X EXE: 0x800 bytes of header, then its text loaded at
     /// the header's +0x18).</summary>
@@ -77,6 +81,14 @@ public sealed class ItemNames
             int descEnd = descRest.IndexOf((byte)0);
             descriptions[i] = descEnd > 0 ? Encoding.ASCII.GetString(descRest[..descEnd]) : "";
         }
-        return new ItemNames(names, descriptions, icons);
+        var tools = new string[ToolCount];
+        for (int i = 0; i < ToolCount; i++)
+        {
+            int toolAt = Offset(BitConverter.ToUInt32(executable[(ToolTableOffset + i * 4)..]));
+            var toolRest = executable[toolAt..];
+            int toolEnd = toolRest.IndexOf((byte)0);
+            tools[i] = toolEnd > 0 ? Encoding.ASCII.GetString(toolRest[..toolEnd]) : "";
+        }
+        return new ItemNames(names, descriptions, tools, icons);
     }
 }
