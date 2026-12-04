@@ -993,7 +993,9 @@ public partial class FieldMenu : Node2D
         DrawList(ItemPanelArea, _members.Select(member =>
         {
             var record = _world.Characters[member];
-            return (FieldWorld.NameText(_world.CharacterNames[member]), $"{record.Hp}/{record.MaxHp}", true);
+            string tag = FieldStatusTag(record.Status);
+            string right = tag.Length > 0 ? $"{tag}  {record.Hp}/{record.MaxHp}" : $"{record.Hp}/{record.MaxHp}";
+            return (FieldWorld.NameText(_world.CharacterNames[member]), right, true);
         }).ToList(), MemberAt);
 
     /// <summary>Keeps the cursor's row in the grid's window: the retail's list scrolls a row at a time.</summary>
@@ -1034,7 +1036,9 @@ public partial class FieldMenu : Node2D
         DrawList(MemberArea, _members.Select(member =>
         {
             var record = _world.Characters[member];
-            return (FieldWorld.NameText(_world.CharacterNames[member]), $"{record.Hp}/{record.MaxHp}", true);
+            string tag = FieldStatusTag(record.Status);
+            string right = tag.Length > 0 ? $"{tag}  {record.Hp}/{record.MaxHp}" : $"{record.Hp}/{record.MaxHp}";
+            return (FieldWorld.NameText(_world.CharacterNames[member]), right, true);
         }).ToList(), MemberAt);
 
     /// <summary>
@@ -1060,7 +1064,8 @@ public partial class FieldMenu : Node2D
         _art.Write(this, on, 22, top, White);
         _art.Write(this, off, 138, top, White);
         // The box of the word the setting stands in is ticked, the other is empty.
-        DrawTexture(AutoChoice == 0 ? _autoTicked : _autoEmpty, new Vector2(AutoChoice == 0 ? 10 : 126, top));
+        DrawTexture(AutoChoice == 0 ? _autoTicked : _autoEmpty, new Vector2(10, top));
+        DrawTexture(AutoChoice == 1 ? _autoTicked : _autoEmpty, new Vector2(126, top));
         DrawRect(new Rect2(AutoChoice == 0 ? 6 : 122, top, 7 * (AutoChoice == 0 ? on.Length : off.Length) + 16, 12), Box);
         // The members' grid: the portrait at the cell's +2, +2, the name at the +34, +2 and the three styles at the
         // +54, +14, +26 and +38, each with its box at the +42.
