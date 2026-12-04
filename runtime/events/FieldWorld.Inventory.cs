@@ -77,6 +77,15 @@ public sealed partial class FieldWorld
         for (int item = 0; item < ItemNumbers; item++) if (ItemCounts[item] > 0) _bag.Add(item);
     }
 
+    /// <summary>Trades the bag slots of two carried items (the Items menu's Reorder command).</summary>
+    public void SwapBagItems(int firstItem, int secondItem)
+    {
+        if (firstItem == secondItem) return;
+        int a = _bag.FindIndex(item => item == firstItem && ItemCounts[item] > 0);
+        int b = _bag.FindIndex(item => item == secondItem && ItemCounts[item] > 0);
+        if (a >= 0 && b >= 0) (_bag[a], _bag[b]) = (_bag[b], _bag[a]);
+    }
+
     /// <summary>
     /// The items the party carries, in the bag's order (the executable's bag, 0x8011ABE8): the item numbers, the ones
     /// that are not carried any more left out.
