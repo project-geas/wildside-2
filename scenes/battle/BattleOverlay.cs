@@ -69,7 +69,7 @@ public partial class BattleOverlay : Node2D
     {
         _art = new WindowArt(content.Title, content.MenuSkin);
         _spellIcon = content.ItemIcon(20);
-        _armIcon = content.ItemIcon(BattleState.BulletLoadItem);
+        _armIcon = content.ItemIcon(113);
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
@@ -204,7 +204,9 @@ public partial class BattleOverlay : Node2D
         if (_help is { Count: > 0 })
         {
             _art.DrawWindow(this, HelpArea);
-            int hx = HelpArea.Position.X + 8;
+            int width = 0;
+            foreach (var run in _help) width += _art.Measure(run.Text);
+            int hx = _help.Count == 1 ? HelpArea.Position.X + Math.Max(8, (HelpArea.Size.X - width) / 2) : HelpArea.Position.X + 8;
             foreach (var run in _help) hx = _art.Write(this, run.Text, hx, HelpArea.Position.Y + 7, run.Colour == 1 ? Yellow : Colors.White);
         }
         if (_list is { } list)
