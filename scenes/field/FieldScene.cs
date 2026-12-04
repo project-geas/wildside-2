@@ -357,10 +357,68 @@ public partial class FieldScene : Control
         Host.EndBattle();
     }
 
+    private static readonly string[] Movies =
+    [
+        "STR/WA2OP1.STR", // 0: Opening 1 (Disc 1)
+        "STR/WA2IM1.STR", // 1: Intermission 1 (Disc 1)
+        "STR/WA2ED1.STR", // 2: Ending 1 (Disc 1)
+        "STR/WA2OP2.STR", // 3: Opening 2 (Disc 2)
+        "STR/WA2IM2.STR", // 4: Intermission 2 (Disc 2)
+        "STR/WA2ED2.STR", // 5: Ending 2 (Disc 2)
+    ];
+
+    private CanvasLayer? _movieLayer;
+    private VideoStreamPlayer? _moviePlayer;
+    private Action? _movieDone;
+
     private void HandleGameMode(int mode)
     {
         if (mode is 1000 or 999 or 998) { ReturnToTitle(); return; }
+        if (mode == 700) { PlayMovie(Host.World.Variables[52], null); return; }
         GD.Print($"FIELD_MODE: game mode {mode} requested");
+    }
+
+    /// <summary>Plays one of the six retail STR movies (UTIL.OVR module 11, 0x8017a2a0) fullscreen and resumes when done.</summary>
+    public void PlayMovie(int index, Action? onFinished)
+    {
+        if ((uint)index >= (uint)Movies.Length || DisplayServer.GetName() == "headless")
+        {
+            onFinished?.Invoke();
+            return;
+        }
+        string path = _content.MovieFile(Movies[index]);
+        if (!System.IO.File.Exists(path)) { onFinished?.Invoke(); return; }
+        StopMovie(invokeCallback: false);
+        _movieDone = onFinished;
+        Host.ProcessMode = ProcessModeEnum.Disabled;
+        _movieLayer = new CanvasLayer { Layer = 110, Name = "Movie" };
+        AddChild(_movieLayer);
+        var backdrop = new ColorRect { Color = Colors.Black };
+        backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _movieLayer.AddChild(backdrop);
+        var stream = (VideoStream)ClassDB.Instantiate("VideoStreamSTR");
+        stream.File = path;
+        _moviePlayer = new VideoStreamPlayer { Stream = stream, Expand = true };
+        _movieLayer.AddChild(_moviePlayer);
+        _moviePlayer.Finished += () => StopMovie(invokeCallback: true);
+        _moviePlayer.Play();
+        var shown = _moviePlayer.GetVideoTexture();
+        if (shown != null)
+        {
+            var size = new Vector2(640, shown.GetHeight() * 480f / 224f);
+            _moviePlayer.Size = size;
+            _moviePlayer.Position = new Vector2(0, (480 - size.Y) / 2);
+        }
+    }
+
+    private void StopMovie(bool invokeCallback)
+    {
+        var done = _movieDone;
+        _movieDone = null;
+        if (_moviePlayer != null) { _moviePlayer.Stop(); _moviePlayer = null; }
+        if (_movieLayer != null) { _movieLayer.QueueFree(); _movieLayer = null; }
+        Host.ProcessMode = ProcessModeEnum.Inherit;
+        if (invokeCallback) done?.Invoke();
     }
 
     private void ReturnToTitle()
@@ -385,6 +443,7 @@ public partial class FieldScene : Control
     /// and stops at any button, the field going on where it was; the field waits meanwhile.</summary>
     private void ScreensaverFrame(FieldWorld world)
     {
+        if (_movieLayer != null) return;
         if (Screensaver.Running) { Screensaver.Frame(); return; }
         if (world.Settings[FieldWorld.ScreensaverSetting] != 1 || Host.IdleFrames < world.ScreensaverFrames || !Host.HasControl || Menu.At != FieldMenu.Stage.Closed) return;
         Screensaver.Start();
@@ -393,6 +452,13 @@ public partial class FieldScene : Control
 
     public override void _UnhandledInput(InputEvent input)
     {
+        if (_movieLayer != null)
+        {
+            if (input.IsActionPressed("ps_start") || input.IsActionPressed("ps_cross") || input.IsActionPressed("ps_circle"))
+                StopMovie(invokeCallback: true);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (Screensaver.Running)
         {
             if (!input.IsPressed() || input.IsEcho()) return;
@@ -548,6 +614,11 @@ public partial class FieldScene : Control
         if (screen.Kind == SystemScreen.SpellGuild)
         {
             SpellGuild.Open(Host.World, screen.Second);
+            return;
+        }
+        if (screen.Kind == SystemScreen.Movie)
+        {
+            PlayMovie(Host.World.Variables[52], Host.CloseSystemScreen);
             return;
         }
         GD.PrintErr($"FIELD_SCREEN: game screen {screen} is not built yet; the field waits for it.");
