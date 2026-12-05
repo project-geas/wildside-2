@@ -96,6 +96,7 @@ public partial class FieldHost
         // there, with the display shakes; its picture plane takes them off again, so a pan of var[18] moves the room
         // and its people while the sky picture stays.
         if (_room.Room?.Header.Kind == ScrollingRoomKind) _camera.ShiftProjection(World.Variables[17], World.Variables[18]);
+        else _camera.ShiftProjection(0, 0);
         // The scripts' tint and, on the world map, the tint of the zone the leader is in (FieldHost.WorldMap.cs).
         var (mapRed, mapGreen, mapBlue) = MapTint();
         _field.Modulate = new Color(_tintRed * mapRed / 16384f, _tintGreen * mapGreen / 16384f, _tintBlue * mapBlue / 16384f);
