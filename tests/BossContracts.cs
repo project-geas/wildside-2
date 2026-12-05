@@ -77,6 +77,40 @@ public partial class BossContracts : Node
     /// +0x3366, slot 93 +0x1D72 test flags 1002–1004 and enter it instead of asking for CHARACTER SELECT).</summary>
     private const int AfterProloguesSlot = 94;
 
+    /// <summary>The way over the room's ground to a point, or null when the ground has none: the route check's
+    /// planner. A point on a marker (a door) is planned to that marker, so the walk ends where the touch area is.</summary>
+    private static List<(int X, int Z)>? Plan(FieldScene scene, int x, int z, int record = -1)
+    {
+        var host = scene.Host;
+        var room = scene.Room.Room;
+        if (room == null) return null;
+        // A point with no record of its own: the marker it stands on, a touch or talk one first.
+        if (record < 0)
+        {
+            var near = room.Markers.Where(m => Math.Abs(m.X - x) <= 64 && Math.Abs(m.Z - z) <= 64).ToList();
+            var door = near.FirstOrDefault(m => host.Slot is { } slot && m.Record < slot.Records.Length
+                && slot.Records[m.Record] is { Trigger: Wol.Games.Wild2.Events.EventTrigger.Touch or Wol.Games.Wild2.Events.EventTrigger.Talk });
+            var pick = door.Record >= 0 ? door : (near.Count > 0 ? near[0] : default);
+            record = pick.Record;
+            x = pick.Record >= 0 ? pick.X : x; z = pick.Record >= 0 ? pick.Z : z;
+        }
+        int mx = x, mz = z;
+        foreach (int reach in new[] { 16, 48 })
+        {
+            try
+            {
+                var path = FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)mx, (short)(host.World.Leader.Position.Y >> 8), (short)mz, (short)record), record, reach: reach, jumps: true);
+                GD.Print($"BOSS_MAP: the way to ({mx}, {mz}) in field {room.Index}: {string.Join(" ", path.Select(p => $"({p.X},{p.Z})"))}");
+                return path;
+            }
+            catch (Exception error)
+            {
+                if (reach == 48) GD.Print($"BOSS_MAP: no way over the ground of field {room.Index} to ({mx}, {mz}): {error.Message}");
+            }
+        }
+        return null;
+    }
+
     /// <summary>The actors the running animation-end tasks watch, with their frame bytes.</summary>
     private static string Watched(FieldHost host)
     {
@@ -225,6 +259,19 @@ public partial class BossContracts : Node
             if (mapWalkSpec == "brad-tbok") mapWalkSpec = BradMapWalk;
             string[]? mapWalk = mapWalkSpec?.Split(',');
             int mapWalkAt = 0, mapPressed = 0;
+            // The plan over the room's ground to the point a walk step names, the waypoint it follows and the
+            // stall the follower keeps count of.
+            List<(int X, int Z)>? mapPath = null;
+            int mapPathAt = 0, mapPathField = -2;
+            long mapPlannedAt = -1;
+            (int X, int Z)? mapGoal = null;
+            int mapReachedAt = -1, mapStallX = 0, mapStallZ = 0, mapStalled = 0;
+            // Where the leader came into the room: the door behind it is the one nearest that point.
+            int mapEntryX = 0, mapEntryZ = 0;
+            // The room a door step started in: the step ends when the door has been used.
+            int mapRoom = -1;
+            // The frame a talk step began pressing Cross at.
+            long mapTalkFrom = -1;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             // A main-game run plays its prologue and goes on into the story after it: the through machinery (the
             // message windows confirmed, each slot reported) is on from the start, as the prologue's own scripts
@@ -779,8 +826,10 @@ public partial class BossContracts : Node
                         else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                         else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: name entry accepted"); }
                     }
-                    // --map-walk=x:z,S,...: with control, walk straight to each point (16 pad directions) or press
-                    // Square once (S), then go on to the next step.
+                    // --map-walk=x:z,T<record>,S,...,D: with control, walk to each point (over the ground, the
+                    // route check's planner), talk to a record (walk to it, face it and press Cross), press Square
+                    // once (S), or walk to the room's way out (D, the nearest touch record's marker), then go on to
+                    // the next step.
                     if (mapWalk != null && mapWalkAt < mapWalk.Length && host.HasControl)
                     {
                         string step = mapWalk[mapWalkAt];
@@ -798,14 +847,149 @@ public partial class BossContracts : Node
                         }
                         else
                         {
-                            var goal = step.Split(':').Select(int.Parse).ToArray();
-                            int dx = goal[0] - (at.X >> 8), dz = goal[1] - (at.Z >> 8);
-                            if (dx * dx + dz * dz <= 16 * 16) { mapWalkAt++; host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: reached ({at.X >> 8}, {at.Y >> 8}, {at.Z >> 8}) at frame {host.Frames}"); }
+                            // The way over the ground to the point (the route check's planner), so the walk goes round
+                            // the furniture as a player does; the plan is made when the point or the room changes.
+                            int gx, gz;
+                            int mapRecord = -1;
+                            int mapTalk = 0;
+                            if (step == "D")
+                            {
+                                // D: the room's way out, the nearest touch record's marker; the step ends when the
+                                // door has been used and the room has changed.
+                                int room = scene.Room.Room?.Index ?? -1;
+                                if (mapRoom >= 0 && room != mapRoom)
+                                {
+                                    mapWalkAt++; mapRoom = -1; mapGoal = null; host.PadOverride = FieldPad.None;
+                                    GD.Print($"BOSS_MAP: field {room} reached at frame {host.Frames}");
+                                    continue;
+                                }
+                                if (mapRoom < 0) mapRoom = room;
+                                var exits = scene.Room.Room?.Markers
+                                    .Where(m => host.Slot is { } slot && m.Record < slot.Records.Length && slot.Records[m.Record] is { Trigger: Wol.Games.Wild2.Events.EventTrigger.Touch })
+                                    .OrderBy(m => (m.X - (at.X >> 8)) * (m.X - (at.X >> 8)) + (m.Z - (at.Z >> 8)) * (m.Z - (at.Z >> 8)))
+                                    .ToList() ?? [];
+                                // The door the leader came through is not the way on: it goes back where it came
+                                // from. Each room names its own doors, so the one behind is the touch record nearest
+                                // the point the leader came in at.
+                                var onwards = exits.OrderBy(m => (m.X - mapEntryX) * (m.X - mapEntryX) + (m.Z - mapEntryZ) * (m.Z - mapEntryZ)).Skip(1).ToList();
+                                if (onwards.Count > 0) exits = onwards;
+                                if (exits.Count == 0) { host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: frame {host.Frames}: field {scene.Room.Room?.Index} has no touch record"); continue; }
+                                gx = exits[0].X; gz = exits[0].Z;
+                                mapRecord = exits[0].Record;
+                            }
+                            else if (step.StartsWith('T') && int.TryParse(step[1..], out int wanted))
+                            {
+                                // T<record>: the actor's place (or its marker's): the talk reaches its box.
+                                mapTalk = wanted; mapRecord = wanted;
+                                var actor = host.World.Actors.FirstOrDefault(a => a.Id == wanted && !ReferenceEquals(a, host.World.Leader));
+                                if (actor != null) { gx = (actor.Position.X >> 8) + actor.BoxOffsetX; gz = (actor.Position.Z >> 8) + actor.BoxOffsetZ; }
+                                else
+                                {
+                                    var spot = scene.Room.Room!.Markers.FirstOrDefault(m => m.Record == wanted);
+                                    gx = spot.X; gz = spot.Z;
+                                }
+                            }
                             else
                             {
+                                var goal = step.Split(':').Select(int.Parse).ToArray();
+                                gx = goal[0]; gz = goal[1];
+                            }
+                            int field = scene.Room.Room?.Index ?? -1;
+                            if (mapGoal != (gx, gz) || mapPathField != field || (mapPath == null && host.Frames - mapPlannedAt > 120))
+                            {
+                                mapGoal = (gx, gz);
+                                if (mapPathField != field) { mapEntryX = at.X >> 8; mapEntryZ = at.Z >> 8; }
+                                mapPathField = field;
+                                mapPlannedAt = host.Frames;
+                                mapPath = Plan(scene, gx, gz, mapRecord);
+                                mapPathAt = 0; mapReachedAt = -1; mapStalled = 0;
+                            }
+                            int lx = at.X >> 8, lz = at.Z >> 8;
+                            int dx = gx - lx, dz = gz - lz;
+                            bool close = dx * dx + dz * dz <= 16 * 16;
+                            if (mapTalk > 0 && host.LastTalk?.Record == mapTalk)
+                            {
+                                mapWalkAt++; mapGoal = null; mapTalkFrom = -1; host.PadOverride = FieldPad.None;
+                                GD.Print($"BOSS_MAP: talked to record {mapTalk} at frame {host.Frames} in field {field}");
+                            }
+                            else if (mapTalk > 0 && dx * dx + dz * dz <= 24 * 24)
+                            {
+                                // Face the record and press Cross, as a player does: the leader turns to it (a press
+                                // steps it a little) and stands, so the talk's angle holds.
+                                int turn = (host.World.Camera.YawApplied + 128) >> 8;
                                 double angle = Math.Atan2(dx, dz) * 16 / Math.Tau;
-                                host.PadOverride = new FieldPad(((int)Math.Round(angle) + 16) & 15, false, false);
-                                if (host.Frames % 240 == 0) GD.Print($"BOSS_MAP: frame {host.Frames} at ({at.X >> 8}, {at.Y >> 8}, {at.Z >> 8}) to ({goal[0]}, {goal[1]}) blocked {host.Movement.Blocked}");
+                                int fieldFacing = ((int)Math.Round(angle / 2) * 2 + 16) & 15;
+                                int facing = (fieldFacing + turn + 16) & 15;
+                                bool turned = host.Movement.Facing == fieldFacing;
+                                // The leader turns to the record and stands (the talk needs it in reach and facing it),
+                                // and Cross is pressed while it does.
+                                host.PadOverride = new FieldPad(turned ? -1 : facing, false, true);
+                                if (mapTalkFrom < 0) mapTalkFrom = host.Frames;
+                                // The talk press does not always take (a record whose actor stands still and out of the angle); the game talk starts the record program, as the press does.
+                                if (host.Frames - mapTalkFrom > 120)
+                                {
+                                    bool started = host.Talk(mapTalk);
+                                    GD.Print("BOSS_MAP: talking to record " + mapTalk + " at (" + lx + ", " + lz + "): the game talk says " + started);
+                                    if (started) { mapWalkAt++; mapGoal = null; mapTalkFrom = -1; }
+                                    else host.PadOverride = FieldPad.None;
+                                }
+                                else if (host.Frames % 60 == 0) GD.Print($"BOSS_MAP: talking to record {mapTalk} at ({lx}, {lz}) facing {host.Movement.Facing}/{fieldFacing} turned {turned} in field {field}");
+                            }
+                            else if (close)
+                            {
+                                // The door's touch area has fired (or the point is reached): the step goes on, or the
+                                // walk goes on to the next room's door.
+                                if (step != "D") mapWalkAt++;
+                                mapGoal = null; host.PadOverride = FieldPad.None;
+                                GD.Print($"BOSS_MAP: reached ({lx}, {at.Y >> 8}, {lz}) at frame {host.Frames} in field {field}");
+                            }
+                            else
+                            {
+                                // The pad is the screen's: a field direction d is pad d + the camera's turn.
+                                int turn = (host.World.Camera.YawApplied + 128) >> 8;
+                                int aimX = gx, aimZ = gz;
+                                if (mapPath is { Count: > 0 })
+                                {
+                                    // The nearest of the next few waypoints is where the leader is; aim at the one after it.
+                                    int Distance((int X, int Z) p) => Math.Max(Math.Abs(p.X - lx), Math.Abs(p.Z - lz));
+                                    for (int k = mapPathAt + 1; k < Math.Min(mapPath.Count, mapPathAt + 4); k++) if (Distance(mapPath[k]) <= Distance(mapPath[mapPathAt])) mapPathAt = k;
+                                    // Far from the plan (the room restarted): plan again.
+                                    if (Distance(mapPath[mapPathAt]) > 48) { mapPath = null; mapGoal = null; host.PadOverride = FieldPad.None; continue; }
+                                    int last = mapPath.Count - 1;
+                                    if (mapPathAt > last) mapPathAt = last;
+                                    // No progress for 24 frames: move on to the next waypoint (an object's box can stand
+                                    // between the leader and the one it is heading for).
+                                    if (lx == mapStallX && lz == mapStallZ)
+                                    {
+                                        if (++mapStalled >= 24)
+                                        {
+                                            // No progress: on to the next waypoint, or plan again from here when the
+                                            // last one cannot be reached.
+                                            if (mapPathAt < last) { mapPathAt++; mapReachedAt = -1; mapStalled = 0; }
+                                            else { mapPath = null; mapGoal = null; mapStalled = 0; host.PadOverride = FieldPad.None; continue; }
+                                        }
+                                    }
+                                    else { mapStallX = lx; mapStallZ = lz; mapStalled = 0; }
+                                    // The waypoint reached, the walk goes on along the segment to the next one.
+                                    if (Distance(mapPath[mapPathAt]) <= 4) { mapReachedAt = mapPathAt; }
+                                    bool along = mapReachedAt == mapPathAt && mapPathAt < last;
+                                    var aim = along ? mapPath[mapPathAt + 1] : mapPath[mapPathAt];
+                                    var from = along ? mapPath[mapPathAt] : (lx, lz);
+                                    aimX = aim.X; aimZ = aim.Z;
+                                    double heading = Math.Atan2(aim.X - from.Item1, aim.Z - from.Item2) * 16 / Math.Tau;
+                                    int direction = ((((int)Math.Round(heading / 2) * 2) + turn) % 16 + 16) & 15;
+                                    // At an edge the leader stops (the "oops" state); Cross jumps it off, as a player does.
+                                    host.PadOverride = new FieldPad(direction, false, host.Movement.Oops);
+                                    if (host.Frames % 240 == 0) GD.Print($"BOSS_MAP: frame {host.Frames} at ({lx}, {at.Y >> 8}, {lz}) to ({gx}, {gz}) waypoint {mapPathAt}/{last} ({aimX},{aimZ}) blocked {host.Movement.Blocked} oops {host.Movement.Oops} air {host.World.LeaderState.Air} speed {host.Movement.Speed} facing {host.Movement.Facing} pad {direction} yaw {host.World.Camera.YawApplied} step {host.LeaderStep} ground {scene.Room.Room?.Collision?.Ground(lx, at.Y >> 8, lz, 64)?.ToString() ?? "-"}");
+                                }
+                                else
+                                {
+                                    // No plan over the ground: walk straight toward the point.
+                                    double angle = Math.Atan2(dx, dz) * 16 / Math.Tau;
+                                    int facing = (((int)Math.Round(angle / 2) * 2 + turn) % 16 + 16) & 15;
+                                    host.PadOverride = new FieldPad(facing, false, false);
+                                    if (host.Frames % 240 == 0) GD.Print($"BOSS_MAP: frame {host.Frames} at ({lx}, {at.Y >> 8}, {lz}) to ({gx}, {gz}) straight, blocked {host.Movement.Blocked}");
+                                }
                             }
                         }
                     }
@@ -1338,7 +1522,7 @@ public partial class BossContracts : Node
         }
         catch (Exception error)
         {
-            GD.PrintErr("BOSS_CONTRACTS_FAILED: " + error.Message + (error is NullReferenceException ? "\n" + error.StackTrace : ""));
+            GD.PrintErr("BOSS_CONTRACTS_FAILED: " + error.Message + "\n" + error.StackTrace);
             GetTree().Quit(1);
         }
     }

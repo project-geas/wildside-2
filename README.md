@@ -221,9 +221,11 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 
 ## Battles on the field
 
-There is no battle system yet. Every battle stops the field (`FieldHost.Battle`, `scenes/field/FieldHost.Battle.cs`):
-the field no longer steps, and `FIELD_BATTLE` names the slot and offset (scripted), the field, the battle stage, the
-formation with its level and its enemies by name. The field checks report it as `BATTLE_STOP`.
+A battle stops the field (`FieldHost.Battle`, `scenes/field/FieldHost.Battle.cs`): the field no longer steps, and
+`FIELD_BATTLE` names the slot and offset (scripted), the field, the battle stage, the formation with its level and its
+enemies by name. The field scene then opens the battle screen over the stopped field (`scenes/battle/BattleScreen.cs`),
+which plays the fight with the party's commands and the enemy's turn, and gives the battle its end (the victory's
+spoils, the defeat's `Continue` and its Gimel Coins). The field checks report the battle's start as `BATTLE_STOP`.
 
 - Opcode 0x1E (u8 stage, s16 formation, u8 mode) is a scripted battle: `BattleRequest`, with the stage the battle
   setup's +0x08 and the mode (not established) its +0x0A.
@@ -261,10 +263,29 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
 
 - `scenes/battle/BattleScreen.cs`: when a battle stops the field, the field scene opens the battle screen: the
   battle's stage with the party and the formation's enemies standing where the footage's first battle has them, each
-  looping its first motion one key a game frame (not established), and the first party member's command window
+  looping its first motion one key a game frame (not established), and the party member's command window
   (`BattleWindow`: the marble window, the command icons from SY0 in colour tables 82–86, the name, HP and FP). The 3D
   picture is rendered at the window's resolution and fills it at any aspect ratio; the windows keep the original 320 by
-  240 layout in a centred 4:3 area. No commands act, no rules or camera moves yet; the field stays stopped behind it.
+  240 layout in a centred 4:3 area.
+- `gameplay/battle/BattleState.cs`: the rules of the fight: the commands the executable's command list holds (Attack,
+  Items, Original Powers, Custom Command and Defend, with Auto, Equip and Form beside them), the damage and the healing
+  formulas (every formula the data builds is read; none is left unbuilt), the elements (halved, nullified, absorbed and
+  weak), the statuses and the buffs, the spells' and the ARMs' costs, the experience and the level up, and the
+  victory's and the defeat's outcome. `scenes/battle/BattleOverlay.cs` draws the commands, the targets and the
+  numbers; `scenes/battle/BattleEffects.cs` the effects the battle's data names.
+
+## The main game
+
+The three prologues end in slot 94, and the story after them begins in slot 3: the player (Baker by the
+default name) wakes in his room (field 207), is told by Baker's wife that a friend is waiting at the front, and goes
+down to the common room (fields 206 and 204), where the friend waits. The field's own scripts carry the story on; the
+player's part is walking and talking.
+
+The `boss_contracts` check drives that with `--map-walk`: a step is a point to walk to (`x:z`, over the room's ground,
+with the route check's planner, so the walk goes round the furniture as a player does), a record to talk to (`T<record>`:
+the leader walks to it, turns to it and presses Cross), a search (`S`) or the room's way out (`D`: the nearest touch
+record's marker, the door behind the leader left aside). `--start=ashley:3:207` begins in the main game without the
+prologues, which makes a walk quicker to try.
 
 ## Resolution and aspect ratio
 
