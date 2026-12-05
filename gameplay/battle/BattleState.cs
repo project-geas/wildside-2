@@ -177,6 +177,8 @@ public sealed partial class BattleState
 
     public IReadOnlyList<Combatant> Party => _party;
     public IReadOnlyList<Combatant> Enemies => _enemies;
+    /// <summary>The installed executable's battle actions (a spell's action gives its elements).</summary>
+    public BattleActions Actions => _actions;
     public BattleOutcome Outcome { get; private set; }
     /// <summary>Whether the party may flee (random encounters).</summary>
     public bool CanFlee { get; }

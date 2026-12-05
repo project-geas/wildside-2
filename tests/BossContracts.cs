@@ -224,7 +224,7 @@ public partial class BossContracts : Node
             string? mapWalkSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--map-walk=", StringComparison.Ordinal))?["--map-walk=".Length..];
             if (mapWalkSpec == "brad-tbok") mapWalkSpec = BradMapWalk;
             string[]? mapWalk = mapWalkSpec?.Split(',');
-            int mapWalkAt = 0, mapPressed = 0;
+            int mapWalkAt = 0, mapPressed = 0, mapField = -1;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
             // A main-game run plays its prologue and goes on into the story after it: the through machinery (the
             // message windows confirmed, each slot reported) is on from the start, as the prologue's own scripts
@@ -252,6 +252,8 @@ public partial class BossContracts : Node
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
             int[]? cameraSweep = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camera-sweep=", StringComparison.Ordinal)) is { } sw ? sw["--camera-sweep=".Length..].Split(':').Select(int.Parse).ToArray() : null;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
+            HashSet<long>? truckShots = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--truck-shots=", StringComparison.Ordinal)) is { } ts
+                ? ts["--truck-shots=".Length..].Split(',').Select(s => long.Parse(s)).ToHashSet() : null;
             // --spell=n: the party's spell list (the world's, 0x80055418) is set to the spell n, so an effect no
             // member knows can be seen (Break is spell 0).
             int spellWanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--spell=", StringComparison.Ordinal)) is { } spellNumber
@@ -302,6 +304,14 @@ public partial class BossContracts : Node
             var slots = new List<int> { start.Slot };
             // The Fight command's list holds the executable's commands in its order; the bot puts the cursor on one of
             // them by the distance the cursor has to travel along the list.
+            // How well a spell's elements meet a fighter's affinities: 2 for one it is weak to, 0 for one it halves,
+            // nullifies or absorbs, 1 otherwise.
+            static int Edge(Wol.Games.Wild2.Scenes.Battle.BattleScreen shown, BattleSpell spell, Combatant foe)
+            {
+                int elements = shown.State.Actions[spell.Action].Elements;
+                if ((elements & foe.Elements.Weak) != 0) return 2;
+                return (elements & (foe.Elements.Halved | foe.Elements.Nullified | foe.Elements.Absorbed)) != 0 ? 0 : 1;
+            }
             static void MoveTo(Wol.Games.Wild2.Scenes.Battle.BattleScreen shown, Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice choice)
             {
                 var list = shown.FightCommands;
@@ -410,8 +420,11 @@ public partial class BossContracts : Node
                             var member = shown.Commander;
                             // Hurt and able to heal: disease (status 8) keeps HP from healing, so a diseased member fights on.
                             bool hurt = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 4 && (member.Record.Status & 8) == 0;
-                            // A member with spells: Heal when hurt and Flame otherwise, while the FP lasts.
+                            // A member with spells: Heal when hurt and otherwise the spell that meets the enemy's affinities
+                            // best (the one it is weak to first, as the footage's Freeze on a Gohm), while the FP lasts.
+                            var foe = shown.State.Enemies.FirstOrDefault(e => e.Alive);
                             BattleSpell? wanted = member?.Spells.Where(spell => (hurt ? spell.Name == "Heal" : spell.OnEnemy) && BattleState.CanCast(member, spell))
+                                .OrderByDescending(spell => hurt || foe == null ? 0 : Edge(shown, spell, foe))
                                 .Select(spell => (BattleSpell?)spell).FirstOrDefault();
                             bool low = hurt && shown.State.UsableItems.Any();
                             // A member with ARMs shoots one with bullets left at a strong enemy (200 HP or more), as a
@@ -728,7 +741,8 @@ public partial class BossContracts : Node
                     if (host.HasControl != throughControl || (host.Slot?.Index ?? -1) != throughSlot || (scene.Room.Room?.Index ?? -1) != throughField)
                     {
                         throughControl = host.HasControl; throughSlot = host.Slot?.Index ?? -1; throughField = scene.Room.Room?.Index ?? -1;
-                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: slot {throughSlot}, field {throughField}, {(throughControl ? "control" : "scripted")}");
+                        GD.Print($"BOSS_THROUGH: frame {host.Frames}: slot {throughSlot}, field {throughField}, {(throughControl ? "control" : "scripted")}"
+                            + $"; leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}); last touch {host.LastTouch}; last talk {host.LastTalk?.Record}; requests {string.Join(";", host.World.EventRequests)}");
                     }
                     if (trace && host.Frames == throughFrom)
                     {
@@ -779,7 +793,7 @@ public partial class BossContracts : Node
                         else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                         else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: name entry accepted"); }
                     }
-                    // --map-walk=x:z,S,...: with control, walk straight to each point (16 pad directions) or press
+                    // --map-walk=x:z,S,...,F<x>:<z>: with control, walk straight to each point (16 pad directions) or press
                     // Square once (S), then go on to the next step.
                     if (mapWalk != null && mapWalkAt < mapWalk.Length && host.HasControl)
                     {
@@ -798,9 +812,14 @@ public partial class BossContracts : Node
                         }
                         else
                         {
+                            // F<x>:<z>: walk toward the point until the field changes (a door's touch area lies on the way),
+                            // then go on with the next step.
+                            bool untilField = step.StartsWith('F');
+                            if (untilField) { step = step[1..]; if (mapField < 0) mapField = scene.Room.Room?.Index ?? -1; }
                             var goal = step.Split(':').Select(int.Parse).ToArray();
                             int dx = goal[0] - (at.X >> 8), dz = goal[1] - (at.Z >> 8);
-                            if (dx * dx + dz * dz <= 16 * 16) { mapWalkAt++; host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: reached ({at.X >> 8}, {at.Y >> 8}, {at.Z >> 8}) at frame {host.Frames}"); }
+                            if (untilField && (scene.Room.Room?.Index ?? -1) != mapField) { mapWalkAt++; mapField = -1; host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: field {scene.Room.Room?.Index} reached at frame {host.Frames}"); }
+                            else if (dx * dx + dz * dz <= 16 * 16) { mapWalkAt++; mapField = -1; host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: reached ({at.X >> 8}, {at.Y >> 8}, {at.Z >> 8}) at frame {host.Frames}"); }
                             else
                             {
                                 double angle = Math.Atan2(dx, dz) * 16 / Math.Tau;
@@ -854,6 +873,28 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CONTRACTS_OK: {character} from slot {start.Slot} field {start.Field}: {battles} battle(s) won, then {(host.HasControl ? "control" : "a hand-over")} at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
                     GetTree().Quit(0);
                     return;
+                }
+                if (capture != null && truckShots != null && truckShots.Contains(host.Frames))
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    var pic = host.Picture();
+                    double sum = 0; int dark = 0;
+                    for (int y = 0; y < pic.GetHeight(); y++)
+                        for (int x = 0; x < pic.GetWidth(); x++)
+                        {
+                            var c = pic.GetPixel(x, y);
+                            sum += (c.R + c.G + c.B) / 3.0;
+                            if (c.R + c.G + c.B < 0.3) dark++;
+                        }
+                    var fw = host.World; var cam = fw.Camera; var truck = fw.Actor(17).Position;
+                    GD.Print($"TRUCK frame {host.Frames}: mean {sum / (pic.GetWidth() * pic.GetHeight()):F3} dark {dark}"
+                        + $" truck ({truck.X >> 8},{truck.Y >> 8},{truck.Z >> 8})"
+                        + $" camT ({cam.FocusTarget.X >> 8},{cam.FocusTarget.Y >> 8},{cam.FocusTarget.Z >> 8})"
+                        + $" camA ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8})"
+                        + $" yaw {cam.YawApplied}/{cam.YawTarget} dist {cam.DistanceApplied}/{cam.DistanceTarget}"
+                        + $" pitch {cam.PitchApplied}/{cam.PitchTarget} fade {host.FadeColour?.Red}");
+                    System.IO.Directory.CreateDirectory(capture);
+                    pic.SavePng(System.IO.Path.Combine(capture, $"truck_{host.Frames:D5}.png"));
                 }
                 if (capture != null && captureFrame is long when && host.Frames >= when && !capturedFrame)
                 {
