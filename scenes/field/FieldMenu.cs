@@ -346,9 +346,12 @@ public partial class FieldMenu : Node2D
     /// <summary>The item under the cursor in the equip list: the Equip screen's own.</summary>
     public int WearAt => _equip.WearAt;
 
+    private bool _albumOnly;
+
     public void Open(FieldWorld world)
     {
         _world = world;
+        _albumOnly = false;
         // CursorLocation: Return puts the cursor back on Items, Remember keeps it where it was.
         _shown.Clear();
         for (int row = 0; row < FieldMenuText.Commands; row++)
@@ -360,6 +363,17 @@ public partial class FieldMenu : Node2D
         }
         if (world.Settings[FieldWorld.CursorSetting] == 0 || CommandAt >= _shown.Count) CommandAt = 0;
         At = Stage.Commands;
+        Visible = true;
+        QueueRedraw();
+    }
+
+    /// <summary>Opens the Monster Album directly (opcode 0x16, <see cref="SystemScreen.Album"/>); Circle closes the menu.</summary>
+    public void OpenAlbum(FieldWorld world)
+    {
+        _world = world;
+        _albumOnly = true;
+        At = Stage.Album;
+        AlbumAt = 0;
         Visible = true;
         QueueRedraw();
     }
@@ -664,6 +678,7 @@ public partial class FieldMenu : Node2D
         if (_equip.Visible) { _equip.Back(); SyncScreen(); return; }
         if (_form.Visible) { _form.Back(); SyncScreen(); return; }
         if (At == Stage.Items && _reorderFrom >= 0) { _reorderFrom = -1; QueueRedraw(); return; }
+        if (At == Stage.Album && _albumOnly) { _albumOnly = false; Close(); return; }
         At = At switch
         {
             Stage.ItemMember => Stage.Items,
