@@ -408,8 +408,8 @@ public sealed partial class BattleState
         }
     }
 
-    /// <summary>The battle is over (won, lost, fled): the stat changes it made to the party are undone, as the game's
-    /// battle records are copies.</summary>
+    /// <summary>The battle is over (won, lost, fled): the stat changes and battle-only statuses/buffs it made to the
+    /// party are undone, keeping only field-persistent ailments (bits 0..6).</summary>
     public void EndBattle()
     {
         foreach (var member in _party)
@@ -419,8 +419,9 @@ public sealed partial class BattleState
                 member.Record.Stats[k].Bonus -= member.StatShifts[k];
                 member.StatShifts[k] = 0;
             }
+            member.Record.Status &= 0x7F;
             member.Record.Refresh();
-            member.Charge = 0; member.Doubled = false;
+            member.Charge = 0; member.Doubled = false; member.Reflecting = false;
         }
     }
 }
