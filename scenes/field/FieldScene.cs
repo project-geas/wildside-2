@@ -627,6 +627,11 @@ public partial class FieldScene : Control
             Menu.OpenAlbum(Host.World);
             return;
         }
+        if (screen.Kind == SystemScreen.Communicator)
+        {
+            if (!Host.StartCallScreen()) Host.CloseSystemScreen();
+            return;
+        }
         if (screen.Kind == SystemScreen.Movie)
         {
             PlayMovie(Host.World.Variables[52], Host.CloseSystemScreen);

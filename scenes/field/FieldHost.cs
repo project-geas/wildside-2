@@ -337,6 +337,7 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _event = -1;
         World.EventRequests.Clear();
         _waits.Clear(); _stepRuns.Clear(); _systemScreen = null;
+        _callSystemScreen = false; _callReturnEvent = -1;
         _initProgram = Script.Programs.Length - 1;
         PlaceRecordActors(); PlaceMarkerSprites();
         StartField();
@@ -351,7 +352,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     /// the menu on 962, the fall on 966; slots 1, 2, 70 and 93 end at once). Read as the user's allowed last resort.
     /// </summary>
     private static EventScript? _communicator;
-    private int _callProgram = -1;
+    private int _callProgram = -1, _callReturnEvent = -1;
+    private bool _callSystemScreen;
 
     /// <summary>System's Call (the field menu's command): the communicator's program runs as the field's event until
     /// its opcode 0x28 ends the call (the module hangs up on the status bit it sets).</summary>
@@ -365,15 +367,41 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         return started;
     }
 
+    /// <summary>Opcode 0x16, <see cref="SystemScreen.Communicator"/>: runs the communicator program while the calling
+    /// event script awaits <see cref="CloseSystemScreen"/>, then restores the event and resumes it on hang-up.</summary>
+    public bool StartCallScreen()
+    {
+        if (_callProgram < 0) return false;
+        World.CallEnded = -1;
+        _callReturnEvent = _event;
+        _callSystemScreen = true;
+        bool started = false;
+        Guard(() => { _event = _callProgram; started = Runtime.Start(_callProgram); Runtime.Drain(); });
+        if (started) Communicator.Open();
+        else { _callSystemScreen = false; _event = _callReturnEvent; _callReturnEvent = -1; }
+        return started;
+    }
+
     /// <summary>A call that has ended stops its program.</summary>
     private void CallFrame()
     {
         bool calling = _event == _callProgram && Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled or FlowStatus.Idle);
         if (calling) Communicator.Frame(Messages.PrintedThisFrame, World.ScreenLocation);
         else if (Communicator.Visible) Communicator.Close();
-        if (_event != _callProgram || World.CallEnded < 0) return;
-        if (Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) Runtime.Cancel(_event);
-        World.CallEnded = -1;
+        if (_event == _callProgram && World.CallEnded >= 0)
+        {
+            if (Runtime.Status(_event) is not (FlowStatus.Complete or FlowStatus.Cancelled)) Runtime.Cancel(_event);
+            World.CallEnded = -1;
+            calling = false;
+        }
+        if (_callSystemScreen && !calling)
+        {
+            _callSystemScreen = false;
+            _event = _callReturnEvent;
+            _callReturnEvent = -1;
+            if (Communicator.Visible) Communicator.Close();
+            CloseSystemScreen();
+        }
     }
 
     private bool InitIdle => Runtime.Status(_initProgram) is FlowStatus.Idle or FlowStatus.Complete or FlowStatus.Cancelled;
