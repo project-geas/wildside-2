@@ -78,7 +78,11 @@ public partial class FieldScene : Control
         Menu.Spells = _content.Spells;
         Menu.Actions = _content.BattleActions;
         Host.Windows.AddChild(Menu);
-        Menu.Closed += () => Host.ControlEnabled = true;
+        Menu.Closed += () =>
+        {
+            if (_albumSystemScreen) { _albumSystemScreen = false; Host.CloseSystemScreen(); return; }
+            Host.ControlEnabled = true;
+        };
         Menu.CallRequested += () =>
         {
             while (Menu.At != FieldMenu.Stage.Closed) Menu.Back();
@@ -370,6 +374,7 @@ public partial class FieldScene : Control
     private CanvasLayer? _movieLayer;
     private VideoStreamPlayer? _moviePlayer;
     private Action? _movieDone;
+    private bool _albumSystemScreen;
 
     private void HandleGameMode(int mode)
     {
@@ -614,6 +619,12 @@ public partial class FieldScene : Control
         if (screen.Kind == SystemScreen.SpellGuild)
         {
             SpellGuild.Open(Host.World, screen.Second);
+            return;
+        }
+        if (screen.Kind == SystemScreen.Album)
+        {
+            _albumSystemScreen = true;
+            Menu.OpenAlbum(Host.World);
             return;
         }
         if (screen.Kind == SystemScreen.Movie)
