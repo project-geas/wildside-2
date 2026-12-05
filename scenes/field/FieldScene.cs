@@ -395,6 +395,7 @@ public partial class FieldScene : Control
         if (!System.IO.File.Exists(path)) { onFinished?.Invoke(); return; }
         StopMovie(invokeCallback: false);
         _movieDone = onFinished;
+        Sound.ControlMusic(0x020000);
         Host.ProcessMode = ProcessModeEnum.Disabled;
         _movieLayer = new CanvasLayer { Layer = 110, Name = "Movie" };
         AddChild(_movieLayer);
