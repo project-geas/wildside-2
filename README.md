@@ -286,6 +286,13 @@ The scripts decide who is in a room. The door from the landing to the common roo
 23, whose script shows him again and plays the scene: the town of Meria (field 186), the three orphans who thank the
 player for the rescue, their favour, and the kitten on the roof.
 
+The scene's own text says what the town is for. The orphans thank the player for the rescue at the Withered Ruins
+and ask a favour (`Frightened by our chasing it, the kitten refuses to descend`), give the player a Medium (`Before
+she died, Mom gave this to me as a good luck charm`), and the old lady sends the player to the conferment ceremony
+at Sword Cathedral (`located at the foot of a mountain far to the northwest`). The favour is what the town asks for
+next: the kitten (record 115) stands on the roof at (1312, -176, 992), and how the player reaches it is not
+established.
+
 The `boss_contracts` check drives that with `--map-walk`: a step is a point to walk to (`x:z`, over the room's ground,
 with the route check's planner, so the walk goes round the furniture as a player does), a record to talk to (`T<record>`:
 the leader walks to it, turns to it and presses Cross), a search (`S`), the room's way out (`D`: the nearest touch
