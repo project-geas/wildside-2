@@ -278,14 +278,21 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
 
 The three prologues end in slot 94, and the story after them begins in slot 3: the player (Baker by the
 default name) wakes in his room (field 207), is told by Baker's wife that a friend is waiting at the front, and goes
-down to the common room (fields 206 and 204), where the friend waits. The field's own scripts carry the story on; the
+down to the common room (fields 206 and 204). The field's own scripts carry the story on; the
 player's part is walking and talking.
+
+The scripts decide who is in a room. The door from the landing to the common room (slot 3's entry 35) hides the boy
+(record 63) as the player walks in, and the common room's own script shows him again when the scene starts, so he is
+never talked to there; what the player walks into is the touch record 23, and the scene runs from there: the town of
+Meria (field 186), the three orphans who rescued the player, their favour, and the kitten on the roof.
 
 The `boss_contracts` check drives that with `--map-walk`: a step is a point to walk to (`x:z`, over the room's ground,
 with the route check's planner, so the walk goes round the furniture as a player does), a record to talk to (`T<record>`:
-the leader walks to it, turns to it and presses Cross), a search (`S`) or the room's way out (`D`: the nearest touch
-record's marker, the door behind the leader left aside). `--start=ashley:3:207` begins in the main game without the
-prologues, which makes a walk quicker to try.
+the leader walks to it, turns to it and presses Cross), a search (`S`), the room's way out (`D`: the nearest touch
+record's marker, the door behind the leader left aside) or a walk on to the next field (`F<x>:<z>`: the walk ends when
+the field changes). `--start=ashley:3:207` begins in the main game without the
+prologues, which makes a walk quicker to try; `--map-walk=D,D,T61,F112:48` plays the walk from the player's room to
+the town's scene.
 
 ## Resolution and aspect ratio
 
