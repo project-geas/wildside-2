@@ -854,15 +854,15 @@ public partial class FieldRouteContracts : Node
         var start = ((int)Math.Round((at.X >> 8) / 16.0) * 16, at.Y >> 8, (int)Math.Round((at.Z >> 8) / 16.0) * 16);
         // The other touch areas, gems aside (a gem is picked up, not a way out).
         var avoid = room.Markers.Where(marker => marker.Record != record && marker.Record < host.Slot.Records.Length && host.Slot.Records[marker.Record] is { Trigger: EventTrigger.Touch, GemSize: 0 }).ToList();
-        var cost = new Dictionary<(int, int), int> { [(start.Item1, start.Item3)] = 0 };
-        var from = new Dictionary<(int, int), (int, int)>();
+        var cost = new Dictionary<(int, int, int), int> { [(start.Item1, start.Item2, start.Item3)] = 0 };
+        var from = new Dictionary<(int, int, int), (int, int, int)>();
         var queue = new PriorityQueue<(int X, int Y, int Z), int>();
-        queue.Enqueue(start, 0);
-        (int, int)? goal = null;
+        queue.Enqueue((start.Item1, start.Item2, start.Item3), 0);
+        (int, int, int)? goal = null;
         while (queue.TryDequeue(out var cell, out int spent))
         {
-            if (spent > cost[(cell.X, cell.Z)]) continue;
-            if (Math.Abs(cell.X - exit.X) < reach && Math.Abs(cell.Z - exit.Z) < reach && (height is not int h || Math.Abs(cell.Y - h) <= 24)) { goal = (cell.X, cell.Z); break; }
+            if (spent > cost[(cell.X, cell.Y, cell.Z)]) continue;
+            if (Math.Abs(cell.X - exit.X) < reach && Math.Abs(cell.Z - exit.Z) < reach && (height is not int h || Math.Abs(cell.Y - h) <= 24)) { goal = (cell.X, cell.Y, cell.Z); break; }
             foreach (var (dx, dz, direction) in new[] { (16, 0, 4), (-16, 0, 12), (0, 16, 0), (0, -16, 8), (16, 16, 2), (16, -16, 6), (-16, 16, 14), (-16, -16, 10) })
             {
                 int nx = cell.X + dx, nz = cell.Z + dz;
@@ -908,26 +908,32 @@ public partial class FieldRouteContracts : Node
                 int step = (dx != 0 && dz != 0 ? 23 : 16) + (9 - open) * 24 + (jumped ? 80 : 0);
                 if (avoid.Any(marker => Math.Abs(marker.X - nx) < FieldHost.TouchReach + 16 && Math.Abs(marker.Z - nz) < FieldHost.TouchReach + 16)) step += 400;
                 int total = spent + step;
-                if (cost.TryGetValue((nx, nz), out int previous) && previous <= total) continue;
-                cost[(nx, nz)] = total;
-                from[(nx, nz)] = (cell.X, cell.Z);
+                if (cost.TryGetValue((nx, ny, nz), out int previous) && previous <= total) continue;
+                cost[(nx, ny, nz)] = total;
+                from[(nx, ny, nz)] = (cell.X, cell.Y, cell.Z);
                 queue.Enqueue((nx, ny, nz), total);
             }
         }
-        // Level ground at the point and 8 units to each side of it along both axes (dx, dz 0); a step along (dx, dz)
-        // tests only its sides.
+        // Level ground at the point (within the level of the movement) and ground 8 units to each side of it along both
+        // axes (dx, dz 0); a step along (dx, dz) tests only its sides. The ground beside the cell may be lower (a ledge
+        // the leader walks along: the north walkway of the roof of the town of Meria runs along the drop to the square) but
+        // not higher (a wall): the side probes of the movement stop the leader beside a wall, not beside a drop.
         bool Clear(int x, int y, int z, int dx, int dz)
         {
             var offsets = new List<(int, int)> { (0, 0) };
             if (dx == 0 || dz != 0) { offsets.Add((8, 0)); offsets.Add((-8, 0)); }
             if (dz == 0 || dx != 0) { offsets.Add((0, 8)); offsets.Add((0, -8)); }
             foreach (var (ox, oz) in offsets)
-                if (collision.Ground(x + ox, y, z + oz, RoomCollision.MoveReach) is not int g || Math.Abs(g - y) > LeaderMovement.Level) return false;
+            {
+                if (collision.Ground(x + ox, y, z + oz, RoomCollision.MoveReach) is not int g) return false;
+                if (ox == 0 && oz == 0) { if (Math.Abs(g - y) > LeaderMovement.Level) return false; }
+                else if (g < y - LeaderMovement.Level) return false;
+            }
             return true;
         }
-        if (goal is not { } end) throw new InvalidOperationException($"no way over the ground of field {room.Index} from {start} to record {record} at ({exit.X}, {exit.Z}); reached {cost.Count} cells: {string.Join(" ", cost.Keys.OrderBy(c => c.Item2).ThenBy(c => c.Item1).Select(c => $"{c.Item1}:{c.Item2}"))}");
+        if (goal is not { } end) throw new InvalidOperationException($"no way over the ground of field {room.Index} from {start} to record {record} at ({exit.X}, {exit.Z}); reached {cost.Count} cells: {string.Join(" ", cost.Keys.Select(c => (c.Item1, c.Item3)).Distinct().OrderBy(c => c.Item2).ThenBy(c => c.Item1).Select(c => $"{c.Item1}:{c.Item2}"))}");
         var path = new List<(int X, int Z)> { (exit.X, exit.Z) };
-        for (var cell = end; from.ContainsKey(cell); cell = from[cell]) path.Insert(0, cell);
+        for (var cell = end; from.ContainsKey(cell); cell = from[cell]) path.Insert(0, (cell.Item1, cell.Item3));
         path.Insert(0, (start.Item1, start.Item3));
         return path;
     }

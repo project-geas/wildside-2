@@ -292,12 +292,17 @@ The scene's own text says what the town is for. The orphans thank the player for
 and ask a favour (`Frightened by our chasing it, the kitten refuses to descend`), give the player a Medium (`Before
 she died, Mom gave this to me as a good luck charm`), and the old lady sends the player to the conferment ceremony
 at Sword Cathedral (`located at the foot of a mountain far to the northwest`). The favour is what the town asks for
-next: the kitten (record 115) stands on the roof at (1312, -176, 992), and how the player reaches it is not
-established.
+next: the kitten (record 115) stands on the roof at (1312, -176, 992). The roof is the upper level of the town's own
+field (186): the leader climbs onto it at the examined spot 113 of field 206 (the ladder), and the kitten runs west
+when the leader steps on the touch area 116 at the east end of the roof; chasing it west along the north walkway of
+the roof (the drop to the square is on the south side of it) ends at the touch area 117, where the kitten refuses to
+come down.
 
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
-afterwards the orphans give the player the Medium ("Grabley acquired.").
+afterwards the orphans give the player the Medium ("Grabley acquired."). The roof man on the roof says first that he
+is fixing a hole ("My old lady hates it, but it's handy to be able to come and go through the roof, I think."), the
+line the script gives while the kitten is still free (flag 119 is clear).
 
 The `boss_contracts` check drives that with `--map-walk`: a step is a point to walk to (`x:z`, over the room's ground,
 with the route check's planner, so the walk goes round the furniture as a player does), a record to talk to (`T<record>`:
@@ -320,6 +325,11 @@ the common room, the boy, and the touch record that plays the scene of the town 
 control in field 186. Each of its points is a door's touch area, so a step ends when the room changes. Its last step is
 in the town itself: the leader walks off the bakery's doorstep (the leaf the scene shows in the doorway has no box in
 field 186, so it is walked through) to the orphans and talks to one of them (record 89, who asks for the favour). The
+favour is checked as a route of its own: `--start=ashley:3:207 --route=favour` walks it (the opening, the climb onto
+the roof of the town, the touch area 116 that sets the kitten running, and the chase west along the north walkway to
+the touch area 117) and ends with the kitten refusing to come down. The rest of it is not implemented yet: the shooting
+game on the roof (the touch area 118), the secret weapon the roof man gives for it, the catch, and the kitten's way
+back to the orphans. The
 chain plays it after the prologues: `--chain=brad,lilka --main-game` runs the three prologues, and the game's own
 script hands over from slot 94 to slot 3, where the player's wake-up in Baker's room and the opening's route are played
 in the same game.
@@ -445,7 +455,10 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
 - Camera: while not held (`FieldWorld.CameraHeld`), the focus is the leader, as the footage keeps it on screen. A new
   room starts from pitch 512, yaw 0, distance 512.
 - Talk and touch: Cross starts the nearest talk record (an actor, or an object's marker) within 32 units and 45° of
-  the facing; entering the 64-unit square around a touch record's marker starts it. Both go through
+  the facing; entering the 64-unit square around a touch record's marker starts it, on any level the record's own box
+  (section 2) reaches: a touch area may stand above the ground it covers (the roof of the town of Meria: the area 118
+  is 112 units above the roof's deck, its box 128 tall), and the leader's level is then within the box's height of the
+  marker. Both go through
   `FieldWorld.RequestEvent` (the record's entry, the actor as the running actor). The room's actor records with a motion
   stand at their markers when a room is entered or a slot takes over (the ruins' Musketeers).
 

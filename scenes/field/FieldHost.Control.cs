@@ -162,7 +162,7 @@ public partial class FieldHost
             _inside.Clear();
             // Control starts in or beside a place (leaving one, or the forest Brad walks out of): it fires only once the
             // leader has walked out and in again.
-            foreach (var area in Areas(EventTrigger.Touch)) if (InArea(area.X, area.Y, area.Z)) _inside.Add(area);
+            foreach (var area in Areas(EventTrigger.Touch)) if (InArea(area.Record, area.X, area.Y, area.Z)) _inside.Add(area);
         }
         _hadControl = HasControl;
         bool wasOops = Movement.Oops;
@@ -228,7 +228,7 @@ public partial class FieldHost
         if (pad.Confirm && TalkTarget() is var (talked, actor)) { LastTalk = (talked, actor); World.RequestEvent(Slot.Records[talked].Entry, FieldWorld.TalkFlag, actor, Slot.Records[talked]); return; }
         foreach (var area in Areas(EventTrigger.Touch))
         {
-            bool inside = InArea(area.X, area.Y, area.Z);
+            bool inside = InArea(area.Record, area.X, area.Y, area.Z);
             if (inside && _inside.Add(area)) { LastTouch = area.Record; World.RequestEvent(Slot.Records[area.Record].Entry, -1, -1, Slot.Records[area.Record]); }
             else if (!inside) _inside.Remove(area);
         }
@@ -384,11 +384,16 @@ public partial class FieldHost
         return (direction, (step.Code & 0x10) != 0, (step.Code & 0x80) != 0);
     }
 
-    /// <summary>Whether the leader stands in the touch square around (x, y, z), whole units.</summary>
-    private bool InArea(int x, int y, int z)
+    /// <summary>Whether the leader is in a touch area: in its square (<see cref="TouchReach"/>) and on its level.</summary>
+    /// <remarks>The area's own box (section 2) says how far its trigger reaches: a touch area may stand above the ground
+    /// it covers (the town of Meria's roof: the area 118 at 80 units above the roof's deck, its box 128 tall), and the
+    /// leader's level is then within the box's height of the marker. The reach is never shorter than the movement's.</remarks>
+    private bool InArea(int record, int x, int y, int z)
     {
         var at = World.Leader.Position;
-        return Math.Abs((at.X >> 8) - x) < TouchReach && Math.Abs((at.Z >> 8) - z) < TouchReach && Math.Abs((at.Y >> 8) - y) <= RoomCollision.MoveReach;
+        if (Math.Abs((at.X >> 8) - x) >= TouchReach || Math.Abs((at.Z >> 8) - z) >= TouchReach) return false;
+        int reach = Math.Max(RoomCollision.MoveReach, (int)(_room.Room?.Shape(record).SizeY ?? 0));
+        return Math.Abs((at.Y >> 8) - y) <= reach;
     }
 
     /// <summary>

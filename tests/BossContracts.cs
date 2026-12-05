@@ -75,6 +75,12 @@ public partial class BossContracts : Node
     /// 89, who asks for the favour).</summary>
     private const string MainGameOpeningRoute = "P80:176,P128:112,T61,P112:48,T89";
 
+    /// <summary>The favour of the town of Meria (slot 3): the orphans ask for the kitten that took their treasure;
+    /// the leader climbs onto the roof of the town (the examined spot 113 in field 206), walks east along the roof to
+    /// the touch area 116, which sets the kitten running, and chases it west along the north walkway of the roof to
+    /// the touch area 117, where the kitten refuses to come down (it has no secret weapon to be caught with yet).</summary>
+    private const string FavourRoute = "P80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560";
+
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
 
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
@@ -174,8 +180,11 @@ public partial class BossContracts : Node
                 var allCompiler = new Wol.Games.Wild2.Events.EventCompiler(allSlot);
                 for (int entry = 0; entry < allSlot.Entries.Length; entry++)
                 {
+                    // The compiler keeps its listing across entries, so only the instructions this entry adds are printed.
+                    int listed = allCompiler.Listing.Count;
                     allCompiler.CompileEntry(allSlot.Entries[entry]);
-                    foreach (var (offset, opcode, bytes) in allCompiler.Listing)
+                    GD.Print($"SLOTENTRY {entry} offset {allSlot.Entries[entry]:X5}");
+                    foreach (var (offset, opcode, bytes) in allCompiler.Listing.Skip(listed))
                         GD.Print($"SLOTLIST {entry} {offset:X5} op {opcode:X2} bytes {Convert.ToHexString(bytes)}");
                 }
                 GetTree().Quit(0);
@@ -208,6 +217,29 @@ public partial class BossContracts : Node
                     for (int fz = c[1] + 32; fz >= c[1] - 32; fz -= 4)
                         GD.Print($"FINE z {fz,4}: " + string.Join(" ", Enumerable.Range(0, 17).Select(k => fineCollision.Ground(c[0] - 32 + 4 * k, fineLevel, fz, RoomCollision.MoveReach, out _, out _, objects: false) is int h ? $"{-h,3}" : "  .")));
                 }
+                // --ground=x:z: the ground under a point at several levels (with the objects), and the solids over it.
+                if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--ground=", StringComparison.Ordinal)) is { } gp && room.Collision is { } gc)
+                {
+                    var c = gp["--ground=".Length..].Split(':').Select(int.Parse).ToArray();
+                    foreach (int gl in new[] { -64, -96, -128, -160, -192, -224, -1000 })
+                        GD.Print($"GROUND ({c[0]},{c[1]}) level {gl,5}: " + (gc.Ground(c[0], gl, c[1], gl == -1000 ? 2000 : RoomCollision.MoveReach, out _, out _, objects: true) is int h ? $"{h}" : "none"));
+                    foreach (var s in gc.Solids.Where(s => Math.Abs(s.X - c[0]) < s.HalfX + 64 && Math.Abs(s.Z - c[1]) < s.HalfZ + 64))
+                        GD.Print($"SOLID at ({s.X},{s.Base}..{s.Top}) x {s.HalfX} z {s.HalfZ}");
+                }
+                // --walk=x:y:z:dir:steps: the leader walking from a point with the movement rules (dir 4 is +x, 0 is +z).
+                if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal)) is { } wk && room.Collision is { } wc)
+                {
+                    var c = wk["--walk=".Length..].Split(':').Select(int.Parse).ToArray();
+                    int wx = c[0], wy = c[1], wz = c[2], dir = c[3], steps = c[4];
+                    var walker = new Wol.Games.Wild2.Field.LeaderMovement { Facing = dir };
+                    int x = wx << 8, y = wy << 8, z = wz << 8;
+                    for (int i = 0; i < steps; i++)
+                    {
+                        bool moved = walker.Step(ref x, ref y, ref z, new Wol.Games.Wild2.Field.FieldPad(dir, false, false), 0, wc, null);
+                        GD.Print($"WALK {i}: at ({x >> 8},{y >> 8},{z >> 8}) moved {moved} blocked {walker.Blocked} oops {walker.Oops}");
+                        if (!moved && walker.Blocked != Wol.Games.Wild2.Field.LeaderBlock.None) break;
+                    }
+                }
                 // --level=y: the ground as the movement sees it from height y (whole units, negative up), else the top.
                 int level = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--level=", StringComparison.Ordinal)) is { } lv ? int.Parse(lv["--level=".Length..]) : -1000;
                 if (room.Collision is { } heights && (room.Markers.Count > 0 || OS.GetCmdlineUserArgs().Contains("--mesh")))
@@ -225,14 +257,14 @@ public partial class BossContracts : Node
                 if (OS.GetCmdlineUserArgs().Contains("--all-markers"))
                     foreach (var m in room.Markers)
                     {
-                        string kind = "-", trigger = "-", area = "-", model = "-", state = "-";
+                        string kind = "-", trigger = "-", area = "-", model = "-", state = "-", entry = "-";
                         if (m.Record >= 0 && m.Record < slot.Records.Length)
                         {
                             var r = slot.Records[m.Record];
                             kind = (r.Kind & 0x80) != 0 ? "object" : (r.Kind & 0x40) != 0 ? "actor" : "area";
-                            trigger = r.Trigger.ToString(); area = r.Area.ToString("X4"); model = r.Model.ToString(); state = r.StateFlag.ToString();
+                            trigger = r.Trigger.ToString(); area = r.Area.ToString("X4"); model = r.Model.ToString(); state = r.StateFlag.ToString(); entry = r.Entry.ToString();
                         }
-                        GD.Print($"MARKER: record {m.Record} at ({m.X}, {m.Y}, {m.Z}) gem {m.GemFlag:X2} kind {kind} trigger {trigger} area {area} model {model} state {state}");
+                        GD.Print($"MARKER: record {m.Record} at ({m.X}, {m.Y}, {m.Z}) gem {m.GemFlag:X2} kind {kind} trigger {trigger} area {area} model {model} state {state} entry {entry}");
                     }
                 foreach (var m in room.Markers.Where(m => m.Record >= 0 && m.Record < slot.Records.Length))
                 {
@@ -372,6 +404,8 @@ public partial class BossContracts : Node
             if (routeSpec?.StartsWith("ashley-ruins", StringComparison.Ordinal) == true) routeSpec = AshleyRuinsRoute + routeSpec["ashley-ruins".Length..];
             if (routeSpec?.StartsWith("brad-forest", StringComparison.Ordinal) == true) routeSpec = BradForestRoute + routeSpec["brad-forest".Length..];
             if (routeSpec?.StartsWith("main", StringComparison.Ordinal) == true) routeSpec = MainGameOpeningRoute + routeSpec["main".Length..];
+            bool favour = routeSpec?.StartsWith("favour", StringComparison.Ordinal) == true;
+            if (favour) routeSpec = FavourRoute + routeSpec!["favour".Length..];
             static List<(char Kind, int Record)> ParseRoute(string spec) => spec
                 .Split(',').Select(step => step[0] is 'P' or 'W'
                     ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
@@ -1249,8 +1283,23 @@ public partial class BossContracts : Node
                     {
                         GD.Print($"BOSS_ROUTE: step {routeAt + 1} {kind}{record} done at frame {host.Frames} in field {scene.Room.Room?.Index}; gems taken {string.Join(" ", host.World.GemsTaken.Select(w => w.ToString("X8")))} flags 1016 {host.World.Flags[1016]} 966 {host.World.Flags[966]}");
                         if (trace) GD.Print($"BOSS_OBJECTS: presses {string.Join(",", host.World.Overlay.Slot25Bytes)} flag69 {host.World.Flags[69]} flag30 {host.World.Flags[30]} flag963 {host.World.Flags[963]} var11 {host.World.Variables[11]}; {string.Join(" ", host.World.Actors.Where(a => a.Id > 0).Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) f{a.Flags:X}"))}; solids {string.Join(" ", scene.Room.Room?.Collision?.Solids.Select(b => $"({b.X},{b.Z} {b.Base}..{b.Top})") ?? [])}");
+                        GD.Print($"BOSS_ROOF: flags 110 {host.World.Flags[110]} 111 {host.World.Flags[111]} 116 {host.World.Flags[116]} 119 {host.World.Flags[119]} 127 {host.World.Flags[127]} 128 {host.World.Flags[128]} var 62 {host.World.Variables[62]}");
                         routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits; waitFrom = -1; stepField = -1; lining = false;
-                        if (routeAt == route.Count) { battlesAtRouteEnd = battles; GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}"); }
+                        if (routeAt == route.Count)
+                        {
+                            battlesAtRouteEnd = battles;
+                            GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}");
+                            // The favour of the town of Meria: the kitten was chased onto the west end of the roof
+                            // and refused to come down, and the roof man has not given his secret weapon yet.
+                            if (favour)
+                            {
+                                if (scene.Room.Room?.Index != 186) throw new InvalidOperationException($"the favour ends in field {scene.Room.Room?.Index}, not the town of Meria (186)");
+                                if (host.World.Variables[62] != 3) throw new InvalidOperationException($"the touch area 117 of the kitten leaves the chase at {host.World.Variables[62]}, not 3");
+                                if (host.World.Flags[110] != 1 || host.World.Flags[116] != 0 || host.World.Flags[119] != 0 || host.World.Flags[111] != 0)
+                                    throw new InvalidOperationException($"the flags of the favour are 110 {host.World.Flags[110]}, 116 {host.World.Flags[116]}, 119 {host.World.Flags[119]}, 111 {host.World.Flags[111]}");
+                                GD.Print("BOSS_FAVOUR_OK: the kitten was chased onto the west end of the roof of the town of Meria and refused to come down");
+                            }
+                        }
                     }
                 }
                 // --menu-tour (with --capture): at the first control, the field menu's Status and Equip screens are
@@ -1548,6 +1597,8 @@ public partial class BossContracts : Node
                     if (kind is 'Z' or 'R') { host.PadOverride = FieldPad.None; continue; }
                     int tx, ty, tz;
                     bool boxed = false;
+                    // An examined spot (an area with a box, no actor): the leader stands by it and presses Cross there.
+                    (int X, int Z)? standOff = null;
                     if (kind is 'P' or 'W') { tx = record / 65536; tz = record % 65536; ty = host.World.Leader.Position.Y >> 8; }
                     else
                     {
@@ -1565,6 +1616,8 @@ public partial class BossContracts : Node
                             if (spot.Record != record) throw new InvalidOperationException($"route step {routeAt + 1}: no actor or marker of record {record} in field {scene.Room.Room?.Index}");
                             var shape = scene.Room.Room.Shape(record);
                             (tx, ty, tz) = (spot.X + shape.BoxOffsetX, spot.Y, spot.Z + shape.BoxOffsetZ);
+                            // The leader stands where the point ahead of it is in the spot's box, and presses Cross there.
+                            standOff = StandOff(scene, spot.X + shape.BoxOffsetX, spot.Y + shape.BoxOffsetY, spot.Z + shape.BoxOffsetZ, shape.SizeX, shape.SizeY, shape.SizeZ);
                         }
                     }
                     var at = host.World.Leader.Position;
@@ -1585,6 +1638,7 @@ public partial class BossContracts : Node
                     {
                         // W walks straight to the point (a way too narrow for the planner's margin: field 69's log).
                         path = kind == 'W' ? [(at.X >> 8, at.Z >> 8), (tx, tz)]
+                            : standOff is { } off ? FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)off.X, (short)ty, (short)off.Z, -1), record, null, 8, jumps: true)
                             : FieldRouteContracts.Path(scene, new Wol.Games.Wild2.Field.RoomMarker((short)tx, (short)ty, (short)tz, -1), kind is 'P' ? -1 : record, null, kind is 'P' ? 16 : 40, jumps: true);
                         GD.Print($"BOSS_PATH: field {scene.Room.Room?.Index} to record {record}: {string.Join(" ", path.Select(p => $"({p.X},{p.Z})"))}");
                     }
@@ -1620,8 +1674,12 @@ public partial class BossContracts : Node
                         if (trace && host.Frames % 8 == 0) GD.Print($"BOSS_LINEUP: frame {host.Frames} leader ({lx},{lz}) box ({tx},{tz}) side {side} facing {host.Movement.Facing}");
                         continue;
                     }
-                    host.PadOverride = arrived ? new FieldPad(host.Frames % 8 < 2 ? facing : -1, false, host.Frames % 8 is 4 or 5)
-                        : new FieldPad(direction, false, host.Movement.Oops);
+                    // An examined spot: the Cross is pressed while the leader walks to the stand-off and stands
+                    // there facing it; the engine's own rule (the point ahead in the spot's box) is what fires. The
+                    // leader does not jump: no Cross while it is in the "oops" state.
+                    bool cross = (host.Frames % 8 is 4 or 5) && !host.Movement.Oops;
+                    host.PadOverride = arrived ? new FieldPad(host.Frames % 8 < 2 ? facing : -1, false, cross)
+                        : new FieldPad(direction, false, host.Movement.Oops || standOff != null && cross);
                     if (host.Frames % (trace ? 4 : 240) == 0) GD.Print($"BOSS_WALK: frame {host.Frames} field {scene.Room.Room?.Index} oops {host.Movement.Oops} air {host.World.LeaderState.Air} fallout {host.World.LeaderState.FallOut} pad {host.PadOverride} facing {host.Movement.Facing} arrived {arrived} boxed {boxed} yaw {host.World.Camera.YawApplied} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) to record {record} blocked {host.Movement.Blocked}");
                     int ly = at.Y >> 8;
                     int fx = (int)Math.Round(Math.Sin(host.Movement.Facing * Math.Tau / 16)), fz = (int)Math.Round(Math.Cos(host.Movement.Facing * Math.Tau / 16));
@@ -1667,7 +1725,7 @@ public partial class BossContracts : Node
                 }
                 host.PadOverride = FieldPad.None;
                 if (host.HasControl && route == null) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
-                if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { host.Messages.Press(Cross); awaiting = -1; } }
+                if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_MESSAGE: frame {host.Frames}: {(host.Messages.Message is { } said ? FieldControlContracts.Plain(said).Replace((char)10, (char)32) : "")}{(host.Messages.Choice >= 0 ? $" [choice {host.Messages.Choice}]" : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                 else awaiting = -1;
                 if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
                 {
@@ -1689,5 +1747,43 @@ public partial class BossContracts : Node
             GD.PrintErr("BOSS_CONTRACTS_FAILED: " + error.Message + "\n" + error.StackTrace);
             GetTree().Quit(1);
         }
+    }
+
+
+    /// <summary>
+    /// The 16-unit cell the leader stands in to examine a spot: the point ahead of it (the engine's own reach,
+    /// <see cref="FieldHost.ProbeReach"/>) must lie in the spot's box. The cell whose point lands nearest the box's
+    /// centre is the one that keeps working with the follower's few units of slack; among those, the one nearest the
+    /// leader.
+    /// </summary>
+    private static (int X, int Z)? StandOff(FieldScene scene, int cx, int cy, int cz, int sizeX, int sizeY, int sizeZ)
+    {
+        var room = scene.Room.Room!;
+        var at = scene.Host.World.Leader.Position;
+        (int X, int Z)? best = null;
+        int bestLevel = int.MaxValue, bestMiss = int.MaxValue, bestDistance = int.MaxValue;
+        for (int ix = -3; ix <= 3; ix++)
+            for (int iz = -3; iz <= 3; iz++)
+            {
+                // The planner's grid: whole 16 units.
+                int x = (int)Math.Floor(cx / 16.0) * 16 + 16 * ix, z = (int)Math.Floor(cz / 16.0) * 16 + 16 * iz;
+                // The cell must be ground the leader can stand on, at the spot's level.
+                if (room.Collision?.Ground(x, cy, z, RoomCollision.MoveReach) is not int ground || Math.Abs(ground - cy) > Math.Max(sizeY, 16)) continue;
+                // The leader faces the spot: the follower's own directions, halved as it turns.
+                double angle = Math.Atan2(cx - x, cz - z) * 16 / Math.Tau;
+                int facing = ((int)Math.Round(angle / 2) * 2 + 16) & 15;
+                double turn = facing * Math.Tau / 16;
+                int px = x + (int)Math.Round(FieldHost.ProbeReach * Math.Sin(turn));
+                int pz = z + (int)Math.Round(FieldHost.ProbeReach * Math.Cos(turn));
+                if (Math.Abs(px - cx) * 2 > sizeX || Math.Abs(pz - cz) * 2 > sizeZ) continue;
+                int miss = Math.Abs(px - cx) + Math.Abs(pz - cz);
+                int level = Math.Abs(ground - cy);
+                int distance = Math.Max(Math.Abs(x - (at.X >> 8)), Math.Abs(z - (at.Z >> 8)));
+                // The spot's own level first (a platform 16 above is another floor), then the point's place in
+                // the box, then the leader's way to it.
+                if (level > bestLevel || level == bestLevel && (miss > bestMiss || miss == bestMiss && distance >= bestDistance)) continue;
+                best = (x, z); bestLevel = level; bestMiss = miss; bestDistance = distance;
+            }
+        return best;
     }
 }
