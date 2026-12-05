@@ -295,6 +295,10 @@ at Sword Cathedral (`located at the foot of a mountain far to the northwest`). T
 next: the kitten (record 115) stands on the roof at (1312, -176, 992), and how the player reaches it is not
 established.
 
+The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
+"a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
+afterwards the orphans give the player the Medium ("Grabley acquired.").
+
 The `boss_contracts` check drives that with `--map-walk`: a step is a point to walk to (`x:z`, over the room's ground,
 with the route check's planner, so the walk goes round the furniture as a player does), a record to talk to (`T<record>`:
 the leader walks to it, turns to it and presses Cross), a search (`S`), the room's way out (`D`: the nearest touch
