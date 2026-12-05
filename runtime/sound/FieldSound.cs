@@ -235,7 +235,7 @@ public sealed class FieldSound : IFieldSound
         if ((command & 0x001000) != 0) { if (_track >= 0) _driver.MoveVolume(_handle, 0x40, 0); return; }
         if ((command & 0x010000) != 0) { if (_track >= 0) _driver.MoveVolume(_handle, 0x80, 0); return; }
         if ((command & 0x020000) != 0) { StopMusic(); return; }
-        if (_track >= 0 && (_flags & 0x800) == 0) StopMusic();
+        if (_track >= 0) StopMusic();
         _current = command;
         _track = command & 0xFF;
         _flags = command >> 8 & 0xDFFF;
