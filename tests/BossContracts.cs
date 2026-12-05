@@ -348,6 +348,9 @@ public partial class BossContracts : Node
             var chain = new Queue<Protagonist>((OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--chain=", StringComparison.Ordinal))?["--chain=".Length..]
                 .Split(',', StringSplitOptions.RemoveEmptyEntries) ?? []).Select(name => Enum.Parse<Protagonist>(name, ignoreCase: true)));
             bool chained = chain.Count > 0;
+            // A chain plays each prologue to its ending, as a player plays them: the route walks the prologue and
+            // the run goes on into the ending (the through machinery), where the CHARACTER SELECT picks the next.
+            if (chained) through = true;
             // The run begins in the first character's prologue, so that one's place in the chain is already done: the
             // chain names the characters the prologues after it are played in.
             if (chained && chain.Peek() == character) chain.Dequeue();
@@ -484,10 +487,11 @@ public partial class BossContracts : Node
                                     throw new InvalidOperationException("the help line does not name the command under the cursor");
                             }
                             // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
-                            // member's HP is under 40 %, otherwise attack the first enemy.
+                            // member's HP is under 60 %, otherwise attack the first enemy: a member at 40 % of its HP
+                            // is one hit from the end, and the fight is lost before the next one.
                             var member = shown.Commander;
                             // Hurt and able to heal: disease (status 8) keeps HP from healing, so a diseased member fights on.
-                            bool hurt = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 4 && (member.Record.Status & 8) == 0;
+                            bool hurt = member != null && member.Record.Hp * 10 < member.Record.MaxHp * 6 && (member.Record.Status & 8) == 0;
                             // A member with spells: Heal when hurt and otherwise the spell that meets the enemy's affinities
                             // best (the one it is weak to first, as the footage's Freeze on a Gohm), while the FP lasts.
                             var foe = shown.State.Enemies.FirstOrDefault(e => e.Alive);
@@ -495,9 +499,9 @@ public partial class BossContracts : Node
                                 .OrderByDescending(spell => hurt || foe == null ? 0 : Edge(shown, spell, foe))
                                 .Select(spell => (BattleSpell?)spell).FirstOrDefault();
                             bool low = hurt && shown.State.UsableItems.Any();
-                            // A member with ARMs shoots one with bullets left at a strong enemy (200 HP or more), as a
-                            // player saves the ARMs' few bullets for a boss.
-                            var armWanted = !hurt && member != null && shown.State.Enemies.Any(e => e.Alive && e.Record.MaxHp >= 200)
+                            // A member with ARMs shoots one with bullets left at a strong enemy (100 HP or more): the
+                            // Spawns halve the weapon's damage, and the gun answers them.
+                            var armWanted = !hurt && member != null && shown.State.Enemies.Any(e => e.Alive && e.Record.MaxHp >= 100)
                                 ? member.Arms.FirstOrDefault(arm => arm.Bullets > 0) : null;
                             if (trace && frame % 30 == 0) GD.Print($"BOSS_BOT: frame {frame} member {member?.Name} spells {member?.Spells.Count} fp {member?.Record.Fp} wanted {wanted?.Name} cursor {shown.FightCursor} spell {shown.SpellCursor?.Name} choosing {shown.ChoosingSpell}");
                             // Brad's Lock On before an ARM shot when his FP allows (Fight, up to Custom Command, the first ability).
@@ -697,13 +701,13 @@ public partial class BossContracts : Node
                 if (host.Fault != null) throw new InvalidOperationException($"fault at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}: {host.Fault.Message}");
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
-                if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame)
+                if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame && !chained)
                 {
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, then control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
                 }
-                if (through && (battles > 0 || OS.GetCmdlineUserArgs().Contains("--through-now")) && throughFrom < 0 && (route == null || routeAt == route.Count && battles >= battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle || battles == 0))
+                if (through && (battles > 0 || chained || OS.GetCmdlineUserArgs().Contains("--through-now")) && throughFrom < 0 && (route == null || routeAt == route.Count && battles >= battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle || battles == 0))
                 {
                     // --through: past the boss, keep playing and report each slot and each grant of control.
                     throughFrom = host.Frames;
@@ -955,7 +959,9 @@ public partial class BossContracts : Node
                                 if (mapPathField != field) { mapEntryX = at.X >> 8; mapEntryZ = at.Z >> 8; }
                                 mapPathField = field;
                                 mapPlannedAt = host.Frames;
-                                mapPath = Plan(scene, gx, gz, mapRecord);
+                                // The world map's ground is the map's terraces, which the planner does not climb: the
+                                // walk there goes straight from point to point, as the map's own steps do.
+                                mapPath = host.OnWorldMap ? null : Plan(scene, gx, gz, mapRecord);
                                 mapPathAt = 0; mapReachedAt = -1; mapStalled = 0;
                             }
                             int lx = at.X >> 8, lz = at.Z >> 8;
@@ -1097,7 +1103,7 @@ public partial class BossContracts : Node
                     }
                     continue;
                 }
-                if (battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
+                if (!chained && battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
                 {
                     GD.Print($"BOSS_CONTRACTS_OK: {character} from slot {start.Slot} field {start.Field}: {battles} battle(s) won, then {(host.HasControl ? "control" : "a hand-over")} at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
                     GetTree().Quit(0);
