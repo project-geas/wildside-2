@@ -302,6 +302,22 @@ prints the leader's walk a line every thirty frames. Those reads are how the puz
 out: the switchblock (record 109) shoots the block (record 110) up, and the leader standing on it rides the block to the
 pillar the door (record 41) is on, 160 units above the corridor.
 
+The opening is checked as a route of its own: `--start=ashley:3:207 --route=main` walks it (Baker's room, the landing,
+the common room, the boy, and the touch record that plays the scene of the town of Meria) and ends with the player's
+control in field 186. Each of its points is a door's touch area, so a step ends when the room changes. The chain plays
+it after the prologues: `--chain=brad,lilka --main-game` runs the three prologues, and the game's own script hands
+over from slot 94 to slot 3, where the player's wake-up in Baker's room and the opening's route are played in the same
+game.
+
+`tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
+cut into the parts the checks need) and writes each checkpoint's SSIM. The footage is a recording and not the game: its
+frames are an upscaled picture, so an edge that is one pixel in our render is a two pixel ramp in the reference, and the
+numbers understate the game by that much. The post-Kalivos camp (slot 70's field 253) is the clearest case: the scene
+matches the footage (the same actors and props, the ground's spatial spectrum the same, the picture correlated at 0.75
+over the ground), and a Gaussian blur of two pixels on both sides takes its score from 0.30 to 0.48. What is left there
+is the camera: our picture is five to fifteen per cent smaller than the footage's, the near ground twelve pixels too
+high and the cliff fourteen too low, as a camera a little further away would put it.
+
 ## Resolution and aspect ratio
 
 Every screen renders at the window's pixel size times the render scale (the engine's DisplaySettings), not at 640 by
