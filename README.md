@@ -329,6 +329,15 @@ over the ground), and a Gaussian blur of two pixels on both sides takes its scor
 is the camera: our picture is five to fifteen per cent smaller than the footage's, the near ground twelve pixels too
 high and the cliff fourteen too low, as a camera a little further away would put it.
 
+The longplay has the main game's opening in it, in its 90th to 102nd minute (the part is
+`test-results/longplay/video/longplay_90_102_meria.mp4`): the `Town of Meria` card over the town's square (5526 s),
+the name entry for the innkeeper's daughter Marina (5569 s), the wake-up in Baker's room (5600 s), the inn's rooms,
+and the town itself, where the orphans ask for the favour (5680 s) and the player goes up to the roofs for the
+kitten (5760 s). The manifest's checkpoints for it (`meria_name_entry`, `meria_boule_bedroom`,
+`meria_common_room`, `meria_town_card` and `meria_town_orphans`) compare our captures with the footage: the wake-up
+in Baker's room scores 0.73 and the name entry 0.52, and the town's square and the common room score lower (0.15 and
+0.31), because the footage's camera is on the leader and ours stands a little further away, and because the player
+in the footage is a step or two from where ours is when the scene plays.
 
 ## Resolution and aspect ratio
 

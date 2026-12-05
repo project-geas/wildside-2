@@ -289,13 +289,49 @@
       "notes": "Post-Kalivos camp debriefing (slot 70 field 253)"
     },
     {
+      "id": "meria_name_entry",
+      "suite": "main_game",
+      "capture_file": "main_game/meria_name_entry.png",
+      "longplay_time_s": 5569.0,
+      "search_window_s": 4.0,
+      "mode": "field",
+      "notes": "The name entry for the innkeeper's daughter Marina (slot 3, person 2)"
+    },
+    {
+      "id": "meria_town_card",
+      "suite": "main_game",
+      "capture_file": "main_game/meria_town_card.png",
+      "longplay_time_s": 5640.0,
+      "search_window_s": 12.0,
+      "mode": "field",
+      "notes": "The town of Meria's square as the player arrives (slot 3 field 186)"
+    },
+    {
       "id": "meria_boule_bedroom",
       "suite": "main_game",
       "capture_file": "main_game/through_18300.png",
-      "longplay_time_s": 5200.0,
-      "search_window_s": 120.0,
+      "longplay_time_s": 5600.0,
+      "search_window_s": 10.0,
       "mode": "field",
-      "notes": "Meria Boule handover after all three prologues (slot 94, Ashley bedroom with Marina)"
+      "notes": "Meria Boule: the player wakes in Baker's room (slot 3 field 207) with Marina"
+    },
+    {
+      "id": "meria_common_room",
+      "suite": "main_game",
+      "capture_file": "main_game/meria_common_room.png",
+      "longplay_time_s": 5612.0,
+      "search_window_s": 12.0,
+      "mode": "field",
+      "notes": "The common room of Meria Boule (slot 3 field 204), where the boy waits"
+    },
+    {
+      "id": "meria_town_orphans",
+      "suite": "main_game",
+      "capture_file": "main_game/meria_orphans_talk.png",
+      "longplay_time_s": 5680.0,
+      "search_window_s": 20.0,
+      "mode": "field",
+      "notes": "The town of Meria (slot 3 field 186): the leader beside the orphans, Tim's favour"
     }
   ]
 }
