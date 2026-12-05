@@ -121,12 +121,14 @@ public sealed partial class FieldWorld
         if (ItemCounts[item] == 0 || !items.FieldUsable(item) || (uint)character >= (uint)Characters.Length) return false;
         if (item == Wol.Games.Wild2.Battle.BattleState.MegaBerryItem)
         {
+            bool any = false;
             for (int i = 0; i < PartySize; i++)
             {
                 int member = PartyMembers[Scenario * PartySize + i];
-                if (member >= 0 && member < Characters.Length && Characters[member].Hp > 0)
-                    Characters[member].UseItem(items, item);
+                if (member >= 0 && member < Characters.Length && Characters[member].Hp > 0 && Characters[member].UseItem(items, item) != 0)
+                    any = true;
             }
+            if (!any) return false;
         }
         else if (item == Wol.Games.Wild2.Battle.BattleState.BulletLoadItem)
         {
@@ -143,7 +145,16 @@ public sealed partial class FieldWorld
         }
         else
         {
-            Characters[character].UseItem(items, item);
+            var target = Characters[character];
+            int cures = items.Cures(item);
+            if (target.Hp == 0 && (cures & (int)Wol.Games.Wild2.Battle.BattleStatus.Down) == 0) return false;
+            bool statBoost = false;
+            for (int k = 0; k <= FieldCharacter.Luck; k++)
+                if (items.Effect(item, k) != 0) { statBoost = true; break; }
+            int beforeHp = target.Hp, beforeFp = target.Fp, beforeStatus = target.Status, beforeRest = target.RestLevel;
+            target.UseItem(items, item);
+            if (!statBoost && target.Hp == beforeHp && target.Fp == beforeFp && target.Status == beforeStatus && target.RestLevel == beforeRest)
+                return false;
         }
         ItemCounts[item]--;
         return true;
