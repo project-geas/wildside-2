@@ -35,6 +35,17 @@ public sealed class MenuText
     public string Saving { get; }
     public string SaveCompleted { get; }
     public string SaveFailed { get; }
+    public string Delete { get; }
+    public string CancelDelete { get; }
+    public string DeleteDescription { get; }
+    public string RestoreDescription { get; }
+    public string ConfirmDelete { get; }
+    public string ConfirmRestore { get; }
+    public string Deleting { get; }
+    public string DeleteCompleted { get; }
+    public string DeleteFailed { get; }
+    public string RestoreCompleted { get; }
+    public string RestoreFailed { get; }
     public string DoNotRemove { get; }
     public string Yes { get; }
     public string No { get; }
@@ -60,6 +71,17 @@ public sealed class MenuText
         Saving = Read(exe, 0xE2A6);
         SaveCompleted = Read(exe, 0xE2AD);
         SaveFailed = Read(exe, 0xE2BC);
+        Delete = Read(exe, 0xE0E7);
+        CancelDelete = Read(exe, 0xE0EE);
+        DeleteDescription = Read(exe, 0xE125);
+        RestoreDescription = Read(exe, 0xE145);
+        ConfirmDelete = Read(exe, 0xE22C);
+        ConfirmRestore = Read(exe, 0xE23E);
+        Deleting = Read(exe, 0xE2EB);
+        DeleteCompleted = Read(exe, 0xE2F4);
+        DeleteFailed = Read(exe, 0xE305);
+        RestoreCompleted = Read(exe, 0xE313);
+        RestoreFailed = Read(exe, 0xE325);
         DoNotRemove = Read(exe, 0xE401);
         ConfirmOverwrite = Read(exe, 0xE422);
         Yes = Read(exe, 0x8541);
