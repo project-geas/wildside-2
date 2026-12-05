@@ -78,8 +78,12 @@ public partial class BossContracts : Node
     /// <summary>The favour of the town of Meria (slot 3): the orphans ask for the kitten that took their treasure;
     /// the leader climbs onto the roof of the town (the examined spot 113 in field 206), walks east along the roof to
     /// the touch area 116, which sets the kitten running, and chases it west along the north walkway of the roof to
-    /// the touch area 117, where the kitten refuses to come down (it has no secret weapon to be caught with yet).</summary>
-    private const string FavourRoute = "P80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560";
+    /// the touch area 117, where the kitten refuses to come down; the camera is turned at the kitten (the C step)
+    /// and the touch area 118 photographs it, the roof man (record 85) promises his secret weapon, the leader climbs
+    /// onto the roof again and chases the kitten a second time, when the touch area 117 catches it with the
+    /// weapon, and the hole in the roof (the touch area 119) leads to the orphans' room, where the kitten is handed
+    /// over.</summary>
+    private const string FavourRoute = "P80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560,C1727,P752:944,T85,P1232:880,P144:240,T113,P1488:688,P624:560,T85,P592:976,Z180,T86";
 
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
 
@@ -187,6 +191,17 @@ public partial class BossContracts : Node
                     foreach (var (offset, opcode, bytes) in allCompiler.Listing.Skip(listed))
                         GD.Print($"SLOTLIST {entry} {offset:X5} op {opcode:X2} bytes {Convert.ToHexString(bytes)}");
                 }
+                GetTree().Quit(0);
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--natives=", StringComparison.Ordinal)) is { } nativeSpec)
+            {
+                // --natives=slot: every native call in the slot, with the fingerprint of its routine and the name bound to it.
+                var allSlot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(nativeSpec["--natives=".Length..]));
+                var allCompiler = new Wol.Games.Wild2.Events.EventCompiler(allSlot);
+                for (int entry = 0; entry < allSlot.Entries.Length; entry++) allCompiler.CompileEntry(allSlot.Entries[entry]);
+                foreach (var site in allCompiler.ResolvedNatives.Concat(allCompiler.UnresolvedNatives).OrderBy(s => s.Address))
+                    GD.Print($"NATIVE slot {site.Slot} address {site.Address:X8} fingerprint {site.Fingerprint?.ToString("x16") ?? "none"} name {Wol.Games.Wild2.Events.EventCompiler.NativeName(site.Fingerprint ?? 0) ?? "unresolved"}");
                 GetTree().Quit(0);
                 return;
             }
@@ -398,7 +413,7 @@ public partial class BossContracts : Node
             int? walkHeight = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walk=", StringComparison.Ordinal))?.Split(':') is { Length: 3 } three ? int.Parse(three[2]) : null;
             // --route=T2,T8,S66,P1:2,W1:2...: in turn, walk to record n's actor and talk to it (T), or shoot it from where the
             // leader stands (S); a step is done once its talk starts an event or its shot strikes. P x:z plans a way to a
-            // point, W x:z walks straight to it.
+            // point, W x:z walks straight to it, C turns the field camera (in 4096ths of a turn), Z waits for frames.
             string? routeSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--route=", StringComparison.Ordinal))?["--route=".Length..];
             if (routeSpec?.StartsWith("lilka-puzzle", StringComparison.Ordinal) == true) routeSpec = LilkaPuzzleRoute + routeSpec["lilka-puzzle".Length..];
             if (routeSpec?.StartsWith("ashley-ruins", StringComparison.Ordinal) == true) routeSpec = AshleyRuinsRoute + routeSpec["ashley-ruins".Length..];
@@ -433,7 +448,7 @@ public partial class BossContracts : Node
             if (chained && chain.Peek() == character) chain.Dequeue();
             Protagonist? chosenNext = null;
             long frameLimit = mainGame ? FrameLimit * 12 : chained ? FrameLimit * 4 : FrameLimit;
-            int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1;
+            int routeAt = 0, battlesAtRouteEnd = -1, reachedAt = -1, cameraYaw = -1;
             long struckAt = -1, waitFrom = -1;
             int hitsAtStep = 0, stepField = -1;
             bool precise = false, lining = false;
@@ -798,10 +813,25 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CHAIN: frame {host.Frames}: {nextCharacter}'s prologue begins in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                 }
                 if (host.Fault != null) throw new InvalidOperationException($"fault at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}: {host.Fault.Message}");
+                // The favour of the town of Meria: the chain ends with the orphans' thanks, which the last
+                // talk's event plays (flag 111); the next scene may start before the player has the control
+                // again, so the check waits for the flag and not for the control.
+                if (favour && route != null && routeAt == route.Count && host.World.Flags[111] != 0)
+                {
+                    if (host.World.Variables[62] != 10) throw new InvalidOperationException($"the catch of the kitten leaves the chase at {host.World.Variables[62]}, not 10");
+                    if (host.World.Flags[110] != 1 || host.World.Flags[116] != 1 || host.World.Flags[119] != 1 || host.World.Flags[111] != 1
+                        || host.World.Flags[126] != 1 || host.World.Flags[127] != 1 || host.World.Flags[128] != 1)
+                        throw new InvalidOperationException($"the flags of the favour are 110 {host.World.Flags[110]}, 116 {host.World.Flags[116]}, 119 {host.World.Flags[119]}, 111 {host.World.Flags[111]}, 126 {host.World.Flags[126]}, 127 {host.World.Flags[127]}, 128 {host.World.Flags[128]}");
+                    GD.Print("BOSS_FAVOUR_OK: the kitten was chased onto the roof of the town of Meria, shot with the camera, caught with the roof man's secret weapon and brought back to the orphans");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, the kitten back with the orphans at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
                 if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame && !chained)
                 {
+
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, then control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
@@ -1271,6 +1301,8 @@ public partial class BossContracts : Node
                     bool done = kind switch
                     {
                         'T' => !host.HasControl && host.LastTalk?.Record == record,
+                        // C: the camera has been turned to this yaw (the step that turns it runs below).
+                        'C' => cameraYaw == record,
                         // A point in a touch area that changes the room is reached when the room changes.
                         'P' or 'W' when stepField >= 0 && scene.Room.Room?.Index != stepField => true,
                         'P' or 'W' => host.HasControl && !host.Movement.InAir && Math.Abs((here.X >> 8) - record / 65536) <= 6 && Math.Abs((here.Z >> 8) - record % 65536) <= 6,
@@ -1281,24 +1313,14 @@ public partial class BossContracts : Node
                     };
                     if (done)
                     {
-                        GD.Print($"BOSS_ROUTE: step {routeAt + 1} {kind}{record} done at frame {host.Frames} in field {scene.Room.Room?.Index}; gems taken {string.Join(" ", host.World.GemsTaken.Select(w => w.ToString("X8")))} flags 1016 {host.World.Flags[1016]} 966 {host.World.Flags[966]}");
+                        GD.Print($"BOSS_ROUTE: step {routeAt + 1} {kind}{record} done at frame {host.Frames} in field {scene.Room.Room?.Index}; leader ({here.X >> 8},{here.Y >> 8},{here.Z >> 8}) last touch {host.LastTouch}; gems taken {string.Join(" ", host.World.GemsTaken.Select(w => w.ToString("X8")))} flags 1016 {host.World.Flags[1016]} 966 {host.World.Flags[966]}");
                         if (trace) GD.Print($"BOSS_OBJECTS: presses {string.Join(",", host.World.Overlay.Slot25Bytes)} flag69 {host.World.Flags[69]} flag30 {host.World.Flags[30]} flag963 {host.World.Flags[963]} var11 {host.World.Variables[11]}; {string.Join(" ", host.World.Actors.Where(a => a.Id > 0).Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) f{a.Flags:X}"))}; solids {string.Join(" ", scene.Room.Room?.Collision?.Solids.Select(b => $"({b.X},{b.Z} {b.Base}..{b.Top})") ?? [])}");
                         GD.Print($"BOSS_ROOF: flags 110 {host.World.Flags[110]} 111 {host.World.Flags[111]} 116 {host.World.Flags[116]} 119 {host.World.Flags[119]} 127 {host.World.Flags[127]} 128 {host.World.Flags[128]} var 62 {host.World.Variables[62]}");
-                        routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits; waitFrom = -1; stepField = -1; lining = false;
+                        routeAt++; path = null; pathAt = 0; reachedAt = -1; struckAt = -1; lostAfterStrike = false; hitsAtStep = host.ToolHits; waitFrom = -1; stepField = -1; lining = false; cameraYaw = -1;
                         if (routeAt == route.Count)
                         {
                             battlesAtRouteEnd = battles;
                             GD.Print($"BOSS_ROUTE_DONE: frame {host.Frames}");
-                            // The favour of the town of Meria: the kitten was chased onto the west end of the roof
-                            // and refused to come down, and the roof man has not given his secret weapon yet.
-                            if (favour)
-                            {
-                                if (scene.Room.Room?.Index != 186) throw new InvalidOperationException($"the favour ends in field {scene.Room.Room?.Index}, not the town of Meria (186)");
-                                if (host.World.Variables[62] != 3) throw new InvalidOperationException($"the touch area 117 of the kitten leaves the chase at {host.World.Variables[62]}, not 3");
-                                if (host.World.Flags[110] != 1 || host.World.Flags[116] != 0 || host.World.Flags[119] != 0 || host.World.Flags[111] != 0)
-                                    throw new InvalidOperationException($"the flags of the favour are 110 {host.World.Flags[110]}, 116 {host.World.Flags[116]}, 119 {host.World.Flags[119]}, 111 {host.World.Flags[111]}");
-                                GD.Print("BOSS_FAVOUR_OK: the kitten was chased onto the west end of the roof of the town of Meria and refused to come down");
-                            }
                         }
                     }
                 }
@@ -1595,6 +1617,14 @@ public partial class BossContracts : Node
                     menuUses = 0;
                     var (kind, record) = route[routeAt];
                     if (kind is 'Z' or 'R') { host.PadOverride = FieldPad.None; continue; }
+                    if (kind is 'C')
+                    {
+                        // The camera's turn (the L1 and R1 buttons): the roof's shot is taken where it looks.
+                        host.World.Camera.YawTarget = host.World.Camera.YawApplied = (short)record;
+                        cameraYaw = record;
+                        GD.Print($"BOSS_CAMERA: frame {host.Frames} yaw {record}");
+                        continue;
+                    }
                     int tx, ty, tz;
                     bool boxed = false;
                     // An examined spot (an area with a box, no actor): the leader stands by it and presses Cross there.
