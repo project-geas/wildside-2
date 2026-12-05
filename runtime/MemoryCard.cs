@@ -96,4 +96,11 @@ public sealed class MemoryCard(string directory)
         }
         File.Move(written, file, overwrite: true);
     }
+
+    /// <summary>Deletes the saved game in <paramref name="block"/> if one exists.</summary>
+    public void Delete(int block)
+    {
+        string file = BlockFile(block);
+        if (File.Exists(file)) File.Delete(file);
+    }
 }

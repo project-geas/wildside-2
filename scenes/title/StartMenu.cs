@@ -44,8 +44,11 @@ public partial class StartMenu : Node2D
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f);
     private static readonly Color Box = new(1, 1, 1, 0.26f), Dim = new(0, 0, 0, 0.5f);
 
-    /// <summary>Where the menu stands: its items, the card being checked, a block being chosen, the card at work.</summary>
-    public enum Stage { Items, Checking, Blocks, Working }
+    /// <summary>Where the menu stands: its items, memory card management, the card being checked, a block being chosen, the card at work.</summary>
+    public enum Stage { Items, Manage, Checking, Blocks, Working }
+
+    /// <summary>The action chosen inside MEMORY CARD Management.</summary>
+    public enum ManageItem { Delete, CancelDelete }
 
     public event Action? NewGameConfirmed;
     /// <summary>A saved game was chosen to load (start menu).</summary>
@@ -61,6 +64,8 @@ public partial class StartMenu : Node2D
     /// <summary>0 for Yes, 1 for No, while <see cref="Confirming"/>.</summary>
     public int ConfirmChoice { get; private set; }
     public Stage At { get; private set; }
+    /// <summary>The selected MEMORY CARD Management item while <see cref="At"/> is <see cref="Stage.Manage"/>.</summary>
+    public ManageItem ManageSelected { get; private set; }
     /// <summary>The block the cursor is on while choosing one (0..14).</summary>
     public int Block { get; private set; }
     /// <summary>The card in slot 1 (none: the slot reads as empty).</summary>
@@ -75,7 +80,9 @@ public partial class StartMenu : Node2D
     public string[] Message => At switch
     {
         Stage.Checking => [_text.Checking],
-        Stage.Working => [_saving ? _text.Saving : _text.Loading, _text.DoNotRemove],
+        Stage.Working => [_work switch { WorkKind.Save => _text.Saving, WorkKind.Delete => _text.Deleting, _ => _text.Loading }, _text.DoNotRemove],
+        Stage.Manage when _status.Length > 0 => [_status],
+        Stage.Manage => [ManageSelected == ManageItem.Delete ? _text.DeleteDescription : _text.RestoreDescription],
         Stage.Blocks when _status.Length > 0 => [_status],
         Stage.Blocks when _blocks[Block] == null => [_text.NoGamesFound],
         Stage.Blocks => [],
@@ -83,14 +90,18 @@ public partial class StartMenu : Node2D
         {
             Item.Load when Card != null && _blocks.Any(game => game != null) => [],
             Item.Load => [_text.NoGamesFound],
+            Item.MemoryCard when Card != null => [],
             Item.MemoryCard => [_text.NotInserted],
             _ => [],
         },
     };
 
+    private enum WorkKind { Load, Save, Delete }
     private readonly Wol.Games.Wild2.Runtime.SavedGame?[] _blocks = new Wol.Games.Wild2.Runtime.SavedGame?[Wol.Games.Wild2.Runtime.MemoryCard.Blocks];
+    private (int Block, Wol.Games.Wild2.Runtime.SavedGame Game)? _lastDeleted;
     private string _status = "";
-    private bool _saving;
+    private bool _managing;
+    private WorkKind _work;
     private int _waited;
     private const int CheckingFrames = 30, WorkingFrames = 60;
 
@@ -115,6 +126,8 @@ public partial class StartMenu : Node2D
         Selected = Item.Load;
         Confirming = false;
         At = Stage.Items;
+        ManageSelected = ManageItem.Delete;
+        _managing = false;
         _status = "";
         ReadCard();
         Visible = true;
@@ -138,19 +151,24 @@ public partial class StartMenu : Node2D
             ReadCard();
             At = Stage.Blocks;
             Block = 0;
-            if (Shown == Form.Load && _blocks.All(game => game == null)) { Visible = false; Closed?.Invoke(); return; }
-            if (Shown == Form.Start && _blocks.All(game => game == null)) At = Stage.Items;
+            if (_managing)
+            {
+                if (_blocks.All(game => game == null)) { At = Stage.Manage; _status = _text.NoGamesFound; }
+                else Block = Array.FindIndex(_blocks, game => game != null);
+            }
+            else if (Shown == Form.Load && _blocks.All(game => game == null)) { Visible = false; Closed?.Invoke(); return; }
+            else if (Shown == Form.Start && _blocks.All(game => game == null)) At = Stage.Items;
             else if (Shown != Form.Save) Block = Array.FindIndex(_blocks, game => game != null);
             QueueRedraw();
         }
         else if (At == Stage.Working && _waited >= WorkingFrames) Finish();
     }
 
-    /// <summary>The card's work is done: the block is written (Save) or the game is handed on (Load).</summary>
+    /// <summary>The card's work is done: the block is written (Save), deleted (Delete) or the game is handed on (Load).</summary>
     private void Finish()
     {
         At = Stage.Blocks;
-        if (_saving)
+        if (_work == WorkKind.Save)
         {
             try
             {
@@ -159,6 +177,18 @@ public partial class StartMenu : Node2D
                 Saved?.Invoke(Block);
             }
             catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException) { _status = _text.SaveFailed; GD.PrintErr($"SAVE: {exception.Message}"); }
+            ReadCard();
+        }
+        else if (_work == WorkKind.Delete)
+        {
+            try
+            {
+                var deleted = _blocks[Block];
+                Card!.Delete(Block);
+                if (deleted != null) _lastDeleted = (Block, deleted);
+                _status = _text.DeleteCompleted;
+            }
+            catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException) { _status = _text.DeleteFailed; GD.PrintErr($"DELETE: {exception.Message}"); }
             ReadCard();
         }
         else if (_blocks[Block] is { } game) LoadChosen?.Invoke(game);
@@ -183,7 +213,22 @@ public partial class StartMenu : Node2D
             else if (input.IsActionPressed("ps_cross"))
             {
                 Confirming = false;
-                if (ConfirmChoice == 0 && At == Stage.Blocks) { _saving = Shown == Form.Save; Begin(Stage.Working); }
+                if (ConfirmChoice == 0 && At == Stage.Blocks)
+                {
+                    _work = _managing ? WorkKind.Delete : Shown == Form.Save ? WorkKind.Save : WorkKind.Load;
+                    Begin(Stage.Working);
+                }
+                else if (ConfirmChoice == 0 && At == Stage.Manage && _lastDeleted is { } restore)
+                {
+                    try
+                    {
+                        Card!.Write(restore.Block, restore.Game);
+                        _lastDeleted = null;
+                        _status = _text.RestoreCompleted;
+                    }
+                    catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException) { _status = _text.RestoreFailed; GD.PrintErr($"RESTORE: {exception.Message}"); }
+                    ReadCard();
+                }
                 else if (ConfirmChoice == 0) NewGameConfirmed?.Invoke();
             }
             else return false;
@@ -191,16 +236,38 @@ public partial class StartMenu : Node2D
             return true;
         }
         if (At is Stage.Checking or Stage.Working) return true;
+        if (At == Stage.Manage)
+        {
+            if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right"))
+            {
+                ManageSelected = ManageSelected == ManageItem.Delete ? ManageItem.CancelDelete : ManageItem.Delete;
+                _status = "";
+            }
+            else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _managing = false; _status = ""; }
+            else if (input.IsActionPressed("ps_cross") || input.IsActionPressed("ps_start"))
+            {
+                if (ManageSelected == ManageItem.Delete && Card != null) Begin(Stage.Checking);
+                else if (ManageSelected == ManageItem.CancelDelete)
+                {
+                    if (_lastDeleted != null && Card != null) { Confirming = true; ConfirmChoice = 0; _status = ""; }
+                    else _status = _text.NoGamesFound;
+                }
+            }
+            else return false;
+            QueueRedraw();
+            return true;
+        }
         if (At == Stage.Blocks)
         {
-            if (input.IsActionPressed("ps_left")) Block = (Block + _blocks.Length - 1) % _blocks.Length;
-            else if (input.IsActionPressed("ps_right")) Block = (Block + 1) % _blocks.Length;
+            if (input.IsActionPressed("ps_left")) { Block = (Block + _blocks.Length - 1) % _blocks.Length; _status = ""; }
+            else if (input.IsActionPressed("ps_right")) { Block = (Block + 1) % _blocks.Length; _status = ""; }
+            else if (input.IsActionPressed("ps_circle") && _managing) { At = Stage.Manage; _status = ""; }
             else if (input.IsActionPressed("ps_circle") && Shown == Form.Load) { Visible = false; Closed?.Invoke(); }
             else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _status = ""; }
             else if (input.IsActionPressed("ps_cross"))
             {
-                // Save asks over any block; Load only over a saved game.
-                if (Shown == Form.Save || _blocks[Block] != null) { Confirming = true; ConfirmChoice = 0; _status = ""; }
+                // Save asks over any block; Load and Delete only over a saved game.
+                if ((!_managing && Shown == Form.Save) || _blocks[Block] != null) { Confirming = true; ConfirmChoice = 0; _status = ""; }
             }
             else return false;
             QueueRedraw();
@@ -210,7 +277,8 @@ public partial class StartMenu : Node2D
         {
             // Save and MEMORY CARD Management (held as Load and MemoryCard).
             if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right")) Selected = Selected == Item.Load ? Item.MemoryCard : Item.Load;
-            else if (input.IsActionPressed("ps_cross") && Selected == Item.Load && Card != null && GameToSave != null) Begin(Stage.Checking);
+            else if (input.IsActionPressed("ps_cross") && Selected == Item.Load && Card != null && GameToSave != null) { _managing = false; Begin(Stage.Checking); }
+            else if (input.IsActionPressed("ps_cross") && Selected == Item.MemoryCard && Card != null) { _managing = true; ManageSelected = ManageItem.Delete; At = Stage.Manage; _status = ""; }
             else if (input.IsActionPressed("ps_circle")) { Visible = false; Closed?.Invoke(); }
             else return false;
             QueueRedraw();
@@ -222,7 +290,8 @@ public partial class StartMenu : Node2D
         else if (input.IsActionPressed("ps_cross") || input.IsActionPressed("ps_start"))
         {
             if (Selected == Item.NewGame) { Confirming = true; ConfirmChoice = 0; }
-            else if (Selected == Item.Load && Card != null) Begin(Stage.Checking);
+            else if (Selected == Item.Load && Card != null) { _managing = false; Begin(Stage.Checking); }
+            else if (Selected == Item.MemoryCard && Card != null) { _managing = true; ManageSelected = ManageItem.Delete; At = Stage.Manage; _status = ""; }
             else if (Selected == Item.Settings) SettingsChosen?.Invoke();
         }
         else return false;
@@ -234,22 +303,33 @@ public partial class StartMenu : Node2D
     {
         foreach (var (top, height) in Windows) _art.DrawWindow(this, new Rect2I(WindowLeft, top, WindowWidth, height));
         bool save = Shown == Form.Save;
-        _art.Write(this, save ? _text.Save : _text.Load, TextLeft, NameTop, White);
+        _art.Write(this, _managing ? _text.MemoryCardManagement : save ? _text.Save : _text.Load, TextLeft, NameTop, White);
 
-        (string Text, Item Item)[] items = Shown switch
-        {
-            Form.Save => [(_text.Save, Item.Load), (_text.MemoryCardManagement, Item.MemoryCard)],
-            // System's Load offers only the load.
-            Form.Load => [(_text.Load, Item.Load)],
-            _ => [(_text.Load, Item.Load), (_text.NewGame, Item.NewGame), (_text.MemoryCardManagement, Item.MemoryCard)],
-        };
         int x = TextLeft;
-        foreach (var (text, item) in items)
+        if (_managing)
         {
-            WriteItem(text, x, ItemTop, Selected == item, White);
-            x += _art.Measure(text) + ItemGap;
+            foreach (var (text, item) in ((string, ManageItem)[])[(_text.Delete, ManageItem.Delete), (_text.CancelDelete, ManageItem.CancelDelete)])
+            {
+                WriteItem(text, x, ItemTop, ManageSelected == item, White);
+                x += _art.Measure(text) + ItemGap;
+            }
         }
-        if (Shown == Form.Start) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
+        else
+        {
+            (string Text, Item Item)[] items = Shown switch
+            {
+                Form.Save => [(_text.Save, Item.Load), (_text.MemoryCardManagement, Item.MemoryCard)],
+                // System's Load offers only the load.
+                Form.Load => [(_text.Load, Item.Load)],
+                _ => [(_text.Load, Item.Load), (_text.NewGame, Item.NewGame), (_text.MemoryCardManagement, Item.MemoryCard)],
+            };
+            foreach (var (text, item) in items)
+            {
+                WriteItem(text, x, ItemTop, Selected == item, White);
+                x += _art.Measure(text) + ItemGap;
+            }
+            if (Shown == Form.Start) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
+        }
 
         bool card = At is Stage.Blocks or Stage.Working;
         _art.Write(this, _text.Slot1, TextLeft, Slot1Top, card ? White : Grey);
@@ -271,10 +351,13 @@ public partial class StartMenu : Node2D
 
         if (!Confirming) return;
         if (At != Stage.Blocks) DrawRect(new Rect2(0, 0, 320, 240), Dim);
-        _art.DrawWindow(this, Question);
-        WriteCentred(At == Stage.Blocks
-            ? Shown == Form.Save ? (_blocks[Block] != null ? _text.ConfirmOverwrite : _text.ConfirmSave) : _text.ConfirmLoad
-            : _text.ConfirmNewGame, QuestionTop, White);
+        string question = At == Stage.Blocks
+            ? _managing ? $"{Block + 1:D2}{_text.ConfirmDelete}" : Shown == Form.Save ? (_blocks[Block] != null ? _text.ConfirmOverwrite : _text.ConfirmSave) : _text.ConfirmLoad
+            : At == Stage.Manage ? _text.ConfirmRestore
+            : _text.ConfirmNewGame;
+        int qWidth = Math.Max(Question.Size.X, _art.Measure(question) + 20);
+        _art.DrawWindow(this, new Rect2I(160 - qWidth / 2, Question.Position.Y, qWidth, Question.Size.Y));
+        WriteCentred(question, QuestionTop, White);
         string[] answers = { _text.Yes, _text.No };
         int[] tops = { YesTop, NoTop };
         for (int i = 0; i < 2; i++) WriteItem(answers[i], 160 - (_art.Measure(answers[i]) - 1) / 2, tops[i], ConfirmChoice == i, White);

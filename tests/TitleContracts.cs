@@ -291,6 +291,32 @@ public partial class TitleContracts : Node
         loading.Menu.Card = card;
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // skip logos to press_start
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // open StartMenu
+        // MEMORY CARD Management: Delete removes the saved game and Cancel delete restores it.
+        Press("ps_right"); yield return 1; Release("ps_right"); yield return 2; // NewGame
+        Press("ps_right"); yield return 1; Release("ps_right"); yield return 2; // MemoryCard
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.At == StartMenu.Stage.Manage && loading.Menu.ManageSelected == StartMenu.ManageItem.Delete,
+            "MEMORY CARD Management opens on Delete");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.At == StartMenu.Stage.Checking, "Delete checks the card first");
+        yield return 40;
+        Expect(loading.Menu.At == StartMenu.Stage.Blocks && loading.Menu.Block == 0, "Delete selects the saved block");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.Confirming, "Cross asks to delete");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.At == StartMenu.Stage.Working && loading.Menu.Message[0] == content.MenuText.Deleting, "Yes deletes");
+        yield return 70;
+        Expect(card.Read(0) == null && loading.Menu.Message[0] == content.MenuText.DeleteCompleted, "block 1 is deleted");
+        Press("ps_circle"); yield return 1; Release("ps_circle"); yield return 2; // back to Manage
+        Press("ps_right"); yield return 1; Release("ps_right"); yield return 2; // Cancel delete
+        Expect(loading.Menu.ManageSelected == StartMenu.ManageItem.CancelDelete, "Right selects Cancel delete");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.Confirming, "Cross asks to restore last deleted game");
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(card.Read(0) != null && loading.Menu.Message[0] == content.MenuText.RestoreCompleted, "Cancel delete restores block 1");
+        Press("ps_circle"); yield return 1; Release("ps_circle"); yield return 2; // back to Items
+        Press("ps_left"); yield return 1; Release("ps_left"); yield return 2; // NewGame
+        Press("ps_left"); yield return 1; Release("ps_left"); yield return 2; // Load
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
         Expect(loading.Menu.At == StartMenu.Stage.Checking && loading.Menu.Message[0] == content.MenuText.Checking, "Load checks the card first");
         yield return 40;
