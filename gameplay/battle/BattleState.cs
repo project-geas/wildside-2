@@ -941,6 +941,15 @@ public sealed partial class BattleState
     /// by a whole base for HypeWeapon; by a quarter for Shield, Armor Down, Protect, Irresist and the ATP drop; by a
     /// tenth of ATP's and DFP's middles for Might Body; and by one for the luck for Lucky Word.
     /// </remarks>
+    /// <summary>Whether <paramref name="formula"/> is a stat-shift formula handled by <see cref="ShiftStats"/>.</summary>
+    public static bool IsStatShiftFormula(int formula) => formula is MageWeaponFormula or HypeWeaponFormula or AtpDownFormula
+        or ShieldFormula or 6 or ArmorDownFormula or 22 or 23 or 24 or 99 or ProtectFormula or IrresistFormula
+        or QuickFormula or 25 or SlowdownFormula or GeyserFormula or AirScreenFormula or MightBodyFormula or LuckyWordFormula;
+
+    /// <summary>Whether <paramref name="formula"/> produces an HP damage or heal value rather than a stat/status/utility effect.</summary>
+    public static bool IsHpFormula(int formula) => formula is not (0 or EmptyFormula or FieldFormula or AntiMagicFormula or SkillDrainFormula)
+        && !IsStatShiftFormula(formula);
+
     public static int? ShiftStats(int formula, Combatant target)
     {
         var record = target.Record;
