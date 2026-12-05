@@ -612,6 +612,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             World.Actors.Clear();
             World.Actors.Add(World.Leader);
             _stepRuns.Clear();
+            World.Shot.State = 0; World.Shot.Frames = 0;
+            World.FieldBlock78Word00 = 0; World.FieldBlock78Word04 = 0; World.FieldBlock78Word06 = 0;
             World.RoomModels = room.Models;
             int character = World.PartyLeaders[World.Scenario];
             _shownLeader = character;
