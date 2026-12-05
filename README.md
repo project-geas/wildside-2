@@ -294,6 +294,14 @@ the field changes). `--start=ashley:3:207` begins in the main game without the
 prologues, which makes a walk quicker to try; `--map-walk=D,D,T61,F112:48` plays the walk from the player's room to
 the town's scene.
 
+The same check reads the discs to answer a question about a field without playing it: `--records=<slot>:<field>` dumps
+the field's records, `--mesh` prints the ground over the whole room as the movement sees it, `--all-markers` lists
+every marker with the record it holds, `--slot-listing=<slot>` prints every entry program's instructions and
+`--listing=<slot>:<entry>` one of them, `--marker=<record>` names the fields that hold a record, and `--walk-diag`
+prints the leader's walk a line every thirty frames. Those reads are how the puzzle in slot 25's field 99 was worked
+out: the switchblock (record 109) shoots the block (record 110) up, and the leader standing on it rides the block to the
+pillar the door (record 41) is on, 160 units above the corridor.
+
 ## Resolution and aspect ratio
 
 Every screen renders at the window's pixel size times the render scale (the engine's DisplaySettings), not at 640 by
