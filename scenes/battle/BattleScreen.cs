@@ -159,11 +159,12 @@ public partial class BattleScreen : Control
         _ => "",
     };
 
+    private static bool UsesArms(Combatant member) => member.Arms.Count > 0 && !member.Transformed;
     private static bool HasPowers(Combatant member) => (member.Spells.Count > 0 || member.Arms.Count > 0) && !BattleState.PowersBlocked(member);
-    private static int PowerCount(Combatant member) => member.Arms.Count > 0 ? member.Arms.Count : member.Spells.Count;
+    private static int PowerCount(Combatant member) => UsesArms(member) ? member.Arms.Count : member.Spells.Count;
 
     /// <summary>The ARM under the cursor while the ARM window is open, null otherwise.</summary>
-    public BattleArm? ArmCursor => _phase == Phase.Spells && _member!.Arms.Count > 0 ? _member.Arms[_spellAt] : null;
+    public BattleArm? ArmCursor => _phase == Phase.Spells && UsesArms(_member!) ? _member!.Arms[_spellAt] : null;
     private BattleSpell? _spell;
     private List<int> _usable = new();
     private int _itemAt, _ally, _attackItem = -1;
@@ -193,7 +194,7 @@ public partial class BattleScreen : Control
     public bool AwaitingCommand => _phase is Phase.Command or Phase.Fight or Phase.Target or Phase.Items or Phase.Ally or Phase.Spells or Phase.Force or Phase.Equip or Phase.Form;
     /// <summary>Whether the spell window is open, and the spell under the cursor.</summary>
     public bool ChoosingSpell => _phase == Phase.Spells;
-    public BattleSpell? SpellCursor => _phase == Phase.Spells && _member!.Arms.Count == 0 ? _member.Spells[_spellAt] : null;
+    public BattleSpell? SpellCursor => _phase == Phase.Spells && !UsesArms(_member!) ? _member!.Spells[_spellAt] : null;
     /// <summary>The choice the cursor is on in the Fight cross (while it is open).</summary>
     public FightChoice? FightCursor => _phase == Phase.Fight ? _fight : null;
     /// <summary>Whether the item list or the ally choice is open.</summary>
@@ -1094,10 +1095,21 @@ public partial class BattleScreen : Control
                     _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
                     ShowTarget();
                 }
-                else if (skill is BattleState.AccessSkill or BattleState.DivideSkill or BattleState.FpShiftSkill
+                else if (skill == BattleState.FpShiftSkill)
+                {
+                    // FP Shift picks a living ally to receive Tim's FP.
+                    _force = skill;
+                    _spell = null; _arm = null;
+                    _phase = Phase.Ally;
+                    var allies = AllyTargets();
+                    int other = allies.FindIndex(p => p != _member);
+                    _ally = other >= 0 ? other : 0;
+                    ShowAlly();
+                }
+                else if (skill is BattleState.AccessSkill or BattleState.DivideSkill
                     or (>= BattleState.QubeleySkill and <= BattleState.Asgard2Skill))
                 {
-                    // Self-contained Force abilities (Access, FP Shift, Divide, Marivel's Electel summons) commit immediately.
+                    // Self-contained Force abilities (Access, Divide, Marivel's Electel summons) commit immediately.
                     Overlay.ShowTarget(null, null);
                     State.Command(_member!, new BattleCommand(BattleCommandKind.Attack, Force: skill));
                     NextCommand();
@@ -1129,9 +1141,9 @@ public partial class BattleScreen : Control
                 _spellAt = 0;
                 ShowSpell();
                 break;
-            case Phase.Spells when _member!.Arms.Count > 0:
+            case Phase.Spells when UsesArms(_member!):
             {
-                var arm = _member.Arms[_spellAt];
+                var arm = _member!.Arms[_spellAt];
                 if (arm.Bullets <= 0) return;
                 _spell = null; _arm = arm;
                 _phase = Phase.Target; _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]); ShowTarget();
@@ -1202,7 +1214,9 @@ public partial class BattleScreen : Control
             {
                 Overlay.ShowTarget(null, null);
                 var ally = AllyTargets()[_ally];
-                State.Command(_member!, _spell is { } healing ? Picked(new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing, Force: _force))
+                State.Command(_member!, _force == BattleState.FpShiftSkill
+                    ? new BattleCommand(BattleCommandKind.Attack, ally, Force: _force)
+                    : _spell is { } healing ? Picked(new BattleCommand(BattleCommandKind.Cast, ally, Spell: healing, Force: _force))
                     : new BattleCommand(BattleCommandKind.Item, ally, _usable[_itemAt], Force: _force));
                 NextCommand();
                 break;
@@ -1232,6 +1246,7 @@ public partial class BattleScreen : Control
             case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
             case Phase.Target when _attackItem >= 0: _attackItem = -1; _phase = Phase.Items; ShowItem(); break;
             case Phase.Target when BattleState.IsCombine(_force) || _force is BattleState.HiComboSkill or (>= BattleState.GatLv1Skill and <= BattleState.GatLv4Skill): _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Ally when _force == BattleState.FpShiftSkill: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Spells or Phase.Items when _force >= 0: _force = -1; _firstPick = null; _phase = Phase.Force; ShowForce(); break;
             case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
             case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
@@ -1304,21 +1319,22 @@ public partial class BattleScreen : Control
     {
         Overlay.ShowTarget(null, null);
         Overlay.ShowList(null);
-        // A member with ARMs (Ashley, Brad) lists them with their bullet count (cur/max) and FP cost; Lilka her spells with their FP cost.
-        if (_member!.Arms.Count > 0)
+        var member = _member!;
+        // A member with ARMs (Ashley before Access, Brad) lists them with their bullet count (cur/max) and FP cost; casters and Knight Blazer list their spells/powers.
+        if (UsesArms(member))
         {
-            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < _member.Arms.Count
-                ? [new BattleTextRun(_content.BattleActions.SkillHelp(_member.Arms[_spellAt].Record), 0)] : null);
+            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < member.Arms.Count
+                ? [new BattleTextRun(_content.BattleActions.SkillHelp(member.Arms[_spellAt].Record), 0)] : null);
             Overlay.ShowSpells(
-                _member.Arms.Select(arm => (arm.Name, _content.BattleActions.SkillCost(arm.Record) / 10, arm.Bullets > 0)).ToList(),
+                member.Arms.Select(arm => (arm.Name, _content.BattleActions.SkillCost(arm.Record) / 10, arm.Bullets > 0)).ToList(),
                 _spellAt,
-                _member.Arms.Select(arm => $"{arm.Bullets}/{(arm.MaxBullets > 0 ? arm.MaxBullets : arm.Bullets)}").ToList());
+                member.Arms.Select(arm => $"{arm.Bullets}/{(arm.MaxBullets > 0 ? arm.MaxBullets : arm.Bullets)}").ToList());
         }
         else
         {
-            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < _member.Spells.Count
-                ? [new BattleTextRun(_content.BattleActions.SkillHelp(BattleSpells.FirstSkill + _member.Spells[_spellAt].Number), 0)] : null);
-            Overlay.ShowSpells(_member.Spells.Select(spell => (spell.Name, BattleState.SpellCost(_member, spell) / 10, BattleState.CanCast(_member, spell))).ToList(), _spellAt);
+            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < member.Spells.Count
+                ? [new BattleTextRun(_content.BattleActions.SkillHelp(BattleSpells.FirstSkill + member.Spells[_spellAt].Number), 0)] : null);
+            Overlay.ShowSpells(member.Spells.Select(spell => (spell.Name, BattleState.SpellCost(member, spell) / 10, BattleState.CanCast(member, spell))).ToList(), _spellAt);
         }
     }
 
@@ -1343,7 +1359,7 @@ public partial class BattleScreen : Control
     private List<Combatant> AllyTargets()
     {
         bool revives = _spell?.Number is 8 or 24
-            || (_spell == null && _itemAt >= 0 && _itemAt < _usable.Count && (_content.ItemStats.Cures(_usable[_itemAt]) & (int)BattleStatus.Down) != 0);
+            || (_spell == null && _force != BattleState.FpShiftSkill && _itemAt >= 0 && _itemAt < _usable.Count && (_content.ItemStats.Cures(_usable[_itemAt]) & (int)BattleStatus.Down) != 0);
         return revives ? State.Party.ToList() : State.Party.Where(member => member.Alive).ToList();
     }
 
@@ -1355,7 +1371,7 @@ public partial class BattleScreen : Control
         var allies = AllyTargets();
         if (allies.Count == 0) return;
         _ally = Math.Clamp(_ally, 0, allies.Count - 1);
-        bool megaBerry = _spell == null && _itemAt >= 0 && _itemAt < _usable.Count && _usable[_itemAt] == BattleState.MegaBerryItem;
+        bool megaBerry = _spell == null && _force != BattleState.FpShiftSkill && _itemAt >= 0 && _itemAt < _usable.Count && _usable[_itemAt] == BattleState.MegaBerryItem;
         if ((_spell?.IsMultiTarget == true || _force is BattleState.ExtendSkill or BattleState.MysticSkill || megaBerry) && allies.Count > 1)
         {
             var marks = allies.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
