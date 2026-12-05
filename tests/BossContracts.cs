@@ -68,7 +68,7 @@ public partial class BossContracts : Node
     /// </summary>
     private const string BradForestRoute = "P864:1120,P640:1376,P752:1120,P544:2080,P672:1760,P960:736,P432:512,P208:160,T30,P16:32,P16:176,P160:512,P480:1376,P336:1568,P584:428,S76,Z60,P544:2096,P368:768";
 
-    private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
+    private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
 
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
@@ -158,6 +158,20 @@ public partial class BossContracts : Node
                 GetTree().Quit(0);
                 return;
             }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--slot-listing=", StringComparison.Ordinal)) is { } allSpec)
+            {
+                // --slot-listing=slot: every entry program's instructions, in order, with the entry number.
+                var allSlot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(allSpec["--slot-listing=".Length..]));
+                var allCompiler = new Wol.Games.Wild2.Events.EventCompiler(allSlot);
+                for (int entry = 0; entry < allSlot.Entries.Length; entry++)
+                {
+                    allCompiler.CompileEntry(allSlot.Entries[entry]);
+                    foreach (var (offset, opcode, bytes) in allCompiler.Listing)
+                        GD.Print($"SLOTLIST {entry} {offset:X5} op {opcode:X2} bytes {Convert.ToHexString(bytes)}");
+                }
+                GetTree().Quit(0);
+                return;
+            }
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--listing=", StringComparison.Ordinal)) is { } listSpec)
             {
                 // --listing=slot:entry: the instructions of the slot's entry program, in order.
@@ -187,14 +201,30 @@ public partial class BossContracts : Node
                 }
                 // --level=y: the ground as the movement sees it from height y (whole units, negative up), else the top.
                 int level = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--level=", StringComparison.Ordinal)) is { } lv ? int.Parse(lv["--level=".Length..]) : -1000;
-                if (room.Collision is { } heights && room.Markers.Count > 0)
+                if (room.Collision is { } heights && (room.Markers.Count > 0 || OS.GetCmdlineUserArgs().Contains("--mesh")))
                 {
-                    int x0 = room.Markers.Min(m => (int)m.X) / 16 * 16 - 96, x1 = room.Markers.Max(m => (int)m.X) + 96;
-                    int z0 = room.Markers.Min(m => (int)m.Z) / 16 * 16 - 32, z1 = room.Markers.Max(m => (int)m.Z) + 32;
+                    // --mesh: the whole room, from its mesh's corners, not only the markers' stretch.
+                    var corners = room.Mesh?.Vertices ?? [];
+                    int x0 = room.Markers.Count > 0 && !OS.GetCmdlineUserArgs().Contains("--mesh") ? room.Markers.Min(m => (int)m.X) / 16 * 16 - 96 : corners.Count > 0 ? corners.Min(v => (int)v.X) / 16 * 16 : 0;
+                    int x1 = room.Markers.Count > 0 && !OS.GetCmdlineUserArgs().Contains("--mesh") ? room.Markers.Max(m => (int)m.X) + 96 : corners.Count > 0 ? corners.Max(v => (int)v.X) / 16 * 16 + 16 : 0;
+                    int z0 = room.Markers.Count > 0 && !OS.GetCmdlineUserArgs().Contains("--mesh") ? room.Markers.Min(m => (int)m.Z) / 16 * 16 - 32 : corners.Count > 0 ? corners.Min(v => (int)v.Z) / 16 * 16 : 0;
+                    int z1 = room.Markers.Count > 0 && !OS.GetCmdlineUserArgs().Contains("--mesh") ? room.Markers.Max(m => (int)m.Z) + 32 : corners.Count > 0 ? corners.Max(v => (int)v.Z) / 16 * 16 + 16 : 0;
                     GD.Print($"HEIGHTS x from {x0} by 16 to {x1}");
                     for (int gz = z1 / 16 * 16; gz >= z0; gz -= 16)
                         GD.Print($"HEIGHTS z {gz,4}: " + string.Join(" ", Enumerable.Range(0, (x1 - x0) / 16 + 1).Select(k => heights.Ground(x0 + 16 * k, level, gz, level == -1000 ? 2000 : RoomCollision.MoveReach, out _, out _, objects: false) is int h ? $"{-h,3}" : "  .")));
                 }
+                if (OS.GetCmdlineUserArgs().Contains("--all-markers"))
+                    foreach (var m in room.Markers)
+                    {
+                        string kind = "-", trigger = "-", area = "-", model = "-", state = "-";
+                        if (m.Record >= 0 && m.Record < slot.Records.Length)
+                        {
+                            var r = slot.Records[m.Record];
+                            kind = (r.Kind & 0x80) != 0 ? "object" : (r.Kind & 0x40) != 0 ? "actor" : "area";
+                            trigger = r.Trigger.ToString(); area = r.Area.ToString("X4"); model = r.Model.ToString(); state = r.StateFlag.ToString();
+                        }
+                        GD.Print($"MARKER: record {m.Record} at ({m.X}, {m.Y}, {m.Z}) gem {m.GemFlag:X2} kind {kind} trigger {trigger} area {area} model {model} state {state}");
+                    }
                 foreach (var m in room.Markers.Where(m => m.Record >= 0 && m.Record < slot.Records.Length))
                 {
                     var r = slot.Records[m.Record];
@@ -1555,6 +1585,8 @@ public partial class BossContracts : Node
                     host.PadOverride = arrived ? new FieldPad(host.Frames % 8 < 2 ? facing : -1, false, host.Frames % 8 is 4 or 5)
                         : new FieldPad(direction, false, host.Movement.Oops);
                     if (host.Frames % (trace ? 4 : 240) == 0) GD.Print($"BOSS_WALK: frame {host.Frames} field {scene.Room.Room?.Index} oops {host.Movement.Oops} air {host.World.LeaderState.Air} fallout {host.World.LeaderState.FallOut} pad {host.PadOverride} facing {host.Movement.Facing} arrived {arrived} boxed {boxed} yaw {host.World.Camera.YawApplied} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) to record {record} blocked {host.Movement.Blocked}");
+                    if (OS.GetCmdlineUserArgs().Contains("--walk-diag") && host.Frames % 30 == 0)
+                        GD.Print($"BOSS_WALKDIAG: frame {host.Frames} control {host.HasControl} blockers [{host.ControlBlockers}] pad {host.PadOverride} blocked {host.Movement.Blocked} speed {host.Movement.Speed} air {host.World.LeaderState.Air} oops {host.Movement.Oops} scripted {host.Movement.ScriptedDash} step [{host.LeaderStep}] leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) ground {scene.Room.Room?.Collision?.Ground(at.X >> 8, at.Y >> 8, at.Z >> 8, 32)?.ToString() ?? "-"} ahead4 {scene.Room.Room?.Collision?.Ground(at.X >> 8 - 4, at.Y >> 8, at.Z >> 8, 32)?.ToString() ?? "-"} ahead16 {scene.Room.Room?.Collision?.Ground(at.X >> 8 - 16, at.Y >> 8, at.Z >> 8, 32)?.ToString() ?? "-"} fault {host.Fault}");
                     continue;
                 }
                 if (host.HasControl && walk is { } to && battles == 0)
