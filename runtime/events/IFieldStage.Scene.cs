@@ -36,6 +36,8 @@ public readonly record struct SystemScreen(int Kind, int First, int Second, int 
     public const int Album = 8;
     /// <summary>Not a screen: the request <see cref="IFieldStage.RequestChapterSave"/> (see opcode 0x16).</summary>
     public const int ChapterSave = 9;
+    /// <summary>The Communicator call screen (UTIL.OVR module 10).</summary>
+    public const int Communicator = 10;
     /// <summary>FMV movie playback (UTIL.OVR module 11, 0x8017a2a0): plays movie <c>var[52]</c> (0–5: WA2OP1..WA2ED2).</summary>
     public const int Movie = 11;
 }
