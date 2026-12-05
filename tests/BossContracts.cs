@@ -70,8 +70,10 @@ public partial class BossContracts : Node
 
     /// <summary>The main game's opening (slot 3): the player wakes in Baker's room (field 207), goes down to the
     /// common room (fields 206 and 204), talks to the boy and walks into the touch record that plays the scene of the
-    /// town of Meria (field 186). Each point is a door's touch area: the step is done when the room changes.</summary>
-    private const string MainGameOpeningRoute = "P80:176,P128:112,T61,P112:48";
+    /// town of Meria (field 186). Each point is a door's touch area: the step is done when the room changes. Its last
+    /// step is in the town: the leader walks off the bakery's doorstep to the orphans and talks to one of them (record
+    /// 89, who asks for the favour).</summary>
+    private const string MainGameOpeningRoute = "P80:176,P128:112,T61,P112:48,T89";
 
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
 
@@ -711,7 +713,7 @@ public partial class BossContracts : Node
                 host.Frame();
                 scene.Driver.Advance();
                 if (OS.GetCmdlineUserArgs().Contains("--objects"))
-                    GD.Print($"BOSS_OBJECTS: frame {host.Frames}: objects {string.Join(" ", scene.Room.Objects.Select(o => $"record {o.Record} model {o.Model} at ({o.X},{o.Y},{o.Z})"))}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) rot({a.RotationX},{a.RotationY},{a.RotationZ})"))}; camera pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied}/{host.World.Camera.DistanceTarget} focus ({host.World.Camera.FocusApplied.X >> 8},{host.World.Camera.FocusApplied.Y >> 8},{host.World.Camera.FocusApplied.Z >> 8})/{(host.World.Camera.FocusTarget.X >> 8)},{(host.World.Camera.FocusTarget.Y >> 8)},{(host.World.Camera.FocusTarget.Z >> 8)}; draws {host.World.Overlay.Draws.Count}; fade {host.FadeCommand} colour {host.FadeColour}");
+                    GD.Print($"BOSS_OBJECTS: frame {host.Frames}: objects {string.Join(" ", scene.Room.Objects.Select(o => $"record {o.Record} model {o.Model} at ({o.X},{o.Y},{o.Z})"))}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) rot({a.RotationX},{a.RotationY},{a.RotationZ}) box {a.BoxSizeX}x{a.BoxSizeY}x{a.BoxSizeZ} at {a.BoxOffsetX},{a.BoxOffsetY},{a.BoxOffsetZ}{(a.BoxFromShape ? " shape" : "")}"))}; camera pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied}/{host.World.Camera.DistanceTarget} focus ({host.World.Camera.FocusApplied.X >> 8},{host.World.Camera.FocusApplied.Y >> 8},{host.World.Camera.FocusApplied.Z >> 8})/{(host.World.Camera.FocusTarget.X >> 8)},{(host.World.Camera.FocusTarget.Y >> 8)},{(host.World.Camera.FocusTarget.Z >> 8)}; draws {host.World.Overlay.Draws.Count}; fade {host.FadeCommand} colour {host.FadeColour}");
                 if (host.Slot is { } slot && slots[^1] != slot.Index)
                 {
                     slots.Add(slot.Index);
@@ -1621,8 +1623,10 @@ public partial class BossContracts : Node
                     host.PadOverride = arrived ? new FieldPad(host.Frames % 8 < 2 ? facing : -1, false, host.Frames % 8 is 4 or 5)
                         : new FieldPad(direction, false, host.Movement.Oops);
                     if (host.Frames % (trace ? 4 : 240) == 0) GD.Print($"BOSS_WALK: frame {host.Frames} field {scene.Room.Room?.Index} oops {host.Movement.Oops} air {host.World.LeaderState.Air} fallout {host.World.LeaderState.FallOut} pad {host.PadOverride} facing {host.Movement.Facing} arrived {arrived} boxed {boxed} yaw {host.World.Camera.YawApplied} leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) to record {record} blocked {host.Movement.Blocked}");
+                    int ly = at.Y >> 8;
+                    int fx = (int)Math.Round(Math.Sin(host.Movement.Facing * Math.Tau / 16)), fz = (int)Math.Round(Math.Cos(host.Movement.Facing * Math.Tau / 16));
                     if (OS.GetCmdlineUserArgs().Contains("--walk-diag") && host.Frames % 30 == 0)
-                        GD.Print($"BOSS_WALKDIAG: frame {host.Frames} control {host.HasControl} blockers [{host.ControlBlockers}] pad {host.PadOverride} blocked {host.Movement.Blocked} speed {host.Movement.Speed} air {host.World.LeaderState.Air} oops {host.Movement.Oops} scripted {host.Movement.ScriptedDash} step [{host.LeaderStep}] leader ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) ground {scene.Room.Room?.Collision?.Ground(at.X >> 8, at.Y >> 8, at.Z >> 8, 32)?.ToString() ?? "-"} ahead4 {scene.Room.Room?.Collision?.Ground(at.X >> 8 - 4, at.Y >> 8, at.Z >> 8, 32)?.ToString() ?? "-"} ahead16 {scene.Room.Room?.Collision?.Ground(at.X >> 8 - 16, at.Y >> 8, at.Z >> 8, 32)?.ToString() ?? "-"} fault {host.Fault}");
+                        GD.Print($"BOSS_WALKDIAG: frame {host.Frames} control {host.HasControl} blockers [{host.ControlBlockers}] pad {host.PadOverride} blocked {host.Movement.Blocked} speed {host.Movement.Speed} air {host.World.LeaderState.Air} oops {host.Movement.Oops} scripted {host.Movement.ScriptedDash} step [{host.LeaderStep}] leader ({lx},{ly},{lz}) ground {scene.Room.Room?.Collision?.Ground(lx, ly, lz, 32)?.ToString() ?? "-"} ahead4 {scene.Room.Room?.Collision?.Ground(lx + 4 * fx, ly, lz + 4 * fz, 32)?.ToString() ?? "-"} ahead8 {scene.Room.Room?.Collision?.Ground(lx + 8 * fx, ly, lz + 8 * fz, 32)?.ToString() ?? "-"} ahead16 {scene.Room.Room?.Collision?.Ground(lx + 16 * fx, ly, lz + 16 * fz, 32)?.ToString() ?? "-"} fault {host.Fault}");
                     continue;
                 }
                 if (host.HasControl && walk is { } to && battles == 0)

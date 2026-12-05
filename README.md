@@ -304,10 +304,12 @@ pillar the door (record 41) is on, 160 units above the corridor.
 
 The opening is checked as a route of its own: `--start=ashley:3:207 --route=main` walks it (Baker's room, the landing,
 the common room, the boy, and the touch record that plays the scene of the town of Meria) and ends with the player's
-control in field 186. Each of its points is a door's touch area, so a step ends when the room changes. The chain plays
-it after the prologues: `--chain=brad,lilka --main-game` runs the three prologues, and the game's own script hands
-over from slot 94 to slot 3, where the player's wake-up in Baker's room and the opening's route are played in the same
-game.
+control in field 186. Each of its points is a door's touch area, so a step ends when the room changes. Its last step is
+in the town itself: the leader walks off the bakery's doorstep (the leaf the scene shows in the doorway has no box in
+field 186, so it is walked through) to the orphans and talks to one of them (record 89, who asks for the favour). The
+chain plays it after the prologues: `--chain=brad,lilka --main-game` runs the three prologues, and the game's own
+script hands over from slot 94 to slot 3, where the player's wake-up in Baker's room and the opening's route are played
+in the same game.
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
 cut into the parts the checks need) and writes each checkpoint's SSIM. The footage is a recording and not the game: its
@@ -400,6 +402,12 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
   face tilted 45° or less is level; the leader steps onto the probe ahead when it is level and the 16-unit probes beside
   it are not too high, else slides 45° to the one level side, else stops at a wall; ground ahead more than 8 below is an
   edge. Actors with a box size (`FieldActor.BoxSizeX/Z`) block.
+- Solids: a shown object is a solid of the room's collision only when its actor has a box: the room's record shape
+  (section 2, `RecordShape`) gives it one where the record has a shape, and a script can set or clear it (slot 33's
+  C0526 saves actor 42's box and clears it, C0495 gives it back). The model's own bounds give that box its size
+  (`FieldHost.ObjectBox`), so the leader stands on it and walks into it. An actor with no box is walked through: the
+  bakery's leaf (slot 3's record 51), which the town of Meria's scene shows in the doorway, has no box in field 186,
+  and the leader walks past it into the street.
 - Edges and falls (`FieldWorld.LeaderState`, the field-state block's +0x5C..+0x6D): walking into an edge stops the
   leader in the "oops" state (its sound, the leaning pose, sequences 61..65 of Ashley's set); held towards the edge it
   stays, Cross jumps (an 8-frame crouch, then a leap of 8 units a frame forward while the fall speed, growing 2 a frame

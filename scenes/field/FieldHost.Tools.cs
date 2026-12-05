@@ -257,9 +257,14 @@ public partial class FieldHost
 
     /// <summary>
     /// The shown objects as solids of the room's collision (<see cref="RoomCollision.SetSolids"/>): each object actor
-    /// whose record shows a model, its box (<see cref="ObjectBox"/>) from its base up. The leader stands on them and
-    /// walks into them: Lilka starts the Millennium Puzzle on block 55 (top -304), as the footage shows her on a block.
-    /// The executable's actor box handling in its ground query was not read; this is inferred from the data and footage.
+    /// whose record shows a model and whose actor has a box, its box (<see cref="ObjectBox"/>) from its base up. The
+    /// leader stands on them and walks into them: Lilka starts the Millennium Puzzle on block 55 (top -304), as the
+    /// footage shows her on a block. An actor with no box is no part of the room's collision and is walked through: the
+    /// bakery's leaf (slot 3's record 51, which the town of Meria's scene shows in the doorway) has no box in field
+    /// 186, and the leader walks past it into the street. The box is the actor's own (+0x27..+0x29): the room's record
+    /// shape (section 2) gives it one where the record has a shape, and a script sets or clears it (slot 33's C0526
+    /// saves actor 42's box and clears it, C0495 gives it back). The executable's actor box handling in its ground query
+    /// was not read; this is inferred from the data and footage.
     /// </summary>
     private void UpdateSolids()
     {
@@ -274,6 +279,9 @@ public partial class FieldHost
             if (record.IsPlace) continue;
             int model = record.StateFlag >= 0 && World.Flags[record.StateFlag] != 0 ? record.AltModel : record.Model;
             if (model < 0) continue;
+            // The actor's box is its collision box: the room's record shape gives it one, and a script can set or clear
+            // it. Without a box the object is no part of the room's collision and the leader walks through it.
+            if (actor.BoxSizeX == 0 || actor.BoxSizeZ == 0) continue;
             var (halfX, halfZ, height) = ObjectBox(actor, record, body: true);
             int baseY = actor.Position.Y >> 8;
             solids.Add(new RoomCollision.Solid(actor.Position.X >> 8, actor.Position.Z >> 8, halfX, halfZ, baseY, baseY - height));
