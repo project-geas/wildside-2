@@ -96,7 +96,7 @@ public sealed class FieldSound : IFieldSound
     /// that fades out (0x1D's 0x001000 and 0x010000) keeps playing until the driver's fade ends, so the wait holds
     /// over the fade.
     /// </summary>
-    public bool SequenceRunning => _track >= 0 && _driver.Playing(_handle);
+    public bool SequenceRunning => _track >= 0 && ((_flags & 0x800) != 0 ? StreamPlaying : _driver.Playing(_handle));
 
     /// <summary>
     /// Opcode 0x22: loads the two STGMAP.BIN entries as the game's loader does (0x8002F700). A kept entry (-1) is not
