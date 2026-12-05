@@ -499,6 +499,9 @@ public partial class FieldHost
         return ExaminedArea(px, at.Y >> 8, pz) is int spot ? (spot, -1) : null;
     }
 
+    /// <summary>Whether the actor is shown on the field (the game's opcodes 0x17 and 0x18).</summary>
+    public bool ActorShown(FieldActor actor) => _actors.Shown(actor);
+
     /// <summary>
     /// The room's record actors: each marker of the running slot whose record is an actor (kind bit 6) with a motion and
     /// is not in the table yet joins it at the marker, on the ground there, shown. Retail shows them without a script:

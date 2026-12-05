@@ -149,6 +149,27 @@ public partial class BossContracts : Node
                 GetTree().Quit(0);
                 return;
             }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--slot-records=", StringComparison.Ordinal)) is { } slotSpec)
+            {
+                // --slot-records=slot: the slot's record table.
+                var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(slotSpec["--slot-records=".Length..]));
+                foreach (var r in slot.Records)
+                    GD.Print($"SLOTRECORD {r.Index} model {r.Model} kind 0x{r.Kind:X2} flags 0x{r.Flags:X4} entry {r.Entry} area 0x{r.Area:X4} state {r.StateFlag} hide {r.HideFlag} value {r.Value} trigger {r.Trigger}");
+                GetTree().Quit(0);
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--listing=", StringComparison.Ordinal)) is { } listSpec)
+            {
+                // --listing=slot:entry: the instructions of the slot's entry program, in order.
+                var parts3 = listSpec["--listing=".Length..].Split(':').Select(int.Parse).ToArray();
+                var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), parts3[0]);
+                var compiler = new Wol.Games.Wild2.Events.EventCompiler(slot);
+                compiler.CompileEntry(slot.Entries[parts3[1]]);
+                foreach (var (offset, opcode, bytes) in compiler.Listing)
+                    GD.Print($"LISTING {offset:X5} op {opcode:X2} bytes {Convert.ToHexString(bytes)}");
+                GetTree().Quit(0);
+                return;
+            }
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--records=", StringComparison.Ordinal)) is { } listing)
             {
                 // --records=slot:field: the field's markers with their slot records (kind, model, flags, entry, area).
@@ -901,6 +922,8 @@ public partial class BossContracts : Node
                                 else
                                 {
                                     var spot = scene.Room.Room!.Markers.FirstOrDefault(m => m.Record == wanted);
+                                    // The record is not in this field: there is nothing to walk to.
+                                    if (spot.Record != wanted) { mapWalkAt++; mapGoal = null; host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: record {wanted} is not in field {scene.Room.Room?.Index}"); continue; }
                                     gx = spot.X; gz = spot.Z;
                                 }
                             }
@@ -951,7 +974,11 @@ public partial class BossContracts : Node
                                 double angle = Math.Atan2(dx, dz) * 16 / Math.Tau;
                                 int fieldFacing = ((int)Math.Round(angle / 2) * 2 + 16) & 15;
                                 int facing = (fieldFacing + turn + 16) & 15;
-                                bool turned = host.Movement.Facing == fieldFacing;
+                                // The leader faces the record when its own heading is within the game's tolerance
+                                // (45 degrees) or it stands on the record; then Cross alone is pressed, so the
+                                // leader does not step (a step at the inn's front walks it into the door's area).
+                                double off = Math.Abs(Math.IEEERemainder(angle - host.Movement.Facing * Math.Tau / 16, Math.Tau));
+                                bool turned = off <= Math.PI / 4 || dx * dx + dz * dz <= 16;
                                 // The leader turns to the record and stands (the talk needs it in reach and facing it),
                                 // and Cross is pressed while it does.
                                 host.PadOverride = new FieldPad(turned ? -1 : facing, false, true);
@@ -964,7 +991,13 @@ public partial class BossContracts : Node
                                     if (started) { mapWalkAt++; mapGoal = null; mapTalkFrom = -1; }
                                     else host.PadOverride = FieldPad.None;
                                 }
-                                else if (host.Frames % 60 == 0) GD.Print($"BOSS_MAP: talking to record {mapTalk} at ({lx}, {lz}) facing {host.Movement.Facing}/{fieldFacing} turned {turned} in field {field}");
+                                else if (host.Frames % 60 == 0)
+                                {
+                                    var who = host.World.Actors.FirstOrDefault(a => a.Id == mapTalk && !ReferenceEquals(a, host.World.Leader));
+                                    GD.Print($"BOSS_MAP: talking to record {mapTalk} at ({lx}, {at.Y >> 8}, {lz}) facing {host.Movement.Facing}/{fieldFacing} turned {turned} in field {field}"
+                                        + $" oops {host.Movement.Oops} air {host.Movement.InAir} control {host.HasControl} blocked {host.Movement.Blocked} step {host.LeaderStep}"
+                                        + (who is null ? " actor none" : $" actor at ({who.Position.X >> 8},{who.Position.Y >> 8},{who.Position.Z >> 8}) box {who.BoxSizeX}x{who.BoxSizeZ} offset {who.BoxOffsetX},{who.BoxOffsetZ} word1e {who.Word1E} shown {host.ActorShown(who)}"));
+                                }
                             }
                             else if (close)
                             {
