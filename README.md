@@ -282,9 +282,9 @@ down to the common room (fields 206 and 204). The field's own scripts carry the 
 player's part is walking and talking.
 
 The scripts decide who is in a room. The door from the landing to the common room (slot 3's entry 35) hides the boy
-(record 63) as the player walks in, and the common room's own script shows him again when the scene starts, so he is
-never talked to there; what the player walks into is the touch record 23, and the scene runs from there: the town of
-Meria (field 186), the three orphans who rescued the player, their favour, and the kitten on the roof.
+(record 63) as the player walks in, so he is not there to be talked to; what the player walks into is the touch record
+23, whose script shows him again and plays the scene: the town of Meria (field 186), the three orphans who thank the
+player for the rescue, their favour, and the kitten on the roof.
 
 The `boss_contracts` check drives that with `--map-walk`: a step is a point to walk to (`x:z`, over the room's ground,
 with the route check's planner, so the walk goes round the furniture as a player does), a record to talk to (`T<record>`:
