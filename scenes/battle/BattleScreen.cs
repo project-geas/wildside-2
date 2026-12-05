@@ -1562,8 +1562,11 @@ public partial class BattleScreen : Control
                     break;
                 case BattleEventKind.Spell:
                 {
-                    ActionCamera(happened.Actor, happened.Target, _content.Spells[happened.Item].Action);
-                    Overlay.ShowMessage([new BattleTextRun(_content.Spells[happened.Item].Name, 0)]);
+                    int skillId = BattleSpells.FirstSkill + happened.Item;
+                    int spellAction = (uint)happened.Item < BattleSpells.Count ? _content.Spells[happened.Item].Action : _content.BattleActions.SkillAction(skillId);
+                    string spellName = (uint)happened.Item < BattleSpells.Count ? _content.Spells[happened.Item].Name : _content.BattleActions.SkillName(skillId);
+                    ActionCamera(happened.Actor, happened.Target, spellAction);
+                    Overlay.ShowMessage([new BattleTextRun(spellName, 0)]);
                     bool healSpell = happened.Target!.Side == happened.Actor.Side || happened.Damage < 0;
                     if ((!healSpell || happened.Damage != 0) && Mark(happened.Target!) is { } struck) Overlay.AddNumber(Math.Abs(happened.Damage), struck, heal: healSpell);
                     // A spread cast (Extend) is one effect over all its targets: its other targets' events follow at once.
@@ -1576,7 +1579,6 @@ public partial class BattleScreen : Control
                         bool nextHeal = other.Side == happened.Actor.Side || next.Damage < 0;
                         if ((!nextHeal || next.Damage != 0) && Mark(other) is { } alsoStruck) Overlay.AddNumber(Math.Abs(next.Damage), alsoStruck, heal: nextHeal);
                     }
-                    int spellAction = _content.Spells[happened.Item].Action;
                     if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }
                     else Land(happened.Actor, happened.Target!, spellAction, spread);
                     break;
