@@ -68,6 +68,11 @@ public partial class BossContracts : Node
     /// </summary>
     private const string BradForestRoute = "P864:1120,P640:1376,P752:1120,P544:2080,P672:1760,P960:736,P432:512,P208:160,T30,P16:32,P16:176,P160:512,P480:1376,P336:1568,P584:428,S76,Z60,P544:2096,P368:768";
 
+    /// <summary>The main game's opening (slot 3): the player wakes in Baker's room (field 207), goes down to the
+    /// common room (fields 206 and 204), talks to the boy and walks into the touch record that plays the scene of the
+    /// town of Meria (field 186). Each point is a door's touch area: the step is done when the room changes.</summary>
+    private const string MainGameOpeningRoute = "P80:176,P128:112,T61,P112:48";
+
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
 
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
@@ -76,6 +81,8 @@ public partial class BossContracts : Node
     /// <summary>The event slot every prologue's ending enters once all three have been played (slot 70 +0x1709, slot 2
     /// +0x3366, slot 93 +0x1D72 test flags 1002–1004 and enter it instead of asking for CHARACTER SELECT).</summary>
     private const int AfterProloguesSlot = 94;
+    /// <summary>The slot the main game's story runs in, after the prologues' ending hands over to it.</summary>
+    private const int MainGameSlot = 3;
 
     /// <summary>The way over the room's ground to a point, or null when the ground has none: the route check's
     /// planner. A point on a marker (a door) is planned to that marker, so the walk ends where the touch area is.</summary>
@@ -291,12 +298,8 @@ public partial class BossContracts : Node
             // --main-game: the run goes on past the prologues into the story after them (slot 94), which is what the
             // three endings' scripts hand over to once flags 1002 to 1004 are all set.
             bool mainGame = OS.GetCmdlineUserArgs().Contains("--main-game");
-            // The main game's own entry: a prologue's ending tests the three started flags (1002 to 1004) and, when
-            // all three are set, enters slot 94 instead of asking for CHARACTER SELECT. A main-game run therefore
-            // plays a prologue with the other two counted as played.
-            if (mainGame)
-                for (int flag = Wol.Games.Wild2.Title.PrologueStart.StartedFlag;
-                    flag < Wol.Games.Wild2.Title.PrologueStart.StartedFlag + 3; flag++) host.World.Flags[flag] = 1;
+            // The main game's opening route is installed when a chain hands over to the main game.
+            bool mainRoute = false;
             host.PadOverride = FieldPad.None;
             // --warp=field:x:y:z: once the player first has control in the start slot, the leader is moved to that
             // field and place (the story's own way there is not walked).
@@ -366,6 +369,7 @@ public partial class BossContracts : Node
             if (routeSpec?.StartsWith("lilka-puzzle", StringComparison.Ordinal) == true) routeSpec = LilkaPuzzleRoute + routeSpec["lilka-puzzle".Length..];
             if (routeSpec?.StartsWith("ashley-ruins", StringComparison.Ordinal) == true) routeSpec = AshleyRuinsRoute + routeSpec["ashley-ruins".Length..];
             if (routeSpec?.StartsWith("brad-forest", StringComparison.Ordinal) == true) routeSpec = BradForestRoute + routeSpec["brad-forest".Length..];
+            if (routeSpec?.StartsWith("main", StringComparison.Ordinal) == true) routeSpec = MainGameOpeningRoute + routeSpec["main".Length..];
             static List<(char Kind, int Record)> ParseRoute(string spec) => spec
                 .Split(',').Select(step => step[0] is 'P' or 'W'
                     ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
@@ -378,6 +382,13 @@ public partial class BossContracts : Node
             var chain = new Queue<Protagonist>((OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--chain=", StringComparison.Ordinal))?["--chain=".Length..]
                 .Split(',', StringSplitOptions.RemoveEmptyEntries) ?? []).Select(name => Enum.Parse<Protagonist>(name, ignoreCase: true)));
             bool chained = chain.Count > 0;
+            // The main game's own entry: a prologue's ending tests the three started flags (1002 to 1004) and, when
+            // all three are set, enters slot 94 instead of asking for CHARACTER SELECT. A main-game run therefore
+            // plays a prologue with the other two counted as played. A chain is left alone: it plays each prologue
+            // through CHARACTER SELECT, and the game sets the flags as it goes.
+            if (mainGame && !chained)
+                for (int flag = Wol.Games.Wild2.Title.PrologueStart.StartedFlag;
+                    flag < Wol.Games.Wild2.Title.PrologueStart.StartedFlag + 3; flag++) host.World.Flags[flag] = 1;
             // A chain plays each prologue to its ending, as a player plays them: the route walks the prologue and
             // the run goes on into the ending (the through machinery), where the CHARACTER SELECT picks the next.
             if (chained) through = true;
@@ -701,19 +712,41 @@ public partial class BossContracts : Node
                 scene.Driver.Advance();
                 if (OS.GetCmdlineUserArgs().Contains("--objects"))
                     GD.Print($"BOSS_OBJECTS: frame {host.Frames}: objects {string.Join(" ", scene.Room.Objects.Select(o => $"record {o.Record} model {o.Model} at ({o.X},{o.Y},{o.Z})"))}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) rot({a.RotationX},{a.RotationY},{a.RotationZ})"))}; camera pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied}/{host.World.Camera.DistanceTarget} focus ({host.World.Camera.FocusApplied.X >> 8},{host.World.Camera.FocusApplied.Y >> 8},{host.World.Camera.FocusApplied.Z >> 8})/{(host.World.Camera.FocusTarget.X >> 8)},{(host.World.Camera.FocusTarget.Y >> 8)},{(host.World.Camera.FocusTarget.Z >> 8)}; draws {host.World.Overlay.Draws.Count}; fade {host.FadeCommand} colour {host.FadeColour}");
-                if (host.Slot is { } slot && slots[^1] != slot.Index) { slots.Add(slot.Index); GD.Print($"BOSS_SLOT: frame {host.Frames}: slot {slot.Index}, field {scene.Room.Room?.Index}"); if (trace) GD.Print($"BOSS_FLAGS: {string.Join(" ", Enumerable.Range(0, 2048).Where(f => host.World.Flags[f] != 0))}; actors {string.Join(" ", host.World.Actors.Select(a => a.Id))}"); }
-                if (chained && host.Slot?.Index == AfterProloguesSlot)
+                if (host.Slot is { } slot && slots[^1] != slot.Index)
                 {
-                    if (!mainGame)
+                    slots.Add(slot.Index);
+                    GD.Print($"BOSS_SLOT: frame {host.Frames}: slot {slot.Index}, field {scene.Room.Room?.Index}");
+                    if (trace) GD.Print($"BOSS_FLAGS: {string.Join(" ", Enumerable.Range(0, 2048).Where(f => host.World.Flags[f] != 0))}; actors {string.Join(" ", host.World.Actors.Select(a => a.Id))}");
+                    if (chained && slot.Index == AfterProloguesSlot)
                     {
-                        GD.Print($"BOSS_CHAIN_OK: the three prologues played in one game ({battles} battles won); the last ending entered slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
-                        GetTree().Quit(0);
-                        return;
+                        if (!mainGame)
+                        {
+                            GD.Print($"BOSS_CHAIN_OK: the three prologues played in one game ({battles} battles won); the last ending entered slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
+                            GetTree().Quit(0);
+                            return;
+                        }
+                        // The main game: the story after the prologues. The run goes on as the --through run does, with
+                        // the battle bot and the message windows' own presses, and reports each slot it reaches.
+                        through = true; throughFrom = host.Frames;
+                        GD.Print($"BOSS_MAIN_GAME: the three prologues played in one game ({battles} battles won); the main game begins in slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
                     }
-                    // The main game: the story after the prologues. The run goes on as the --through run does, with the
-                    // battle bot and the message windows' own presses, and reports each slot it reaches.
-                    through = true; throughFrom = host.Frames;
-                    GD.Print($"BOSS_MAIN_GAME: the three prologues played in one game ({battles} battles won); the main game begins in slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
+                    if (chained && mainGame && slot.Index == MainGameSlot)
+                    {
+                        // The main game's opening is a route of its own: the player wakes in Baker's room (field 207),
+                        // goes down to the common room (fields 206 and 204) and walks into the touch record that plays
+                        // the scene of the town of Meria (field 186).
+                        route = ParseRoute(MainGameOpeningRoute); routeAt = 0; battlesAtRouteEnd = -1;
+                        reachedAt = -1; struckAt = -1; waitFrom = -1; stepField = -1; hitsAtStep = host.ToolHits;
+                        path = null; pathAt = 0; lining = false; lostAfterStrike = false; precise = false; stalled = 0;
+                        mainRoute = true;
+                        GD.Print($"BOSS_CHAIN: frame {host.Frames}: the main game begins in slot {slot.Index}, field {scene.Room.Room?.Index}; its opening route is {MainGameOpeningRoute}");
+                    }
+                }
+                if (chained && mainRoute && route != null && routeAt == route.Count && host.HasControl)
+                {
+                    GD.Print($"BOSS_MAIN_GAME_OK: the three prologues and the main game's opening played in one game ({battles} battles won); the opening's {route.Count} steps are done, with control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
+                    GetTree().Quit(0);
+                    return;
                 }
                 if (chosenNext is { } nextCharacter && !scene.Select.Visible && host.Slot?.Index == content.Prologues[(int)nextCharacter].Slot)
                 {
@@ -1131,7 +1164,10 @@ public partial class BossContracts : Node
                         scene.Select.Press(new InputEventAction { Action = wanted ? "ps_cross" : "ps_left", Pressed = true });
                         if (chained && wanted) chosenNext = chain.Dequeue();
                     }
-                    continue;
+                    // A route that is waiting needs the frame's own work (its step's done check, which a talk
+                    // needs the frame the player has no control for): the through block's work is done, so the
+                    // frame goes on to the route.
+                    if (route == null || routeAt >= route.Count) continue;
                 }
                 if (!chained && battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
                 {
