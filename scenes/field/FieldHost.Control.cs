@@ -159,10 +159,9 @@ public partial class FieldHost
             if (_room.Room?.Collision?.Ground(leader.Position.X >> 8, leader.Position.Y >> 8, leader.Position.Z >> 8, RoomCollision.MoveReach) is int ground
                 && Math.Abs(ground - (leader.Position.Y >> 8)) <= RoomCollision.MoveReach)
                 leader.Position.Y = ground << 8;
-            _inside.Clear();
-            // Control starts in or beside a place (leaving one, or the forest Brad walks out of): it fires only once the
-            // leader has walked out and in again.
-            foreach (var area in Areas(EventTrigger.Touch)) if (InArea(area.Record, area.X, area.Y, area.Z)) _inside.Add(area);
+            // The areas the leader stands in do not fire when the control starts: the room's init placed the
+            // leader there (the areas are marked when the room loads, SeedTouchAreas). A fall into an area is
+            // different: the leader entered it, and it fires when the control comes back.
         }
         _hadControl = HasControl;
         bool wasOops = Movement.Oops;
@@ -382,6 +381,17 @@ public partial class FieldHost
         if (!_stepRuns.TryGetValue(World.Leader, out var run) || run.Ran is not { } step) return null;
         int direction = ActorFacing.FromMask(step.Heading) is { Kind: ActorFacingKind.Direction } heading ? heading.Direction : -1;
         return (direction, (step.Code & 0x10) != 0, (step.Code & 0x80) != 0);
+    }
+
+    /// <summary>
+    /// Marks the touch areas the leader stands in as already entered, so that a room's init (which places the
+    /// leader in one) does not fire them. The marking is done when the room loads and when a slot takes over: a
+    /// leader that falls into an area enters it, and the area fires when the control comes back.
+    /// </summary>
+    public void SeedTouchAreas()
+    {
+        _inside.Clear();
+        foreach (var area in Areas(EventTrigger.Touch)) if (InArea(area.Record, area.X, area.Y, area.Z)) _inside.Add(area);
     }
 
     /// <summary>Whether the leader is in a touch area: in its square (<see cref="TouchReach"/>) and on its level.</summary>

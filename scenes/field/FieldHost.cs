@@ -340,6 +340,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _callSystemScreen = false; _callReturnEvent = -1;
         _initProgram = Script.Programs.Length - 1;
         PlaceRecordActors(); PlaceMarkerSprites();
+        // The new slot's records have their own touch areas: the ones the leader stands in are marked as
+        // entered, as when a room loads.
+        SeedTouchAreas();
         StartField();
     }
 
@@ -677,6 +680,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         else if (entry.Field != null)
         {
             PlaceRecordActors(); PlaceMarkerSprites();
+            // The room's init may have placed the leader in a touch area: it is marked as entered, so that
+            // it fires only once the leader has walked out of it and in again.
+            SeedTouchAreas();
             // A fall's restart: the restart start with flag 966, then its program 1, which calls the init script.
             if (fellOut) { World.StartWithFlag(FieldWorld.FellOutFlag); _roomInit = true; }
         }
