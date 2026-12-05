@@ -601,6 +601,7 @@ public sealed partial class BattleState
         attacker.Charge = 0; attacker.Doubled = false;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
+        if (value > 0) value = 0;
         value = EffectiveElements(target).Apply(value, action.Elements);
         if (value > 0) value = 0;
         int damage = -value;
@@ -805,6 +806,7 @@ public sealed partial class BattleState
         value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
+        if (!heals && value > 0) value = 0;
         value = EffectiveElements(target).Apply(value, action.Elements);
         if (heals)
         {
@@ -861,6 +863,7 @@ public sealed partial class BattleState
         value = value * percent / 100;
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
+        if (value > 0) value = 0;
         value = EffectiveElements(target).Apply(value, action.Elements);
         int damage = Math.Max(0, -value) * shots;
         t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);

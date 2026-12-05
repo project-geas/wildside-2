@@ -214,7 +214,7 @@ public sealed partial class BattleState
                 // As a spell's heal (Cast): SOR × power / 10, varied, up to the max HP (0 when Diseased).
                 int power = SkilledPower(action.Power * 10, user, target, magic: true, damaging: false);
                 int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0
-                    : Math.Clamp(Vary(u.Stats[FieldCharacter.Sor].Current * power / 10, random, target, action), 0, t.MaxHp - t.Hp);
+                    : Math.Clamp(Vary(u.Stats[FieldCharacter.Sor].Current * power / 10, random, target, action, damaging: false), 0, t.MaxHp - t.Hp);
                 t.Hp += restored;
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, restored, (int)BattleAbilityResult.Raised, ability));
                 return;
@@ -223,7 +223,7 @@ public sealed partial class BattleState
             {
                 // 0x800A541C: the target's missing HP, varied and kept to it (0 when Diseased).
                 int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0
-                    : Math.Clamp(Vary(t.MaxHp - t.Hp, random, target, action), 0, t.MaxHp - t.Hp);
+                    : Math.Clamp(Vary(t.MaxHp - t.Hp, random, target, action, damaging: false), 0, t.MaxHp - t.Hp);
                 t.Hp += restored;
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, restored, (int)BattleAbilityResult.Raised, ability));
                 return;
@@ -373,10 +373,11 @@ public sealed partial class BattleState
     public const int InstantDeathClass = 0x40, DownGuardSkill = 12;
     private const int PhysicalFormulaNumber = 30;
 
-    private static int Vary(int value, Func<int> random, Combatant target, BattleAction action)
+    private static int Vary(int value, Func<int> random, Combatant target, BattleAction action, bool damaging = true)
     {
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
+        if (damaging && value > 0) value = 0;
         return EffectiveElements(target).Apply(value, action.Elements);
     }
 
