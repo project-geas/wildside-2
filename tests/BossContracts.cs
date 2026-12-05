@@ -1671,7 +1671,7 @@ public partial class BossContracts : Node
                 else awaiting = -1;
                 if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
                 {
-                    if (naming < 0) naming = host.Frames;
+                    if (naming < 0) { naming = host.Frames; GD.Print($"BOSS_NAME_ENTRY: frame {host.Frames}: the name entry for {scene.NameEntry.Entry.Bank} {scene.NameEntry.Entry.Index}"); }
                     else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                     else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
                 }

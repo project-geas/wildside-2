@@ -203,8 +203,10 @@ slot.
   leader stands in its record's 16 facings. Opcode 0x0E -4 waits for a holding key or the first wrap.
 - The name entry (opcode 0x16 screen 0, var[2] = n × 16 + bank: bank 0 a character, 4 a person) is
   `gameplay/field/NameEntry.cs` (rules) and `scenes/field/NameEntryScreen.cs` (the three windows, the face from
-  `SYS/SY0.BIN`'s system pictures, the letter grid and the ←, →, RESET and OK buttons, laid out from the footage). OK
-  stores the name in `FieldWorld.CharacterNames` or `FieldWorld.Names`.
+  `SYS/SY0.BIN`'s system pictures, the letter grid and the ←, →, RESET and OK buttons, laid out from the footage: an
+  entry without a face (a person) shows the name further left and higher, as the footage has it (the hostage's entry at
+  1060.5 s and Marina's in the main game's opening at 5569 s). OK stores the name in `FieldWorld.CharacterNames` or
+  `FieldWorld.Names`.
 
 ```sh
 # The game's field on slot 70: the truck drive, the briefing's windows, Musketeer B's name entry (default kept), the
@@ -326,6 +328,7 @@ matches the footage (the same actors and props, the ground's spatial spectrum th
 over the ground), and a Gaussian blur of two pixels on both sides takes its score from 0.30 to 0.48. What is left there
 is the camera: our picture is five to fifteen per cent smaller than the footage's, the near ground twelve pixels too
 high and the cliff fourteen too low, as a camera a little further away would put it.
+
 
 ## Resolution and aspect ratio
 

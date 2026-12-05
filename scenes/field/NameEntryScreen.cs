@@ -19,7 +19,9 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// 137 and 234 (letter centres) and rows 13 apart from y 85 (centres) on a darker panel (27, 76) 287 by 131, the
 /// cursor a light 15 by 13 cell; the buttons
 /// ← (172, 209) 25 by 16, → (200, 209), RESET (228, 209) 54 by 16 and OK (285, 209) 29 by 16. An entry without a face
-/// (a person) shows the name box 9 pixels further left (the hostage's entry, 1060.5 s).
+/// (a person) shows the name box 9 pixels further left and 8 pixels higher (the hostage's entry, 1060.5 s, and
+/// Marina's in the main game's opening, longplay 5569 s: the name's ink sits at rows 96 to 111 of the 480-line
+/// screen there and at 112 to 125 in a character's entry).
 /// <para>Timing (the same footage): the screen appears <see cref="OpenFrames"/> after the field has faded to black
 /// (black from 236.65 s to 237.617 s) and the field resumes <see cref="CloseFrames"/> after OK (black from 239.383 s to
 /// the fade-in at 239.65 s); the blacks are the screen's and the field's loads in retail.</para>
@@ -106,17 +108,18 @@ public partial class NameEntryScreen : Node2D
         _art.DrawWindow(this, GridWindow);
         DrawRect(GridPanel, Dark);
         _art.Write(this, _prompt, 8, 11, Colors.White);
-        int nameX = 142, boxX = 138;
+        int nameX = 142, boxX = 138, nameY = 53, boxY = 50;
         if (_face != null) DrawTexture(_face, new Vector2(99, 36));
-        else { nameX -= 9; boxX -= 9; }
-        DrawRect(new Rect2(boxX, 50, 105, 15), Dark);
+        // An entry without a face (a person) shows the name further left and higher (see the remarks).
+        else { nameX -= 9; boxX -= 9; nameY -= 8; boxY -= 8; }
+        DrawRect(new Rect2(boxX, boxY, 105, 15), Dark);
         // The name sits in cells of 11 pixels (the footage's "Ashley": letters 11 apart, then the caret's empty cell).
         string name = entry.Name;
         for (int i = 0; i <= name.Length; i++)
         {
             int x = nameX + 11 * i;
-            if (i == entry.Caret) DrawRect(new Rect2(x - 3, 52, 12, 13), Dim, filled: false);
-            if (i < name.Length) _art.Write(this, name[i].ToString(), x, 53, Colors.White);
+            if (i == entry.Caret) DrawRect(new Rect2(x - 3, nameY - 1, 12, 13), Dim, filled: false);
+            if (i < name.Length) _art.Write(this, name[i].ToString(), x, nameY, Colors.White);
         }
         for (int row = 0; row < NameEntry.Rows; row++)
             for (int column = 0; column < NameEntry.Columns; column++)
