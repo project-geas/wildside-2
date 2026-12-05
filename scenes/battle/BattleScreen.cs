@@ -1520,7 +1520,9 @@ public partial class BattleScreen : Control
                         _stance.Add(stance);
                         _playing.Add(new UnitMotion(stance, 0, -1, MotionPart));
                     }
-                    if (result is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && happened.Damage > 0
+                    int abilityAction = happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : -1;
+                    bool showAbilityNumber = abilityAction < 0 || !BattleState.IsStatShiftFormula(_content.BattleActions[abilityAction].Formula);
+                    if (showAbilityNumber && result is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && happened.Damage > 0
                         && Mark(happened.Target!) is { } over) Overlay.AddNumber(happened.Damage, over, heal: result == BattleAbilityResult.Raised);
                     var spread = new List<Combatant>();
                     if (happened.Target != null) spread.Add(happened.Target);
@@ -1533,7 +1535,7 @@ public partial class BattleScreen : Control
                             _events.Dequeue();
                             spread.Add(other);
                             var nextResult = (BattleAbilityResult)next.Item;
-                            if (nextResult is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && next.Damage > 0
+                            if (showAbilityNumber && nextResult is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && next.Damage > 0
                                 && Mark(other) is { } alsoOver) Overlay.AddNumber(next.Damage, alsoOver, heal: nextResult == BattleAbilityResult.Raised);
                         }
                     }
@@ -1567,8 +1569,9 @@ public partial class BattleScreen : Control
                     string spellName = (uint)happened.Item < BattleSpells.Count ? _content.Spells[happened.Item].Name : _content.BattleActions.SkillName(skillId);
                     ActionCamera(happened.Actor, happened.Target, spellAction);
                     Overlay.ShowMessage([new BattleTextRun(spellName, 0)]);
+                    bool showSpellNumber = happened.Item is not (6 or 13) && BattleState.IsHpFormula(_content.BattleActions[spellAction].Formula);
                     bool healSpell = happened.Target!.Side == happened.Actor.Side || happened.Damage < 0;
-                    if ((!healSpell || happened.Damage != 0) && Mark(happened.Target!) is { } struck) Overlay.AddNumber(Math.Abs(happened.Damage), struck, heal: healSpell);
+                    if (showSpellNumber && (!healSpell || happened.Damage != 0) && Mark(happened.Target!) is { } struck) Overlay.AddNumber(Math.Abs(happened.Damage), struck, heal: healSpell);
                     // A spread cast (Extend) is one effect over all its targets: its other targets' events follow at once.
                     var spread = new List<Combatant> { happened.Target! };
                     while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Spell && ReferenceEquals(next.Actor, happened.Actor)
@@ -1577,7 +1580,7 @@ public partial class BattleScreen : Control
                         _events.Dequeue();
                         spread.Add(other);
                         bool nextHeal = other.Side == happened.Actor.Side || next.Damage < 0;
-                        if ((!nextHeal || next.Damage != 0) && Mark(other) is { } alsoStruck) Overlay.AddNumber(Math.Abs(next.Damage), alsoStruck, heal: nextHeal);
+                        if (showSpellNumber && (!nextHeal || next.Damage != 0) && Mark(other) is { } alsoStruck) Overlay.AddNumber(Math.Abs(next.Damage), alsoStruck, heal: nextHeal);
                     }
                     if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }
                     else Land(happened.Actor, happened.Target!, spellAction, spread);
