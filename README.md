@@ -386,9 +386,13 @@ Each of the six chapter slots (6-11) begins with a dispatcher, its entry 0: it s
 flag asks for (flags 404, 405, 406, 407, 408 and 1827, each cleared as its scene plays) or, when flag 1017 is set, the
 chapter’s arrival (the actors it places), or else the area’s caption (the name card, which flag 1017 keeps from
 starting). Flag 1017 is the story flag: no script in the disc sets it and nine script places clear it (slots 2, 70,
-93 and 96, through the routine at 0x8003971C); the retail’s own game code sets it, in ten places in the executable that
-load 1017 and call the routine at 0x800397B4, one of them the routine that builds a field’s record (it stores it at
-G+0x810). The flag is therefore the game’s, not the scripts’, and it is what keeps the taken gems when a slot loads.
+93 and 96, through the routine at 0x8003971C); the retail’s own game code sets it, in the ten places in the executable
+that load 1017 (seven of them the delay slot of a call to the set routine at 0x800397B4, one of the clear routine, and
+two the routine that builds a field’s record, 0x80054CBC). That routine sets it only when bit 0x4000 of the game’s
+state word (0x800F5F1C) is set; the bit is set once, at the end of the routine that builds the game’s own records
+(0x800560AC), and cleared in the game’s own setup (0x8002F9C8). The flag is therefore the game’s, not the scripts’,
+and it is what keeps the taken gems when a slot loads. Our engine has no new game that carries the gems over, so it
+leaves the flag clear, and the chapter’s dispatcher plays the area’s caption.
 
 The travel’s own presentation is the caption: the place’s program sets flag 1892 before it enters the chapter’s slot, and
 the chapter’s dispatcher shows the area’s caption for it (the name card, task 7, picture 6) and clears the flag. The
