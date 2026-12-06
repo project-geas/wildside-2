@@ -93,7 +93,8 @@ public sealed partial class EventCompiler
     /// <remarks>
     /// Why the message waits, and for what: after a <c>18 n</c> menu, 159 messages are followed directly by a read or
     /// test of the result register with no 0x04 between (slot 1 +0x4EC3 stores it in var[63] at once), so the message
-    /// returns only once the pick is made. Messages ending in <c>17</c> or <c>10</c> are followed by script work and
+    /// returns only once the pick is made. The lift's menu (slot 7 +0x02223) is one of them: a 0x04 follows it and then
+    /// var[3] = result, and the floor the party is taken to is the option that was picked. Messages ending in <c>17</c> or <c>10</c> are followed by script work and
     /// further messages into the same window, so they return with the window open; a plain message returns at its
     /// last button and its 0x04 (6,084 directly follow) waits for the box to close.
     /// </remarks>

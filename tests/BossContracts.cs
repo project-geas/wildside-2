@@ -107,7 +107,14 @@ public partial class BossContracts : Node
     /// and the man who tells of Filgaia (record 77).</summary>
     private const string ChapterRoomRoute = "T137,P192:64,P176:112,T77";
 
+    /// <summary>
+    /// The headquarters' lift: the lobby's lift door (record 6 at (160,-32,384)) and the car beyond it. The
+    /// door's program runs the lift, which asks for a floor with a menu.
+    /// </summary>
+    private const string LiftRoute = "P160:384";
+
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
+    private static readonly InputEventAction Up = new() { Action = "ps_up", Pressed = true };
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
     private const long FrameLimit = 60L * 900;
     /// <summary>The event slot every prologue's ending enters once all three have been played (slot 70 +0x1709, slot 2
@@ -148,6 +155,26 @@ public partial class BossContracts : Node
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// A choice or menu window takes the wanted option: the cursor moves to it (the d-pad wraps round) and the
+    /// pick is taken at once. The option taken is left in <paramref name="taken"/>. The window reads the pad, so
+    /// the walk's direction would move the cursor: a player stops walking while the window is up.
+    /// </summary>
+    private static bool TakeChoice(FieldHost host, ref int wanted, ref int taken)
+    {
+        if (wanted < 0 || host.Messages.Choice < 0) return false;
+        host.PadOverride = FieldPad.None;
+        if (host.Messages.Choice != wanted)
+        {
+            host.Messages.Press(wanted < host.Messages.Choice ? Up : Down);
+            return true;
+        }
+        taken = host.Messages.Choice;
+        host.Messages.Press(Cross);
+        wanted = -1;
+        return true;
     }
 
     /// <summary>The actors the running animation-end tasks watch, with their frame bytes.</summary>
@@ -453,7 +480,11 @@ public partial class BossContracts : Node
             bool menuCaptured = false, shopCaptured = false, shopBought = false;
             long enteredAt = -1;
             int choiceWanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--choice=", StringComparison.Ordinal)) is { } choiceArgument ? int.Parse(choiceArgument["--choice=".Length..]) : -1;
-            bool armBought = false, armCaptured = false, talked = false;
+            // The option a choice or menu window was picked with.
+            int choiceTaken = -1;
+            // The menu the lift asked with, as it was on the screen.
+            string? liftMenu = null;
+            bool armBought = false, armCaptured = false;
             int talkRecord = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-record=", StringComparison.Ordinal)) is { } tr ? int.Parse(tr["--talk-record=".Length..]) : -1;
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
             // --overview: MotionView off, so battles keep the formation's overview camera.
@@ -495,6 +526,11 @@ public partial class BossContracts : Node
             if (crest) routeSpec = CrestSorceressRoute + routeSpec!["crest-sorceress".Length..];
             bool chapterRoom = routeSpec?.StartsWith("chapter-room", StringComparison.Ordinal) == true;
             if (chapterRoom) routeSpec = ChapterRoomRoute + routeSpec!["chapter-room".Length..];
+            bool lift = routeSpec?.StartsWith("lift", StringComparison.Ordinal) == true;
+            if (lift) routeSpec = LiftRoute + routeSpec!["lift".Length..];
+            // The lift's check takes a floor of its own (the second), so that the pick is proved to reach the
+            // script: a bare Cross would take the first option and go to the third floor.
+            if (lift && choiceWanted < 0) choiceWanted = 1;
             static List<(char Kind, int Record)> ParseRoute(string spec) => spec
                 .Split(',').Select(step => step[0] is 'P' or 'W'
                     ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
@@ -889,6 +925,9 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CHAIN: frame {host.Frames}: {nextCharacter}'s prologue begins in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                 }
                 if (host.Fault != null) throw new InvalidOperationException($"fault at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}: {host.Fault.Message}");
+                // The lift's menu, as it is on the screen while the player picks.
+                if (lift && liftMenu == null && host.Messages.Choice >= 0 && host.Messages.Message is { } liftMessage)
+                    liftMenu = FieldControlContracts.Plain(liftMessage);
                 // The favour of the town of Meria: the chain ends with the orphans' thanks, which the last
                 // talk's event plays (flag 111); the next scene may start before the player has the control
                 // again, so the check waits for the flag and not for the control.
@@ -997,6 +1036,27 @@ public partial class BossContracts : Node
                     GetTree().Quit(0);
                     return;
                 }
+                // The headquarters' lift: the lobby's lift door (record 6) runs the lift's own program, which puts
+                // the party in the car (field 551) and asks "What floor, please?" with a menu of three options
+                // ("3", "2" and "Get off"). The pick is the result the program reads: option 0 takes the party to
+                // the third floor (field 563), option 1 to the second (field 552) and option 2 leaves the lift in
+                // the lobby (field 550).
+                if (lift && route != null && routeAt == route.Count && host.HasControl && host.Slot?.Index == 7)
+                {
+                    if (liftMenu == null)
+                        throw new InvalidOperationException("the lift did not ask for a floor");
+                    if (liftMenu != "*What floor, please? [3 / 2 / Get off]")
+                        throw new InvalidOperationException($"the lift's menu says '{liftMenu}', not '*What floor, please? [3 / 2 / Get off]'");
+                    if (choiceTaken < 0)
+                        throw new InvalidOperationException("the lift's menu was not picked");
+                    int expected = choiceTaken is 0 ? 563 : choiceTaken is 1 ? 552 : 550;
+                    if (scene.Room.Room?.Index != expected)
+                        throw new InvalidOperationException($"the lift's pick of option {choiceTaken} left the party in field {scene.Room.Room?.Index}, not {expected}");
+                    GD.Print($"BOSS_LIFT_OK: the lift asked for a floor with three options and the pick of option {choiceTaken} took the party to field {expected}");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the headquarters' lift at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
                 if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame && !chained)
@@ -1095,7 +1155,7 @@ public partial class BossContracts : Node
                     if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-gella=", StringComparison.Ordinal)) is { } gella)
                         host.World.Gella = int.Parse(gella["--talk-gella=".Length..]);
                     GD.Print($"BOSS_TALK_RECORD: {talkRecord} in field {scene.Room.Room?.Index}: {host.Talk(talkRecord)}");
-                    talkRecord = -1; talked = true;
+                    talkRecord = -1;
                     continue;
                 }
                 if (host.HasControl && warp != null && battles == 0)
@@ -1155,8 +1215,9 @@ public partial class BossContracts : Node
                         host.Picture().SavePng(System.IO.Path.Combine(capture, $"through_{host.Frames}.png"));
                     }
                     if (host.Frames - throughFrom > throughFrames) { GD.Print("BOSS_THROUGH: frame limit"); GetTree().Quit(0); return; }
-                    // --choice=n: the first choice window takes option n.
-                    if (choiceWanted > 0 && talked && host.Messages.Choice >= 0 && host.Messages.Choice != choiceWanted) { host.Messages.Press(Down); continue; }
+                    // --choice=n: the first choice window takes option n. The window can open without a talk
+                    // (the headquarters' lift asks for the floor), so the talk is not required.
+                    if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                     // The cutscenes's lines end without a button, so the through machinery's confirmation
                     // never prints them: every message the window shows is printed here as it changes.
                     if (host.Messages.Message is { } saidNow && !ReferenceEquals(saidNow, lastSaid))
@@ -1937,6 +1998,8 @@ public partial class BossContracts : Node
                 }
                 host.PadOverride = FieldPad.None;
                 if (host.HasControl && route == null && !travel) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                // --choice=n: the first choice window takes option n.
+                if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_MESSAGE: frame {host.Frames}: {(host.Messages.Message is { } said ? FieldControlContracts.Plain(said).Replace((char)10, (char)32) : "")}{(host.Messages.Choice >= 0 ? $" [choice {host.Messages.Choice}]" : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                 else awaiting = -1;
                 if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)

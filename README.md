@@ -462,6 +462,17 @@ the goods 7 to 15 and 42), then walks through the two doors (101 to field 574, 1
 talks to the man there (77), who tells of Filgaia and of the Sword Magess. The chapter is Filgaia, and the party are ARMS
 members now ("Now it is our turn to protect Filgaia as members of ARMS.").
 
+The headquarters has a lift: the door in the chapter's own room (record 6, at (160,-32,384)) leads to the lift (field
+551), which rides and asks for the floor with a menu ("What floor, please?", the options "3", "2" and "Get off"). The
+pick is the result the lift's program reads, and it is the floor the party gets: the third (field 563), the second
+(field 552) or the lobby again (field 550). The menu is the chapter's own (slot 7 +0x02223): its option texts are the
+script's (var[25] to var[27]) and the floor the party is on is marked in the list. The lift's program waits for the
+pick before it goes on, as every menu does.
+The headquarters' lift is checked as a route of its own: `--start=ashley:7:550 --at=80:-32:272 --route=lift` walks
+to the lift door (record 6), rides the lift and takes the floor the check asks for (`--choice=0` for the third, 1 for
+the second, 2 to leave the lift; the second is the default), and ends in the room that floor is. The check looks for the
+menu's own line ("What floor, please?" with the three options) and for the room the pick took the party to.
+
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
 cut into the parts the checks need) and writes each checkpoint's SSIM. The footage is a recording and not the game: its
