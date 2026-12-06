@@ -305,6 +305,14 @@ man shows off ("Yeah! I gotcha!"), and the hole in the roof (the touch area 119,
 the leader falls) leads to the orphans' room (field 203), where the kitten is handed over (flag 111) and the orphans
 give the player a Medium.
 
+The scene after the favour: the town's own script goes on with the letter that frees the player from quarters
+("It says I'm not confined to quarters anymore. And... I've been assigned to the special squad that was just being
+formed."), the camera shifts down while the picture's level ramps (slot 3's task 14, the level ramp: the level moves
+by 0x1FE00 / frames a frame, and the script waits on var[0], which the task clears once its count is spent), and then
+the roof man shows off ("Yippee! I did it!", "I'm celebrating! This is a happy occasion!") before the send-off for
+the third member ("I think it's time to leave for the conferment ceremony. It's at Sword Cathedral, located at the foot
+of a mountain far to the northwest") and the walk to the ceremony.
+
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
 afterwards the orphans give the player the Medium ("Grabley acquired."). The roof man on the roof says first that he
