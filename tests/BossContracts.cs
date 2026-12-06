@@ -50,6 +50,8 @@ namespace Wol.Games.Wild2.Tests;
 /// power plants' code does, and the party walks onto the marker that starts the scene.
 /// <c>--flight</c> plays the flight out of the Varukisas (slot 35, field 597): the party examines the spot in the
 /// plane's cockpit room, which starts the scene, and the pendant scene that follows it in the next slot.
+/// <c>--king</c> plays the King's scene after the pendant (slot 5, field 277): the flag the pendant scene leaves
+/// (308) is set and the slot is entered, so that its dispatcher plays the scene.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -588,6 +590,15 @@ public partial class BossContracts : Node
             bool flight = OS.GetCmdlineUserArgs().Contains("--flight");
             if (flight)
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 35), 597);
+            // --king: the King's scene after the pendant (slot 5, field 277). The pendant scene leaves the flag
+            // 308, and the slot's dispatcher plays its own scene for it: the King gloating about the Guild Galad
+            // Master, and Irving setting the party to look for Odessa's data tablets with the Hovercraft.
+            bool king = OS.GetCmdlineUserArgs().Contains("--king");
+            if (king)
+            {
+                host.World.Flags[308] = 1;
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 5), 277);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -738,7 +749,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1420,6 +1431,29 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the pendant scene leaves flag 308 at {host.World.Flags[308]}, not 1");
                     GD.Print("BOSS_FLIGHT_OK: the flight out of the Varukisas played: Brad flew the plane away, the party landed in the water and Lilka held up the pendant");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the flight out of the Varukisas at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The King's scene after the pendant: the slot's dispatcher plays it for the flag the pendant
+                // scene leaves (308). The King gloating about the Guild Galad Master, Irving setting the party to
+                // look for Odessa's data tablets, and the King giving them the Hovercraft.
+                if (king && !kingDone && host.HasControl && host.Slot?.Index == 5 && scene.Room.Room?.Index == 277 &&
+                    saidLines.Any(text => text.Contains("I'm counting on you", StringComparison.Ordinal)))
+                {
+                    kingDone = true;
+                    foreach (string phrase in new[] { "Hee, hee!", "Did you see how flustered", "I'm counting on you" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the King's scene did not show '{phrase}'");
+                    // The scene sets its own one-shot (355), gives the party the Hovercraft (584) and clears the flag
+                    // that says the summit is still pending (977).
+                    if (host.World.Flags[355] != 1)
+                        throw new InvalidOperationException($"the King's scene leaves flag 355 at {host.World.Flags[355]}, not 1");
+                    if (host.World.Flags[584] != 1)
+                        throw new InvalidOperationException($"the King's scene leaves flag 584 at {host.World.Flags[584]}, not 1");
+                    if (host.World.Flags[977] != 0)
+                        throw new InvalidOperationException($"the King's scene leaves flag 977 at {host.World.Flags[977]}, not 0");
+                    GD.Print("BOSS_KING_OK: the King's scene after the pendant played: he gloated about the Guild Galad Master and gave the party the Hovercraft");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the King's scene after the pendant at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2427,7 +2461,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
