@@ -19,18 +19,18 @@ public sealed partial class EventCompiler
     [EventNative("slot30.flag50_20_clear", 0x3627e2da85ae0df8)]
     private void Slot30FlagClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
-        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        var actor = world.Actor((short)a[0]);
         actor.Flags50 = (ushort)(actor.Flags50 & ~0x20);
     });
 
     /// <summary>Slot 30 routine(actor), 2 sites: sets bit 0x20 of the actor's flags +0x50.</summary>
     [EventNative("slot30.flag50_20_set", 0xc11b6bd680a74a91)]
-    private void Slot30FlagSet(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Flags50 |= 0x20);
+    private void Slot30FlagSet(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor((short)a[0]).Flags50 |= 0x20);
 
     /// <summary>Slot 30 set_model_rotation(actor, rx, ry, rz) (3 sites, 0x8014B6C0): sets the actor model's rotation halfwords (+8, +10, +12).</summary>
     [EventNative("slot30.set_model_rotation", 0x0aaccbdd5112db27)]
     private void Slot30SetModelRotation(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
-        world.Actor(EventActor.WithId((short)a[0])).SetRotation((short)a[1], (short)a[2], (short)a[3]));
+        world.Actor((short)a[0]).SetRotation((short)a[1], (short)a[2], (short)a[3]));
 
     /// <summary>
     /// palette_task_toggle(task): see <see cref="FieldOverlay.TogglePaletteTask"/>; when the palette edit is due the stage
@@ -197,7 +197,7 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("slot32.actor_mark", 0x4109c32b9388c43b)]
     private void Slot32ActorMark(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => world.Overlay.MarkSlot32(world.Actor(EventActor.WithId((short)a[0]))));
+        NativeEffect(call, 1, (world, a) => world.Overlay.MarkSlot32(world.Actor((short)a[0])));
 
     /// <summary>
     /// Slot 32 routine(), 4 sites: in the G+0x818 block, +0x64 (s16) and +0x6C (u8) become 1 and +0x66 (s16) takes the
@@ -351,7 +351,7 @@ public sealed partial class EventCompiler
     /// <summary>slot45.clear_byte48(actor) (2 sites, 0x8014A114): clears <see cref="FieldActor.Byte48"/> on the actor.</summary>
     [EventNative("slot45.clear_byte48", 0x64789fdaef39a102)]
     private void Slot45ClearByte48(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Byte48 = 0);
+        NativeEffect(call, 1, (world, a) => world.Actor((short)a[0]).Byte48 = 0);
 
     /// <summary>slot38.leader_west_193() (1 site, 0x80151A44): sets var[0] = 1 when leader X / 256 &lt; 193, else 0.</summary>
     [EventNative("slot38.leader_west_193", 0xc23afb72dd27399f)]
@@ -409,7 +409,7 @@ public sealed partial class EventCompiler
     [EventNative("slot58.leader_in_actor_box", 0x864f5c22c55f0764)]
     private void Slot58LeaderInActorBox(EventNativeCall call) => NativeValue(call, 1, (world, a) =>
     {
-        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        var actor = world.Actor((short)a[0]);
         int lx = world.Leader.Position.X / 256, lz = world.Leader.Position.Z / 256;
         int ax = actor.Position.X / 256, az = actor.Position.Z / 256;
         return Math.Abs(lx - ax) <= actor.BoxSizeX / 2 && Math.Abs(lz - az) <= actor.BoxSizeZ / 2 ? 1 : 0;
@@ -419,7 +419,7 @@ public sealed partial class EventCompiler
     [EventNative("slot43.clear_actor_49_4a", 0xe7a38f4b86f4495d)]
     private void Slot43ClearActor49_4A(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
-        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        var actor = world.Actor((short)a[0]);
         actor.Byte49 = 0; actor.Word4A = 0;
     });
 
@@ -432,7 +432,7 @@ public sealed partial class EventCompiler
 
     /// <summary>slot30.actor_pos_z16(actor, addr) (1 site, 0x8014B63C): writes actor position (X/256, Y/256, Z/256 + 16).</summary>
     [EventNative("slot30.actor_pos_z16", 0xf5581b54cba039ed)]
-    private void Slot30ActorPosZ16(EventNativeCall call) => NativeEffect(call, 2, (world, a) => { _ = world.Actor(EventActor.WithId((short)a[0])); });
+    private void Slot30ActorPosZ16(EventNativeCall call) => NativeEffect(call, 2, (world, a) => { _ = world.Actor((short)a[0]); });
 
     /// <summary>slot38.leader_drop(dir) (1 site, 0x80151AF8): triggers leader drop/jump state in direction <c>(sbyte)a[0]</c>.</summary>
     [EventNative("slot38.leader_drop", 0x4aaed10fb1af7fc8)]
@@ -704,7 +704,7 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("slot43.actor_mark", 0xc68e1231707ce990)]
     private void Slot43ActorMark(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId(a[0])).MarkSlot43(a[0]));
+        NativeEffect(call, 1, (world, a) => world.Actor(a[0]).MarkSlot43(a[0]));
 
     /// <summary>
     /// Slot 43's drip_emitter_add(task, position, wind) (12 sites, task 14): see <see cref="FieldOverlay.AddDripEmitter"/>.
@@ -888,13 +888,13 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 52 routine(actor), 1 site: sets bit 0x200 of the actor's flags +0x50 (unconditionally).</summary>
     [EventNative("slot52.flag50_200_set", 0x9af2b4d5b892fb69)]
-    private void Slot52FlagSet(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId(a[0])).Flags50 |= 0x200);
+    private void Slot52FlagSet(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(a[0]).Flags50 |= 0x200);
 
     /// <summary>Slot 52 routine(actor), 1 site: clears bit 0x200 of the actor's flags +0x50 (unconditionally).</summary>
     [EventNative("slot52.flag50_200_clear", 0x9d216c0bd89cffe0)]
     private void Slot52FlagClear(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
-        var actor = world.Actor(EventActor.WithId(a[0]));
+        var actor = world.Actor(a[0]);
         actor.Flags50 = (ushort)(actor.Flags50 & ~0x200);
     });
 
@@ -949,7 +949,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 57 routine(actor), 6 sites: the actor's entry +0x49 becomes 2.</summary>
     [EventNative("slot57.actor_mark", 0xea4bedce6c77c711)]
-    private void Slot57ActorMark(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId(a[0])).Byte49 = 2);
+    private void Slot57ActorMark(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(a[0]).Byte49 = 2);
 
     /// <summary>C0070(task, value) (slot 57, 32 sites): see <see cref="FieldOverlay.StartValueTask"/>.</summary>
     [EventNative("slot57.value_task", 0x53f3fa82347f7fca)]
@@ -961,7 +961,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 58 routine(), 2 sites: actor 79's model scale y (<see cref="FieldActor.ScaleY"/>) becomes 6144.</summary>
     [EventNative("slot58.stretch_79", 0xec7c763317c573ab)]
-    private void Slot58Stretch(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Actor(EventActor.WithId(79)).ScaleY = 6144);
+    private void Slot58Stretch(EventNativeCall call) => NativeEffect(call, 0, (world, _) => world.Actor(79).ScaleY = 6144);
 
     /// <summary>Slot 58 area test(), 1 site: see <see cref="FieldOverlay.InSlot58Area"/>.</summary>
     [EventNative("slot58.in_area", 0x912964f34af40f7b)]

@@ -42,7 +42,7 @@ public sealed partial class FieldWorld
     /// The position the placement routines name: the <see cref="Leader"/>'s for actor 0 (they read the player's record
     /// through the game state for 0), otherwise the id's.
     /// </summary>
-    public FieldPoint PlacementOf(int actor) => Actor(actor == 0 ? EventActor.Leader : EventActor.WithId(actor)).Position;
+    public FieldPoint PlacementOf(int actor) => (actor == 0 ? Leader : Actor(actor)).Position;
 
     /// <summary>
     /// The side of <paramref name="reference"/> that the player is on: bit 1 when the reference is at a lower x, bit 0

@@ -88,7 +88,7 @@ public sealed partial class EventCompiler
 
     /// <summary>Slot 3 actor motion(actor, motion), 3 sites: model +0x00 (<see cref="FieldActor.Motion"/>) of the actor (id taken as 16 bits).</summary>
     [EventNative("slot3.actor_motion", 0x95ec54b4db7b48fc)]
-    private void Slot3ActorMotion(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Motion = (short)a[1]);
+    private void Slot3ActorMotion(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor((short)a[0]).Motion = (short)a[1]);
 
     /// <summary>Slot 3's task 18 toggle (2 sites, task 18): see <see cref="FieldOverlay.ToggleSlot3Task"/>.</summary>
     [EventNative("slot3.task18_toggle", 0x43c08f200c819218)]
@@ -209,7 +209,7 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("slot14.actor_flags", 0xd3f254ceee3f7d33)]
     private void Slot14ActorFlags(EventNativeCall call) =>
-        NativeEffect(call, 5, (world, a) => world.Actor(EventActor.WithId((short)a[0])).ChangeFlagsSwapped(a[1], a[2], a[3], a[4]));
+        NativeEffect(call, 5, (world, a) => world.Actor((short)a[0]).ChangeFlagsSwapped(a[1], a[2], a[3], a[4]));
 
     /// <summary>Slot 14 room_setup(), 6 sites: see <see cref="FieldWorld.Slot14RoomSetup"/>.</summary>
     [EventNative("slot14.room_setup", 0x230a2b89c7810319)]
@@ -332,14 +332,14 @@ public sealed partial class EventCompiler
     [EventNative("slot14.clear_box", 0xa402418f975a2d67)]
     private void Slot14ClearBox(EventNativeCall call) => NativeEffect(call, 1, (world, a) =>
     {
-        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        var actor = world.Actor((short)a[0]);
         actor.BoxSizeX = actor.BoxSizeY = actor.BoxSizeZ = 0; actor.BoxFromShape = false;
     });
 
     /// <summary>slot7.shade_code_1(actor) (1 site, 0x80152BA8): sets actor's ShadeCode to 1.</summary>
     [EventNative("slot7.shade_code_1", 0xd151d55316dc1d38)]
     private void Slot7ShadeCode1(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).ShadeCode = 1);
+        NativeEffect(call, 1, (world, a) => world.Actor((short)a[0]).ShadeCode = 1);
 
     /// <summary>slot19.arm_hit_request(kind) (1 site, 0x8014BF1C): arms env+0x98 hit/flash block with kind and duration 50.</summary>
     [EventNative("slot19.arm_hit_request", 0x0c15206eb2527248)]
@@ -381,7 +381,7 @@ public sealed partial class EventCompiler
     /// <summary>Slot 22 routine(actor), 2 sites: var[0] = 1 when the actor's x is below the leader's, otherwise 0.</summary>
     [EventNative("slot22.left_of_leader", 0xfad41f8eef19071d)]
     private void Slot22LeftOfLeader(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => world.LeftOfLeaderToVariable(world.Actor(EventActor.WithId((short)a[0]))));
+        NativeEffect(call, 1, (world, a) => world.LeftOfLeaderToVariable(world.Actor((short)a[0])));
 
     /// <summary>drift_velocity(x, y, z): see <see cref="FieldOverlay.SetDrift"/>. 35 sites in slot 22.</summary>
     [EventNative("slot22.drift_velocity", 0x1240ec35be5efeb1)]

@@ -259,7 +259,7 @@ public sealed partial class FieldOverlay
             throw new InvalidOperationException($"pick {n} lies outside slot {slot.Index}'s table");
         if (ShimmerActor != -1)
         {
-            var body = world.Actor(EventActor.WithId(ShimmerActor));
+            var body = world.Actor(ShimmerActor);
             body.ShadeRed = 128; body.ShadeGreen = 128; body.ShadeBlue = 128;
         }
         ShimmerActor = slot.Image.Span[PickTable + index];
@@ -490,7 +490,7 @@ public sealed partial class FieldOverlay
         Slot32Lock = 0;
         for (int id = 60; id < 68; id++)
         {
-            var body = world.Actor(EventActor.WithId(id));
+            var body = world.Actor(id);
             body.Byte49 = 0; body.Word4A = 0; body.Byte59 = 0;
         }
     }
@@ -743,7 +743,7 @@ public sealed partial class FieldOverlay
         }
         var free = Array.Find(SavedColours, entry => entry.Actor is null)
             ?? throw new InvalidOperationException("the slot 38 colour routine with no free entry writes through a stale register");
-        var body = world.Actor(EventActor.WithId((short)actor));
+        var body = world.Actor((short)actor);
         free.Actor = body;
         body.ShadeCode = 32;
         free.Byte4 = body.ShadeRed; free.Byte5 = body.ShadeGreen; free.Byte6 = body.ShadeBlue; free.Byte7 = body.ShadeCode;
@@ -1074,7 +1074,7 @@ public sealed partial class FieldOverlay
         }
         int free = Array.FindIndex(Turns, entry => entry.Actor == -1);
         if (free < 0) return;
-        var body = world.Actor(EventActor.WithId((short)actor));
+        var body = world.Actor((short)actor);
         Turns[free] = ((short)actor, 0, 0, 0);
         body.RotationY = 512;
     }
@@ -1375,7 +1375,7 @@ public sealed partial class FieldOverlay
     {
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         StartTask(task);
-        var body = world.Actor(EventActor.WithId((short)actor));
+        var body = world.Actor((short)actor);
         Slot51X = (short)(body.Position.X / 256); Slot51Y = (short)(body.Position.Y / 256); Slot51Z = (short)(body.Position.Z / 256);
         Slot51Counter = 0;
     }

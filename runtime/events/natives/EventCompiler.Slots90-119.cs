@@ -85,7 +85,7 @@ public sealed partial class EventCompiler
     /// <summary>slot97.actor_flags50_or(actor, bits) (2 sites, 0x8014A2F4): ORs <c>bits</c> into <see cref="FieldActor.Flags50"/>.</summary>
     [EventNative("slot97.actor_flags50_or", 0x49aa01ac5a7a5acd)]
     private void Slot97ActorFlags50Or(EventNativeCall call) =>
-        NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Flags50 |= (ushort)a[1]);
+        NativeEffect(call, 2, (world, a) => world.Actor((short)a[0]).Flags50 |= (ushort)a[1]);
 
     /// <summary>slot115.clear_var18() (1 site, 0x80148C54): clears var[18] to 0.</summary>
     [EventNative("slot115.clear_var18", 0x67383c4af2294161)]

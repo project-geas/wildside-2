@@ -450,7 +450,8 @@ public partial class FieldActors : Node2D, IFieldActors
 
     private void Guide(FieldWorld world, GuidedMove move)
     {
-        var actor = world.Actor(move.Actor);
+        // The running actor is nobody while no actor's script runs, and the retail's statement does nothing then.
+        if (world.Actor(move.Actor) is not { } actor) { _guided = null; return; }
         int Target(ActorCoordinate axis, int own, int leader) => axis.Kind switch
         {
             ActorCoordinateKind.Value => axis.Value << 8,

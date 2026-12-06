@@ -126,7 +126,7 @@ public sealed partial class FieldWorld
     /// <summary>
     /// The table index of the actor whose script is running (the script context's +0x0E), which
     /// <see cref="EventActorKind.Current"/> names; -1 while no actor's script runs. The host sets it when it runs an
-    /// actor's program.
+    /// actor's program and clears it when that program ends, as the retail's context does.
     /// </summary>
     public int RunningActor = -1;
 
@@ -136,11 +136,16 @@ public sealed partial class FieldWorld
     /// actor, while several natives take -1 or 0 for the leader); each decodes its operand to an <see cref="EventActor"/>
     /// and resolves it here.
     /// </summary>
-    public FieldActor Actor(EventActor actor) => actor.Kind switch
+    /// <remarks>
+    /// The running actor is nobody while no actor's script runs: the retail's script context holds -1 then (it takes
+    /// the actor's table index when an actor's program starts and -1 again when it ends), and the retail's own
+    /// statement routine returns at once for the index -1, so a statement that names the running actor does
+    /// nothing rather than faulting.
+    /// </remarks>
+    public FieldActor? Actor(EventActor actor) => actor.Kind switch
     {
         EventActorKind.Leader => Leader,
-        EventActorKind.Current => RunningActor >= 0 && RunningActor < Actors.Count ? Actors[RunningActor]
-            : throw new InvalidOperationException($"the running actor ({RunningActor}) is not in the actor table of {Actors.Count}."),
+        EventActorKind.Current => RunningActor >= 0 && RunningActor < Actors.Count ? Actors[RunningActor] : null,
         _ => Actor(actor.Id),
     };
 
@@ -159,11 +164,16 @@ public sealed partial class FieldWorld
 
     /// <summary>
     /// Opcode 0x19: places, turns and configures <paramref name="actor"/>. An id names every actor in the table with
-    /// that id (none is an empty set, not a fault); the leader and the running actor name one.
+    /// that id (none is an empty set, not a fault); the leader and the running actor name one, and the running
+    /// actor is nobody while no actor's script runs (the retail's statement does nothing then).
     /// </summary>
     public void SetUpActor(EventActor actor, in ActorSetup setup)
     {
-        if (actor.Kind != EventActorKind.Id) { Actor(actor).SetUp(setup, Leader.Position); return; }
+        if (actor.Kind != EventActorKind.Id)
+        {
+            if (Actor(actor) is { } entry) entry.SetUp(setup, Leader.Position);
+            return;
+        }
         foreach (var entry in Actors)
             if (entry.Id == actor.Id) entry.SetUp(setup, Leader.Position);
     }
@@ -175,12 +185,12 @@ public sealed partial class FieldWorld
     /// </summary>
     public void FocusCamera(int actor, int flags, int x, int y, int z)
     {
-        var point = Actor(actor is 0 or -1 ? EventActor.Leader : EventActor.WithId(actor)).Position;
+        var point = (actor is 0 or -1 ? Leader : Actor(actor)).Position;
         Camera.Focus(point.X + (x << 8), point.Y + (y << 8), point.Z + (z << 8), flags);
     }
 
     /// <summary>The position actor_copy_position names: the <see cref="Leader"/>'s for -1 (compared as 16 bits), otherwise the id's.</summary>
-    public FieldPoint PositionOf(int actor) => Actor((short)actor == -1 ? EventActor.Leader : EventActor.WithId((short)actor)).Position;
+    public FieldPoint PositionOf(int actor) => ((short)actor == -1 ? Leader : Actor((short)actor)).Position;
 }
 
 public sealed partial class FieldWorld

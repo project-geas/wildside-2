@@ -9,7 +9,11 @@ public enum EventActorKind : byte
     /// <summary>The party leader, the player's character. Opcodes 0x19 and 0x1B address it with actor 0 and drive it
     /// through its own controller, not through the actor table.</summary>
     Leader,
-    /// <summary>The actor whose script is running (actor operand -1 / 0xFFFF).</summary>
+    /// <summary>
+    /// The actor whose script is running (actor operand -1 / 0xFFFF): the retail's script context holds its
+    /// table index at +0x0E while an actor's program runs and -1 otherwise, so this names nobody while the
+    /// field's own program runs, and a statement that names it does nothing then.
+    /// </summary>
     Current,
     /// <summary>A field actor by its script id. Opcode 0x19 applies to every actor with the id; the others to the
     /// first one the field finds.</summary>

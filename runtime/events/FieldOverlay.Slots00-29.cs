@@ -713,7 +713,7 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void ToggleSlot17Task(FieldWorld world, int task, int value)
     {
-        world.Actor(EventActor.WithId(106));
+        world.Actor(106);
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
         Slot17Counter = 0; Slot17Value = value;
@@ -776,7 +776,7 @@ public sealed partial class FieldOverlay
         if (TaskLatch[IdIndex(task)] == 0 && StartTask(task) >= 0) TaskLatch[IdIndex(task)] = 1;
         Slot19Flag = 1;
         Slot19Angle = (short)(angle << 11); Slot19Speed = 80; Slot19Counter = 0; Slot19Scale = 16384; Slot19Phase = 0;
-        return world.Leader.Position.Z < world.Actor(EventActor.WithId(83)).Position.Z ? 1 : 0;
+        return world.Leader.Position.Z < world.Actor(83).Position.Z ? 1 : 0;
     }
 
     /// <summary>One of the four 12-byte entries of C0513 (+0x02 + 12i): an actor and five values.</summary>
@@ -933,7 +933,7 @@ public sealed partial class FieldOverlay
     public void StartSlot23Knife(FieldWorld world, int task)
     {
         if (StartTask(task) < 0) return;
-        var thrower = world.Actor(EventActor.WithId(68)).Position;
+        var thrower = world.Actor(68).Position;
         Slot23KnifePhase = 0;
         Slot23KnifeColour = new ScreenColor(128, 128, 128);
         Slot23KnifeX = (short)(thrower.X / 256 - 16);
@@ -1326,7 +1326,7 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void StartYawTask(FieldWorld world, int task, int actor)
     {
-        var body = world.Actor(EventActor.WithId(actor));
+        var body = world.Actor(actor);
         if (FindTask(task) >= 0 || StartTask(task) < 0) return;
         YawActor = actor; YawSixteen = 16; YawZero = 0; YawStart = body.RotationY;
     }

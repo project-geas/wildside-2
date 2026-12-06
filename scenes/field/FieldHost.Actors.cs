@@ -62,26 +62,40 @@ public partial class FieldHost
             _actors.Add(added, actor.Id < Slot.Records.Length ? Slot.Records[actor.Id] : null);
             if (added.Id < Slot.Records.Length && (Slot.Records[added.Id].Kind & 0x80) != 0) added.Word1E = 1;
         }
-        _actors.Show(World.Actor(actor), shown);
+        // The running actor is nobody while no actor's script runs, and the retail's statement does nothing then.
+        if (World.Actor(actor) is not { } entry) return;
+        _actors.Show(entry, shown);
     }
 
     /// <summary>The world has applied the setup (<see cref="FieldWorld.SetUpActor"/>); the actor nodes follow it every frame.</summary>
     public void SetUpActor(EventActor actor, in ActorSetup setup) { }
 
-    public void PlayActorMotion(EventActor actor, ActorMotion motion, int mode) => _actors.PlayMotion(World.Actor(actor), motion, mode);
-    public void RestartActorMotion(EventActor actor) => _actors.RestartMotion(World.Actor(actor));
-    public void ToggleActorMotionPause(EventActor actor) => _actors.ToggleMotionPause(World.Actor(actor));
+    public void PlayActorMotion(EventActor actor, ActorMotion motion, int mode)
+    {
+        if (World.Actor(actor) is { } entry) _actors.PlayMotion(entry, motion, mode);
+    }
+    public void RestartActorMotion(EventActor actor)
+    {
+        if (World.Actor(actor) is { } entry) _actors.RestartMotion(entry);
+    }
+    public void ToggleActorMotionPause(EventActor actor)
+    {
+        if (World.Actor(actor) is { } entry) _actors.ToggleMotionPause(entry);
+    }
     public void StartGuidedMove(in GuidedMove move) => _actors.StartGuidedMove(move);
     public void SetSceneObjectRate(in SceneObjectRate rate) => _actors.SetSceneObjectRate(rate);
     public void PlaySceneObjectAnimation(in SceneObjectAnimation animation) => _actors.PlaySceneObjectAnimation(animation);
     public void RequestSharedAnimations(int set) => _actors.RequestSharedAnimations(set);
     public void PlaceWorldObject(in WorldObject placement) => _actors.PlaceWorldObject(placement);
 
-    public void RunActorSteps(EventActor actor, ActorStepList steps) => _stepRuns[World.Actor(actor)] = new FieldStepRun(steps);
+    public void RunActorSteps(EventActor actor, ActorStepList steps)
+    {
+        if (World.Actor(actor) is { } entry) _stepRuns[entry] = new FieldStepRun(steps);
+    }
 
     public void EndActorStepLoop(EventActor actor)
     {
-        if (_stepRuns.TryGetValue(World.Actor(actor), out var run)) run.StopAtEnd = true;
+        if (World.Actor(actor) is { } entry && _stepRuns.TryGetValue(entry, out var run)) run.StopAtEnd = true;
     }
 
     public void WaitForActorMotion(EventActor actor, in PresentationReceipt receipt) => Wait(receipt, WaitKind.ActorMotion, actor);
@@ -114,7 +128,7 @@ public partial class FieldHost
 
     private bool Holds(in FieldWait wait) => wait.Kind switch
     {
-        WaitKind.ActorMotion => _actors.MotionEnded(World.Actor(wait.Actor)),
+        WaitKind.ActorMotion => World.Actor(wait.Actor) is not { } entry || _actors.MotionEnded(entry),
         WaitKind.ActorSteps => StepsEnded(wait.Actor),
         WaitKind.LeaderSteps => !_stepRuns.ContainsKey(World.Leader),
         WaitKind.ScreenFade => !FadeRunning,
@@ -134,7 +148,7 @@ public partial class FieldHost
             foreach (var running in _stepRuns.Keys) if (running != World.Leader) return false;
             return true;
         }
-        return !_stepRuns.ContainsKey(World.Actor(actor));
+        return World.Actor(actor) is not { } runner || !_stepRuns.ContainsKey(runner);
     }
 
     /// <summary>

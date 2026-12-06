@@ -300,7 +300,7 @@ public sealed partial class FieldOverlay
         switch (mode)
         {
             case 0:
-                var point = world.Actor(actor == 0 ? EventActor.Leader : EventActor.WithId(actor)).Position;
+                var point = (actor == 0 ? world.Leader : world.Actor(actor)).Position;
                 GlideEndX = (short)(point.X / 256 + x); GlideEndY = (short)(point.Y / 256 + y); GlideEndZ = (short)(point.Z / 256 + z);
                 break;
             case 1: GlideEndX = (short)(GlideStartX + x); GlideEndY = (short)(GlideStartY + y); GlideEndZ = (short)(GlideStartZ + z); break;
@@ -742,7 +742,7 @@ public sealed partial class FieldOverlay
     }
 
     private static FieldPoint ChasePoint(FieldWorld world, int actor) =>
-        world.Actor(actor == -1 ? EventActor.Leader : EventActor.WithId(actor)).Position;
+        (actor == -1 ? world.Leader : world.Actor(actor)).Position;
 
     /// <summary>
     /// The cam_chase_actor handler. Mode 0 recomputes the step toward the actor every frame and adds it to the focus

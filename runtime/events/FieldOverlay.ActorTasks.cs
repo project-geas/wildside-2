@@ -434,7 +434,7 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void StartPointJump(FieldWorld world, int task, int actor, int x, int y, int z)
     {
-        var body = world.Actor(EventActor.WithId(actor));
+        var body = world.Actor(actor);
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
         PointJumpActor = (short)actor; PointJump6 = 0; PointJump8 = 0; PointJump20 = 0; PointJump2 = 0;
@@ -465,7 +465,7 @@ public sealed partial class FieldOverlay
         if (HopCount == 0 && StartTask(task) >= 0)
             foreach (var hop in Hops) hop.Active = false;
         if (HopCount >= Hops.Length) return;
-        var body = world.Actor(EventActor.WithId((short)actor));
+        var body = world.Actor((short)actor);
         var entry = Hops[HopCount];
         entry.Active = true; entry.Actor = (short)actor; entry.Count = (byte)count; entry.Angle = 0;
         entry.Amplitude = (short)-((short)height << 8);
@@ -495,7 +495,7 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void StartMove(FieldWorld world, int task, int actor, int x, int y, int z, int speed, int absolute)
     {
-        var body = world.Actor(EventActor.WithId(actor));
+        var body = world.Actor(actor);
         if (FindTask(task) < 0 && StartTask(task) >= 0)
             foreach (var move in Moves) move.Active = 0;
         if (actor < 0)

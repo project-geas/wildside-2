@@ -25,7 +25,7 @@ public sealed partial class EventCompiler
     [EventNative("slot61.actor_scale", 0x224de42400509b55, 0x386fc241893ae28f)]
     private void ActorScaleHalves(EventNativeCall call) => NativeEffect(call, 4, (world, a) =>
     {
-        var actor = world.Actor(EventActor.WithId((short)a[0]));
+        var actor = world.Actor((short)a[0]);
         actor.ScaleX = (short)a[1]; actor.ScaleY = (short)a[2]; actor.ScaleZ = (short)a[3];
     });
 
@@ -52,11 +52,11 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("slot62.arc_mark", 0x0c8940fd813b4f57)]
     private void Slot62ArcMark(EventNativeCall call) =>
-        NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId(a[0])).MarkArc(a[1]));
+        NativeEffect(call, 2, (world, a) => world.Actor(a[0]).MarkArc(a[1]));
 
     /// <summary>Slot 62 routine(), 1 site: returns 1 when actor 122's x in whole map units (rounded toward zero) is below 161, otherwise 0.</summary>
     [EventNative("slot62.actor122_west", 0xd75774b7d5a20a54)]
-    private void Slot62Actor122(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Actor(EventActor.WithId(122)).Position.X / 256 < 161 ? 1 : 0);
+    private void Slot62Actor122(EventNativeCall call) => NativeValue(call, 0, (world, _) => world.Actor(122).Position.X / 256 < 161 ? 1 : 0);
 
     /// <summary>
     /// Slot 62's chain launcher (task, key): see <see cref="FieldOverlay.StartActorChain"/>. The table is the slot data's,

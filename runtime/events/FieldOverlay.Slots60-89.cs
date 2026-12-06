@@ -231,7 +231,7 @@ public sealed partial class FieldOverlay
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (StartTask(task) < 0) return;
         Slot62Actor = actor;
-        var body = world.Actor(EventActor.WithId(actor));
+        var body = world.Actor(actor);
         body.Byte49 = 0; body.Word4A = 0;
     }
 
@@ -714,7 +714,7 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("slot72.turn_and_swing", 0x0a15f4b26fda71d9ul)]
     internal bool Slot72TurnAndSwing(FieldWorld world, int record)
     {
-        var actor = world.Actor(EventActor.WithId(6));
+        var actor = world.Actor(6);
         var camera = world.Camera;
         if (actor.RotationY >= 3073) actor.RotationY -= 128;
         if (camera.YawTarget < 3072) camera.YawTarget += 128;
@@ -737,7 +737,7 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("slot72.trail", 0x4a41b8e7421a00a4ul)]
     internal bool Slot72Trail(FieldWorld world, int record)
     {
-        var at = world.Actor(EventActor.WithId(Slot72TrailActor)).Position;
+        var at = world.Actor(Slot72TrailActor).Position;
         int[] target = [at.X / 256, at.Y / 256, at.Z / 256];
         for (int i = 0; i < 3; i++)
         {
@@ -774,7 +774,7 @@ public sealed partial class FieldOverlay
 
     private bool TurnSlot72Actor(FieldWorld world, int record, int step, int limit)
     {
-        var actor = world.Actor(EventActor.WithId(6));
+        var actor = world.Actor(6);
         if (actor.RotationY > limit) { actor.RotationY -= (short)step; if (actor.RotationY > limit) return true; }
         return EndSlot72Task(world, record);
     }
@@ -877,7 +877,7 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("slot72.floor_grid", 0x62e48896cba31641ul)]
     internal bool Slot72FloorGrid(FieldWorld world, int record)
     {
-        var at = world.Actor(EventActor.WithId(6)).Position;
+        var at = world.Actor(6).Position;
         int ax = at.X / 256, ay = at.Y / 256, az = at.Z / 256;
         var grey = new ScreenColor(64, 64, 64);
         for (int tile = 0; tile < 144; tile++)
@@ -1259,7 +1259,7 @@ public sealed partial class FieldOverlay
         for (int i = 0; i < Rows.Length; i++)
         {
             var row = Rows[i];
-            var actor = world.Actor(EventActor.WithId(164 + i));
+            var actor = world.Actor(164 + i);
             if (RowCount > 0)
             {
                 row.Active = 1;

@@ -188,7 +188,7 @@ public partial class EventContracts
                 "0x19 sets up every actor with the id: the leader's whole-unit axis, a value in 24.8, the facing, speed and behaviour");
             Expect(world.Leader.Position.X == 160 << 8 && world.Leader.Facing == new ActorFacing(ActorFacingKind.Direction, 11), "0x19 actor 0 sets up the leader");
             world.RunningActor = 2;
-            Expect(world.Actor(EventActor.Current) == world.Actors[2] && world.Actor(EventActor.Leader) == world.Leader && world.Actor(EventActor.WithId(99)) == world.Actors[0]
+            Expect(world.Actor(EventActor.Current) == world.Actors[2] && world.Actor(EventActor.Leader) == world.Leader && world.Actor(99) == world.Actors[0]
                 && world.PositionOf(-1) == world.Leader.Position && world.PlacementOf(0) == world.Leader.Position,
                 "one resolution: the running actor, the leader, an id (an unknown one names entry 0), and the natives' encodings of the leader");
         }

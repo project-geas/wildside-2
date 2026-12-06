@@ -482,6 +482,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 StepActors();
                 ResolveWaits();
                 Runtime.AdvanceTick();
+                // The retail's script context holds the running actor only while an actor's program runs: it takes
+                // the actor's table index when the program starts and -1 again when it ends.
+                if (_event >= 0 && Runtime.Status(_event) is FlowStatus.Complete or FlowStatus.Cancelled) World.RunningActor = -1;
                 StartField();
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Camera.Point14.Set(World.Camera.FocusApplied.X >> 8, World.Camera.FocusApplied.Y >> 8, World.Camera.FocusApplied.Z >> 8);

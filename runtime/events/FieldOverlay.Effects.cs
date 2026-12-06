@@ -835,7 +835,7 @@ public sealed partial class FieldOverlay
         void Paint(int actor, byte red, byte green, byte blue)
         {
             if (actor == -1) { world.FieldRed = red; world.FieldGreen = green; world.FieldBlue = blue; return; }
-            var body = world.Actor(EventActor.WithId(actor));
+            var body = world.Actor(actor);
             body.ModelRed = red; body.ModelGreen = green; body.ModelBlue = blue;
         }
     }
@@ -1332,7 +1332,7 @@ public sealed partial class FieldOverlay
     internal bool SparklesHandler(FieldWorld world, int record)
     {
         var effect = Sparkles;
-        var at = world.Actor(EventActor.WithId(effect.Actor)).Position;
+        var at = world.Actor(effect.Actor).Position;
         var white = new ScreenColor(255, 255, 255);
         var colour = new ScreenColor(effect.Red, effect.Green, effect.Blue);
         var black = new ScreenColor(0, 0, 0);
@@ -1467,7 +1467,7 @@ public sealed partial class FieldOverlay
         byte r = world.FieldRed, g = world.FieldGreen, b = world.FieldBlue;
         if (actor != -1)
         {
-            var body = world.Actor(EventActor.WithId(actor));
+            var body = world.Actor(actor);
             (r, g, b) = (body.ModelRed, body.ModelGreen, body.ModelBlue);
         }
         entry.TargetRed = (byte)red; entry.TargetGreen = (byte)green; entry.TargetBlue = (byte)blue;

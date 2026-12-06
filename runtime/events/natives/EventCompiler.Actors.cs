@@ -54,7 +54,7 @@ public sealed partial class EventCompiler
 {
     /// <summary>Slot 53 actor.mark_69(actor), 48 sites: entry +0x48 of the actor becomes 69.</summary>
     [EventNative("actor.mark_69", 0x1126bb0086eaa0be)]
-    private void ActorMark69(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Byte48 = 69);
+    private void ActorMark69(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor((short)a[0]).Byte48 = 69);
 
     /// <summary>actor_hop_counted(task, actor, height, count, frames), 47 sites in 11 slots: see <see cref="FieldOverlay.StartCountedHop"/>.</summary>
     [EventNative("actor.hop_counted", 0x99b7a770e504c429)]
@@ -64,7 +64,7 @@ public sealed partial class EventCompiler
     /// <summary>actor_pop_position(actor), 38 sites in 7 slots: see <see cref="FieldOverlay.PopPosition"/>.</summary>
     [EventNative("actor.pop_position", 0xf6e88b314388d021)]
     private void ActorPopPosition(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => world.Overlay.PopPosition(world.Actor(EventActor.WithId((short)a[0]))));
+        NativeEffect(call, 1, (world, a) => world.Overlay.PopPosition(world.Actor((short)a[0])));
 
     /// <summary>actor_move(task, actor, x, y, z, speed, absolute), 33 sites in 14 slots: see <see cref="FieldOverlay.StartMove"/>.</summary>
     [EventNative("actor.move", 0xa700b4aa82008a1e)]
@@ -77,11 +77,11 @@ public sealed partial class EventCompiler
     /// </summary>
     [EventNative("actor.flag50_40", 0xa959ca86a0e0de9b)]
     private void ActorFlag40(EventNativeCall call) =>
-        NativeEffect(call, 2, (world, a) => world.Actor(EventActor.WithId((short)a[0])).MarkFlag40(a[1]));
+        NativeEffect(call, 2, (world, a) => world.Actor((short)a[0]).MarkFlag40(a[1]));
 
     /// <summary>actor_mark_200(actor), 18 sites in 6 slots: sets flags +0x50 bit 0x200 of the actor (the bit the jump routines also set).</summary>
     [EventNative("actor.flag50_200", 0xbf602017f21ed927)]
-    private void ActorFlag200(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor(EventActor.WithId((short)a[0])).Flags50 |= 0x200);
+    private void ActorFlag200(EventNativeCall call) => NativeEffect(call, 1, (world, a) => world.Actor((short)a[0]).Flags50 |= 0x200);
 
     /// <summary>leader_save_position(), 11 sites in 10 slots: see <see cref="FieldOverlay.SaveLeaderPosition"/>.</summary>
     [EventNative("leader.save_position", 0xfa6c38f9517d5fc4)]
@@ -338,11 +338,12 @@ public sealed partial class EventCompiler
 
     /// <summary>
     /// C0021 self_actor_flags(): bit 0x20 of the running actor's <see cref="FieldActor.Flags"/> (0x20 or 0). The routine
-    /// indexes the actor table with the script context's running actor index. 57 sites.
+    /// indexes the actor table with the script context's running actor index, which is -1 while no actor's script
+    /// runs (the flag is 0 then). 57 sites.
     /// </summary>
     [EventNative("actor.running_flag_20", 0xdbf538c97933a5a1)]
     private void RunningActorFlag20(EventNativeCall call) =>
-        NativeValue(call, 0, (world, _) => (int)(world.Actor(EventActor.Current).Flags & 0x20));
+        NativeValue(call, 0, (world, _) => (int)((world.Actor(EventActor.Current)?.Flags ?? 0) & 0x20));
 
     /// <summary>
     /// C0050(actor) (slot 39, 50 sites over actors 73..82): the looked-up actor's <see cref="FieldActor.Entry2A"/> becomes
