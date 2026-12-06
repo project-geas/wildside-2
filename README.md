@@ -456,6 +456,11 @@ The travel to the next chapter is checked as a run of its own: `--start=ashley:0
 --set-flags=583,318,445,1832,977,1910,788 --travel --map-walk=T8` puts the party on the world map beside the place the
 mission leaves it at, walks to it, talks to it and follows it into the chapter’s room; the check looks for the chapter’s
 flags (985, 318 and 445), the travel’s flag cleared, the caption, the shopkeeper (137) and the two ways out (101 and 103).
+The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
+talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",
+the goods 7 to 15 and 42), then walks through the two doors (101 to field 574, 105 to the chapter’s own room 550) and
+talks to the man there (77), who tells of Filgaia and of the Sword Magess. The chapter is Filgaia, and the party are ARMS
+members now ("Now it is our turn to protect Filgaia as members of ARMS.").
 
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,

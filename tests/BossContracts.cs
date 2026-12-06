@@ -102,6 +102,11 @@ public partial class BossContracts : Node
     /// </summary>
     private const string CrestSorceressRoute = "P80:176,P128:112,P112:48,P112:48,P1008:432,T7";
 
+    /// <summary>The chapter's landing room (slot 7's field 536) and the way into the chapter: the shopkeeper's
+    /// shop (record 137), the door to field 574 (record 101) and its door to the chapter's own room 550 (record 105),
+    /// and the man who tells of Filgaia (record 77).</summary>
+    private const string ChapterRoomRoute = "T137,P192:64,P176:112,T77";
+
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
     private const long FrameLimit = 60L * 900;
@@ -488,6 +493,8 @@ public partial class BossContracts : Node
             if (favour) routeSpec = FavourRoute + routeSpec!["favour".Length..];
             bool crest = routeSpec?.StartsWith("crest-sorceress", StringComparison.Ordinal) == true;
             if (crest) routeSpec = CrestSorceressRoute + routeSpec!["crest-sorceress".Length..];
+            bool chapterRoom = routeSpec?.StartsWith("chapter-room", StringComparison.Ordinal) == true;
+            if (chapterRoom) routeSpec = ChapterRoomRoute + routeSpec!["chapter-room".Length..];
             static List<(char Kind, int Record)> ParseRoute(string spec) => spec
                 .Split(',').Select(step => step[0] is 'P' or 'W'
                     ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
@@ -530,7 +537,8 @@ public partial class BossContracts : Node
             List<(int X, int Z)>? path = null;
             int pathAt = 0;
             long awaiting = -1, naming = -1;
-            object? lastSaid = null; int chapterSaid = 0, missionSaid = 0, irvingSaid = 0, stowSaid = 0;
+            object? lastSaid = null; int chapterSaid = 0, missionSaid = 0, irvingSaid = 0, stowSaid = 0, filgaiaSaid = 0;
+            bool chapterShop = false;
             int battles = 0, slotsAtBattle = 0;
             var slots = new List<int> { start.Slot };
             // The Fight command's list holds the executable's commands in its order; the bot puts the cursor on one of
@@ -974,6 +982,21 @@ public partial class BossContracts : Node
                     GetTree().Quit(0);
                     return;
                 }
+                // The chapter's landing room: the shopkeeper's shop opens on the talk, the door to field 574
+                // and its door to the chapter's own room 550 lead on, and the man in that room tells of Filgaia.
+                if (chapterRoom && route != null && routeAt == route.Count && host.Slot?.Index == 7 && scene.Room.Room?.Index == 550 && host.HasControl)
+                {
+                    if (!chapterShop)
+                        throw new InvalidOperationException("the shopkeeper's shop did not open");
+                    if (!host.World.Actors.Any(actor => actor.Id == 77))
+                        throw new InvalidOperationException("the chapter's room has no man (record 77)");
+                    if (filgaiaSaid == 0)
+                        throw new InvalidOperationException("the man in the chapter's room said nothing");
+                    GD.Print("BOSS_CHAPTER_ROOM_OK: the chapter's landing room held the shopkeeper's shop, the two doors led on to the chapter's room and the man there told of Filgaia");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's landing room at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
                 if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame && !chained)
@@ -993,6 +1016,7 @@ public partial class BossContracts : Node
                 if (scene.Shop.At != Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.Closed)
                 {
                     var shop = scene.Shop;
+                    chapterShop = true;
                     if (host.Frames % 10 != 0) continue;
                     if (capture != null && !shopCaptured && shop.At == Wol.Games.Wild2.Scenes.Field.ShopScreen.Stage.BuyList)
                     {
@@ -1141,6 +1165,7 @@ public partial class BossContracts : Node
                         if (host.Slot?.Index == 4 && scene.Room.Room?.Index == 210) { chapterSaid++; missionSaid++; }
                         else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 564) irvingSaid++;
                         else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 553) stowSaid++;
+                        else if (host.Slot?.Index == 7 && scene.Room.Room?.Index == 550) filgaiaSaid++;
                         GD.Print($"BOSS_SAY: frame {host.Frames}: {FieldControlContracts.Plain(saidNow).Replace((char)10, (char)32)}");
                     }
                     if (host.Messages.AwaitingButton || host.Messages.Choice >= 0) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { if (host.Messages.Choice >= 0) choiceWanted = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
