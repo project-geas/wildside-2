@@ -88,6 +88,10 @@ public partial class BossContracts : Node
     private const string FavourRoute = "P80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560,C1727,P752:944,T85,P1232:880,P144:240,T113,P1488:688,P624:560,T85,P592:976,Z180,T86";
 
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
+    /// <summary>The conferment ceremony: the favour of the town of Meria, then the walk across the world map
+    /// (the place at (13520, 12224), the map's record 24, whose entry leads into the ceremony in slot 97),
+    /// and the ceremony itself.</summary>
+    private const string CathedralRoute = FavourRoute + ",T24";
 
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
@@ -451,6 +455,8 @@ public partial class BossContracts : Node
             if (routeSpec?.StartsWith("ashley-ruins", StringComparison.Ordinal) == true) routeSpec = AshleyRuinsRoute + routeSpec["ashley-ruins".Length..];
             if (routeSpec?.StartsWith("brad-forest", StringComparison.Ordinal) == true) routeSpec = BradForestRoute + routeSpec["brad-forest".Length..];
             if (routeSpec?.StartsWith("main", StringComparison.Ordinal) == true) routeSpec = MainGameOpeningRoute + routeSpec["main".Length..];
+            bool cathedral = routeSpec?.StartsWith("cathedral", StringComparison.Ordinal) == true;
+            if (cathedral) routeSpec = CathedralRoute + routeSpec!["cathedral".Length..];
             bool favour = routeSpec?.StartsWith("favour", StringComparison.Ordinal) == true;
             if (favour) routeSpec = FavourRoute + routeSpec!["favour".Length..];
             static List<(char Kind, int Record)> ParseRoute(string spec) => spec
@@ -856,6 +862,15 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the flags of the favour are 110 {host.World.Flags[110]}, 116 {host.World.Flags[116]}, 119 {host.World.Flags[119]}, 111 {host.World.Flags[111]}, 126 {host.World.Flags[126]}, 127 {host.World.Flags[127]}, 128 {host.World.Flags[128]}");
                     GD.Print("BOSS_FAVOUR_OK: the kitten was chased onto the roof of the town of Meria, shot with the camera, caught with the roof man's secret weapon and brought back to the orphans");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, the kitten back with the orphans at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The conferment ceremony: the walk across the world map to the Sword Cathedral (the map's
+                // record 24 at (13520, 12224)), the ceremony in slot 97, and the hand-over to slot 26.
+                if (cathedral && route != null && routeAt == route.Count && host.Slot?.Index == 26 && scene.Room.Room?.Index == 133)
+                {
+                    GD.Print("BOSS_CATHEDRAL_OK: the town of Meria was walked to the Sword Cathedral, the conferment ceremony was held and the town took the player back");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, the ceremony behind at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
                 }

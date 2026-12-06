@@ -313,6 +313,16 @@ the roof man shows off ("Yippee! I did it!", "I'm celebrating! This is a happy o
 the third member ("I think it's time to leave for the conferment ceremony. It's at Sword Cathedral, located at the foot
 of a mountain far to the northwest") and the walk to the ceremony.
 
+The conferment ceremony: the town's script sends the player to the Sword Cathedral, which stands on the world map
+at (13520, 12224) as the map's record 24 (its entry leads into slot 97's field 141, and with flag 133 set into
+slot 118's field 124, the cathedral after the terrorists have been there). The map's place entries are the same for
+every place: the leader walks in when the search finds the record (flag 965) and the entry takes the player there.
+The ceremony itself is in slot 97: the squad is knighted, the Commander speaks, and the Sword Magess's blade
+Argetlahm cannot be drawn ("Since this ceremony first started, 100 or so years ago, no one has ever drawn the
+sword."). The scene ends in the town again (slot 26, field 133): "In the end, no one was able to get the Argetlahm,
+the sword, out." Slot 97's effect records are set by its own fx_setup (0x8014ADF4), which fills the five records
+with the vertex, index and attribute tables of the ceremony's light effects.
+
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
 afterwards the orphans give the player the Medium ("Grabley acquired."). The roof man on the roof says first that he
