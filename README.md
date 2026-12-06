@@ -348,6 +348,20 @@ exit (the touch record 1 at (1008, 432)) goes to the world map. The map's place 
 once it is set the place leads to the next chapter, slot 4's field 210 (the leader placed at (1008, -32, 464));
 flag 351 only decides whether the place sets the music pair again on the way (slot 0 +0x031C3).
 
+A chapter begins in the town of Meria, which is the hub: its own field program (slot 4's first entry) is a
+dispatcher. It plays the scene a flag asks for — flag 1102 the Ashley and Marina scene (the gosub at slot 4
++0x02273, which hides the town's actors, sets up the scene's actors and ends by asking for the title screen:
+opcode 0x27 with var[1] = 9997), flag 1836 the scene where Tony arrives and the squad agrees to go to Valeria
+Chateau (the gosub at +0x02343, which hands over to slot 63's field 564) — and it holds the “Well, which one?”
+menu, whose seven options (“Tim restart”, “Marina's room”, “Departure”, “Marina's hunted”, “Love x 2: Ashley”,
+“Next”, “Marina and Marivel”) and four more (“Marina and Marivel”, “The Empathite reacts”, “Epilogue?”,
+“After the battle of Alfile”) play the game's scenes. The flag is set by the chapter's own script: slot 114, the
+cutscene slot the world's map places lead to through the story slots, sets flag 1102 (slot 114 +0x01554) and hands
+over to the town at (1008, 1, 1424); the town plays the scene and clears the flag (slot 4 +0x02267). No script
+and no code in the executable sets flag 1009, the flag the field programs test to place the leader at a
+chapter's start, so that branch of the retail's field programs never runs: the chapter is begun by the
+chapter's own script, and our engine needs nothing of its own for it.
+
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
 afterwards the orphans give the player the Medium ("Grabley acquired."). The roof man on the roof says first that he
@@ -390,6 +404,12 @@ The Crest Sorceress is checked as a route of its own: `--start=ashley:3:207 --se
 walks it (Baker's room, the landing, the common room, the touch record that plays the scene, the touch record that
 leads into the town, the town's exit to the world map and the map's place for the town) and ends in the next chapter
 (slot 4's field 210) with flag 133 set; `--set-flags=132` stands in for the Sir Valeria visit, which the route skips.
+The chapter's opening is checked as a run of its own: `--start=ashley:114:1239 --chapter` plays the chapter's cutscene slot
+(the dissolution of ARMS) and the hand-over to the town, whose field program plays the chapter's opening scene
+(Ashley and Marina's scene) and ends with the player's control back in the town. The check prints every message the
+window shows (`BOSS_SAY`), the cutscenes's lines included: they end without a button, so the through machinery never
+confirms them.
+
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
 cut into the parts the checks need) and writes each checkpoint's SSIM. The footage is a recording and not the game: its

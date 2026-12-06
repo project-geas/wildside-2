@@ -392,6 +392,9 @@ public partial class BossContracts : Node
             // --main-game: the run goes on past the prologues into the story after them (slot 94), which is what the
             // three endings' scripts hand over to once flags 1002 to 1004 are all set.
             bool mainGame = OS.GetCmdlineUserArgs().Contains("--main-game");
+            // --chapter: the chapter's opening. The cutscene slot (114) sets flag 1102 and hands over to the
+            // town of Meria (slot 4's field 210), whose own field program plays the chapter's opening scene.
+            bool chapter = OS.GetCmdlineUserArgs().Contains("--chapter");
             // The main game's opening route is installed when a chain hands over to the main game.
             bool mainRoute = false;
             host.PadOverride = FieldPad.None;
@@ -512,6 +515,7 @@ public partial class BossContracts : Node
             List<(int X, int Z)>? path = null;
             int pathAt = 0;
             long awaiting = -1, naming = -1;
+            object? lastSaid = null; int chapterSaid = 0;
             int battles = 0, slotsAtBattle = 0;
             var slots = new List<int> { start.Slot };
             // The Fight command's list holds the executable's commands in its order; the bot puts the cursor on one of
@@ -898,6 +902,20 @@ public partial class BossContracts : Node
                     GetTree().Quit(0);
                     return;
                 }
+                // The chapter's opening: the cutscene slot (114) sets flag 1102 and hands over to the town of
+                // Meria (slot 4's field 210), whose own field program plays the chapter's opening scene
+                // (slot 4 +0x02273); the scene ends by asking for the title screen (opcode 0x27, var[1] = 9997).
+                if (chapter && host.Slot?.Index == 4 && scene.Room.Room?.Index == 210 && host.HasControl)
+                {
+                    if (host.World.Variables[1] != 9997)
+                        throw new InvalidOperationException($"the chapter's opening scene leaves var[1] at {host.World.Variables[1]}, not 9997");
+                    if (chapterSaid < 3)
+                        throw new InvalidOperationException($"the chapter's opening scene showed {chapterSaid} messages, not the three of the Ashley and Marina scene");
+                    GD.Print("BOSS_CHAPTER_OK: the chapter's cutscene (slot 114) handed over to the town of Meria, whose field program played the chapter's opening scene and asked for the title screen");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's opening scene played at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
                 if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame && !chained)
@@ -1057,6 +1075,14 @@ public partial class BossContracts : Node
                     if (host.Frames - throughFrom > throughFrames) { GD.Print("BOSS_THROUGH: frame limit"); GetTree().Quit(0); return; }
                     // --choice=n: the first choice window takes option n.
                     if (choiceWanted > 0 && talked && host.Messages.Choice >= 0 && host.Messages.Choice != choiceWanted) { host.Messages.Press(Down); continue; }
+                    // The cutscenes's lines end without a button, so the through machinery's confirmation
+                    // never prints them: every message the window shows is printed here as it changes.
+                    if (host.Messages.Message is { } saidNow && !ReferenceEquals(saidNow, lastSaid))
+                    {
+                        lastSaid = saidNow;
+                        if (host.Slot?.Index == 4 && scene.Room.Room?.Index == 210) chapterSaid++;
+                        GD.Print($"BOSS_SAY: frame {host.Frames}: {FieldControlContracts.Plain(saidNow).Replace((char)10, (char)32)}");
+                    }
                     if (host.Messages.AwaitingButton || host.Messages.Choice >= 0) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { if (host.Messages.Choice >= 0) choiceWanted = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                     else awaiting = -1;
                     if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
