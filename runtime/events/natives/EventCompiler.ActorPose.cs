@@ -18,23 +18,36 @@ public sealed partial class EventCompiler
     private void ActorMotionOffset(EventNativeCall call) => NativeEffect(call, 2, (world, a) => world.Actor(a[0]).MotionOffset = a[1]);
 
     /// <summary>
-    /// <c>actor_toggle_anim_4000(actor)</c>: toggles bit 0x4000 of <see cref="FieldActor.Animation"/>. Script context:
-    /// it always follows actor_set_anim on the same actor, so it marks the animation just chosen; slot 1 +0x1BE9,
-    /// +0x1C60 and +0x1CBD do this for actor 85 three times while the camera circles it. What the bit does is not
-    /// established.
+    /// <c>actor_toggle_anim_4000(actor)</c>: toggles bit 0x4000 of <see cref="FieldActor.Animation"/> and returns the
+    /// new animation word. Script context: it always follows actor_set_anim on the same actor, so it marks the
+    /// animation just chosen; slot 1 +0x1BE9, +0x1C60 and +0x1CBD do this for actor 85 three times while the camera
+    /// circles it. What the bit does is not established. The routine's own code (slot 7 +0xFCBC, read as the user's
+    /// allowed last resort) finds the actor record by its id, flips the bit of the animation halfword at the record's
+    /// +0x02 and returns that word: the scripts that call it for its value wait for it to be non-zero (slot 7
+    /// +0x0C4A waits for <c>actor_toggle_anim_4000(128)</c>), so the word is what the wait sees.
     /// </summary>
     [EventNative("actor.toggle_anim_4000", 0x1536d9830166932d)]
-    private void ActorToggleAnimation4000(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => { var actor = world.Actor(a[0]); actor.Animation = (short)(actor.Animation ^ 0x4000); });
+    private void ActorToggleAnimation4000(EventNativeCall call) => NativeValue(call, 1, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.Animation = (short)(actor.Animation ^ 0x4000);
+        return actor.Animation;
+    });
 
     /// <summary>
-    /// <c>actor_toggle_anim_8000(actor)</c>: toggles bit 0x8000 of <see cref="FieldActor.Animation"/>. Script context:
-    /// slot 72 +0x1A70 sets it on actor 6 and +0x1B20 clears it again just before actor_set_anim(6, 0). What the bit
-    /// does is not established.
+    /// <c>actor_toggle_anim_8000(actor)</c>: toggles bit 0x8000 of <see cref="FieldActor.Animation"/> and returns the
+    /// new animation word. Script context: slot 72 +0x1A70 sets it on actor 6 and +0x1B20 clears it again just before
+    /// actor_set_anim(6, 0). What the bit does is not established. The routine's own code (slot 72 +0xE370, read as
+    /// the user's allowed last resort) is the one of <see cref="ActorToggleAnimation4000"/> with the other bit, and it
+    /// returns that word as well.
     /// </summary>
     [EventNative("actor.toggle_anim_8000", 0x383a15f2de4adf67)]
-    private void ActorToggleAnimation8000(EventNativeCall call) =>
-        NativeEffect(call, 1, (world, a) => { var actor = world.Actor(a[0]); actor.Animation = (short)(actor.Animation ^ 0x8000); });
+    private void ActorToggleAnimation8000(EventNativeCall call) => NativeValue(call, 1, (world, a) =>
+    {
+        var actor = world.Actor(a[0]);
+        actor.Animation = (short)(actor.Animation ^ 0x8000);
+        return actor.Animation;
+    });
 
     /// <summary>
     /// <c>actor_6_clear_box_size()</c>: actor 6's box size (<see cref="FieldActor.BoxSizeX"/>…, the bytes actor_set_box_size
