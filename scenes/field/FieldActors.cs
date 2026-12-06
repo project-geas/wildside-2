@@ -63,6 +63,8 @@ public partial class FieldActors : Node2D, IFieldActors
         public int LastX, LastZ;
         public bool HasLastPosition;
         public bool Moving;
+        /// <summary>The motion names a sequence the bank of the room does not hold, so the actor shows no picture.</summary>
+        public bool Unresolved;
     }
 
     private readonly Dictionary<FieldActor, ActorView> _views = new(ReferenceEqualityComparer.Instance);
@@ -239,9 +241,13 @@ public partial class FieldActors : Node2D, IFieldActors
         actor.AnimationByte21 = 0;
     }
 
-    /// <summary>True once the motion has reached its holding key or wrapped; a motion not resolved yet has not ended.</summary>
+    /// <summary>
+    /// True once the motion has reached its holding key or wrapped; a motion the bank of the room cannot resolve has
+    /// ended (it cannot play), and a motion not resolved yet has not ended.
+    /// </summary>
     public bool MotionEnded(FieldActor actor) =>
-        !_views.TryGetValue(actor, out var view) || view.Motion == null || view.Clock is { } clock && (clock.Ended || clock.Loops > 0);
+        !_views.TryGetValue(actor, out var view) || view.Motion == null || view.Unresolved
+        || view.Clock is { } clock && (clock.Ended || clock.Loops > 0);
 
     /// <summary>
     /// Opcode 0x1F: the actor walks to the point at its speed, one step a game frame, in a straight line (the retail
@@ -441,7 +447,16 @@ public partial class FieldActors : Node2D, IFieldActors
             }
         }
         else { view.Clock = null; return; }
-        var resolved = _banks!.Resolve(bank * 1000 + sequence);
+        if (!_banks!.TryResolve(bank * 1000 + sequence, out var resolved))
+        {
+            // The bank of the room holds no such sequence: the retail's own data names one motion like
+            // that (the Guild Galad Master's 1103 in field 568), and the retail reads past the set's
+            // sequences; the actor shows no picture here and its motion is over.
+            view.Unresolved = true;
+            view.Clock = null;
+            return;
+        }
+        view.Unresolved = false;
         if (view.Clock != null && ReferenceEquals(view.Clock.Set, resolved.Set) && view.Sequence == sequence) { view.Mirrored = mirrored; return; }
         view.Clock = new SpriteMotionClock(resolved.Set, resolved.Sequence);
         view.Sequence = sequence;

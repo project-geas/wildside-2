@@ -442,6 +442,8 @@ The bomb in the catapult room is the next slot’s (74) scene. The slot’s own 
 
 The scene after the catapult is the next slot’s (102): the party leaves the warship (field 622, then the platform, field 625) with Irving, who is hurt and whose body is changing — his own words are “I want to fight with you despite my body being in this shape”, and Lilka hurries them on (“Everyone, hurry up! This way! Over here!”). The scene sets the flag 1826 and hands over to the next chapter (slot 16, field 429).
 
+The chapter the escape hands over to is the next slot’s (16), and its arrival in the village is played by the slot’s own dispatcher (its entry 0) as the first of its one-shot branches (the flag 775, which the dispatcher sets itself): the party comes home (field 429), the chief of the village tells of Sabrina, the Guardian sorceress, and of the Pillars (“You shall meet her soon…”), and the party walks out into the village (field 423). The escape’s flag 1826 names the chapter’s own scene — the one that calls Tim the perfect Pillar and sends the party back to Meria Boule — which the dispatcher plays in a later run of its program.
+
 Two of the scene’s tasks had to be read from the retail’s code. The wipe (slot 7’s task 21 at 0x80152590 and task 28
 at 0x801517D4) draws a band over the screen whose height and x are two words of the slot’s own data (0x80159484 and
 0x80159480, 320 each): each frame the height falls by 64 until it stops at 4 and the x follows, and when the x has
@@ -528,6 +530,8 @@ equip the party; the check is about the scene, not about the fight.
 The bomb scene is checked as a run of its own: `--start=ashley:74:1336 --catapult --party=3,0,1,2 --party-level=20 --hp=9999` sets the flag of the scene (356) and enters the slot the attack hands over to, so that the slot’s own dispatcher plays the scene: the party fights the living bomb and the catapult shoots the warship’s monsters away with it. The check looks for the scene’s lines, for the battle, for the flag 1005 and for the hand-over to slot 102 (field 622). The party list is the story’s at that point (Tim, Ashley, Brad and Lilka), which the `--party` option sets as a reading aid. The story up to the scene is checked with it too: `--start=ashley:7:557 --arrival --route=village --catapult --party-level=20 --hp=9999` plays the arrival, walks the party out to the third floor, plays the attack on the village and goes on into the next slot.
 
 The escape from the warship is checked as a run of its own: `--start=ashley:102:622 --escape --party=3,0,1,2 --party-level=20` enters the slot the bomb scene hands over to, so that its own program plays the scene. The check looks for the scene’s lines, for the flag 1826 and for the hand-over to slot 16 (field 429).
+
+The arrival in the village is checked as a run of its own: `--start=ashley:16:429 --village --party=3,0,1,2 --party-level=20` sets the flag the escape leaves (1826) and enters the slot the escape hands over to, so that the slot’s own program plays the arrival. The check looks for the arrival’s lines, for the chief’s account of Sabrina and for the party walking out into the village (field 423). The field is entered only when the run is not already in it: the slot’s program plays the arrival on its first entry, and a second entry would take the next branch of its dispatcher (the chapter’s own scene).
 The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
 talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",
 the goods 7 to 15 and 42), then walks through the two doors (101 to field 574, 105 to the chapter’s own room 550) and
@@ -724,6 +728,7 @@ character and its pose. The decoders are in `gameplay/field/`; how each fact was
   villagers, Merrill and the dog, as a puppy and grown; its bank 4: Brad, Ashley, Lilka and Tim as NPCs).
 - `ActorMotionBanks` resolves a motion: banks 0–4 the room's, 10–16 the character record's shared sets, 19 the
   leader's own set. `SpriteMotionClock` plays a sequence.
+  A motion the room’s bank does not hold is the retail’s own data naming one (the Guild Galad Master’s motion 1103 in field 568, whose bank 1 holds 100 sequences): the retail reads past the set’s sequences there, and the actor shows no picture for it.
 - `scenes/field/ActorSprite.cs` draws a frame as the GPU does (two affine triangles per part, no filtering, colour
   0 transparent, first part on top, optionally mirrored) at its foot point; `FieldActors` owns the clocks and hands it
   the frame.

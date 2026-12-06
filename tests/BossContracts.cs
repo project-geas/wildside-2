@@ -38,6 +38,8 @@ namespace Wol.Games.Wild2.Tests;
 /// list (a reading aid: the party the story has when the check's scene is played).
 /// <c>--escape</c> plays the scene after the catapult (slot 102): the party leaves the warship with Irving, and the
 /// scene hands over to the next chapter (slot 16).
+/// <c>--village</c> plays the next chapter's arrival in the village (slot 16): the flag the escape leaves
+/// (1826) is set and the slot's own program plays the arrival, and the party walks out into the village.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -515,6 +517,22 @@ public partial class BossContracts : Node
             {
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 102), 622);
             }
+
+            // --village: the next chapter's arrival in the village (slot 16). The escape (slot 102) leaves
+            // the flag 1826 and hands the party over to the field 429, and the slot's own program plays the
+            // arrival there: the party comes home, the chief of the village tells of Sabrina and the Pillars, and
+            // the party walks out into the village (field 423). The flag is set here and the field is entered, so
+            // that the slot's own program sees it, as when the escape hands over. The field is entered only
+            // when the run is not already in it: the slot's program plays the arrival on its first entry,
+            // and a second entry would take the next branch of its dispatcher (the chapter's own scene, the one
+            // the chief's later talk plays).
+            bool villageArrival = OS.GetCmdlineUserArgs().Contains("--village");
+            if (villageArrival)
+            {
+                host.World.Flags[1826] = 1;
+                if (host.Slot?.Index != 16 || scene.Room.Room?.Index != 429)
+                    host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 16), 429);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -665,7 +683,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1230,6 +1248,21 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the escape hands over to field {scene.Room.Room?.Index}, not 429");
                     GD.Print("BOSS_ESCAPE_OK: the party left the warship with Irving and the scene handed over to the next chapter");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the escape at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The next chapter's arrival: the party is in the village and the chief of it tells of
+                // Sabrina; the scene is over when the party has its control in the village (field 423).
+                if (villageArrival && !villageArrivalDone && host.HasControl && host.Slot?.Index == 16 && scene.Room.Room?.Index == 423)
+                {
+                    villageArrivalDone = true;
+                    foreach (string phrase in new[] { "This is my hometown.", "the Baskars", "a child of this village", "Sabrina the Guardian", "become a", "Pillar", "You shall meet her soon..." })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the arrival did not show '{phrase}'");
+                    if (host.World.Flags[1826] != 1)
+                        throw new InvalidOperationException($"the arrival leaves flag 1826 at {host.World.Flags[1826]}, not 1");
+                    GD.Print("BOSS_VILLAGE_OK: the next chapter's arrival played and the party walked out into the village");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the arrival in the village at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2217,7 +2250,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.

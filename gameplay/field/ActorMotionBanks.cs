@@ -69,14 +69,28 @@ public sealed class ActorMotionBanks
         _ => null,
     };
 
-    /// <summary>Motion <paramref name="motion"/> (bank × 1000 + sequence).</summary>
-    public ActorMotionSource Resolve(int motion)
+    /// <summary>
+    /// Motion <paramref name="motion"/> (bank × 1000 + sequence) and the set it plays in; false when the
+    /// room's bank holds no such sequence. The retail's own data names one: the Guild Galad Master's
+    /// motion 1103 in field 568, whose bank 1 holds 100 sequences, and the retail reads past the set's
+    /// sequences there; the actor shows no picture for it.
+    /// </summary>
+    public bool TryResolve(int motion, out ActorMotionSource source)
     {
+        source = default;
         if (motion < 0) throw new ArgumentOutOfRangeException(nameof(motion), $"motion {motion} is not a bank and sequence.");
         int bank = motion / 1000, sequence = motion % 1000;
-        var source = Bank(bank) ?? throw new ArgumentException($"motion {motion}: room {Room.Index} has no bank {bank}.", nameof(motion));
-        if (sequence >= source.Set.Sequences.Count)
-            throw new ArgumentException($"motion {motion}: bank {bank} of room {Room.Index} has {source.Set.Sequences.Count} sequences.", nameof(motion));
-        return new ActorMotionSource(source.Set, sequence, source.Pictures);
+        var banked = Bank(bank) ?? throw new ArgumentException($"motion {motion}: room {Room.Index} has no bank {bank}.", nameof(motion));
+        if (sequence >= banked.Set.Sequences.Count) return false;
+        source = new ActorMotionSource(banked.Set, sequence, banked.Pictures);
+        return true;
+    }
+
+    /// <summary>Motion <paramref name="motion"/> (bank × 1000 + sequence); the room's bank must hold it.</summary>
+    public ActorMotionSource Resolve(int motion)
+    {
+        if (TryResolve(motion, out var source)) return source;
+        int bank = motion / 1000;
+        throw new ArgumentException($"motion {motion}: bank {bank} of room {Room.Index} has no such sequence.", nameof(motion));
     }
 }
