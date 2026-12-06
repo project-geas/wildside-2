@@ -48,6 +48,8 @@ namespace Wol.Games.Wild2.Tests;
 /// program plays the scene, and the party storms the plane's interior with the assault anchor.
 /// <c>--duel</c> plays the duel with Ptolomea (slot 35, field 583): the flag of the duel (362) is set, as the
 /// power plants' code does, and the party walks onto the marker that starts the scene.
+/// <c>--flight</c> plays the flight out of the Varukisas (slot 35, field 597): the party examines the spot in the
+/// plane's cockpit room, which starts the scene, and the pendant scene that follows it in the next slot.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -580,6 +582,12 @@ public partial class BossContracts : Node
                 host.World.Flags[362] = 1;
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 35), 583);
             }
+            // --flight: the flight out of the Varukisas (slot 35, field 597). The party is in the plane's cockpit
+            // room, and the spot there (the slot's record 38) is what Brad flies out of: the scene ends with the
+            // hand-over to the next slot (98, field 857, where the pendant is).
+            bool flight = OS.GetCmdlineUserArgs().Contains("--flight");
+            if (flight)
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 35), 597);
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -730,7 +738,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1382,6 +1390,38 @@ public partial class BossContracts : Node
                 {
                     duelPlaced = true;
                     host.World.Leader.Position.Set(304 << 8, -32 << 8, 48 << 8);
+                }
+                // The flight out of the plane: the party examines the spot in the cockpit room (the slot's record
+                // 38), which starts the scene: Brad flies the Varukisas away and the party lands in the water. The
+                // scene hands over to the next slot (98, field 857), where the pendant is.
+                if (flight && !flightPlaced && host.HasControl && host.Slot?.Index == 35 && scene.Room.Room?.Index == 597)
+                {
+                    flightPlaced = true;
+                    host.World.Leader.Position.Set(160 << 8, -32 << 8, 240 << 8);
+                }
+                if (flight && host.HasControl && host.Slot?.Index == 35 && scene.Room.Room?.Index == 597)
+                {
+                    // The leader stands by the spot and presses Cross there, as a player examines it: the point
+                    // 16 units ahead of it (the probe) has to be in the spot's box.
+                    int turn = (host.World.Camera.YawApplied + 128) >> 8;
+                    host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (0 + turn + 16) & 15 : -1, false, host.Frames % 8 is 4 or 5);
+                    continue;
+                }
+                if (flight && !flightDone && host.Slot?.Index == 5 && scene.Room.Room?.Index == 277 &&
+                    saidLines.Any(text => text.Contains("wave your hand too", StringComparison.Ordinal)))
+                {
+                    flightDone = true;
+                    foreach (string phrase in new[] { "We're landing in water", "Over here! Over here!", "wave your hand too" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the flight did not show '{phrase}'");
+                    // The pendant scene leaves the flag 308, which the King's slot reads (the flag 355 it sets is the
+                    // one-shot of the scene it plays there).
+                    if (host.World.Flags[308] != 1)
+                        throw new InvalidOperationException($"the pendant scene leaves flag 308 at {host.World.Flags[308]}, not 1");
+                    GD.Print("BOSS_FLIGHT_OK: the flight out of the Varukisas played: Brad flew the plane away, the party landed in the water and Lilka held up the pendant");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the flight out of the Varukisas at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
                 }
                 if (duel && !duelDone && host.HasControl && host.Slot?.Index == 35 && scene.Room.Room?.Index == 583 &&
                     saidLines.Any(text => text.Contains("Here I go! You ARMS kids", StringComparison.Ordinal)))
@@ -2387,7 +2427,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
