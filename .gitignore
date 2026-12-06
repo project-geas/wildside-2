@@ -25,5 +25,12 @@ __pycache__/
 !/addons/wol_engine/native/bin/
 !/addons/wol_engine/native/bin/*
 
-# Local agent worktrees and tool state
+# Local agent worktrees, tool state and agent instruction files (never committed)
 /.claude/
+/.aimee/
+/.cursor/
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/.mcp.json
+/.cursorrules
