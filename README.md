@@ -471,11 +471,16 @@ The headquarters has a lift: the door in the chapter's own room (record 6, at (1
 pick is the result the lift's program reads, and it is the floor the party gets: the third (field 563), the second
 (field 552) or the lobby again (field 550). The menu is the chapter's own (slot 7 +0x02223): its option texts are the
 script's (var[25] to var[27]) and the floor the party is on is marked in the list. The lift's program waits for the
-pick before it goes on, as every menu does.
+pick before it goes on, as every menu does. Each floor has its own man, and each of them tells of the castle in
+the story's own words: the third floor's man (79) names the parlor and Irving's and Altaecia's private rooms, and
+the second floor's man (78) the observer of Raline who would rather look at Valeria Chateau's kitchen. Their lines
+are the story's hints, and the story's flags choose which of the five each of them gives (flags 308, 309, 276, 319
+and 140; the third floor's man tests 305 for the Live Reflector).
 The headquarters' lift is checked as a route of its own: `--start=ashley:7:550 --at=80:-32:272 --route=lift` walks
 to the lift door (record 6), rides the lift and takes the floor the check asks for (`--choice=0` for the third, 1 for
 the second, 2 to leave the lift; the second is the default), and ends in the room that floor is. The check looks for the
-menu's own line ("What floor, please?" with the three options) and for the room the pick took the party to.
+menu's own line ("What floor, please?" with the three options), for the room the pick took the party to, and for the
+man of that floor and what he says.
 
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,

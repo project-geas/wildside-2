@@ -22,7 +22,8 @@ namespace Wol.Games.Wild2.Tests;
 /// lost battle or no battle at all fails the check. Arguments: <c>--install-root=</c>, <c>--start=</c>; <c>--walk=x:z</c>
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
 /// <c>--shoot</c> fires the leader's tool toward the walk's point once within reach (every second); <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z[:slot]</c> moves the leader to that field and place once the player first has control (with a slot, that slot takes over at the field first);
-/// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record. <c>--slot-tasks=slot</c> lists the slot's task handlers with their fingerprints, and
+/// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--choice=n</c> takes
+/// the option n of the first choice or menu window (the cursor moves to it and the pick is taken at once); <c>--marker=record</c> only lists the fields whose markers place a record. <c>--slot-tasks=slot</c> lists the slot's task handlers with their fingerprints, and
 /// <c>--slot-code=slot:address:count</c> the slot's code words at an address (the retail code the project reads). <c>--main-game</c> plays the main
 /// game: with <c>--chain=</c> the three prologues are played in one game and, instead of stopping where the last of
 /// them enters slot 94, the run goes on into the story after the prologues, reporting each slot it reaches and each
@@ -112,6 +113,18 @@ public partial class BossContracts : Node
     /// door's program runs the lift, which asks for a floor with a menu.
     /// </summary>
     private const string LiftRoute = "P160:384";
+
+    /// <summary>
+    /// The floors the headquarters' lift serves, in the order of its menu's options: the field, the man on it and
+    /// a phrase of his line. The third floor (563) has the man who names the parlor and the private rooms, the
+    /// second (552) the observer of Raline, and the lobby (550) the man of Filgaia.
+    /// </summary>
+    private static readonly (int Field, int Man, string Phrase)[] LiftFloors =
+    {
+        (563, 79, "Here on the 3rd floor"),
+        (552, 78, "Before I joined ARMS"),
+        (550, 77, "Filgaia"),
+    };
 
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
     private static readonly InputEventAction Up = new() { Action = "ps_up", Pressed = true };
@@ -482,8 +495,10 @@ public partial class BossContracts : Node
             int choiceWanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--choice=", StringComparison.Ordinal)) is { } choiceArgument ? int.Parse(choiceArgument["--choice=".Length..]) : -1;
             // The option a choice or menu window was picked with.
             int choiceTaken = -1;
-            // The menu the lift asked with, as it was on the screen.
-            string? liftMenu = null;
+            // The menu the lift asked with and what the man on the floor said, as they were on the screen.
+            string? liftMenu = null, liftSaid = null;
+            object? lastLiftMessage = null;
+            bool liftTalked = false;
             bool armBought = false, armCaptured = false;
             int talkRecord = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--talk-record=", StringComparison.Ordinal)) is { } tr ? int.Parse(tr["--talk-record=".Length..]) : -1;
             bool menuTour = OS.GetCmdlineUserArgs().Contains("--menu-tour"), toured = false;
@@ -925,9 +940,15 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CHAIN: frame {host.Frames}: {nextCharacter}'s prologue begins in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                 }
                 if (host.Fault != null) throw new InvalidOperationException($"fault at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}: {host.Fault.Message}");
-                // The lift's menu, as it is on the screen while the player picks.
-                if (lift && liftMenu == null && host.Messages.Choice >= 0 && host.Messages.Message is { } liftMessage)
-                    liftMenu = FieldControlContracts.Plain(liftMessage);
+                // The lift's menu, as it is on the screen while the player picks, and what the man on the floor
+                // says when the party talks to him.
+                if (lift && host.Messages.Message is { } liftMessage && !ReferenceEquals(liftMessage, lastLiftMessage))
+                {
+                    lastLiftMessage = liftMessage;
+                    string plain = FieldControlContracts.Plain(liftMessage);
+                    if (liftMessage.Text.Ending == Wol.Games.Wild2.Formats.MessageEnding.Menu) liftMenu = plain;
+                    else if (liftSaid == null) liftSaid = plain;
+                }
                 // The favour of the town of Meria: the chain ends with the orphans' thanks, which the last
                 // talk's event plays (flag 111); the next scene may start before the player has the control
                 // again, so the check waits for the flag and not for the control.
@@ -1049,10 +1070,21 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the lift's menu says '{liftMenu}', not '*What floor, please? [3 / 2 / Get off]'");
                     if (choiceTaken < 0)
                         throw new InvalidOperationException("the lift's menu was not picked");
-                    int expected = choiceTaken is 0 ? 563 : choiceTaken is 1 ? 552 : 550;
-                    if (scene.Room.Room?.Index != expected)
-                        throw new InvalidOperationException($"the lift's pick of option {choiceTaken} left the party in field {scene.Room.Room?.Index}, not {expected}");
-                    GD.Print($"BOSS_LIFT_OK: the lift asked for a floor with three options and the pick of option {choiceTaken} took the party to field {expected}");
+                    var floor = LiftFloors[choiceTaken];
+                    if (scene.Room.Room?.Index != floor.Field)
+                        throw new InvalidOperationException($"the lift's pick of option {choiceTaken} left the party in field {scene.Room.Room?.Index}, not {floor.Field}");
+                    if (!liftTalked)
+                    {
+                        // The man of the floor: his talk program starts, as it does when the player talks to him.
+                        liftTalked = true;
+                        GD.Print($"BOSS_LIFT_TALK: the man on the floor {floor.Field}: {host.Talk(floor.Man)}");
+                        continue;
+                    }
+                    if (liftSaid == null)
+                        throw new InvalidOperationException("the man on the floor said nothing");
+                    if (!liftSaid.Contains(floor.Phrase, StringComparison.Ordinal))
+                        throw new InvalidOperationException($"the man on the floor says '{liftSaid}', which has no '{floor.Phrase}'");
+                    GD.Print($"BOSS_LIFT_OK: the lift asked for a floor with three options, the pick of option {choiceTaken} took the party to field {floor.Field}, and the man there spoke");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the headquarters' lift at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
