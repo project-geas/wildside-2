@@ -1853,6 +1853,46 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
+    /// Slot 7's wipe task (0x50f20ea8bd0d8aa1, task 21 at 0x80152590): the band the wipe closes over the screen.
+    /// The band is a rectangle the handler draws into the overlay's own command list every frame; its shape comes
+    /// from two words of the slot's own data, its height (0x80159484, image offset 0x14484) and its x (0x80159480,
+    /// image offset 0x14480), 320 each in slot 7's data section. Each frame the height falls by 64 until it stops at
+    /// 4, and then the x falls by 64 as well; once the x has passed 0 the wipe is done, and the handler writes
+    /// <c>var[0]</c> (the variable bank's first word, 0x800F6870), which is the handshake the scripts wait for: the
+    /// caption routine's last branch sets <c>var[0]</c> to 1 and waits for it to clear.
+    /// </summary>
+    /// <remarks>
+    /// Read from the handler's code at slot 7 +0xD590: the height is lowered and clamped to 4 first, the x follows
+    /// only once the height has reached it, and the write to the variable bank goes through the routine at
+    /// 0x80153BB8 (<c>variable[index] = value</c>) with the index 0. The handler does not end its own task: the
+    /// script stops it with a second toggle.
+    /// </remarks>
+    [FieldTaskHandler("slot7.wipe", 0x50f20ea8bd0d8aa1ul, 0xf1aaabc848a32bcdul)]
+    internal bool Slot7Wipe(FieldWorld world, int record)
+    {
+        if (Slot7WipeHeight < 0 && RunningSlot is { } slot)
+        {
+            var image = slot.Image.Span;
+            Slot7WipeHeight = BinaryPrimitives.ReadInt32LittleEndian(image[0x14484..]);
+            Slot7WipeX = BinaryPrimitives.ReadInt32LittleEndian(image[0x14480..]);
+        }
+        Slot7WipeHeight -= 64;
+        if (Slot7WipeHeight < 4) Slot7WipeHeight = 4;
+        if (Slot7WipeHeight != 4) return true;
+        Slot7WipeX -= 64;
+        if (Slot7WipeX >= 0) return true;
+        Slot7WipeX = 0;
+        world.Variables[0] = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Slot 7's wipe band: the height (the slot's word at 0x80159484) and the x (0x80159480), -1 until the slot's
+    /// data section has been read.
+    /// </summary>
+    public int Slot7WipeHeight = -1, Slot7WipeX = -1;
+
+    /// <summary>
     /// 3-slot object handler (0x033c714b86593483, e.g. slot 45 task 27 @ 0x8014EEB4): spins the actor's model yaw by +32
     /// and grows ScaleX and ScaleZ by +256 each frame up to 4096. Runs until stopped.
     /// </summary>
@@ -1886,7 +1926,7 @@ public sealed partial class FieldOverlay
         0xda130624325dae4dul, 0x92a57de0e4d52eb2ul, 0x9a159eb7139ccec7ul, 0x529c42207a8ece9cul,
         0xcaa55b8e45f32b44ul, 0xfe53d7ec15875147ul, 0x44f382326624c6b6ul, 0x00833cee8d7bf2b0ul,
         0x48b9980e1731bfecul, 0x624e8e72c45e240aul,
-        0x4cfd99a1dadb1f8aul, 0x50f20ea8bd0d8aa1ul, 0xee71ae596f562bcful, 0xb45ff1cc98116c0eul,
+        0x4cfd99a1dadb1f8aul, 0xee71ae596f562bcful, 0xb45ff1cc98116c0eul,
         0xba7c933f294d9d1aul, 0x5e2cf57d982720ccul, 0xcadebc91c215a39ful, 0x79e893e8b69482f8ul,
         0x3ddbb42a2df0477ful, 0xa2f4554104c469f5ul, 0x8d52afed04a6d252ul, 0xc42e98a9b3cd9464ul,
         0x242850d890400844ul, 0x484b6bfcbfb512cdul, 0x475c7fc14494b3fdul, 0x17cc317ab4751ad8ul,
@@ -1904,8 +1944,8 @@ public sealed partial class FieldOverlay
         0xc0a56b50008894f5ul, 0x7a4cd8156436921eul, 0xcfd7902d5107ac9ful, 0x7c18f3d2206c1a86ul,
         0x5a447a852e86c47ful, 0xee82134001a8d5ceul, 0x9bb9c11f67108ed9ul, 0x381d884d861e7d5dul,
         0xa4c448ae3e706abaul, 0xcbf1fc130be3e469ul,
-        0x9fd28e2223a7438ful, 0xfb089a4a814e6be3ul, 0x56ed48b0da9be459ul, 0x30cd249b1adbda2bul,
-        0xf1aaabc848a32bcdul, 0x61ba64084c225490ul, 0x0a1f18bc69f538c6ul, 0x6d2841c8ab1156beul,
+        0x9fd28e2223a7438ful, 0xfb089a4a814e6be3ul, 0x56ed48b0da9be459ul,
+        0x61ba64084c225490ul, 0x0a1f18bc69f538c6ul, 0x6d2841c8ab1156beul,
         0x714cbc3efd47cb99ul, 0xe38e0a33d61a88eaul, 0x482bc1b71f879574ul, 0x04e708431ef31102ul,
         0xbd1b52a4f03d5a7ful, 0x3d4802f24732b6faul, 0xea347fecef8b9227ul, 0xa5f40f38be789cddul,
         0xd99a1d24448738aaul, 0x8bdaa03b545e72adul, 0x4f62c3acac809239ul, 0xad62823ba03a5b14ul,

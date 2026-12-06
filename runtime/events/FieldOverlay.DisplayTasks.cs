@@ -429,7 +429,7 @@ public sealed partial class FieldOverlay
     /// From counter 396 on, var[0] is cleared each frame. The task runs on. The game's random generator is not
     /// reproduced (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
     /// </summary>
-    [FieldTaskHandler("display.picture", 0xf9e8053f13bdf922ul, 0x69aca2486ff0f2a9ul)]
+    [FieldTaskHandler("display.picture", 0xf9e8053f13bdf922ul, 0x69aca2486ff0f2a9ul, 0x30cd249b1adbda2bul)]
     internal bool PictureHandler(FieldWorld world, int record)
     {
         var top = new ScreenColor(96, 0, 0);
