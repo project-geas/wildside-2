@@ -425,6 +425,25 @@ public sealed partial class FieldOverlay
         RecordWords[record, 2] = (short)start; RecordWords[record, 3] = (short)frames; RecordWords[record, 4] = (short)rising;
     }
 
+
+    /// <summary>
+    /// The slot 3 ramp handler (0x801537D8; fingerprint 0xa6e69198a21f3b3f, the same code in 200 slots): the level
+    /// moves by the step every frame while the count is not spent, and when it is the task clears var[0] every frame
+    /// and stays: the retail's handler does not stop its own task, and the next ramp call toggles the record off (the
+    /// town of Meria's opening shifts the camera and ramps the level, then loops until var[0] is clear; the roof's
+    /// scene ramps again, and its call starts a fresh ramp because the earlier one was toggled off). The handler's
+    /// drawing (sixteen GPU rectangles and a texture window: a dithered veil whose colour and alpha follow the level)
+    /// is not modelled here, as for the other GPU overlay tasks.
+    /// </summary>
+    [FieldTaskHandler("slot3.level_ramp", 0xa6e69198a21f3b3ful)]
+    internal bool Slot3LevelRamp(FieldWorld world, int record)
+    {
+        if (RampHold <= 0) { world.Variables[0] = 0; return true; }
+        RampLevel += RecordWords[record, 4] != 0 ? RampStep : -RampStep;
+        RampHold--;
+        return true;
+    }
+
     // ---- slot 3's touch object -----------------------------------------------------------------------------------------
 
     /// <summary>
@@ -1851,7 +1870,7 @@ public sealed partial class FieldOverlay
     /// Pure GPU ordering-table / GTE / UV-scroll overlay draw tasks that stay active until the script stops them.
     /// </summary>
     [FieldTaskHandler("overlay.gpu_overlay",
-        0xa6e69198a21f3b3ful, 0x3edf296844f5f4e6ul, 0x558d93f5710c7648ul, 0x60d8739fe076e028ul,
+        0x3edf296844f5f4e6ul, 0x558d93f5710c7648ul, 0x60d8739fe076e028ul,
         0x1db60d243854cfe9ul, 0xddd88aa864b58099ul, 0xd4f833dac403491dul, 0x83649cae4951c599ul,
         0x49295b38d288ee26ul, 0x4a096bbbb4de5bb9ul, 0x76bfe2d393dd90abul,
         0x2fc098f91010881dul, 0x8662cb04b5249e77ul, 0xf555b158100f8caeul, 0x5ddb34e7f323f190ul,
