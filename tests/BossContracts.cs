@@ -36,6 +36,8 @@ namespace Wol.Games.Wild2.Tests;
 /// dispatcher plays the scene: the party fights the living bomb, the catapult shoots the warship's monsters away
 /// with it, and the scene hands over to the next slot (102). <c>--party=a,b,...</c> sets the current scenario's party
 /// list (a reading aid: the party the story has when the check's scene is played).
+/// <c>--escape</c> plays the scene after the catapult (slot 102): the party leaves the warship with Irving, and the
+/// scene hands over to the next chapter (slot 16).
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -503,6 +505,16 @@ public partial class BossContracts : Node
                 host.World.Flags[356] = 1;
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 74), 1336);
             }
+
+            // --escape: the scene after the catapult (slot 102). The bomb scene ends by entering it, and its own
+            // program plays it: the party leaves the warship with Irving, who is hurt, and the scene hands over to
+            // the next chapter (slot 16, field 429) with the flag 1826. The field is entered here, as the bomb
+            // scene enters it.
+            bool escape = OS.GetCmdlineUserArgs().Contains("--escape");
+            if (escape)
+            {
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 102), 622);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -653,7 +665,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1201,6 +1213,23 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the bomb scene hands over to field {scene.Room.Room?.Index}, not 622");
                     GD.Print("BOSS_CATAPULT_OK: the bomb scene played, the party fought the living bomb and the catapult shot the warship's monsters away");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the bomb scene at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The escape from the warship: the party leaves with Irving, who is hurt; the scene is over when
+                // the next chapter (slot 16) takes over.
+                if (escape && !escapeDone && host.Slot?.Index == 16)
+                {
+                    escapeDone = true;
+                    foreach (string phrase in new[] { "I'm all right.", "Don't talk.", "Is that an order?", "I want to fight alongside you.", "I want to fight with you despite", "Everyone, hurry up!", "started stabilizing?" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the escape did not show '{phrase}'");
+                    if (host.World.Flags[1826] != 1)
+                        throw new InvalidOperationException($"the escape leaves flag 1826 at {host.World.Flags[1826]}, not 1");
+                    if (scene.Room.Room?.Index != 429)
+                        throw new InvalidOperationException($"the escape hands over to field {scene.Room.Room?.Index}, not 429");
+                    GD.Print("BOSS_ESCAPE_OK: the party left the warship with Irving and the scene handed over to the next chapter");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the escape at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }

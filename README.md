@@ -440,6 +440,8 @@ reports the bomb in the catapult room.
 
 The bomb in the catapult room is the next slot’s (74) scene. The slot’s own dispatcher plays it when the flag 356 is set, which the attack does before it hands over, and the scene runs in two rooms: the catapult room (field 1336) and the platform (field 681), where the party fights. Kate’s search and Irving’s scanner show that the monsters the party took are living bombs (a volatile liquid in their bodies, no metal at all), so the lever catapult of section D52 of the warship is used to shoot them off. The party fights the monsters first (formation 324: the battle unit 365, the Blastodon, 6000 HP with two 3000 HP parts), but the countdown goes off with the party still on the catapult (“Blew it!”), and the scene ends with the flag 1005 and the hand-over to the next slot (102, field 622).
 
+The scene after the catapult is the next slot’s (102): the party leaves the warship (field 622, then the platform, field 625) with Irving, who is hurt and whose body is changing — his own words are “I want to fight with you despite my body being in this shape”, and Lilka hurries them on (“Everyone, hurry up! This way! Over here!”). The scene sets the flag 1826 and hands over to the next chapter (slot 16, field 429).
+
 Two of the scene’s tasks had to be read from the retail’s code. The wipe (slot 7’s task 21 at 0x80152590 and task 28
 at 0x801517D4) draws a band over the screen whose height and x are two words of the slot’s own data (0x80159484 and
 0x80159480, 320 each): each frame the height falls by 64 until it stops at 4 and the x follows, and when the x has
@@ -524,6 +526,8 @@ party level of 20) and its HP is raised, because the longplay has not yet played
 equip the party; the check is about the scene, not about the fight.
 
 The bomb scene is checked as a run of its own: `--start=ashley:74:1336 --catapult --party=3,0,1,2 --party-level=20 --hp=9999` sets the flag of the scene (356) and enters the slot the attack hands over to, so that the slot’s own dispatcher plays the scene: the party fights the living bomb and the catapult shoots the warship’s monsters away with it. The check looks for the scene’s lines, for the battle, for the flag 1005 and for the hand-over to slot 102 (field 622). The party list is the story’s at that point (Tim, Ashley, Brad and Lilka), which the `--party` option sets as a reading aid. The story up to the scene is checked with it too: `--start=ashley:7:557 --arrival --route=village --catapult --party-level=20 --hp=9999` plays the arrival, walks the party out to the third floor, plays the attack on the village and goes on into the next slot.
+
+The escape from the warship is checked as a run of its own: `--start=ashley:102:622 --escape --party=3,0,1,2 --party-level=20` enters the slot the bomb scene hands over to, so that its own program plays the scene. The check looks for the scene’s lines, for the flag 1826 and for the hand-over to slot 16 (field 429).
 The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
 talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",
 the goods 7 to 15 and 42), then walks through the two doors (101 to field 574, 105 to the chapter’s own room 550) and
