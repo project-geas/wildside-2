@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Wol.Engine.Flow;
 using Wol.Games.Wild2.Battle;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Runtime;
@@ -21,7 +22,8 @@ namespace Wol.Games.Wild2.Tests;
 /// lost battle or no battle at all fails the check. Arguments: <c>--install-root=</c>, <c>--start=</c>; <c>--walk=x:z</c>
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
 /// <c>--shoot</c> fires the leader's tool toward the walk's point once within reach (every second); <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z[:slot]</c> moves the leader to that field and place once the player first has control (with a slot, that slot takes over at the field first);
-/// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record. <c>--main-game</c> plays the main
+/// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--marker=record</c> only lists the fields whose markers place a record. <c>--slot-tasks=slot</c> lists the slot's task handlers with their fingerprints, and
+/// <c>--slot-code=slot:address:count</c> the slot's code words at an address (the retail code the project reads). <c>--main-game</c> plays the main
 /// game: with <c>--chain=</c> the three prologues are played in one game and, instead of stopping where the last of
 /// them enters slot 94, the run goes on into the story after the prologues, reporting each slot it reaches and each
 /// battle it fights (the run ends after <c>--through=</c> frames).
@@ -174,6 +176,36 @@ public partial class BossContracts : Node
                 var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(slotSpec["--slot-records=".Length..]));
                 foreach (var r in slot.Records)
                     GD.Print($"SLOTRECORD {r.Index} model {r.Model} kind 0x{r.Kind:X2} flags 0x{r.Flags:X4} entry {r.Entry} area 0x{r.Area:X4} state {r.StateFlag} hide {r.HideFlag} value {r.Value} trigger {r.Trigger}");
+                GetTree().Quit(0);
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--slot-code=", StringComparison.Ordinal)) is { } codeSpec)
+            {
+                // --slot-code=slot:address:count: the slot's code words at an address.
+                var codeParts = codeSpec["--slot-code=".Length..].Split(':');
+                var codeSlot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(codeParts[0]));
+                uint at = Convert.ToUInt32(codeParts[1], 16);
+                int count = int.Parse(codeParts[2]);
+                for (int i = 0; i < count; i++)
+                {
+                    uint address = at + (uint)(i * 4);
+                    int offset = (int)(address - Wol.Games.Wild2.Events.EventSlot.Base);
+                    uint word = offset >= 0 && offset + 4 <= codeSlot.Image.Length
+                        ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(codeSlot.Image.Span[offset..]) : 0;
+                    GD.Print($"CODE {address:X8} {word:X8}");
+                }
+                GetTree().Quit(0);
+                return;
+            }
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--slot-tasks=", StringComparison.Ordinal)) is { } taskSpec)
+            {
+                // --slot-tasks=slot: every task id's handler address.
+                var taskSlot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(taskSpec["--slot-tasks=".Length..]));
+                for (int id = 1; id < 64; id++)
+                {
+                    if (taskSlot.TaskHandler(id) is not { } address) continue;
+                    GD.Print($"SLOTTASK {id} {address:X8} fingerprint {taskSlot.NativeFingerprint(address)?.ToString("x16") ?? "none"}");
+                }
                 GetTree().Quit(0);
                 return;
             }
@@ -1770,7 +1802,7 @@ public partial class BossContracts : Node
                 GetTree().Quit(0);
                 return;
             }
-            throw new InvalidOperationException($"nothing happened in {frameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; leader step {host.LeaderStep}; dash mode {host.World.Dash.Mode} length {host.World.Dash.Length} dir {host.World.Dash.Direction} scripted {host.Movement.ScriptedDash} blocked {host.Movement.Blocked} oops {host.Movement.Oops} speed {host.Movement.Speed}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}))");
+            throw new InvalidOperationException($"nothing happened in {frameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; leader step {host.LeaderStep}; dash mode {host.World.Dash.Mode} length {host.World.Dash.Length} dir {host.World.Dash.Direction} scripted {host.Movement.ScriptedDash} blocked {host.Movement.Blocked} oops {host.Movement.Oops} speed {host.Movement.Speed}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})); {FlowDump(host)}");
         }
         catch (Exception error)
         {
@@ -1781,6 +1813,25 @@ public partial class BossContracts : Node
 
 
     /// <summary>
+    /// The flow programs that are not finished, each with the instruction it is on and the ones around it: for the
+    /// checks that stall.
+    /// </summary>
+    private static string FlowDump(FieldHost host)
+    {
+        var lines = new List<string>();
+        for (int slot = 0; slot < host.Runtime.ProgramCount && slot < host.Script.Programs.Length; slot++)
+        {
+            var status = host.Runtime.Status(slot);
+            if (status is FlowStatus.Idle or FlowStatus.Complete or FlowStatus.Cancelled) continue;
+            int at = host.Runtime.Instruction(slot);
+            var program = host.Script.Programs[slot];
+            int from = Math.Max(0, at - 2);
+            lines.Add($"program {slot} {status} at {at}/{program.Length} " + string.Join(" ", Enumerable.Range(from, Math.Min(6, program.Length - from)).Select(i => $"{i}:{program[i].Operation}({program[i].Operand})")));
+        }
+        var message = host.Messages.Message;
+        lines.Add($"message {host.Messages.Phase} page {host.Messages.PageIndex} shown {host.Messages.PageShown} ending {message?.Text.Ending} pages {message?.Text.Pages.Length}");
+        return string.Join(" | ", lines);
+    }
     /// The 16-unit cell the leader stands in to examine a spot: the point ahead of it (the engine's own reach,
     /// <see cref="FieldHost.ProbeReach"/>) must lie in the spot's box. The cell whose point lands nearest the box's
     /// centre is the one that keeps working with the follower's few units of slack; among those, the one nearest the
