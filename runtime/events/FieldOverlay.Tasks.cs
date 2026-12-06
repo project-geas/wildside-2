@@ -85,7 +85,17 @@ public sealed partial class FieldOverlay
             if (fingerprint is not { } known || !Handlers.Steps.TryGetValue(known, out var step))
                 throw new InvalidOperationException($"STGEVT slot {slot.Index} task record {record} (id {id}) runs handler " +
                     $"{(fingerprint is { } f ? f.ToString("x16") : "(none)")} at {slot.TaskHandler(id):X8}, which has no behaviour.");
-            if (!step(this, world, record) && Tasks[record] == id) Tasks[record] = 0;
+            bool running = step(this, world, record);
+            if (Tasks[record] == id)
+            {
+                // The handler ended the task: the record is freed and the bit its launcher set goes with it.
+                if (!running) EndTask(record);
+            }
+            else if (Tasks[record] == 0)
+            {
+                // The task ended itself (its own handler cleared the record): its bit goes with it too.
+                EndTask(record);
+            }
         }
         RunObjects(world, slot);
     }
@@ -117,12 +127,28 @@ public sealed partial class FieldOverlay
         }
     }
 
+    /// <summary>
+    /// The completion bit each task record's launcher set (0 when it set none): the task's own ending clears it, as
+    /// the retail's handlers do (the level task's bit 1 is cleared when the level arrives, and the scripts that wait
+    /// for that bit - slot 7's caption waits for it to clear - go on then).
+    /// </summary>
+    public readonly byte[] TaskBits = new byte[TaskCount];
+
     /// <summary>Starts <paramref name="id"/> in the first free record, as every launcher's allocate scan does; -1 when none is free.</summary>
     public int StartTask(int id)
     {
         int record = FindTask(0);
         if (record >= 0) Tasks[record] = (short)id;
         return record;
+    }
+
+    /// <summary>Frees a task record and clears the completion bit its launcher set, as the retail's ending does.</summary>
+    internal void EndTask(int record)
+    {
+        Tasks[record] = 0;
+        if (TaskBits[record] == 0) return;
+        ClearBit(TaskBits[record]);
+        TaskBits[record] = 0;
     }
 
     /// <summary>Sets completion bit <paramref name="bit"/> of <see cref="Bits"/>, as the launchers' setter helper does.</summary>

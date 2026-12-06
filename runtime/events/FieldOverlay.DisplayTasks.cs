@@ -350,9 +350,11 @@ public sealed partial class FieldOverlay
     /// </summary>
     public void StartLevelTask(int task, int direction)
     {
-        if (ToggleTask(task) < 0) return;
+        int record = ToggleTask(task);
+        if (record < 0) return;
         LevelDirection = (short)direction;
         Level = (short)((short)direction != 0 ? 4096 : 0);
+        TaskBits[record] = 1;
         SetBit(1);
     }
 

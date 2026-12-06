@@ -115,7 +115,7 @@ public sealed partial class FieldOverlay
     public void StopTask(int id)
     {
         int record = FindTask(id);
-        if (record >= 0) Tasks[record] = 0;
+        if (record >= 0) EndTask(record);
     }
 
     /// <summary>
@@ -125,7 +125,7 @@ public sealed partial class FieldOverlay
     public int ToggleTask(int id)
     {
         int record = FindTask(id);
-        if (record >= 0) { Tasks[record] = 0; return -1; }
+        if (record >= 0) { EndTask(record); return -1; }
         record = FindTask(0);
         if (record >= 0) Tasks[record] = (short)id;
         return record;
