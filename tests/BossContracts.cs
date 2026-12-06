@@ -40,6 +40,8 @@ namespace Wol.Games.Wild2.Tests;
 /// scene hands over to the next chapter (slot 16).
 /// <c>--village</c> plays the next chapter's arrival in the village (slot 16): the flag the escape leaves
 /// (1826) is set and the slot's own program plays the arrival, and the party walks out into the village.
+/// <c>--pillar</c> plays the chapter's own scene (the Pillar scene): the party returns to the village, so that
+/// the slot's dispatcher runs a second time and plays the scene the escape's flag (1826) names.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -533,6 +535,18 @@ public partial class BossContracts : Node
                 if (host.Slot?.Index != 16 || scene.Room.Room?.Index != 429)
                     host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 16), 429);
             }
+            // --pillar: the chapter's own scene, the Pillar scene (slot 16). The slot's dispatcher (its entry 0)
+            // plays one of its one-shot branches a run: the arrival (the flag 775, which that branch sets) on the
+            // first, and the scene the escape's flag 1826 names (the chief's announcement that <Tim> is the perfect
+            // Pillar) on the next. The run that plays it is the party's return to the village, which enters the slot
+            // again; the check enters it again when the arrival has played, so that the dispatcher runs a second time.
+            bool pillar = OS.GetCmdlineUserArgs().Contains("--pillar");
+            if (pillar)
+            {
+                host.World.Flags[1826] = 1;
+                if (host.Slot?.Index != 16 || scene.Room.Room?.Index != 429)
+                    host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 16), 429);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -683,7 +697,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1263,6 +1277,28 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the arrival leaves flag 1826 at {host.World.Flags[1826]}, not 1");
                     GD.Print("BOSS_VILLAGE_OK: the next chapter's arrival played and the party walked out into the village");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the arrival in the village at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The chapter's own scene: the party returns to the village (the slot is entered again), the slot's
+                // dispatcher runs a second time and plays the scene the escape's flag 1826 names: the chief calls
+                // <Tim> the perfect Pillar, Irving asks the villagers about ARMS, <Tim> refuses to die, and the
+                // scene hands over to the next slot (5, field 277: Meria Boule, where the trial is).
+                if (pillar && !pillarEntered && host.HasControl && host.Slot?.Index == 16 && scene.Room.Room?.Index == 423)
+                {
+                    pillarEntered = true;
+                    host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 16), 429);
+                    continue;
+                }
+                if (pillar && !pillarDone && host.Slot?.Index == 5 && scene.Room.Room?.Index == 277)
+                {
+                    foreach (string phrase in new[] { "This is wonderful!", "the perfect", "I don't want to die", "to Meria Boule", "Will you be able to forgive" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the chapter's own scene did not show '{phrase}'");
+                    if (host.World.Flags[1826] != 0)
+                        throw new InvalidOperationException($"the chapter's own scene leaves flag 1826 at {host.World.Flags[1826]}, not 0");
+                    GD.Print("BOSS_PILLAR_OK: the chapter's own scene played: the chief called <Tim> the perfect Pillar and the party left for Meria Boule");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's own scene at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2250,7 +2286,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
