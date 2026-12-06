@@ -373,6 +373,27 @@ and hands back to the world map (slot 0's field 0 at (14580, -288, 11072)). The 
 +0x02337). The same scene is the last option of the four-option menu, “After the battle of Alfile”, which the
 seven-option menu's last option, “Next”, opens.
 
+The party travels to the next chapter by talking to a place: the world map’s places are the records of the map’s field 0
+whose trigger is a talk, and each place’s program leads to the chapter’s slot. The place the squad’s mission
+leaves the party beside (record 8, at (14592, -144, 11072)) sets the music, sets flag 1892 (the travel) and enters
+the chapter’s slot, which the story’s flags choose (slot 0’s entry 8): flag 318 clear, or every one of flags 404,
+426 and 445-449 clear, leads to slot 6; flag 404 to slot 7’s field 565; flag 426 to slot 11’s field 569; flag 449
+to slot 11’s field 536; flag 448 to slot 10’s; flag 447 to slot 9’s; flag 446 to slot 8’s; and flag 445 to slot
+7’s field 536. The mission’s own slot sets flag 445 (slot 63 +0x013CC), so the next chapter is slot 7’s.
+
+Each of the six chapter slots (6-11) begins with a dispatcher, its entry 0: it sets the chapter’s flags (985, 318 and
+445-449), holds the chapter-select menu (the seven options, when flag 1023 is set) and then plays the scene a one-shot
+flag asks for (flags 404, 405, 406, 407, 408 and 1827, each cleared as its scene plays) or, when flag 1017 is set, the
+chapter’s arrival (the actors it places), or else the area’s caption (the name card, which flag 1017 keeps from
+starting). Flag 1017 is the story flag: no script in the disc sets it, the retail’s own interpreter does (the flags are a
+bit array at 0x800F65B0; the routine at 0x800397B4 sets one and the one at 0x8007971C clears it), and it is what keeps
+the taken gems when a slot loads.
+
+The six chapter slots and slot 63 keep their record table at their P2 pointer, which lies past their P0 entry table
+(149 records, one per entry); the reader that stopped at P0 gave those slots no records at all, so their fields had no
+actors and no ways out. The table ends at the slot’s next structure instead (P0 in most slots, P5 in these), and field
+536, the room the place leads to, now holds its records: the shopkeeper (137), the two ways out (101 and 103, to
+fields 574 and 575) and the areas 99 (six markers) and 100.
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
 afterwards the orphans give the player the Medium ("Grabley acquired."). The roof man on the roof says first that he

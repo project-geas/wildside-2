@@ -123,17 +123,25 @@ public sealed partial class EventSlot
     private EventRecord[]? _records;
 
     /// <summary>
-    /// The P2 table, one record per entry from +0x5C up to P0 (none in the slots whose P2 lies past P0: 6–11, 63 and
-    /// 119). A record whose entry word does not name its own place lies past the table's end and is not returned.
+    /// The P2 table: the slot's records, one per entry, from P2 up to the next structure the slot's pointers
+    /// name (P0, the entry table, in most slots; P5 in the six chapter slots 6-11 and in slot 63, whose
+    /// records lie past their entry table). A record whose entry word does not name its own place lies
+    /// past the table's end and is not returned.
     /// </summary>
     public EventRecord[] Records => _records ??= ReadRecords();
 
     private EventRecord[] ReadRecords()
     {
         int table = Pointers[2];
-        if (table < 0 || table >= Pointers[0]) return Array.Empty<EventRecord>();
+        if (table < 0) return Array.Empty<EventRecord>();
+        // The table ends where the slot's next structure begins: the nearest of the pointers above P2 (P0,
+        // the entry table, in most slots; P5 in the six chapter slots 6-11 and in slot 63, whose records
+        // lie past their entry table).
+        int end = ValidLength;
+        foreach (int pointer in Pointers)
+            if (pointer > table && pointer < end) end = pointer;
         var bytes = Image.Span;
-        int count = Math.Min((Pointers[0] - table) / EventRecord.Size, Entries.Length);
+        int count = Math.Min((end - table) / EventRecord.Size, Entries.Length);
         var records = new System.Collections.Generic.List<EventRecord>(count);
         for (int index = 0; index < count; index++)
         {
