@@ -20,7 +20,7 @@ public readonly record struct EventPendingSite(int Slot, int Offset, byte Opcode
 public readonly record struct EventNativeSite(int Slot, int Offset, uint Address, ulong? Fingerprint);
 
 /// <summary>Every entry of one slot compiled: <see cref="Programs"/> holds the P0 entries in table order, then the init script.</summary>
-public sealed record EventScript(EventSlot Slot, Program[] Programs, IReadOnlyCollection<EventPendingSite> Pending, IReadOnlyCollection<EventNativeSite> UnresolvedNatives)
+public sealed record EventScript(EventSlot Slot, Program[] Programs, IReadOnlyCollection<EventPendingSite> Pending, IReadOnlyCollection<EventNativeSite> UnresolvedNatives, IReadOnlyList<int>[] Sites)
 {
     public Program Init => Programs[^1];
 }
@@ -152,6 +152,7 @@ public sealed partial class EventCompiler
     // ---- per-program state ---------------------------------------------------------------------------------------------
 
     private readonly List<Instruction> _code = new();
+    private readonly List<int> _sites = new();
     private readonly Dictionary<Site, int> _labels = new();
     private readonly List<(int Index, Site Target)> _fixups = new();
     private readonly Stack<Site> _work = new();
@@ -176,19 +177,24 @@ public sealed partial class EventCompiler
     {
         var compiler = new EventCompiler(slot);
         var programs = new Program[slot.Entries.Length + 1];
-        for (int i = 0; i < slot.Entries.Length; i++) programs[i] = compiler.CompileEntry(slot.Entries[i]);
+        var sites = new List<int>[slot.Entries.Length + 1];
+        for (int i = 0; i < slot.Entries.Length; i++) { programs[i] = compiler.CompileEntry(slot.Entries[i]); sites[i] = [.. compiler.Sites]; }
         programs[^1] = compiler.CompileEntry(slot.Init);
-        return new EventScript(slot, programs, compiler.Pending, compiler.UnresolvedNatives);
+        sites[^1] = [.. compiler.Sites];
+        return new EventScript(slot, programs, compiler.Pending, compiler.UnresolvedNatives, sites);
     }
 
     private readonly List<(int Offset, byte Opcode, byte[] Bytes)> _listing = new();
     /// <summary>Every instruction compiled so far: its offset, opcode and bytes (for listings in checks).</summary>
     public IReadOnlyList<(int Offset, byte Opcode, byte[] Bytes)> Listing => _listing;
 
+    /// <summary>The script offset of every instruction of the program compiled last, in the order they run.</summary>
+    public IReadOnlyList<int> Sites => _sites;
+
     /// <summary>Compiles the code reached from one entry offset into one flow program.</summary>
     public Program CompileEntry(int entry)
     {
-        _code.Clear(); _labels.Clear(); _fixups.Clear(); _work.Clear();
+        _code.Clear(); _sites.Clear(); _labels.Clear(); _fixups.Clear(); _work.Clear();
         _at = entry; _opcode = 0;
         if (entry < Slot.CodeStart || entry >= Slot.ValidLength) throw Fail(EventFault.BadTarget, "the entry lies outside the valid script");
         _work.Push(new Site(entry, null, null));
@@ -316,7 +322,7 @@ public sealed partial class EventCompiler
 
     // ---- emission ------------------------------------------------------------------------------------------------------
 
-    private void Emit(Instruction instruction) => _code.Add(instruction);
+    private void Emit(Instruction instruction) { _code.Add(instruction); _sites.Add(_at); }
 
     /// <summary>Runs <paramref name="effect"/> on the world.</summary>
     private void Effect(Action<FieldWorld> effect) => Emit(new Instruction(effect));

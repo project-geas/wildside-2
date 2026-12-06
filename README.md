@@ -189,6 +189,15 @@ at the 0x0D until the field has loaded. On a shown screen the change is the fiel
 darkens by subtraction in 8 game frames, the field loads, it stays black 21 frames in all and brightens in 8; the music
 plays on. Cut scenes that black the screen themselves (opcode 0x15) change field at once.
 
+The scripts wait on the overlay’s bits: the caption routine (slot 7 +0x00BF2) waits for the camera to settle (its
+argument 1), for the overlay’s bit 0 to clear (2), for its bit 1 (3) or for var[0] to be 0 (any other argument). The
+bits belong to the tasks: the launcher of a task sets the bit that the task’s ending clears (the level task’s bit 1,
+the camera’s ease its bit 0), and the ending clears it. Our engine keeps the bit each task record’s launcher set
+(FieldOverlay.TaskBits) and clears it when the record is freed (FieldOverlay.EndTask), which is what lets the
+arrival scene go on: its caption waits for the level task’s bit 1. The retail’s own level task (slot 7 +0x12618)
+ramps the level and clears the bit when the level has arrived; our engine’s stand-in for it ends the task at once,
+so the ramp itself is still missing.
+
 `scenes/field/FieldScene.cs` is the field as the game runs it: the host with `FieldRoomView` (`IFieldRoom`),
 `FieldCameraRig` (`IFieldCamera`, which also projects the sprites and the message anchors), `FieldActors`
 (`IFieldActors`), `FieldSound` (`IFieldSound`, on the scene's own `SoundDriver`, booted as WILDARM2.EXE boots it) and the game screens
@@ -400,6 +409,18 @@ chapter’s arrival (flag 1017) is the dispatcher’s other branch, and the two 
 the caption while the flag is set, and the arrival places the chapter’s own actors (in field 536 the character 85 at
 (272, -32, 336); in field 567 the chapter’s scene, with the shopkeeper 137 and the character 85).
 
+The one-shot chain’s flag 407 is the chapter’s arrival at the village: the chapter-select menu’s own pick of that
+chapter (slot 7 +0x0856B) sets flag 407 and enters the hall (field 557), whose field program is the dispatcher, and
+the dispatcher plays the arrival scene (slot 7 +0x097B4) and clears the flag. The scene is the party’s arrival: they
+come down in the village (field 564), where Irving is (the actor 66 at (240, -32, 144)) and the Village Chief and
+Kate are. Ashley opens it ("What in the world?! How can you sacrifice a child?!", "I won’t let you get away with
+this!"), Irving tells her to calm down, Kate reports the breach ("No. 2 bulkhead has been breached! Someone is
+invading Valeria Chateau!") and the party leaves for the Chateau ("Ascend to an elevation of 1800! We’ll shut the
+invaders in!", "We’re going too!"). The scene ends with the flags of Irving’s presence (1867) and of the arrival
+(309). The chain’s other flags are the other chapters’ own scenes: 404 the scene at +0x08EAA, 405 at +0x09768, 406
+at +0x09769, 408 at +0x0C13D and 1827 at +0x0C13E; the arrival has a second scene, at +0x0A084, for the run that has
+flag 1023 set.
+
 The six chapter slots and slot 63 keep their record table at their P2 pointer, which lies past their P0 entry table
 (149 records, one per entry); the reader that stopped at P0 gave those slots no records at all, so their fields had no
 actors and no ways out. The table ends at the slot’s next structure instead (P0 in most slots, P5 in these), and field
@@ -457,9 +478,14 @@ scene and the scenes it hands over to, and ends on the world map. The check sets
 script sets) and enters the field again, so the town's field program sees it, as when the player comes back to the
 town.
 The travel to the next chapter is checked as a run of its own: `--start=ashley:0:0 --at=14580:-288:11072
---set-flags=583,318,445,1832,977,1910,788 --travel --map-walk=T8` puts the party on the world map beside the place the
+--set-flags=583,318,445,1832,977,1910,788 --travel --map-walk=T8 --through-now` puts the party on the world map beside the place the
 mission leaves it at, walks to it, talks to it and follows it into the chapter’s room; the check looks for the chapter’s
 flags (985, 318 and 445), the travel’s flag cleared, the caption, the shopkeeper (137) and the two ways out (101 and 103).
+The chapter’s arrival at the village is checked as a run of its own: `--start=ashley:7:557 --arrival` sets the flag
+of the arrival (407) and enters the hall again, as the chapter-select menu’s pick of the chapter does, so that the
+dispatcher plays the arrival scene. The check looks for the village (field 564), for Irving (the actor 66), for the
+flags of his presence (1867) and of the arrival (309), for the flag of the arrival cleared, and for the scene’s own
+lines.
 The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
 talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",
 the goods 7 to 15 and 42), then walks through the two doors (101 to field 574, 105 to the chapter’s own room 550) and

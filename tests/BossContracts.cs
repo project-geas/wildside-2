@@ -27,7 +27,9 @@ namespace Wol.Games.Wild2.Tests;
 /// <c>--slot-code=slot:address:count</c> the slot's code words at an address (the retail code the project reads). <c>--main-game</c> plays the main
 /// game: with <c>--chain=</c> the three prologues are played in one game and, instead of stopping where the last of
 /// them enters slot 94, the run goes on into the story after the prologues, reporting each slot it reaches and each
-/// battle it fights (the run ends after <c>--through=</c> frames).
+/// battle it fights (the run ends after <c>--through=</c> frames). <c>--arrival</c> plays the chapter's arrival
+/// at the village: the flag of the arrival (407) is set and the hall (slot 7's field 557) is entered again, as the
+/// chapter-select menu's own pick of the chapter does, so that the slot's field program plays the arrival scene.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -444,6 +446,18 @@ public partial class BossContracts : Node
                 host.World.Flags[1836] = 1;
                 host.Enter(host.Slot!, scene.Room.Room!.Index);
             }
+            // --arrival: the chapter's arrival at the village. The chapter-select menu's pick of the chapter sets the
+            // flag of the arrival (407) and enters the hall (slot 7's field 557); the slot's field program (the
+            // chapter's dispatcher) plays the arrival scene when the flag is set: the party arrives in the village
+            // (field 564), where Irving is, and the scene sets the flags of his presence (1867) and of the arrival
+            // (309). The flag is set here and the field is entered again, so the field's own program sees it.
+            bool arrival = OS.GetCmdlineUserArgs().Contains("--arrival");
+            if (arrival)
+            {
+                if (host.Slot?.Index != 7) throw new InvalidOperationException($"the arrival needs the chapter's slot (7), not {host.Slot?.Index}");
+                host.World.Flags[407] = 1;
+                host.Enter(host.Slot!, 557);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -589,6 +603,20 @@ public partial class BossContracts : Node
             int pathAt = 0;
             long awaiting = -1, naming = -1;
             object? lastSaid = null; int chapterSaid = 0, missionSaid = 0, irvingSaid = 0, stowSaid = 0, filgaiaSaid = 0;
+            // The lines the run shows, as they open, for the checks that read them, and the counters of
+            // the scenes the checks look for: both the run's own path and the through machinery's count a line
+            // once.
+            List<string> saidLines = []; object? lastSaidLine = null;
+            void CountMessage(Wol.Games.Wild2.Events.FieldMessage message)
+            {
+                if (ReferenceEquals(message, lastSaidLine)) return;
+                lastSaidLine = message;
+                saidLines.Add(FieldControlContracts.Plain(message));
+                if (host.Slot?.Index == 4 && scene.Room.Room?.Index == 210) { chapterSaid++; missionSaid++; }
+                else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 564) irvingSaid++;
+                else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 553) stowSaid++;
+                else if (host.Slot?.Index == 7 && scene.Room.Room?.Index == 550) filgaiaSaid++;
+            }
             bool chapterShop = false;
             int battles = 0, slotsAtBattle = 0;
             var slots = new List<int> { start.Slot };
@@ -1042,6 +1070,28 @@ public partial class BossContracts : Node
                     GetTree().Quit(0);
                     return;
                 }
+                // The chapter's arrival at the village: the field program of slot 7 (the chapter's dispatcher) plays
+                // the arrival scene when the flag of the arrival (407) is set, and clears it; the scene puts the
+                // party in the village (field 564), where Irving is, and sets the flags of his presence (1867) and
+                // of the arrival (309).
+                if (arrival && host.Slot?.Index == 7 && scene.Room.Room?.Index == 564 && host.HasControl)
+                {
+                    if (host.World.Flags[407] != 0)
+                        throw new InvalidOperationException($"the arrival leaves flag 407 at {host.World.Flags[407]}, not 0");
+                    if (host.World.Flags[1867] != 1)
+                        throw new InvalidOperationException($"the arrival leaves flag 1867 at {host.World.Flags[1867]}, not 1");
+                    if (host.World.Flags[309] != 1)
+                        throw new InvalidOperationException($"the arrival leaves flag 309 at {host.World.Flags[309]}, not 1");
+                    if (!host.World.Actors.Any(actor => actor.Id == 66))
+                        throw new InvalidOperationException("the village has no Irving (actor 66)");
+                    foreach (string phrase in new[] { "What in the world?!", "the lives of everyone in Filgaia", "invading Valeria Chateau!", "Ascend to an elevation of 1800!", "We're going too!" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the arrival did not show '{phrase}'");
+                    GD.Print("BOSS_ARRIVAL_OK: the chapter's dispatcher played the arrival scene, the party arrived in the village with Irving, and the scene set the flags of his presence and of the arrival");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's arrival at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
                 // The chapter's landing room: the shopkeeper's shop opens on the talk, the door to field 574
                 // and its door to the chapter's own room 550 lead on, and the man in that room tells of Filgaia.
                 if (chapterRoom && route != null && routeAt == route.Count && host.Slot?.Index == 7 && scene.Room.Room?.Index == 550 && host.HasControl)
@@ -1255,10 +1305,7 @@ public partial class BossContracts : Node
                     if (host.Messages.Message is { } saidNow && !ReferenceEquals(saidNow, lastSaid))
                     {
                         lastSaid = saidNow;
-                        if (host.Slot?.Index == 4 && scene.Room.Room?.Index == 210) { chapterSaid++; missionSaid++; }
-                        else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 564) irvingSaid++;
-                        else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 553) stowSaid++;
-                        else if (host.Slot?.Index == 7 && scene.Room.Room?.Index == 550) filgaiaSaid++;
+                        CountMessage(saidNow);
                         GD.Print($"BOSS_SAY: frame {host.Frames}: {FieldControlContracts.Plain(saidNow).Replace((char)10, (char)32)}");
                     }
                     if (host.Messages.AwaitingButton || host.Messages.Choice >= 0) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { if (host.Messages.Choice >= 0) choiceWanted = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
@@ -2029,9 +2076,11 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
+                // A line as it opens: the checks that read the scene's own words.
+                if (host.Messages.Message is { } saidLine) CountMessage(saidLine);
                 if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_MESSAGE: frame {host.Frames}: {(host.Messages.Message is { } said ? FieldControlContracts.Plain(said).Replace((char)10, (char)32) : "")}{(host.Messages.Choice >= 0 ? $" [choice {host.Messages.Choice}]" : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                 else awaiting = -1;
                 if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
@@ -2047,7 +2096,7 @@ public partial class BossContracts : Node
                 GetTree().Quit(0);
                 return;
             }
-            throw new InvalidOperationException($"nothing happened in {frameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; leader step {host.LeaderStep}; dash mode {host.World.Dash.Mode} length {host.World.Dash.Length} dir {host.World.Dash.Direction} scripted {host.Movement.ScriptedDash} blocked {host.Movement.Blocked} oops {host.Movement.Oops} speed {host.Movement.Speed}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})); {FlowDump(host)}");
+            throw new InvalidOperationException($"nothing happened in {frameLimit} frames (slot {host.Slot?.Index}, field {scene.Room.Room?.Index}, {battles} battles; control withheld by: {host.ControlBlockers}; var[0..3] {host.World.Variables[0]} {host.World.Variables[1]} {host.World.Variables[2]} {host.World.Variables[3]}; bits {host.World.Overlay.Bits:X8} result {host.World.Result} cam {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget}; tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}; var[63] {host.World.Variables[63]}; {Watched(host)}; leader step {host.LeaderStep}; dash mode {host.World.Dash.Mode} length {host.World.Dash.Length} dir {host.World.Dash.Direction} scripted {host.Movement.ScriptedDash} blocked {host.Movement.Blocked} oops {host.Movement.Oops} speed {host.Movement.Speed}; last talk {host.LastTalk}; var[6] {host.World.Variables[6]} var[11] {host.World.Variables[11]}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) a{a.Animation:X4}"))}; leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})); {FlowDump(host)}");
         }
         catch (Exception error)
         {
@@ -2071,7 +2120,7 @@ public partial class BossContracts : Node
             int at = host.Runtime.Instruction(slot);
             var program = host.Script.Programs[slot];
             int from = Math.Max(0, at - 2);
-            lines.Add($"program {slot} {status} at {at}/{program.Length} " + string.Join(" ", Enumerable.Range(from, Math.Min(6, program.Length - from)).Select(i => $"{i}:{program[i].Operation}({program[i].Operand})")));
+            lines.Add($"program {slot} {status} at {at}/{program.Length} +0x{host.Script.Sites[slot][at]:X5} " + string.Join(" ", Enumerable.Range(from, Math.Min(6, program.Length - from)).Select(i => $"{i}:{program[i].Operation}({program[i].Operand})")));
         }
         var message = host.Messages.Message;
         lines.Add($"message {host.Messages.Phase} page {host.Messages.PageIndex} shown {host.Messages.PageShown} ending {message?.Text.Ending} pages {message?.Text.Pages.Length}");
