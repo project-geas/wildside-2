@@ -326,6 +326,28 @@ hall's door (the touch area 19 at (400, 112)) to the plaza (field 132), then ove
 effect records are set by its own fx_setup (0x8014ADF4), which fills the five records with the vertex, index and
 attribute tables of the ceremony's light effects.
 
+The Crest Sorceress of Meria: the Sir Valeria visit (Colette, "You were the only one who survived the attack.", and
+the leader's "OK. I will.") sets flag 132 (slot 3 +0x0B4DA), and the common room's touch record 23 then plays the
+Crest Sorceress instead of the town: the test at slot 3 +0x0247A (`if (!flag[133] & flag[132])`) puts the leader in
+the town's own field 209 (the same room and the same records as the town of Meria, field 186), where the leader finds
+the Crest Sorceress in distress: she cries for help ("H-Help!") and the leader tells her to settle down ("Hey, you!
+Settle down!") before asking her what she is ("So you're a user of magic, a Crest Sorceress?"). She explains that
+she goofed with a Teleport Gem and wound up in the wrong spot, ran out of gems and money to boot, and walked and
+walked to reach the town. The scene moves back to the common room (slot 3 +0x0B6C3), where Baker's wife gives her
+bread, and she asks for jelly rolls: one, then five, because "Actually, casting spells takes a lot of energy. So, I
+get hungry a LITTLE more quickly than other people." She introduces herself, the script drawing the name of the
+party's second slot (Lilka, as the retail's name table has it) and then her own ("My name is Lilka. Lilka Eleniak.
+Pleased to make your acquaintance!"), and asks to be taken to the Valeria household to thank them for the jelly
+rolls ("What a coincidence, huh? Hey, I know! Let me take you there to thank you for the jelly rolls!", "Well, um,
+actually... I know roughly where it is! So we can look together! OK? OK?"). The scene ends with flag 133 set (slot
+3 +0x0BEEA) and flag 527 set (slot 3 +0x0BEFA), and the leader is back in the common room.
+
+The walk out of the town: the touch record 23 now leads to the town of Meria (field 186) again, and the town's own
+exit (the touch record 1 at (1008, 432)) goes to the world map. The map's place for the town (record 7 at (14816,
+11680)) tests flag 133 (slot 0 +0x031BC): while it is clear the place leads to the town of Meria (field 186), and
+once it is set the place leads to the next chapter, slot 4's field 210 (the leader placed at (1008, -32, 464));
+flag 351 only decides whether the place sets the music pair again on the way (slot 0 +0x031C3).
+
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
 afterwards the orphans give the player the Medium ("Grabley acquired."). The roof man on the roof says first that he
@@ -363,6 +385,11 @@ starts before the player has the control again. The
 chain plays it after the prologues: `--chain=brad,lilka --main-game` runs the three prologues, and the game's own
 script hands over from slot 94 to slot 3, where the player's wake-up in Baker's room and the opening's route are played
 in the same game.
+
+The Crest Sorceress is checked as a route of its own: `--start=ashley:3:207 --set-flags=132 --route=crest-sorceress`
+walks it (Baker's room, the landing, the common room, the touch record that plays the scene, the touch record that
+leads into the town, the town's exit to the world map and the map's place for the town) and ends in the next chapter
+(slot 4's field 210) with flag 133 set; `--set-flags=132` stands in for the Sir Valeria visit, which the route skips.
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
 cut into the parts the checks need) and writes each checkpoint's SSIM. The footage is a recording and not the game: its

@@ -94,6 +94,13 @@ public partial class BossContracts : Node
     /// the plaza's record 3 at (112, 48) to the lane, and the lane's record 1 at (144, 48) back to the world map).
     /// </summary>
     private const string CathedralRoute = FavourRoute + ",T24,P400:112,P112:48,P112:80,W112:48";
+    /// <summary>
+    /// The Crest Sorceress of Meria (slot 3): the scene the town's common room plays once the Sir Valeria visit
+    /// has set flag 132 (the walk down from Baker's room and the touch area 23 that plays it), the walk back into
+    /// the town (the same touch area, which now leads to the town itself) and the walk to the touch area 1 that
+    /// leaves for the world map, whose town's place leads to slot 4's field 210 now that the scene has set flag 133.
+    /// </summary>
+    private const string CrestSorceressRoute = "P80:176,P128:112,P112:48,P112:48,P1008:432,T7";
 
     private static readonly InputEventAction Down = new() { Action = "ps_down", Pressed = true };
     private static readonly InputEventAction Cross = new() { Action = "ps_cross", Pressed = true }, StartButton = new() { Action = "ps_start", Pressed = true };
@@ -461,6 +468,8 @@ public partial class BossContracts : Node
             if (cathedral) routeSpec = CathedralRoute + routeSpec!["cathedral".Length..];
             bool favour = routeSpec?.StartsWith("favour", StringComparison.Ordinal) == true;
             if (favour) routeSpec = FavourRoute + routeSpec!["favour".Length..];
+            bool crest = routeSpec?.StartsWith("crest-sorceress", StringComparison.Ordinal) == true;
+            if (crest) routeSpec = CrestSorceressRoute + routeSpec!["crest-sorceress".Length..];
             static List<(char Kind, int Record)> ParseRoute(string spec) => spec
                 .Split(',').Select(step => step[0] is 'P' or 'W'
                     ? (Kind: step[0], Record: int.Parse(step[1..].Split(':')[0]) * 65536 + int.Parse(step.Split(':')[1]))
@@ -874,6 +883,18 @@ public partial class BossContracts : Node
                 {
                     GD.Print("BOSS_CATHEDRAL_OK: the town of Meria was walked to the Sword Cathedral, the conferment ceremony was held and the player walked out of the cathedral to the world map");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, back on the world map at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The Crest Sorceress of Meria: the scene the town's common room plays once flag 132 is set, and
+                // the walk out of the town to the world map, whose town's place leads to the next chapter now
+                // that the scene has set flag 133.
+                if (crest && route != null && routeAt == route.Count && host.Slot?.Index == 4 && scene.Room.Room?.Index == 210)
+                {
+                    if (host.World.Flags[133] != 1) throw new InvalidOperationException($"the Crest Sorceress's scene leaves flag 133 at {host.World.Flags[133]}");
+                    GD.Print($"BOSS_CREST_NAMES: the party names {string.Join(", ", host.World.CharacterNames.Select(name => Wol.Games.Wild2.Events.FieldWorld.NameText(name)))}");
+                    GD.Print("BOSS_CREST_OK: the Crest Sorceress of Meria met Ashley in the town's common room, walked her out of the town and the world map's town now leads to the next chapter");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the route's {route.Count} steps done, the Crest Sorceress met at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
                 }
