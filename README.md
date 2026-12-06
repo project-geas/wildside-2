@@ -318,10 +318,13 @@ at (13520, 12224) as the map's record 24 (its entry leads into slot 97's field 1
 slot 118's field 124, the cathedral after the terrorists have been there). The map's place entries are the same for
 every place: the leader walks in when the search finds the record (flag 965) and the entry takes the player there.
 The ceremony itself is in slot 97: the squad is knighted, the Commander speaks, and the Sword Magess's blade
-Argetlahm cannot be drawn ("Since this ceremony first started, 100 or so years ago, no one has ever drawn the
-sword."). The scene ends in the town again (slot 26, field 133): "In the end, no one was able to get the Argetlahm,
-the sword, out." Slot 97's effect records are set by its own fx_setup (0x8014ADF4), which fills the five records
-with the vertex, index and attribute tables of the ceremony's light effects.
+Argetlahm cannot be drawn (~Since this ceremony first started, 100 or so years ago, no one has ever drawn the
+sword.~). The scene ends in the cathedral's own slot (26), in its inner hall (field 133), where a conversation
+follows (~In the end, no one was able to get the Argetlahm, the sword, out.~), and the walk out goes through the
+hall's door (the touch area 19 at (400, 112)) to the plaza (field 132), then over the plaza's record 3 at
+(112, 48) to the lane (field 124), and out at the lane's record 1 at (144, 48) to the world map again. Slot 97's
+effect records are set by its own fx_setup (0x8014ADF4), which fills the five records with the vertex, index and
+attribute tables of the ceremony's light effects.
 
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
