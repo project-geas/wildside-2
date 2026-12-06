@@ -134,14 +134,16 @@ public sealed class LeaderState
 /// ahead and 45° right (0–2), at 16 units 90° and 45° left, ahead, 45° and 90° right (3–7) and at 8 units the same
 /// (8–12), each with its height, attribute and tilt. The probes at the step's length are <i>level</i> when within
 /// <see cref="Level"/> of the leader's height on a face tilted no more than <see cref="SteepTilt"/> (45°),
-/// <i>lower</i> when more than that below (a steep face a little below also counts lower), otherwise blocked. Then:
+/// <i>lower</i> when more than that below (a steep face a little below also counts lower), otherwise blocked. The decision over the
+/// probes (0x8005A700) reads their heights: the 16-unit probes ahead and 45° to each side must exist, lie no more than 24 below
+/// the probe ahead and no more than 12 below the 8-unit probes beside them. Then:
 /// <list type="bullet">
 /// <item><b>Ahead</b>: the probe ahead is level and the 16-unit probes ahead and 45° to each side exist, lie no more than
-/// 24 above it and no more than 12 above the 8-unit probes beside them: the leader steps onto the probe's point (its
+/// 24 below it and no more than 12 below the 8-unit probes beside them: the leader steps onto the probe's point (its
 /// height too). A face of attribute 0x200 there is a fall instead.</item>
 /// <item><b>Slide</b>: otherwise, unless the face ahead is an untextured one (attribute 0x4000), when exactly one 45°
-/// side is level with its 16-unit probes (90°, 45°, ahead on that side) existing and no more than 24 above it and no
-/// more than 12 above their 8-unit probes, the leader steps onto that side's probe.</item>
+/// side is level with its 16-unit probes (90°, 45°, ahead on that side) existing and no more than 24 below it and no
+/// more than 12 below their 8-unit probes, the leader steps onto that side's probe.</item>
 /// <item><b>Edge</b>: otherwise, when the probe ahead is lower, the 16-unit probes ahead and 45° to each side exist and
 /// the one ahead lies more than 8 below the leader: when the face ahead (or the 8-unit one) has attribute 0x4000 or
 /// 0x200 the leader <b>falls</b> (it walks over a pit); otherwise it is at an edge. At an edge the leader stops and,

@@ -582,14 +582,17 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
   room's ground with a 32-unit reach, each with its face's height, attribute and tilt, and its decision over them
   (read as the user's allowed last resort; the rules are in `LeaderMovement`'s remarks): ground within 8 units on a
   face tilted 45° or less is level; the leader steps onto the probe ahead when it is level and the 16-unit probes beside
-  it are not too high, else slides 45° to the one level side, else stops at a wall; ground ahead more than 8 below is an
-  edge. Actors with a box size (`FieldActor.BoxSizeX/Z`) block.
+  it are not too low (each lies no more than 24 below the probe ahead, and no more than 12 below the 8-unit probe beside
+  it, and each must exist), else slides 45° to the one level side, else stops at a wall; ground ahead more than 8 below
+  is an edge. Actors with a box size (`FieldActor.BoxSizeX/Z`) block.
 - Solids: a shown object is a solid of the room's collision only when its actor has a box: the room's record shape
   (section 2, `RecordShape`) gives it one where the record has a shape, and a script can set or clear it (slot 33's
   C0526 saves actor 42's box and clears it, C0495 gives it back). The model's own bounds give that box its size
   (`FieldHost.ObjectBox`), so the leader stands on it and walks into it. An actor with no box is walked through: the
   bakery's leaf (slot 3's record 51), which the town of Meria's scene shows in the doorway, has no box in field 186,
-  and the leader walks past it into the street.
+  and the leader walks past it into the street. The actor itself stands where the shape says: the shape's position offsets
+  are added to the record's place (the retail's actor builder, 0x8005DF60), so the headquarters' third floor's door sign
+  (slot 7's record 125) is 16 units north of its marker, at the door itself, and the passage to it stays clear.
 - Edges and falls (`FieldWorld.LeaderState`, the field-state block's +0x5C..+0x6D): walking into an edge stops the
   leader in the "oops" state (its sound, the leaning pose, sequences 61..65 of Ashley's set); held towards the edge it
   stays, Cross jumps (an 8-frame crouch, then a leap of 8 units a frame forward while the fall speed, growing 2 a frame

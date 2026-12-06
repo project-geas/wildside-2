@@ -444,8 +444,8 @@ public partial class FieldHost
 
     /// <summary>
     /// Gives a record's actor its box from the room's record shapes (<see cref="RecordShape"/>), as the executable's actor
-    /// builder does. The shape's position offset is not applied: the room's markers already place the slots' actors and
-    /// objects where the footage shows them.
+    /// builder does. The shape's position offset is the actor's place (see <see cref="PlaceRecordActors"/>): the room's
+    /// markers are the records' places, and the retail's actor stands where the shape says.
     /// </summary>
     private void TakeShape(FieldActor actor)
     {
@@ -536,16 +536,21 @@ public partial class FieldHost
             if (marker.Record >= Slot.Records.Length) continue;
             var record = Slot.Records[marker.Record];
             if ((record.Kind & 0xC0) == 0 || record.Model < 0 || World.Actors.Exists(actor => actor.Id == marker.Record && !ReferenceEquals(actor, World.Leader))) continue;
-            // An actor stands on the ground at its marker; an object stays at its marker's height (its base): slot 25's
+            // The retail's actor builder (0x8005DF60) puts the actor at the record's place plus the room's record
+            // shape's position offsets (gameplay/field/RecordShape.cs): the headquarters' third floor's door sign
+            // (slot 7's record 125) is 16 units north of its marker, at the door itself.
+            var shape = room.Shape(marker.Record);
+            int placeX = marker.X + shape.OffsetX, placeY = marker.Y + shape.OffsetY, placeZ = marker.Z + shape.OffsetZ;
+            // An actor stands on the ground at its place; an object stays at its place's height (its base): slot 25's
             // blocks stand on each other and on the pillars (block 55 at -272, 32 high, carries Lilka at -304).
-            int y = (record.Kind & 0x80) != 0 ? marker.Y : room.Collision?.Ground(marker.X, marker.Y, marker.Z, RoomCollision.MoveReach) ?? marker.Y;
+            int y = (record.Kind & 0x80) != 0 ? placeY : room.Collision?.Ground(placeX, placeY, placeZ, RoomCollision.MoveReach) ?? placeY;
             var added = new FieldActor { Id = (byte)marker.Record, ObjectFlag = (record.Kind & 0x80) != 0 ? record.HideFlag : (short)-1 };
             // An object is active (+0x1E) unless its +0x02 flag is already set as it joins: an opened gate stays away.
             if ((record.Kind & 0x80) != 0) added.Word1E = (short)(record.HideFlag >= 0 && World.Flags[record.HideFlag] != 0 ? 0 : 1);
             // An object moves a field unit a tick under a step list (inferred: slot 25's switch 80 slides block 81 for 96
             // ticks from field 89's first column into the gap of its second, 96 units east).
             if ((record.Kind & 0x80) != 0) added.Speed = 1 << 8;
-            added.Position.Set(marker.X << 8, y << 8, marker.Z << 8);
+            added.Position.Set(placeX << 8, y << 8, placeZ << 8);
             if ((record.Kind & 0x40) != 0 && (record.Kind & 0x80) == 0)
                 added.Facing = new ActorFacing(ActorFacingKind.Direction, 8);
             TakeShape(added);
