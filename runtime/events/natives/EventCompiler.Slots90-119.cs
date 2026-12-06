@@ -421,9 +421,13 @@ public sealed partial class EventCompiler
         });
     }
 
-    /// <summary>Slot 97 2D/3D GPU effect buffer initializer (0xd3da71e51e782650, 5 sites, switch on mode 0..4).</summary>
+    /// <summary>Slot 97's effect set-up (5 sites): see <see cref="FieldOverlay.SetSlot97Effects"/>. The addresses are that slot's own.</summary>
     [EventNative("slot97.fx_setup", 0xd3da71e51e782650)]
-    private void Slot97FxSetup(EventNativeCall call) => NativeEffect(call, 1, (_, _) => { });
+    private void Slot97FxSetup(EventNativeCall call)
+    {
+        if (call.Slot != 97) throw Fail(EventFault.BadOperand, $"slot97.fx_setup's data addresses are slot 97's, not slot {call.Slot}'s");
+        NativeEffect(call, 1, (world, a) => world.Overlay.SetSlot97Effects(a[0]));
+    }
 
     /// <summary>slot96.effect_setup() (1 site, 0x80148258): sets var[17] = 0, var[18] = 320, initializes local GPU effect, and toggles task 4.</summary>
     [EventNative("slot96.effect_setup", 0xf550aad0ccb27c1e)]

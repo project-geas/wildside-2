@@ -1099,8 +1099,64 @@ public sealed partial class FieldOverlay
         EffectMeshes[0].Mode = 128;
     }
 
-    // ---- falling particles (slots 2, 24 and 85) -------------------------------------------------------------------------
+    // ---- slot 97: the ceremony's effect records ---------------------------------------------------------------------------
 
+    /// <summary>
+    /// Slot 97's fx_setup(mode) (0x8014ADF4, fingerprint 0xd3da71e51e782650, 5 sites): the five 80-byte effect records
+    /// at 0x80151F00, filled through the record loader (0x801487C8: the flag byte, the quad count, the vertex table at
+    /// +0x04, the index table at +0x08, the attributes at +0x0C, the position and the colour) by the mode:
+    /// <list type="bullet">
+    /// <item>0: record 0 (flags 5, 16 quads, the vertices 0x801514F8, the indices 0x801516E8, the attributes 0x801513EC,
+    /// at (0, 28672, 0), grey 64) with the wave (3, 9, 15, 512, 256) and the draw mode 128; record 1 (flags 0, 16
+    /// quads, the same tables, the same place, white) with the wave (3, 9, 15, 512, 0); record 2 (flags 0, 1 quad, the
+    /// vertices 0x801515D0, the indices 0x80151768, the attributes 0x8015145C, at (-16384, -20480, 25600), white);</item>
+    /// <item>1: record 0 (flags 0, 2 quads, the vertices 0x801515F0, the indices 0x801516E8, the attributes 0x80151471)
+    /// and record 1 (flags 0, 2 quads, the vertices 0x801515F0, the indices 0x801516E8, the attributes 0x80151463),
+    /// both white and at the origin;</item>
+    /// <item>2: the same three records, with the attributes 0x8015147F, 0x8015148D and 0x8015149B;</item>
+    /// <item>3: record 0 (flags 0, 1 quad, the vertices 0x801516C8, the indices 0x80151768, the attributes 0x801514EF,
+    /// at (0, 4096, -51200)); record 1 (flags 0, 6 quads, the vertices 0x801515A0, the indices 0x801516E8, the attributes
+    /// 0x801514B1, at (0, -25600, 0), black); record 2 (flags 0, 2 quads, the vertices 0x801515A0, the indices 0x801516E8,
+    /// the attributes 0x8015149B) and record 3 (flags 0, 2 quads, the vertices 0x801515A0, the indices 0x801516E8, the
+    /// attributes 0x801514B1);</item>
+    /// <item>4: record 0 (flags 0, 4 quads, the vertices 0x80151680, the indices 0x801516E8, the attributes 0x801514D3).</item>
+    /// </list>
+    /// Any other mode does nothing, as in the retail. The addresses are that slot's own.
+    /// </summary>
+    public void SetSlot97Effects(int mode)
+    {
+        switch (mode)
+        {
+            case 0:
+                LoadEffectMesh(0, 5, 16, 0x801514F8, 0x801516E8, 0x801513EC, 0, 0x7000, 0, 64, 64, 64);
+                LoadEffectMesh(1, 0, 16, 0x801514F8, 0x801516E8, 0x801513EC, 0, 0x7000, 0, 128, 128, 128);
+                LoadEffectMesh(2, 0, 1, 0x801515D0, 0x80151768, 0x8015145C, -16384, -20480, 25600, 128, 128, 128);
+                EffectMeshes[0].WaveColumns = 3; EffectMeshes[0].WaveRows = 9; EffectMeshes[0].WaveAmplitude = 15; EffectMeshes[0].WaveStep = 512; EffectMeshes[0].WavePhase = 256;
+                EffectMeshes[1].WaveColumns = 3; EffectMeshes[1].WaveRows = 9; EffectMeshes[1].WaveAmplitude = 15; EffectMeshes[1].WaveStep = 512; EffectMeshes[1].WavePhase = 0;
+                EffectMeshes[0].Mode = 128;
+                break;
+            case 1:
+                LoadEffectMesh(0, 0, 2, 0x801515F0, 0x801516E8, 0x80151471, 0, 0, 0, 128, 128, 128);
+                LoadEffectMesh(1, 0, 2, 0x801515F0, 0x801516E8, 0x80151463, 0, 0, 0, 128, 128, 128);
+                break;
+            case 2:
+                LoadEffectMesh(0, 0, 2, 0x801515F0, 0x801516E8, 0x8015147F, 0, 0, 0, 128, 128, 128);
+                LoadEffectMesh(1, 0, 2, 0x801515F0, 0x801516E8, 0x8015148D, 0, 0, 0, 128, 128, 128);
+                LoadEffectMesh(2, 0, 2, 0x801515F0, 0x801516E8, 0x8015149B, 0, 0, 0, 128, 128, 128);
+                break;
+            case 3:
+                LoadEffectMesh(0, 0, 1, 0x801516C8, 0x80151768, 0x801514EF, 0, 4096, -51200, 128, 128, 128);
+                LoadEffectMesh(1, 0, 6, 0x801515A0, 0x801516E8, 0x801514B1, 0, -25600, 0, 0, 0, 0);
+                LoadEffectMesh(2, 0, 2, 0x801515A0, 0x801516E8, 0x8015149B, 0, 0, 0, 128, 128, 128);
+                LoadEffectMesh(3, 0, 2, 0x801515A0, 0x801516E8, 0x801514B1, 0, 0, 0, 128, 128, 128);
+                break;
+            case 4:
+                LoadEffectMesh(0, 0, 4, 0x80151680, 0x801516E8, 0x801514D3, 0, 0, 0, 128, 128, 128);
+                break;
+        }
+    }
+
+    // ---- falling particles (slots 2, 24 and 85) -------------------------------------------------------------------------
     /// <summary>
     /// The 256 particles the falling-particle handlers (slot 2 task 1, slot 24 task 2, slot 85 task 2) animate, four
     /// halfwords each (slot 2: 0x801548A0, slot 24: 0x801543D8): x (+0), y (+2), z (+4) and a state (+6, 0 free). The handlers spawn a particle
