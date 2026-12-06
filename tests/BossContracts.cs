@@ -30,6 +30,7 @@ namespace Wol.Games.Wild2.Tests;
 /// battle it fights (the run ends after <c>--through=</c> frames). <c>--arrival</c> plays the chapter's arrival
 /// at the village: the flag of the arrival (407) is set and the hall (slot 7's field 557) is entered again, as the
 /// chapter-select menu's own pick of the chapter does, so that the slot's field program plays the arrival scene.
+/// With a route (--route=village) the check goes on from the village: the party walks out of it to the headquarters' third floor.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -115,6 +116,11 @@ public partial class BossContracts : Node
     /// door's program runs the lift, which asks for a floor with a menu.
     /// </summary>
     private const string LiftRoute = "P160:384";
+
+    /// <summary>The way out of the village (slot 7's field 564): the party walks east around the square's pit and
+    /// south to the village's south end, where the touch record 32 (at (160, -32, 304)) leads to the headquarters'
+    /// third floor (field 563).</summary>
+    private const string VillageRoute = "P240:128,P240:272,P160:272,W160:304";
 
     /// <summary>
     /// The floors the headquarters' lift serves, in the order of its menu's options: the field, the man on it and
@@ -557,6 +563,8 @@ public partial class BossContracts : Node
             if (chapterRoom) routeSpec = ChapterRoomRoute + routeSpec!["chapter-room".Length..];
             bool lift = routeSpec?.StartsWith("lift", StringComparison.Ordinal) == true;
             if (lift) routeSpec = LiftRoute + routeSpec!["lift".Length..];
+            bool village = routeSpec?.StartsWith("village", StringComparison.Ordinal) == true;
+            if (village) routeSpec = VillageRoute + routeSpec!["village".Length..];
             // The lift's check takes a floor of its own (the second), so that the pick is proved to reach the
             // script: a bare Cross would take the first option and go to the third floor.
             if (lift && choiceWanted < 0) choiceWanted = 1;
@@ -603,6 +611,8 @@ public partial class BossContracts : Node
             int pathAt = 0;
             long awaiting = -1, naming = -1;
             object? lastSaid = null; int chapterSaid = 0, missionSaid = 0, irvingSaid = 0, stowSaid = 0, filgaiaSaid = 0;
+            // The arrival's own end has been checked (the village), so the route that goes on from it can be.
+            bool arrivalDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1074,7 +1084,7 @@ public partial class BossContracts : Node
                 // the arrival scene when the flag of the arrival (407) is set, and clears it; the scene puts the
                 // party in the village (field 564), where Irving is, and sets the flags of his presence (1867) and
                 // of the arrival (309).
-                if (arrival && host.Slot?.Index == 7 && scene.Room.Room?.Index == 564 && host.HasControl)
+                if (arrival && !arrivalDone && host.Slot?.Index == 7 && scene.Room.Room?.Index == 564 && host.HasControl)
                 {
                     if (host.World.Flags[407] != 0)
                         throw new InvalidOperationException($"the arrival leaves flag 407 at {host.World.Flags[407]}, not 0");
@@ -1087,8 +1097,27 @@ public partial class BossContracts : Node
                     foreach (string phrase in new[] { "What in the world?!", "the lives of everyone in Filgaia", "invading Valeria Chateau!", "Ascend to an elevation of 1800!", "We're going too!" })
                         if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
                             throw new InvalidOperationException($"the arrival did not show '{phrase}'");
-                    GD.Print("BOSS_ARRIVAL_OK: the chapter's dispatcher played the arrival scene, the party arrived in the village with Irving, and the scene set the flags of his presence and of the arrival");
-                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's arrival at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    arrivalDone = true;
+                    if (route == null)
+                    {
+                        GD.Print("BOSS_ARRIVAL_OK: the chapter's dispatcher played the arrival scene, the party arrived in the village with Irving, and the scene set the flags of his presence and of the arrival");
+                        GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's arrival at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                        GetTree().Quit(0);
+                        return;
+                    }
+                    GD.Print($"BOSS_ARRIVAL: the party is in the village with Irving at frame {host.Frames}; the route goes on");
+                }
+                // The way out of the village: the party walks to the south end, where the touch record 32 leads to
+                // the headquarters' third floor; the exit's program hides the man of the floor (79) and shows the
+                // chapter's own character (85) in his place, as Irving is present.
+                if (arrival && arrivalDone && route != null && routeAt == route.Count && host.HasControl)
+                {
+                    if (scene.Room.Room?.Index != 563)
+                        throw new InvalidOperationException($"the way out of the village left the party in field {scene.Room.Room?.Index}, not 563");
+                    if (!host.World.Actors.Any(actor => actor.Id == 85))
+                        throw new InvalidOperationException("the third floor has no character 85");
+                    GD.Print("BOSS_ARRIVAL_OK: the chapter's dispatcher played the arrival scene, the party arrived in the village with Irving, and it walked out to the headquarters' third floor");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's arrival and the way out of the village at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
                 }

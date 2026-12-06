@@ -421,6 +421,13 @@ invaders in!", "We’re going too!"). The scene ends with the flags of Irving’
 at +0x09769, 408 at +0x0C13D and 1827 at +0x0C13E; the arrival has a second scene, at +0x0A084, for the run that has
 flag 1023 set.
 
+The way out of the village is round the square’s pit: the ground is gone from x=96 to 224 and z=128 to 176, so the party
+walks east along the square’s north side, down its east side and along its south side to the village’s south end, where
+the touch record 32 (at (160, -32, 304)) leads to the headquarters’s third floor (field 563). The village’s chief (record 121)
+stands in that doorway - his record’s shape puts him 16 units south of his marker, at the touch area’s own place - and the
+arrival scene hides him at its end (slot 7 +0x09E83), so the party walks out past him. The exit’s own program hides the man
+of the floor (79) and shows the chapter’s character (85) at (272, -32, 336) in his place, as Irving is present (flag 1867).
+
 The six chapter slots and slot 63 keep their record table at their P2 pointer, which lies past their P0 entry table
 (149 records, one per entry); the reader that stopped at P0 gave those slots no records at all, so their fields had no
 actors and no ways out. The table ends at the slot’s next structure instead (P0 in most slots, P5 in these), and field
@@ -485,7 +492,9 @@ The chapter’s arrival at the village is checked as a run of its own: `--start=
 of the arrival (407) and enters the hall again, as the chapter-select menu’s pick of the chapter does, so that the
 dispatcher plays the arrival scene. The check looks for the village (field 564), for Irving (the actor 66), for the
 flags of his presence (1867) and of the arrival (309), for the flag of the arrival cleared, and for the scene’s own
-lines.
+lines. The way out of the village is checked with it: --start=ashley:7:557 --arrival --route=village plays the arrival
+scene and then walks the party round the square’s pit to the south end, where the touch record 32 leads to the headquarters’s
+third floor.
 The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
 talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",
 the goods 7 to 15 and 42), then walks through the two doors (101 to field 574, 105 to the chapter’s own room 550) and
