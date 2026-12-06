@@ -181,6 +181,11 @@ through `IFieldRoom`, `IFieldActors`, `IFieldCamera` and `IFieldSound`; actor sp
 camera nodes under `Stage`. `MessageWindow` presents 0x06 and 0x04 with the footage's timings; windows and the gothic
 font are drawn by `scenes/WindowArt.cs`, which the start menu shares.
 
+The system screen 10 (the opcode 0x16) is the communicator’s call: the script that asks for it presents the screen,
+and the host then starts the communicator’s own program, which runs the call and ends it (the opcode 0x28). The screen
+comes from a script the runtime is running, so the call program is not drained again: the running drain takes it up, as
+draining again would re-enter the runtime, which the engine refuses.
+
 Opcode 0x0D with a field loads its room, empties the actor table but for the leader, places the leader and points the
 camera at the entry point, sets var[12] to the field number and runs the slot's init script again; with another slot,
 that slot's programs take over once the running step ends (slot 70 hands over to slot 23 at field 7). The script waits
@@ -450,6 +455,10 @@ The Pillar scene hands over to Meria Boule, whose own dispatcher plays the King�
 
 The ambush on the enemy’s Flying Machine is the next slot’s (74) scene: the summit hands over to the field 687, whose own dispatcher plays it when no other scene of the slot is pending (the flags 658, 659 and 356 are clear). Irving calls the first battle formation, the party goes aboard the assault anchor and storms the plane’s interior (field 686); the scene sets the flag 361 and hands over to the next slot (35, field 577), whose own dispatcher plays the scene that flag names (Lilka: “Ouch. Ouch. So rough.”) and clears it.
 
+Slot 35 is the enemy’s plane, the Varukisas, and the duel with Ptolomea is its scene. The party walks its deck (field 583): the power plants’ code (a flag for each plant, 466 to 468) arms the duel (the flag 362), and the deck’s marker (the slot’s record 6, at (304,-32,48)) plays it — Ptolomea calls Ashley out (“Hang on there. I just can’t let you go on home.”), the party fights him (formation 325: the battle unit 368, Ptolomea, 7500 HP), he goes for the passengers of the Varukisas (“The evacuation of the Varukisas passengers is almost finished.”) and the scene ends with the party calling Irving at the Chateau (the communicator’s screen, the opcode 0x16). The duel clears the flag that armed it and leaves the flag 492 (that it has happened); the call leaves the flag 493, and the door to the cockpit room (the slot’s entry 34, to the field 597) says “I must contact <Irving> first!” until it has been made.
+
+The flight out of the plane is two more entries of the slot: the party boards (the entry 118, which the slot’s entry 39 plays while the flag 492 is still clear; it leaves the flag 363, and the deck’s doors then play the party’s line about finding the cockpit, whose text the routine 0x05FC1 takes from who leads the party) and the camera’s ride (the entry 38, the spot in the cockpit room the player examines) ends with Brad’s “Hang on! We’re landing in water.” and the hand-over to the next slot (98, field 857, where the pendant is). What starts those two entries is not read yet: no script of the slot calls them, and no marker of the slot’s own fields places the record 39 the boarding hangs on.
+
 Two of the scene’s tasks had to be read from the retail’s code. The wipe (slot 7’s task 21 at 0x80152590 and task 28
 at 0x801517D4) draws a band over the screen whose height and x are two words of the slot’s own data (0x80159484 and
 0x80159480, 320 each): each frame the height falls by 64 until it stops at 4 and the x follows, and when the x has
@@ -544,6 +553,8 @@ The chapter’s own scene is checked as a run of its own: `--start=ashley:16:429
 The summit is checked as a run of its own: `--start=ashley:63:568 --summit --party=3,0,1,2 --party-level=20 --hp=9999` sets the flag the King’s scene leaves (408) and enters the slot, so that its dispatcher plays the Guild Galad Master’s scene. The check looks for the scene’s lines, for the flag 408 (which the dispatcher clears as it plays the scene), for the Guild Galad Master (the actor 96) and for the hand-over to the slot of the aircraft (74, field 687).
 
 The ambush is checked as a run of its own: `--start=ashley:74:687 --aircraft --party=3,0,1,2 --party-level=20 --hp=9999` enters the slot the summit hands over to, so that its own program plays the scene. The check looks for the scene’s lines, for the flag 361 (which the next slot’s dispatcher clears as it plays the scene that flag names) and for the hand-over to the slot of the aftermath (35, field 577).
+
+The duel is checked as a run of its own: `--start=ashley:35:583 --duel --party=3,0,1,2 --party-level=20 --hp=9999` sets the flag of the duel (362), as the power plants’ code does, and enters the slot the aftermath hands over to, at the field of the duel (583); the party walks onto the marker that starts it (the slot’s record 6) and the slot’s own program plays the scene. The check looks for the scene’s lines, for the battle, for the flag 362 (which the duel clears as it plays the scene), for the flag 492 (which it leaves) and for the flag 493 (which the call to Irving leaves).
 
 The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
 talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",

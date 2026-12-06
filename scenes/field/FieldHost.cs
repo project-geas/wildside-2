@@ -379,7 +379,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _callReturnEvent = _event;
         _callSystemScreen = true;
         bool started = false;
-        Guard(() => { _event = _callProgram; started = Runtime.Start(_callProgram); Runtime.Drain(); });
+        // The screen is presented by a script the runtime is running, so the runtime is already pumping: the call
+        // program is not drained here (the running drain takes it up), as draining again would re-enter it.
+        Guard(() => { _event = _callProgram; started = Runtime.Start(_callProgram); });
         if (started) Communicator.Open();
         else { _callSystemScreen = false; _event = _callReturnEvent; _callReturnEvent = -1; }
         return started;

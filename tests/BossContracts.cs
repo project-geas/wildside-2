@@ -46,6 +46,8 @@ namespace Wol.Games.Wild2.Tests;
 /// (408) is set and the slot is entered, so that its dispatcher plays the Guild Galad Master's scene.
 /// <c>--aircraft</c> plays the ambush on the enemy's Flying Machine (slot 74, field 687): the slot's own
 /// program plays the scene, and the party storms the plane's interior with the assault anchor.
+/// <c>--duel</c> plays the duel with Ptolomea (slot 35, field 583): the flag of the duel (362) is set, as the
+/// power plants' code does, and the party walks onto the marker that starts the scene.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -567,6 +569,17 @@ public partial class BossContracts : Node
             // is pending (the flags 658, 659 and 356 are clear): Irving calls the first battle formation, the party
             // goes aboard the assault anchor and storms the plane's interior (field 686).
             bool aircraft = OS.GetCmdlineUserArgs().Contains("--aircraft");
+            // --duel: the duel with Ptolomea (slot 35, field 583). The enemy's plane (the Varukisas) is the
+            // slot's own place: the party walks its deck, where Ptolomea waits for them. The duel is armed by
+            // the power plants' code (the flags 466 to 468), which sets the flag of the duel (362); the marker
+            // that starts it is the slot's record 6, which the party walks onto. The flag is set here and the
+            // slot is entered at its field (583), as the code does, so that the marker is there.
+            bool duel = OS.GetCmdlineUserArgs().Contains("--duel");
+            if (duel)
+            {
+                host.World.Flags[362] = 1;
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 35), 583);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -717,7 +730,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1358,6 +1371,35 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the ambush leaves flag 361 at {host.World.Flags[361]}, not 0");
                     GD.Print("BOSS_AIRCRAFT_OK: the ambush on the Flying Machine played and the party stormed the plane's interior");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the ambush on the Flying Machine at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The duel with Ptolomea: the party walks onto the marker that arms it (the slot's record 6, the
+                // deck of the plane), and the slot's program plays the scene: Ptolomea calls Ashley out, the party
+                // fights him, he goes for the passengers of the Varukisas, and Brad flies the plane away. The
+                // scene hands over to the next slot (98, field 857, where the pendant is).
+                if (duel && !duelPlaced && host.HasControl && host.Slot?.Index == 35 && scene.Room.Room?.Index == 583)
+                {
+                    duelPlaced = true;
+                    host.World.Leader.Position.Set(304 << 8, -32 << 8, 48 << 8);
+                }
+                if (duel && !duelDone && host.HasControl && host.Slot?.Index == 35 && scene.Room.Room?.Index == 583 &&
+                    saidLines.Any(text => text.Contains("Here I go! You ARMS kids", StringComparison.Ordinal)))
+                {
+                    duelDone = true;
+                    foreach (string phrase in new[] { "Hang on there", "Here I go! You ARMS kids", "First, we have to contact" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the duel did not show '{phrase}'");
+                    // The duel clears the flag that armed it (362) and leaves the one that says it has happened (492).
+                    if (host.World.Flags[362] != 0)
+                        throw new InvalidOperationException($"the duel leaves flag 362 at {host.World.Flags[362]}, not 0");
+                    if (host.World.Flags[492] != 1)
+                        throw new InvalidOperationException($"the duel leaves flag 492 at {host.World.Flags[492]}, not 1");
+                    if (battles == 0)
+                        throw new InvalidOperationException("the duel fought no battle");
+                    GD.Print("BOSS_DUEL_OK: the duel with Ptolomea played: he called Ashley out, the party fought him and the party called Irving");
+                    GD.Print($"BOSS_DUEL: the call left flag 493 at {host.World.Flags[493]}");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the duel with Ptolomea at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2345,7 +2387,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
