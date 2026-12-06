@@ -31,6 +31,11 @@ namespace Wol.Games.Wild2.Tests;
 /// at the village: the flag of the arrival (407) is set and the hall (slot 7's field 557) is entered again, as the
 /// chapter-select menu's own pick of the chapter does, so that the slot's field program plays the arrival scene.
 /// With a route (--route=village) the check goes on from the village: the party walks out of it to the headquarters' third floor.
+/// <c>--catapult</c> plays the chapter's bomb scene: the flag of the scene (356) is set and the slot it is in (74)
+/// is entered at its field (1336), as the enemy attack on the village hands over to it, so that the slot's own
+/// dispatcher plays the scene: the party fights the living bomb, the catapult shoots the warship's monsters away
+/// with it, and the scene hands over to the next slot (102). <c>--party=a,b,...</c> sets the current scenario's party
+/// list (a reading aid: the party the story has when the check's scene is played).
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -451,6 +456,16 @@ public partial class BossContracts : Node
                     host.World.Characters[c] = FieldCharacter.Begin(c, level, content.NewGame.EquipmentOf(c), content.NewGame.ToolsOf(c),
                         content.Growth, content.ItemStats, () => host.World.NextRandom(0x8000));
             }
+            // --party=a,b,...: the current scenario's party list (a reading aid: the party the story has when the
+            // check's scene is played); the places take the members in order and the rest are empty.
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--party=", StringComparison.Ordinal)) is { } partySpec)
+            {
+                var members = partySpec["--party=".Length..].Split(',').Select(int.Parse).ToArray();
+                var places = new int[6];
+                Array.Fill(places, -1);
+                for (int i = 0; i < members.Length && i < places.Length; i++) places[i] = members[i];
+                host.World.SetScenarioParty(places);
+            }
             // --set-flags=a,b,...: those game flags are set as play starts (a reading aid: the world map's later skies).
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--set-flags=", StringComparison.Ordinal)) is { } setFlags)
                 foreach (var flag in setFlags["--set-flags=".Length..].Split(',')) host.World.Flags[int.Parse(flag)] = 1;
@@ -475,6 +490,18 @@ public partial class BossContracts : Node
                 if (host.Slot?.Index != 7) throw new InvalidOperationException($"the arrival needs the chapter's slot (7), not {host.Slot?.Index}");
                 host.World.Flags[407] = 1;
                 host.Enter(host.Slot!, 557);
+            }
+
+            // --catapult: the chapter's bomb scene (slot 74). The enemy attack on the village hands over to the slot's
+            // field 1336 with the flag of the scene (356) set, and the slot's own dispatcher then plays it: the party
+            // fights the living bomb in field 681, the catapult shoots the warship's monsters away with it, and the
+            // scene hands over to the next slot (102, field 622). The flag is set here and the field is entered, so
+            // that the slot's own program sees it, as when the attack hands over.
+            bool catapult = OS.GetCmdlineUserArgs().Contains("--catapult");
+            if (catapult && !arrival)
+            {
+                host.World.Flags[356] = 1;
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 74), 1336);
             }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
@@ -626,7 +653,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -923,7 +950,8 @@ public partial class BossContracts : Node
                     }
                     battles++;
                     if (state.UnbuiltFormulas.Count > 0) GD.Print($"BOSS_UNBUILT_FORMULAS: {string.Join(",", state.UnbuiltFormulas)}"); GD.Print($"BOSS_BATTLE: {string.Join(", ", state.Enemies.Select(e => $"{e.Name} {e.Letter} (unit {e.Unit}, {e.Record.MaxHp} HP, elements {e.Elements})"))}: {outcome?.ToString() ?? "not over"} after {rounds} attacks, {casts} spells, {forces} force abilities and {heals} heals; "
-                        + string.Join(", ", state.Party.Select(m => $"{m.Name} {m.Record.Hp}/{m.Record.MaxHp} HP, level {m.Record.Level + 1}")));
+                        + string.Join(", ", state.Party.Select(m => $"{m.Name} {m.Record.Hp}/{m.Record.MaxHp} HP, level {m.Record.Level + 1}"))
+                       + $" [world party {string.Join(',', host.World.PartyMembers.Take(Wol.Games.Wild2.Events.FieldWorld.PartySize).Where(m => m >= 0))}]");
                     if (outcome == BattleOutcome.Continued)
                     {
                         // The field fights the same battle again from the state it began with (FieldScene.EndBattle).
@@ -1156,6 +1184,25 @@ public partial class BossContracts : Node
                             throw new InvalidOperationException($"the attack did not show '{phrase}'");
                     GD.Print("BOSS_ARRIVAL_OK: the chapter's dispatcher played the arrival scene, the party arrived in the village with Irving, walked out to the headquarters' third floor, the enemy attacked the village and the party fought Antenora");
                     GD.Print($"BOSS_ARRIVAL: the attack scene ended at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                }
+                // The bomb scene: the party fights the living bomb and the catapult shoots the warship's monsters
+                // away with it; the scene is over when the next slot takes over (102).
+                if (catapult && !catapultDone && host.Slot?.Index == 102)
+                {
+                    catapultDone = true;
+                    foreach (string phrase in new[] { "How dare you!", "Disposal of explosive materials", "the monsters are living bombs.", "We'll use that to shoot them off.", "Blew it!", "Get away from the catapult!", "You believed, so", "Release the catapult!", "Access." })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the bomb scene did not show '{phrase}'");
+                    if (battles == 0)
+                        throw new InvalidOperationException("the bomb scene fought no battle");
+                    if (host.World.Flags[1005] != 1)
+                        throw new InvalidOperationException($"the bomb scene leaves flag 1005 at {host.World.Flags[1005]}, not 1");
+                    if (scene.Room.Room?.Index != 622)
+                        throw new InvalidOperationException($"the bomb scene hands over to field {scene.Room.Room?.Index}, not 622");
+                    GD.Print("BOSS_CATAPULT_OK: the bomb scene played, the party fought the living bomb and the catapult shot the warship's monsters away");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the bomb scene at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won");
+                    GetTree().Quit(0);
+                    return;
                 }
                 // The chapter's landing room: the shopkeeper's shop opens on the talk, the door to field 574
                 // and its door to the chapter's own room 550 lead on, and the man in that room tells of Filgaia.
@@ -1622,7 +1669,7 @@ public partial class BossContracts : Node
                     // frame goes on to the route.
                     if (route == null || routeAt >= route.Count) continue;
                 }
-                if (!chained && battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
+                if (!chained && !catapult && battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
                 {
                     GD.Print($"BOSS_CONTRACTS_OK: {character} from slot {start.Slot} field {start.Field}: {battles} battle(s) won, then {(host.HasControl ? "control" : "a hand-over")} at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
                     GetTree().Quit(0);

@@ -413,8 +413,9 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The picture handler of vram_copy_task (slot 1's task 17, 0xf9e8053f13bdf922; slot 72's task 17, 0x69aca2486ff0f2a9,
-    /// is the same code built at other addresses) over the task's record (+0x04 the
+    /// The picture handler of vram_copy_task (slot 1's task 17, 0xf9e8053f13bdf922; slot 72's task 17, 0x69aca2486ff0f2a9;
+    /// slot 74's task 11, 0xd12a2ea9839cacd5: the same code built at other addresses, with the slot's own globals) over the
+    /// task's record (+0x04 the
     /// mode, +0x06 the row, +0x08 a frame counter) and <see cref="ClutTaskWord"/> (a level). Each frame: an opaque gouraud
     /// backdrop over the picture (<see cref="ScreenBackdrop"/>), red 96 at the top to red 64 at the bottom; the counter
     /// grows. The picture is the 255 × 96 block at texels (0, 0) of texture page x 320 + 64 × row (4-bit, blend rule 1)
@@ -429,7 +430,7 @@ public sealed partial class FieldOverlay
     /// From counter 396 on, var[0] is cleared each frame. The task runs on. The game's random generator is not
     /// reproduced (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
     /// </summary>
-    [FieldTaskHandler("display.picture", 0xf9e8053f13bdf922ul, 0x69aca2486ff0f2a9ul, 0x30cd249b1adbda2bul)]
+    [FieldTaskHandler("display.picture", 0xf9e8053f13bdf922ul, 0x69aca2486ff0f2a9ul, 0x30cd249b1adbda2bul, 0xd12a2ea9839cacd5ul)]
     internal bool PictureHandler(FieldWorld world, int record)
     {
         var top = new ScreenColor(96, 0, 0);
