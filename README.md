@@ -428,6 +428,25 @@ stands in that doorway - his record’s shape puts him 16 units south of his mar
 arrival scene hides him at its end (slot 7 +0x09E83), so the party walks out past him. The exit’s own program hides the man
 of the floor (79) and shows the chapter’s character (85) at (272, -32, 336) in his place, as Irving is present (flag 1867).
 
+The headquarters’s third floor has the man of the floor (79) and, at its south end, the door (the touch record 30 at
+(352, -32, 416)) that plays the chapter’s next scene, the enemy attack on the village (slot 7 +0x0A084). The door clears
+the flag of Irving’s presence (1867) and the scene runs: Kate reports the prisoners (“We’ve captured the invaders! A man
+and a woman. They are the enemies.”), the camera turns and the screen fades (the effect level ramp 2048 down to 0 and
+back up to 4096), Judecca and Antenora talk on the ship (“Where shall we begin our fun?”, “Just confuse ’em!”), the
+party fights Antenora (the formation 322: one enemy, the battle unit 363, a level-20 boss with 6000 HP), Tim is taken
+(“I have to die, it seems.”) and Tony rallies the party (“Sock it to ’em!”). The scene sets the flags of the attack
+(1011, 1021 and 1022), clears flag 1019 and ends with the hand-over to the next slot (74, field 1336), where Kate
+reports the bomb in the catapult room.
+
+Two of the scene’s tasks had to be read from the retail’s code. The wipe (slot 7’s task 21 at 0x80152590 and task 28
+at 0x801517D4) draws a band over the screen whose height and x are two words of the slot’s own data (0x80159484 and
+0x80159480, 320 each): each frame the height falls by 64 until it stops at 4 and the x follows, and when the x has
+passed 0 the wipe writes var[0] — the handshake the caption routine waits for, whose last branch sets var[0] to 1 and
+waits for it to clear. The picture (slot 7’s task 24 at 0x801563D8) is the retail’s vram_copy_task: the counter in
+its record (+0x08) grows, and from 396 on it clears var[0] every frame, the same handshake. Both tasks were bound to
+the generic overlay handler before, which never ends, so the scene waited for ever.
+
+
 The six chapter slots and slot 63 keep their record table at their P2 pointer, which lies past their P0 entry table
 (149 records, one per entry); the reader that stopped at P0 gave those slots no records at all, so their fields had no
 actors and no ways out. The table ends at the slot’s next structure instead (P0 in most slots, P5 in these), and field
@@ -495,6 +514,11 @@ flags of his presence (1867) and of the arrival (309), for the flag of the arriv
 lines. The way out of the village is checked with it: --start=ashley:7:557 --arrival --route=village plays the arrival
 scene and then walks the party round the square’s pit to the south end, where the touch record 32 leads to the headquarters’s
 third floor.
+The attack on the village is checked with it: `--start=ashley:7:557 --arrival --route=village --party-level=20 --hp=9999`
+plays the arrival scene, walks the party round the square’s pit to the south end and through the third floor’s south door,
+and fights Antenora. The party is put at level 20 (the level the battle’s formation names: its level 200 means a mean
+party level of 20) and its HP is raised, because the longplay has not yet played the chapter’s battles that level and
+equip the party; the check is about the scene, not about the fight.
 The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
 talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",
 the goods 7 to 15 and 42), then walks through the two doors (101 to field 574, 105 to the chapter’s own room 550) and

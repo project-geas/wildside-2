@@ -119,8 +119,9 @@ public partial class BossContracts : Node
 
     /// <summary>The way out of the village (slot 7's field 564): the party walks east around the square's pit and
     /// south to the village's south end, where the touch record 32 (at (160, -32, 304)) leads to the headquarters'
-    /// third floor (field 563).</summary>
-    private const string VillageRoute = "P240:128,P240:272,P160:272,W160:304";
+    /// third floor (field 563); then the party walks south to that floor's south door (the touch record 30, at
+    /// (352, -32, 416)), which plays the chapter's next scene: the enemy attack on the village.</summary>
+    private const string VillageRoute = "P240:128,P240:272,P160:272,W160:304,W352:416";
 
     /// <summary>
     /// The floors the headquarters' lift serves, in the order of its menu's options: the field, the man on it and
@@ -439,6 +440,17 @@ public partial class BossContracts : Node
                 var p = placed["--at=".Length..].Split(':').Select(int.Parse).ToArray();
                 host.World.Leader.Position.Set(p[0] << 8, p[1] << 8, p[2] << 8);
             }
+            // --party-level=N: the party is at level N (a reading aid). The chapter's boss battle expects the
+            // party at the level its formation names (the formation's level 200 means a mean party level of 20),
+            // and the longplay has not played the chapter's battles that level it, so the check can put the party
+            // there before the scene's fight.
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--party-level=", StringComparison.Ordinal)) is { } partyLevel)
+            {
+                int level = int.Parse(partyLevel["--party-level=".Length..]);
+                for (int c = 0; c < host.World.Characters.Length; c++)
+                    host.World.Characters[c] = FieldCharacter.Begin(c, level, content.NewGame.EquipmentOf(c), content.NewGame.ToolsOf(c),
+                        content.Growth, content.ItemStats, () => host.World.NextRandom(0x8000));
+            }
             // --set-flags=a,b,...: those game flags are set as play starts (a reading aid: the world map's later skies).
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--set-flags=", StringComparison.Ordinal)) is { } setFlags)
                 foreach (var flag in setFlags["--set-flags=".Length..].Split(',')) host.World.Flags[int.Parse(flag)] = 1;
@@ -613,6 +625,8 @@ public partial class BossContracts : Node
             object? lastSaid = null; int chapterSaid = 0, missionSaid = 0, irvingSaid = 0, stowSaid = 0, filgaiaSaid = 0;
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
+            // The party is on the headquarters' third floor, and the enemy attack on the village has played.
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1110,16 +1124,38 @@ public partial class BossContracts : Node
                 // The way out of the village: the party walks to the south end, where the touch record 32 leads to
                 // the headquarters' third floor; the exit's program hides the man of the floor (79) and shows the
                 // chapter's own character (85) in his place, as Irving is present.
-                if (arrival && arrivalDone && route != null && routeAt == route.Count && host.HasControl)
+                if (arrival && arrivalDone && !onThirdFloor && host.Slot?.Index == 7 && scene.Room.Room?.Index == 563 && host.HasControl)
                 {
-                    if (scene.Room.Room?.Index != 563)
-                        throw new InvalidOperationException($"the way out of the village left the party in field {scene.Room.Room?.Index}, not 563");
+                    onThirdFloor = true;
                     if (!host.World.Actors.Any(actor => actor.Id == 85))
                         throw new InvalidOperationException("the third floor has no character 85");
-                    GD.Print("BOSS_ARRIVAL_OK: the chapter's dispatcher played the arrival scene, the party arrived in the village with Irving, and it walked out to the headquarters' third floor");
-                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's arrival and the way out of the village at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
-                    GetTree().Quit(0);
-                    return;
+                    GD.Print($"BOSS_ARRIVAL: the party is on the headquarters' third floor at frame {host.Frames}; the route goes on");
+                }
+                // The third floor's south door: its program clears the flag of Irving's presence and plays the
+                // chapter's next scene, the enemy attack on the village (slot 7 +0x0A084): Kate reports the
+                // prisoners, Judecca and Antenora take the village, and Tim is taken. The scene sets the flags of
+                // the attack (1011, 1021 and 1022) and clears flag 1019.
+                if (arrival && onThirdFloor && !attacked && host.World.Flags[1011] == 1)
+                {
+                    attacked = true;
+                    if (host.World.Flags[1019] != 0)
+                        throw new InvalidOperationException($"the attack leaves flag 1019 at {host.World.Flags[1019]}, not 0");
+                    if (host.World.Flags[1021] != 1 || host.World.Flags[1022] != 1)
+                        throw new InvalidOperationException($"the attack leaves flags 1021 and 1022 at {host.World.Flags[1021]} and {host.World.Flags[1022]}, not 1");
+                    if (host.World.Flags[1867] != 0)
+                        throw new InvalidOperationException($"the south door leaves flag 1867 at {host.World.Flags[1867]}, not 0");
+                    GD.Print($"BOSS_ARRIVAL: the enemy attacked the village at frame {host.Frames}; the scene goes on");
+                }
+                // The scene is over when the next slot takes over (74): the party has fought Antenora, Tim has
+                // been taken and Tony has rallied the party.
+                if (arrival && attacked && !attackSceneDone && host.Slot?.Index != 7)
+                {
+                    attackSceneDone = true;
+                    foreach (string phrase in new[] { "We've captured the invaders!", "Where shall we begin our fun?", "I have to die, it seems.", "Sock it to 'em!" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the attack did not show '{phrase}'");
+                    GD.Print("BOSS_ARRIVAL_OK: the chapter's dispatcher played the arrival scene, the party arrived in the village with Irving, walked out to the headquarters' third floor, the enemy attacked the village and the party fought Antenora");
+                    GD.Print($"BOSS_ARRIVAL: the attack scene ended at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                 }
                 // The chapter's landing room: the shopkeeper's shop opens on the talk, the door to field 574
                 // and its door to the chapter's own room 550 lead on, and the man in that room tells of Filgaia.
