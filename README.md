@@ -385,9 +385,16 @@ Each of the six chapter slots (6-11) begins with a dispatcher, its entry 0: it s
 445-449), holds the chapter-select menu (the seven options, when flag 1023 is set) and then plays the scene a one-shot
 flag asks for (flags 404, 405, 406, 407, 408 and 1827, each cleared as its scene plays) or, when flag 1017 is set, the
 chapter’s arrival (the actors it places), or else the area’s caption (the name card, which flag 1017 keeps from
-starting). Flag 1017 is the story flag: no script in the disc sets it, the retail’s own interpreter does (the flags are a
-bit array at 0x800F65B0; the routine at 0x800397B4 sets one and the one at 0x8007971C clears it), and it is what keeps
-the taken gems when a slot loads.
+starting). Flag 1017 is the story flag: no script in the disc sets it and nine script places clear it (slots 2, 70,
+93 and 96, through the routine at 0x8003971C); the retail’s own game code sets it, in ten places in the executable that
+load 1017 and call the routine at 0x800397B4, one of them the routine that builds a field’s record (it stores it at
+G+0x810). The flag is therefore the game’s, not the scripts’, and it is what keeps the taken gems when a slot loads.
+
+The travel’s own presentation is the caption: the place’s program sets flag 1892 before it enters the chapter’s slot, and
+the chapter’s dispatcher shows the area’s caption for it (the name card, task 7, picture 6) and clears the flag. The
+chapter’s arrival (flag 1017) is the dispatcher’s other branch, and the two cannot both happen: the dispatcher skips
+the caption while the flag is set, and the arrival places the chapter’s own actors (in field 536 the character 85 at
+(272, -32, 336); in field 567 the chapter’s scene, with the shopkeeper 137 and the character 85).
 
 The six chapter slots and slot 63 keep their record table at their P2 pointer, which lies past their P0 entry table
 (149 records, one per entry); the reader that stopped at P0 gave those slots no records at all, so their fields had no
@@ -445,6 +452,10 @@ The squad's mission is checked as a run of its own: `--start=ashley:4:210 --miss
 scene and the scenes it hands over to, and ends on the world map. The check sets flag 1836 (the flag slot 7's own
 script sets) and enters the field again, so the town's field program sees it, as when the player comes back to the
 town.
+The travel to the next chapter is checked as a run of its own: `--start=ashley:0:0 --at=14580:-288:11072
+--set-flags=583,318,445,1832,977,1910,788 --travel --map-walk=T8` puts the party on the world map beside the place the
+mission leaves it at, walks to it, talks to it and follows it into the chapter’s room; the check looks for the chapter’s
+flags (985, 318 and 445), the travel’s flag cleared, the caption, the shopkeeper (137) and the two ways out (101 and 103).
 
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,

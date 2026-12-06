@@ -399,6 +399,11 @@ public partial class BossContracts : Node
                 host.World.Flags[1836] = 1;
                 host.Enter(host.Slot!, scene.Room.Room!.Index);
             }
+            // --travel: the travel to the next chapter. The party is on the world map after the
+            // squad's mission; it talks to the place beside it (record 8), whose program sets the
+            // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
+            // (flag 445 names slot 7). The slot's own field program is the chapter's dispatcher.
+            bool travel = OS.GetCmdlineUserArgs().Contains("--travel");
             // --main-game: the run goes on past the prologues into the story after them (slot 94), which is what the
             // three endings' scripts hand over to once flags 1002 to 1004 are all set.
             bool mainGame = OS.GetCmdlineUserArgs().Contains("--main-game");
@@ -940,6 +945,32 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the mission showed {missionSaid}, {irvingSaid} and {stowSaid} messages, not the three of its scenes");
                     GD.Print("BOSS_MISSION_OK: the town of Meria played its mission scene when flag 1836 was set, the squad went to Valeria Chateau, Irving and Tim spoke, Tony and Scott were the stowaways on the boat and the world map took them on");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the mission played at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The travel to the next chapter: the world map's place (record 8) sets the travel's flag
+                // (1892) and enters the chapter's slot (7), whose dispatcher sets the chapter's flags
+                // (985, 318 and 445) and clears the travel's flag; the room holds the shopkeeper (137) and
+                // its two ways out (records 101 and 103).
+                if (travel && host.Slot?.Index == 7 && scene.Room.Room?.Index == 536 && host.HasControl)
+                {
+                    foreach (int flag in new[] { 985, 318, 445 })
+                        if (host.World.Flags[flag] != 1)
+                            throw new InvalidOperationException($"the chapter's dispatcher leaves flag {flag} at {host.World.Flags[flag]}, not 1");
+                    if (host.World.Flags[1892] != 0)
+                        throw new InvalidOperationException($"the chapter's dispatcher leaves flag 1892 at {host.World.Flags[1892]}, not 0");
+                    if (!host.World.Actors.Any(actor => actor.Id == 137))
+                        throw new InvalidOperationException("the chapter's room has no shopkeeper (record 137)");
+                    int ways = scene.Room.Room!.Markers.Count(marker => marker.Record is 101 or 103);
+                    if (ways != 2)
+                        throw new InvalidOperationException($"the chapter's room has {ways} ways out (records 101 and 103), not 2");
+                    // The travel's own presentation: the place's program sets the travel's flag (1892) before the
+                    // chapter's slot is entered, and the chapter's dispatcher shows the area's caption for it
+                    // (the name card, task 7, picture 6) and clears the flag.
+                    if (host.World.Overlay.NameCard.Picture != 6)
+                        throw new InvalidOperationException($"the travel's caption leaves the name card's picture at {host.World.Overlay.NameCard.Picture}, not 6");
+                    GD.Print("BOSS_TRAVEL_OK: the world map's place led to the chapter's slot (7), whose dispatcher set the chapter's flags, and the room's shopkeeper and ways out are there");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the travel to the next chapter at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
                     GetTree().Quit(0);
                     return;
                 }
@@ -1880,7 +1911,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 if (host.Messages.AwaitingButton) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { GD.Print($"BOSS_MESSAGE: frame {host.Frames}: {(host.Messages.Message is { } said ? FieldControlContracts.Plain(said).Replace((char)10, (char)32) : "")}{(host.Messages.Choice >= 0 ? $" [choice {host.Messages.Choice}]" : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                 else awaiting = -1;
                 if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
