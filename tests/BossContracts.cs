@@ -389,6 +389,16 @@ public partial class BossContracts : Node
             // --set-flags=a,b,...: those game flags are set as play starts (a reading aid: the world map's later skies).
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--set-flags=", StringComparison.Ordinal)) is { } setFlags)
                 foreach (var flag in setFlags["--set-flags=".Length..].Split(',')) host.World.Flags[int.Parse(flag)] = 1;
+            // --mission: the squad's mission. The town of Meria plays its mission scene (slot 4 entry 153) when
+            // flag 1836 is set (the code of slot 7 sets it), and the scene sends the squad to Valeria Chateau. The
+            // flag is set here and the field is entered again, so the field program sees it, as when the player
+            // comes back to the town.
+            bool mission = OS.GetCmdlineUserArgs().Contains("--mission");
+            if (mission)
+            {
+                host.World.Flags[1836] = 1;
+                host.Enter(host.Slot!, scene.Room.Room!.Index);
+            }
             // --main-game: the run goes on past the prologues into the story after them (slot 94), which is what the
             // three endings' scripts hand over to once flags 1002 to 1004 are all set.
             bool mainGame = OS.GetCmdlineUserArgs().Contains("--main-game");
@@ -515,7 +525,7 @@ public partial class BossContracts : Node
             List<(int X, int Z)>? path = null;
             int pathAt = 0;
             long awaiting = -1, naming = -1;
-            object? lastSaid = null; int chapterSaid = 0;
+            object? lastSaid = null; int chapterSaid = 0, missionSaid = 0, irvingSaid = 0, stowSaid = 0;
             int battles = 0, slotsAtBattle = 0;
             var slots = new List<int> { start.Slot };
             // The Fight command's list holds the executable's commands in its order; the bot puts the cursor on one of
@@ -916,6 +926,23 @@ public partial class BossContracts : Node
                     GetTree().Quit(0);
                     return;
                 }
+                // The squad's mission: the town of Meria plays its mission scene when flag 1836 is set, and the
+                // scene sends the squad to Valeria Chateau (slot 63 field 564), whose own field program plays
+                // Irving and Tim, who hand over to field 553, where Tony and Scott are the stowaways on the boat.
+                if (mission && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0 && host.World.Flags[583] == 1)
+                {
+                    foreach (int flag in new[] { 1832, 977, 1910, 788, 583 })
+                        if (host.World.Flags[flag] != 1)
+                            throw new InvalidOperationException($"the mission leaves flag {flag} at {host.World.Flags[flag]}, not 1");
+                    if (host.World.Flags[406] != 0)
+                        throw new InvalidOperationException($"the mission leaves flag 406 at {host.World.Flags[406]}, not 0");
+                    if (missionSaid == 0 || irvingSaid == 0 || stowSaid == 0)
+                        throw new InvalidOperationException($"the mission showed {missionSaid}, {irvingSaid} and {stowSaid} messages, not the three of its scenes");
+                    GD.Print("BOSS_MISSION_OK: the town of Meria played its mission scene when flag 1836 was set, the squad went to Valeria Chateau, Irving and Tim spoke, Tony and Scott were the stowaways on the boat and the world map took them on");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the mission played at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {battles} battle(s) won on the way");
+                    GetTree().Quit(0);
+                    return;
+                }
                 // With a route, its steps come first (random battles on the way do not end the check); once they are
                 // done the next battle, or control, ends it.
                 if (route != null && routeAt == route.Count && host.HasControl && battles == battlesAtRouteEnd && battlesAtRouteEnd >= 0 && !awaitBoss && !mainGame && !chained)
@@ -1080,7 +1107,9 @@ public partial class BossContracts : Node
                     if (host.Messages.Message is { } saidNow && !ReferenceEquals(saidNow, lastSaid))
                     {
                         lastSaid = saidNow;
-                        if (host.Slot?.Index == 4 && scene.Room.Room?.Index == 210) chapterSaid++;
+                        if (host.Slot?.Index == 4 && scene.Room.Room?.Index == 210) { chapterSaid++; missionSaid++; }
+                        else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 564) irvingSaid++;
+                        else if (host.Slot?.Index == 63 && scene.Room.Room?.Index == 553) stowSaid++;
                         GD.Print($"BOSS_SAY: frame {host.Frames}: {FieldControlContracts.Plain(saidNow).Replace((char)10, (char)32)}");
                     }
                     if (host.Messages.AwaitingButton || host.Messages.Choice >= 0) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { if (host.Messages.Choice >= 0) choiceWanted = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }

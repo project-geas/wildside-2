@@ -353,14 +353,25 @@ dispatcher. It plays the scene a flag asks for — flag 1102 the Ashley and Mari
 +0x02273, which hides the town's actors, sets up the scene's actors and ends by asking for the title screen:
 opcode 0x27 with var[1] = 9997), flag 1836 the scene where Tony arrives and the squad agrees to go to Valeria
 Chateau (the gosub at +0x02343, which hands over to slot 63's field 564) — and it holds the “Well, which one?”
-menu, whose seven options (“Tim restart”, “Marina's room”, “Departure”, “Marina's hunted”, “Love x 2: Ashley”,
-“Next”, “Marina and Marivel”) and four more (“Marina and Marivel”, “The Empathite reacts”, “Epilogue?”,
+menu, whose seven options (“Tim restart”, “Marina's room”, “Departure”, “Marina's refusal”, “Tim the hunted”,
+“Love x 2: Ashley”, “Next”) and four more (“Marina and Marivel”, “The Empathite reacts”, “Epilogue?”,
 “After the battle of Alfile”) play the game's scenes. The flag is set by the chapter's own script: slot 114, the
 cutscene slot the world's map places lead to through the story slots, sets flag 1102 (slot 114 +0x01554) and hands
 over to the town at (1008, 1, 1424); the town plays the scene and clears the flag (slot 4 +0x02267). No script
 and no code in the executable sets flag 1009, the flag the field programs test to place the leader at a
 chapter's start, so that branch of the retail's field programs never runs: the chapter is begun by the
 chapter's own script, and our engine needs nothing of its own for it.
+
+The squad's mission is the town's own scene for flag 1836: the field program plays it (the gosub at slot 4
++0x02343, slot 4's entry 153), Tony arrives and the squad agrees to go to Valeria Chateau (Ashley: “I want you to
+come to Valeria Chateau with us.”, Tim: “Alright. Let's do it.”). The scene sets flag 406 (slot 4 +0x0DB72) and
+hands over to slot 63's field 564 (slot 4 +0x0DB95), whose own field program plays Irving and Tim (“Valeria Chateau,
+full speed ahead! To the village of the Baskars, protectors of the Guardians!”) and hands over to field 553, where
+Tony and Scott are the stowaways on the boat; that scene sets flags 1832, 977, 1910, 788 and 583 (slot 63 +0x024BB)
+and hands back to the world map (slot 0's field 0 at (14580, -288, 11072)). The flag is set by slot 7's own script
+(slot 7 +0x0C268), just before its battle request, and the town clears it once the scene has played (slot 4
++0x02337). The same scene is the last option of the four-option menu, “After the battle of Alfile”, which the
+seven-option menu's last option, “Next”, opens.
 
 The footage shows the favour's shape. The player goes up onto the town's roofs, where a person hands the player
 "a secret weapon" ("Here! This is no time to be fixing a roof."), the town's Weapons Shop comes between, and
@@ -409,6 +420,10 @@ The chapter's opening is checked as a run of its own: `--start=ashley:114:1239 -
 (Ashley and Marina's scene) and ends with the player's control back in the town. The check prints every message the
 window shows (`BOSS_SAY`), the cutscenes's lines included: they end without a button, so the through machinery never
 confirms them.
+The squad's mission is checked as a run of its own: `--start=ashley:4:210 --mission` plays the town's mission
+scene and the scenes it hands over to, and ends on the world map. The check sets flag 1836 (the flag slot 7's own
+script sets) and enters the field again, so the town's field program sees it, as when the player comes back to the
+town.
 
 
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
