@@ -42,6 +42,8 @@ namespace Wol.Games.Wild2.Tests;
 /// (1826) is set and the slot's own program plays the arrival, and the party walks out into the village.
 /// <c>--pillar</c> plays the chapter's own scene (the Pillar scene): the party returns to the village, so that
 /// the slot's dispatcher runs a second time and plays the scene the escape's flag (1826) names.
+/// <c>--summit</c> plays the summit of the three nations (slot 63, field 568): the flag the King's scene leaves
+/// (408) is set and the slot is entered, so that its dispatcher plays the Guild Galad Master's scene.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -547,6 +549,17 @@ public partial class BossContracts : Node
                 if (host.Slot?.Index != 16 || scene.Room.Room?.Index != 429)
                     host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 16), 429);
             }
+            // --summit: the summit of the three nations (slot 63, field 568). The King's scene (slot 5) leaves the
+            // flag 408 and hands over to this field, whose own program (the dispatcher) plays the Guild Galad
+            // Master's scene: the Master refuses to accept ARMS's cross-border rights, the King and the Queen argue
+            // with him, and Kate's call (the enemy aircraft Varukisas) ends the meeting. The flag is set here and
+            // the slot entered, so that the dispatcher sees it, as when the King's scene hands over.
+            bool summit = OS.GetCmdlineUserArgs().Contains("--summit");
+            if (summit)
+            {
+                host.World.Flags[408] = 1;
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 63), 568);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -697,7 +710,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1299,6 +1312,26 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the chapter's own scene leaves flag 1826 at {host.World.Flags[1826]}, not 0");
                     GD.Print("BOSS_PILLAR_OK: the chapter's own scene played: the chief called <Tim> the perfect Pillar and the party left for Meria Boule");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the chapter's own scene at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The summit: the slot's own program plays the Guild Galad Master's scene when the flag the
+                // King's scene leaves (408) is set; the Master refuses to accept ARMS's cross-border rights
+                // and the meeting is broken by Kate's call of the enemy aircraft. The scene hands over to the
+                // slot of the aircraft (74, field 687).
+                if (summit && host.Slot?.Index == 63 && host.World.Actors.Any(actor => actor.Id == 96)) galadSeen = true;
+                if (summit && !summitDone && host.Slot?.Index == 74 && scene.Room.Room?.Index == 687)
+                {
+                    summitDone = true;
+                    foreach (string phrase in new[] { "So the Guild Galad Master", "Peace through superior strength", "Varukisas" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the summit did not show '{phrase}'");
+                    if (host.World.Flags[408] != 0)
+                        throw new InvalidOperationException($"the summit leaves flag 408 at {host.World.Flags[408]}, not 0");
+                    if (!galadSeen)
+                        throw new InvalidOperationException("the summit has no Guild Galad Master (actor 96)");
+                    GD.Print("BOSS_SUMMIT_OK: the summit played: the Guild Galad Master refused ARMS's cross-border rights and Kate's call ended the meeting");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the summit at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
