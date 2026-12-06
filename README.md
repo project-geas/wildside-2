@@ -448,6 +448,8 @@ The dispatcher is a chain of one-shot branches: it plays one branch a run and en
 
 The Pillar scene hands over to Meria Boule, whose own dispatcher plays the King’s scene (the flag 356 the Pillar scene leaves): the King of Meria Boule greets the party (“You have done well.”), Irving puts his proposal — ARMS with cross-border rights — to the three nations, and the scene leaves the flag 408 and hands over to the summit (slot 63, field 568). The summit is the Guild Galad Master’s scene: the Master refuses to accept the proposal (“Peace through superior strength.”), the King and the Queen of Sylvaland argue with him, and Kate’s call of the enemy aircraft Varukisas ends the meeting; the scene hands over to the slot of the aircraft (74, field 687).
 
+The ambush on the enemy’s Flying Machine is the next slot’s (74) scene: the summit hands over to the field 687, whose own dispatcher plays it when no other scene of the slot is pending (the flags 658, 659 and 356 are clear). Irving calls the first battle formation, the party goes aboard the assault anchor and storms the plane’s interior (field 686); the scene sets the flag 361 and hands over to the next slot (35, field 577), whose own dispatcher plays the scene that flag names (Lilka: “Ouch. Ouch. So rough.”) and clears it.
+
 Two of the scene’s tasks had to be read from the retail’s code. The wipe (slot 7’s task 21 at 0x80152590 and task 28
 at 0x801517D4) draws a band over the screen whose height and x are two words of the slot’s own data (0x80159484 and
 0x80159480, 320 each): each frame the height falls by 64 until it stops at 4 and the x follows, and when the x has
@@ -540,6 +542,8 @@ The arrival in the village is checked as a run of its own: `--start=ashley:16:42
 The chapter’s own scene is checked as a run of its own: `--start=ashley:16:429 --pillar --party=3,0,1,2 --party-level=20` sets the flag the escape leaves (1826) and plays the arrival, and when the party is in the village it enters the slot again, as the party’s return to it does, so that the dispatcher runs a second time and plays the scene the flag names: the chief calls Tim the perfect Pillar, Tim refuses to die, Irving asks the party to come back with them to Meria Boule, and the scene hands over to the next slot (5, field 277). The check looks for the scene’s lines, for the flag 1826 (which the dispatcher clears as it plays the scene) and for the hand-over.
 
 The summit is checked as a run of its own: `--start=ashley:63:568 --summit --party=3,0,1,2 --party-level=20 --hp=9999` sets the flag the King’s scene leaves (408) and enters the slot, so that its dispatcher plays the Guild Galad Master’s scene. The check looks for the scene’s lines, for the flag 408 (which the dispatcher clears as it plays the scene), for the Guild Galad Master (the actor 96) and for the hand-over to the slot of the aircraft (74, field 687).
+
+The ambush is checked as a run of its own: `--start=ashley:74:687 --aircraft --party=3,0,1,2 --party-level=20 --hp=9999` enters the slot the summit hands over to, so that its own program plays the scene. The check looks for the scene’s lines, for the flag 361 (which the next slot’s dispatcher clears as it plays the scene that flag names) and for the hand-over to the slot of the aftermath (35, field 577).
 
 The chapter’s landing room is checked as a route of its own: `--start=ashley:7:536 --at=416:-32:528 --route=chapter-room`
 talks to the shopkeeper (137), whose shop is the retail’s own item shop (its lines and goods come from the slot: "Well? Pick one.",

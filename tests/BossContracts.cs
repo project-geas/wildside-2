@@ -44,6 +44,8 @@ namespace Wol.Games.Wild2.Tests;
 /// the slot's dispatcher runs a second time and plays the scene the escape's flag (1826) names.
 /// <c>--summit</c> plays the summit of the three nations (slot 63, field 568): the flag the King's scene leaves
 /// (408) is set and the slot is entered, so that its dispatcher plays the Guild Galad Master's scene.
+/// <c>--aircraft</c> plays the ambush on the enemy's Flying Machine (slot 74, field 687): the slot's own
+/// program plays the scene, and the party storms the plane's interior with the assault anchor.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -560,6 +562,11 @@ public partial class BossContracts : Node
                 host.World.Flags[408] = 1;
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 63), 568);
             }
+            // --aircraft: the ambush on the enemy's Flying Machine (slot 74, field 687). The summit's scene hands
+            // over to this field, whose own program (the dispatcher) plays the scene when no other scene of the slot
+            // is pending (the flags 658, 659 and 356 are clear): Irving calls the first battle formation, the party
+            // goes aboard the assault anchor and storms the plane's interior (field 686).
+            bool aircraft = OS.GetCmdlineUserArgs().Contains("--aircraft");
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -710,7 +717,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1332,6 +1339,25 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException("the summit has no Guild Galad Master (actor 96)");
                     GD.Print("BOSS_SUMMIT_OK: the summit played: the Guild Galad Master refused ARMS's cross-border rights and Kate's call ended the meeting");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the summit at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The ambush on the enemy's Flying Machine: the slot's own program plays the scene when no
+                // other scene of the slot is pending (the flags 658, 659 and 356 are clear): Irving calls the
+                // first battle formation, the party goes aboard the assault anchor and storms the plane's
+                // interior (field 686), and the scene hands over to the next slot (35, field 577).
+                if (aircraft && !aircraftDone && host.HasControl && host.Slot?.Index == 35 && scene.Room.Room?.Index == 577)
+                {
+                    aircraftDone = true;
+                    foreach (string phrase in new[] { "1st Battle", "Gull Wing", "assault anchor", "Ouch. Ouch." })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the ambush did not show '{phrase}'");
+                    // The ambush sets the flag 361, and the slot it hands over to (35) plays its own scene for it and
+                    // clears it.
+                    if (host.World.Flags[361] != 0)
+                        throw new InvalidOperationException($"the ambush leaves flag 361 at {host.World.Flags[361]}, not 0");
+                    GD.Print("BOSS_AIRCRAFT_OK: the ambush on the Flying Machine played and the party stormed the plane's interior");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the ambush on the Flying Machine at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
