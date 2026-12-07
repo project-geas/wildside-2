@@ -70,6 +70,10 @@ namespace Wol.Games.Wild2.Tests;
 /// <c>--school</c> plays the arrival in the Magic School: the party is on the world map, where Damzen City has
 /// unlocked the place (the flag 533), and talks to it, which walks the party onto the place and into the school
 /// (slot 17, field 765), where the chapter's scene plays at the door of the tunnel (the slot's record 2).
+/// <c>--classroom</c> goes on from the arrival to Mr. McGregor's classroom: the party walks through the corridor's
+/// own door (the slot's record 17) into the hall (field 780) and through the hall's door to the classroom (the
+/// record 25) into the classroom (field 781), where McGregor (the record 46) briefs the party on the data
+/// tablets, the energy plant and the theft that follows.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -661,7 +665,12 @@ public partial class BossContracts : Node
             // unlocked the place (the flag 533), and talks to it, which walks the party onto the place and into
             // the school (slot 17, field 765), whose own program opens the chapter.
             bool school = OS.GetCmdlineUserArgs().Contains("--school");
-            if (school) host.World.Flags[533] = 1;
+            // --classroom: the arrival in the Magic School and the walk on to Mr. McGregor's classroom. The party
+            // plays the chapter's scene at the door of the tunnel, walks through the corridor's own door (the
+            // slot's record 17) into the hall (field 780) and through the hall's door to the classroom (the
+            // record 25) into the classroom (field 781), where McGregor (the record 46) waits.
+            bool classroom = OS.GetCmdlineUserArgs().Contains("--classroom");
+            if (school || classroom) host.World.Flags[533] = 1;
             bool doctor = OS.GetCmdlineUserArgs().Contains("--doctor");
             if (doctor)
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 12), 118);
@@ -815,7 +824,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false, doctorTalked = false, doctorPlaced = false, doctorDone = false, schoolPlaced = false, schoolDoor = false, schoolDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false, doctorTalked = false, doctorPlaced = false, doctorDone = false, schoolPlaced = false, schoolDoor = false, schoolDone = false, classroomHall = false, classroomTalked = false, classroomLilka = false, classroomDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1554,7 +1563,7 @@ public partial class BossContracts : Node
                 // (slot 17, field 765). The school's own program opens the chapter at the door of the tunnel
                 // (the slot's record 2, a touch area at (160,-288,320)), where the star pupil confronts the
                 // party about his challenge and the party says why it came.
-                if (school && !schoolDone && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0 && host.HasControl)
+                if ((school || classroom) && !schoolDone && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0 && host.HasControl)
                 {
                     if (!schoolPlaced)
                     {
@@ -1565,12 +1574,12 @@ public partial class BossContracts : Node
                     host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (0 + turn) & 15 : -1, false, host.Frames % 8 is 4 or 5);
                     continue;
                 }
-                if (school && !schoolDoor && host.Slot?.Index == 17 && scene.Room.Room?.Index == 765 && host.HasControl)
+                if ((school || classroom) && !schoolDoor && host.Slot?.Index == 17 && scene.Room.Room?.Index == 765 && host.HasControl)
                 {
                     schoolDoor = true;
                     host.World.Leader.Position.Set(160 << 8, -288 << 8, 320 << 8);
                 }
-                if (school && !schoolDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 771)
+                if ((school || classroom) && !schoolDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 771)
                 {
                     schoolDone = true;
                     foreach (string phrase in new[] { "inside the force", "get those data tablets", "There's no time to lose",
@@ -1584,10 +1593,64 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the arrival in the Magic School leaves flag 991 at {host.World.Flags[991]}, not 1");
                     if (host.World.Flags[317] != 1)
                         throw new InvalidOperationException($"the arrival in the Magic School leaves flag 317 at {host.World.Flags[317]}, not 1");
-                    GD.Print("BOSS_SCHOOL_OK: the arrival in the Magic School played: the star pupil confronted the party at the door of the tunnel, and the party said why it came");
-                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the arrival in the Magic School at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    if (school)
+                    {
+                        GD.Print("BOSS_SCHOOL_OK: the arrival in the Magic School played: the star pupil confronted the party at the door of the tunnel, and the party said why it came");
+                        GD.Print($"BOSS_CONTRACTS_OK: {character}: the arrival in the Magic School at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                        GetTree().Quit(0);
+                        return;
+                    }
+                }
+                // The classroom: the party walks from the corridor to Mr. McGregor's classroom. The corridor's own
+                // door (the slot's record 17, a touch area at (752,-192,1488)) leads to the hall (field 780), and
+                // the hall's door to the classroom (the record 25, at (224,-112,560)) leads there (field 781),
+                // where McGregor (the record 46, at (160,-32,80)) waits. Talking to him plays the chapter's own
+                // scene: his briefing on the data tablets, the plan for Odessa's energy plant, the theft that
+                // follows and the key to Gate Bridge.
+                if (classroom && !classroomDone && host.World.Flags[385] == 1 && host.HasControl &&
+                    host.Slot?.Index == 17 && scene.Room.Room?.Index == 781)
+                {
+                    classroomDone = true;
+                    foreach (string phrase in new[] { "has already briefed me", "An Empathite-based communicator",
+                        "All 3 data tablets were shielded by", "an amazingly strong Protect Spell",
+                        "It would appear to be located", "at a massive energy plant",
+                        "Someone stole all three data", "This key will get you across Gate", "acquired." })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"Mr. McGregor's classroom did not show '{phrase}'");
+                    // The scene leads the party with Lilka while it plays and leaves it as it was.
+                    if (!classroomLilka)
+                        throw new InvalidOperationException("Mr. McGregor's classroom never led the party with Lilka");
+                    if (host.World.PartyLeaders[host.World.Scenario] != 0)
+                        throw new InvalidOperationException($"Mr. McGregor's classroom leaves the party led by {host.World.PartyLeaders[host.World.Scenario]}, not Ashley");
+                    GD.Print("BOSS_CLASSROOM_OK: Mr. McGregor's classroom played: McGregor briefed the party on the tablets and the plant, and Irving sent them after the thief with the key to Gate Bridge");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: Mr. McGregor's classroom at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
+                }
+                if (classroom && !classroomDone && host.Slot?.Index == 17 && scene.Room.Room?.Index == 781 &&
+                    host.World.PartyLeaders[host.World.Scenario] == 2) classroomLilka = true;
+                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 771 && !classroomHall)
+                {
+                    // The corridor's door to the hall: the party walks onto the spot, as a player does.
+                    host.World.Leader.Position.Set(752 << 8, -192 << 8, 1488 << 8);
+                }
+                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 780)
+                {
+                    classroomHall = true;
+                    // The hall's door to the classroom.
+                    host.World.Leader.Position.Set(224 << 8, -112 << 8, 560 << 8);
+                }
+                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 781 && !classroomTalked)
+                {
+                    classroomTalked = true;
+                    // The leader stands by McGregor and faces him, and presses Cross, as a player does.
+                    host.World.Leader.Position.Set(160 << 8, -32 << 8, 56 << 8);
+                }
+                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 781)
+                {
+                    int turn = (host.World.Camera.YawApplied + 128) >> 8;
+                    host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (0 + turn) & 15 : -1, false, host.Frames % 8 is 4 or 5);
+                    continue;
                 }
                 // The travel to Damzen City: the party stands by the place on the world map (the map's record 9, at
                 // (14656,-34,9536)), faces it and presses Cross, as a player does: the map's talk starts the place's
@@ -2726,7 +2789,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
