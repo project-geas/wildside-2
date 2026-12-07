@@ -4,6 +4,9 @@
 // primitive's texture page and colour table, treats the halfword 0 as transparent and modulates the texel by
 // the vertex colour (128 is 1.0). Bit 15 of the texel chooses, for semi-transparent primitives, whether that texel is
 // blended (BLEND_PASS) or drawn opaque (the opaque pass).
+//
+// Every colour is finally the framebuffer's: the PlayStation draws into 15 bits a channel (five a colour), so the
+// colour is floored to that grid before it is shown, as the retail's rooms are drawn there.
 
 #include "res://runtime/field/Vram.gdshaderinc"
 
@@ -39,7 +42,7 @@ void fragment()
 	}
 #ifdef DEPTH_PASS
 	// The depth pass (FieldRoomView.Depth): opaque texels only; 1 - d / range in two 8-bit steps. The picture is
-	// sampled by the canvas (a sRGB texture, so the sampler decodes it), hence the value is written as it is: what
+	// sampled by the canvas (an sRGB texture, so the sampler decodes it), hence the value is written as it is: what
 	// the sampler reads is the encoding itself.
 	if (blended) discard;
 	float d = clamp(1.0 - (-VERTEX.z / DEPTH_UNIT) / DEPTH_RANGE, 0.0, 1.0) * 255.0;
@@ -66,6 +69,8 @@ void fragment()
 		float f = clamp((-VERTEX.z - fog_near) / (fog_far - fog_near), 0.0, 1.0);
 		colour = mix(colour, fog_color, f);
 	}
+	// The framebuffer holds five bits a channel: the colour the retail draws is floored to that grid.
+	colour = floor(colour * 31.0) / 31.0;
 	ALBEDO = linear_of(colour);
 #endif
 }

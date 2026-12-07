@@ -166,6 +166,27 @@ public partial class FieldRouteContracts : Node
                 // camera, and with the picture drawn on 224 lines the residual is 1.02.
                 Expect(shown.Picture.GetHeight() * 15 == shown.GetWindow().Size.Y * 14, $"the battle's 3D picture is drawn on 224 lines and stretched to the window's ({shown.Picture.GetHeight()} for {shown.GetWindow().Size.Y})");
             }
+            // The PlayStation draws into 15 bits a channel, so every colour the retail's 3D holds is a five-bit colour:
+            // a fifth of the range, shown as 255 / 31 of it. Our rooms are drawn into the same grid, which is what the
+            // footage's rooms show: the footage's brown (71, 48, 23) is our (65, 41, 16) with the video's own gain of
+            // about 0.9 (the footage's white text peaks at 223 of our 255), and with the floor in place the field's
+            // checkpoints' mean SSIM against the footage rose from 0.7496 to 0.7736.
+            var stage = shown.Picture.GetImage();
+            if (stage.GetFormat() == Image.Format.Rgbaf)
+                for (int y = 0; y < stage.GetHeight(); y++)
+                    for (int x = 0; x < stage.GetWidth(); x++) stage.SetPixel(x, y, stage.GetPixel(x, y).LinearToSrgb());
+            stage.Convert(Image.Format.Rgba8);
+            byte[] stageBytes = stage.GetData();
+            int off = 0;
+            for (int i = 0; i < stageBytes.Length; i += 4)
+                for (int c = 0; c < 3; c++)
+                {
+                    double fifth = stageBytes[i + c] * 31.0 / 255.0;
+                    if (Math.Abs(fifth - Math.Round(fifth)) > 0.1) off++;
+                }
+            double share = (double)off / (stageBytes.Length / 4 * 3);
+            GD.Print($"ROUTE_PICTURE_COLOURS: the battle's picture holds five-bit colours ({share:P1} of its colours are off the grid)");
+            Expect(share < 0.05, $"the battle's picture holds five-bit colours, as the PlayStation's framebuffer does ({share:P1} of its colours are off the grid)");
             Expect(shown.Window.MemberName == "Ashley" && shown.Window.MaxHp > 0, $"the command window shows Ashley ({shown.Window.MemberName}, {shown.Window.MaxHp} HP)");
             GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}; the command window for {shown.Window.MemberName}");
             await Fight(scene, shown);
