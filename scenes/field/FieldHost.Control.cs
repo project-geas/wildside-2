@@ -173,6 +173,7 @@ public partial class FieldHost
         // from the footage (clip 3:35 of Lilka's prologue): slot 25's dash 8, under camera yaw 1024, takes Lilka south off
         // block 55 onto block 61 beside small Switchblock 65, where she has control.
         Movement.Step(ref px, ref py, ref pz, pad, listed != null || Movement.ScriptedDash ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash });
+        if (Frames < 120) GD.Print($"CONTROL_TRACE: frame {Frames} pad {pad.Direction} yaw {World.Camera.YawApplied} mfacing {Movement.Facing} speed {Movement.Speed} oops {Movement.State.Oops} oopsc {Movement.State.OopsCounter} air {Movement.State.Air} block {Movement.Blocked} leader {leader.Facing} has {HasControl}");
         _stepped = HasControl && (px != leader.Position.X || pz != leader.Position.Z);
         leader.Position.Set(px, py, pz);
         var state = World.LeaderState;
@@ -516,6 +517,32 @@ public partial class FieldHost
 
     /// <summary>Whether the actor is shown on the field (the game's opcodes 0x17 and 0x18).</summary>
     public bool ActorShown(FieldActor actor) => _actors.Shown(actor);
+
+    /// <summary>The flag a field item use on a spot sets for the spot's program (cleared again when an event starts).</summary>
+    public const int ItemUseFlag = 962;
+    /// <summary>The variable a field item use on a spot sets to the item.</summary>
+    public const int ItemUseVariable = 11;
+
+    /// <summary>
+    /// The field menu's item use on the spot the leader stands at (the executable's item use, 0x8008AF90, and its
+    /// target test at 0x8008B0E8, read as the user's allowed last resort): var[11] = the item and the spot's program
+    /// starts with the flag <see cref="ItemUseFlag"/>. The item is not spent here: the spot's own program takes it (the
+    /// Gate Bridge's gate takes the Bridge Key, slot 0's entry 39).
+    /// </summary>
+    /// <remarks>The target is the one the Cross button speaks to (<see cref="TalkTarget"/>), and its record's flags
+    /// (+0x08) must hold bit 0x4000: the world map's places and the two gates have it (0x4000), its signs and its
+    /// treasures have 0x2000.</remarks>
+    public bool UseItemOnSpot(int item)
+    {
+        if (Slot == null || item < 0 || item >= FieldWorld.ItemNumbers) return false;
+        if (World.ItemCounts[item] == 0) return false;
+        if (TalkTarget() is not var (record, actor)) return false;
+        var target = Slot.Records[record];
+        if ((target.Flags & 0x4000) == 0) return false;
+        World.Variables[ItemUseVariable] = item;
+        World.RequestEvent(target.Entry, ItemUseFlag, actor, target);
+        return true;
+    }
 
     /// <summary>
     /// The room's record actors: each marker of the running slot whose record is an actor (kind bit 6) with a motion and

@@ -57,6 +57,14 @@ public sealed class ItemStats
     public bool FieldUsable(int item) => (BitConverter.ToUInt32(Record(item)) >> 25 & 3) != 0;
 
     /// <summary>
+    /// Whether item <paramref name="item"/> is used on the spot the leader stands at rather than on a member of the
+    /// party: bit 0x80 of its record's byte +0x1D (the executable's field item use, 0x8008AF7C, read as the user's
+    /// allowed last resort). The keys have it: the Bridge Key (371), the Secret Key (361) and the other keys of the
+    /// game's 18.
+    /// </summary>
+    public bool SpotUsable(int item) => (Record(item)[0x1D] & 0x80) != 0;
+
+    /// <summary>
     /// Whether character <paramref name="character"/> can put item <paramref name="item"/> on in equipment slot
     /// <paramref name="slot"/>: bit <c>character</c> of the record's first byte and bit <c>slot</c> of its third.
     /// Established by data inspection: every new-game equipment item holds its wearer's bit (Ashley 1, Brad 2, Lilka 4)

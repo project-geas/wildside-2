@@ -359,10 +359,20 @@ public sealed partial class FieldWorld
     }
 
     /// <summary>
-    /// Byte +0x15 of the leader's record (the block G+0x810 points to, whose +0, +4 and +8 are the position), signed.
-    /// <c>var_from_leader_15(i)</c> copies it into var[i]. Its meaning is not established.
+    /// Byte +0x15 of the leader's record (the block G+0x810 points to, whose +0, +4 and +8 are the position), signed:
+    /// the leader's facing in sixteenths of a turn (0 north, 4 east, 8 south, 12 west), -1 (0xFF) when the leader holds
+    /// no direction. <c>var_from_leader_15(i)</c> copies it into var[i].
     /// </summary>
-    public sbyte LeaderByte15;
+    /// <remarks>Established from the code that reads it (the user's allowed last resort): slot 19's leader_side
+    /// (0xb9084d5ef4afd5c2) tests it for 4 and 12, the east and the west, and slot 0's routine (0x8014C8BC) copies it
+    /// with its low bit cleared. The Gate Bridge's gate (slot 0's entry 39) asks for 12, the west, before it opens to
+    /// the Bridge Key. The byte is the leader's own facing, so it follows it.</remarks>
+    public sbyte LeaderByte15 => Leader.Facing.Kind switch
+    {
+        ActorFacingKind.Direction => (sbyte)Leader.Facing.Direction,
+        ActorFacingKind.Clear => -1,
+        _ => 0,
+    };
 
     /// <summary>
     /// The actor lookup helper as a table index, the form the task launchers test: the highest index from count-1 down

@@ -1006,7 +1006,8 @@ public sealed partial class FieldOverlay
     public void RestoreSlot76Leader(FieldWorld world)
     {
         world.Leader.Position.Set(LeaderMarkX << 8, LeaderMarkY << 8, LeaderMarkZ << 8);
-        world.LeaderByte15 = (sbyte)LeaderMarkByte;
+        // The byte +0x15 is the leader's facing: the saved byte is put back as the facing it names.
+        world.Leader.Facing = LeaderMarkByte == -1 ? ActorFacing.Clear : new ActorFacing(ActorFacingKind.Direction, LeaderMarkByte & 15);
         world.FieldState00 = (byte)LeaderMarkByte; world.FieldState01 = (byte)(LeaderMarkByte >> 8);
         world.FieldState02 = LeaderMarkByte;
     }

@@ -77,6 +77,7 @@ public partial class FieldScene : Control
         Menu.Arms = _content.Arms;
         Menu.Spells = _content.Spells;
         Menu.Actions = _content.BattleActions;
+        Menu.UseItemOnSpot = Host.UseItemOnSpot;
         Host.Windows.AddChild(Menu);
         Menu.Closed += () =>
         {

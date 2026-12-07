@@ -78,6 +78,11 @@ namespace Wol.Games.Wild2.Tests;
 /// record 26) into the corridor (field 782), back through the hall (780) to the street (771) and into the tunnel
 /// (the record 1), where Lilka catches up with the party and gives Ashley the Spell Bomb; the tunnel's other
 /// door (the record 31) leads to the world map.
+/// <c>--gatebridge</c> goes on from the school to the Gate Bridge: the party stands at the gate on the world map (the
+/// map's record 39, the east gate at (13584,-48,5184)) and faces it (the west), and the gate refuses ("Opening the
+/// Gate Bridge is forbidden. / Sielje Region."). McGregor's Bridge Key (the item 371) is then used on the gate, as a
+/// player uses it from the field menu, and the gate opens ("Opening the Gate Bridge / is permitted.", the flag 396);
+/// the party then crosses into the bridge (slot 36, field 482).
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -680,6 +685,14 @@ public partial class BossContracts : Node
             // (928,-192,512)), where Lilka catches up with the party and gives Ashley her Spell Bomb; the
             // tunnel's other door (the record 31, at (160,-288,80)) leads to the world map.
             bool spellbomb = OS.GetCmdlineUserArgs().Contains("--spellbomb");
+            // --gatebridge: the Gate Bridge on the world map. The party stands at the gate (the map's record 39, the
+            // east gate at (13584,-48,5184)) and faces it (the west); the gate refuses, for the bridge is locked
+            // ("Opening the Gate Bridge is forbidden. / Sielje Region."). McGregor's Bridge Key (the item 371) is
+            // then used on the gate, as a player uses it from the field menu: the gate's program starts with the flag
+            // the item use sets (962) and var[11] = the key, and the gate opens ("Opening the Gate Bridge / is
+            // permitted.", the flag 396). The party then crosses: the gate's program takes it into the bridge (slot
+            // 36, field 482).
+            bool gatebridge = OS.GetCmdlineUserArgs().Contains("--gatebridge");
             if (school || classroom || spellbomb) host.World.Flags[533] = 1;
             bool doctor = OS.GetCmdlineUserArgs().Contains("--doctor");
             if (doctor)
@@ -836,6 +849,8 @@ public partial class BossContracts : Node
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
             bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false, doctorTalked = false, doctorPlaced = false, doctorDone = false, schoolPlaced = false, schoolDoor = false, schoolDone = false, classroomHall = false, classroomTalked = false, classroomLilka = false, classroomDone = false, spellbombClassroom = false, spellbombCorridor = false, spellbombHall = false, spellbombStreet = false, spellbombTunnel = false, spellbombLilka = false, spellbombDone = false;
+            bool gatebridgePlaced = false, gatebridgeTurned = false, gatebridgeRefused = false, gatebridgeOpened = false, gatebridgeDone = false;
+            int gatebridgeTurning = 0;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1734,6 +1749,73 @@ public partial class BossContracts : Node
                     var at = host.World.Leader.Position;
                     GD.Print("BOSS_SPELLBOMB_OK: Lilka caught the party up at the tunnel and gave Ashley the Spell Bomb, and the party left Sielje");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: leaving the Magic School at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} ({at.X >> 8},{at.Y >> 8},{at.Z >> 8})");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The Gate Bridge: the party stands at the gate on the world map (the map's record 39, the east gate at
+                // (13584,-48,5184)) and faces it (the west), as a player does; the gate refuses, for the bridge is
+                // locked. McGregor's Bridge Key (the item 371) is then used on the gate, as a player uses it from the
+                // field menu: the gate's program starts with the flag the item use sets (962) and var[11] = the key,
+                // and the gate opens. The party then crosses: the gate's program takes it into the bridge (slot 36,
+                // field 482).
+                if (gatebridge && !gatebridgeDone && host.HasControl && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0)
+                {
+                    if (!gatebridgePlaced)
+                    {
+                        gatebridgePlaced = true;
+                        // McGregor's gift (the --classroom check has it from him).
+                        host.World.AddItem(371);
+                        host.World.Leader.Position.Set(13600 << 8, -48 << 8, 5184 << 8);
+                    }
+                    int turn = (host.World.Camera.YawApplied + 128) >> 8;
+                    if (!gatebridgeTurned)
+                    {
+                        // The leader turns to the gate (the west) and stops: the gate is a spot, not a wall. The
+                        // field's control frame runs every other frame, so the pad is held for two frames and the
+                        // leader takes one step west.
+                        gatebridgeTurned = true;
+                        gatebridgeTurning = 2;
+                    }
+                    if (gatebridgeTurning > 0)
+                    {
+                        gatebridgeTurning--;
+                        host.PadOverride = new FieldPad((12 + turn) & 15, false, false);
+                        continue;
+                    }
+                    if (!gatebridgeRefused)
+                    {
+                        // The gate is examined first: it refuses, for the bridge is locked.
+                        if (saidLines.Any(text => text.Contains("is forbidden.", StringComparison.Ordinal))) gatebridgeRefused = true;
+                        else { host.PadOverride = new FieldPad(-1, false, host.Frames % 8 is 4 or 5); continue; }
+                    }
+                    if (!gatebridgeOpened)
+                    {
+                        // The key goes on the gate, as a player uses it from the field menu.
+                        if (host.World.Leader.Facing is not { Kind: Wol.Games.Wild2.Events.ActorFacingKind.Direction, Direction: 12 })
+                            throw new InvalidOperationException($"the leader faces {host.World.Leader.Facing}, not the west");
+                        if (!host.UseItemOnSpot(371))
+                            throw new InvalidOperationException("the Bridge Key was not used on the gate");
+                        if (host.World.Variables[11] != 371)
+                            throw new InvalidOperationException($"the item use leaves var[11] at {host.World.Variables[11]}, not 371");
+                        gatebridgeOpened = true;
+                        continue;
+                    }
+                    if (host.World.Flags[396] != 1) continue;
+                    // The gate's own program takes the key and opens the bridge (the flag 396).
+                    if (host.World.ItemCounts[371] != 0)
+                        throw new InvalidOperationException($"the Bridge Key is still carried ({host.World.ItemCounts[371]}), not 0");
+                    // The party crosses: the gate's program takes it into the bridge.
+                    host.PadOverride = new FieldPad(-1, false, host.Frames % 8 is 4 or 5);
+                    continue;
+                }
+                if (gatebridge && !gatebridgeDone && host.Slot?.Index == 36 && scene.Room.Room?.Index == 482)
+                {
+                    gatebridgeDone = true;
+                    foreach (string phrase in new[] { "Opening the Gate Bridge", "is forbidden.", "Sielje Region.", "is permitted." })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the Gate Bridge did not show '{phrase}'");
+                    GD.Print("BOSS_GATEBRIDGE_OK: the Gate Bridge refused the party, opened to McGregor's Bridge Key and let it cross into the bridge");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the Gate Bridge at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }

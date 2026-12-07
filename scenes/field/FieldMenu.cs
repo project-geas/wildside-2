@@ -288,6 +288,13 @@ public partial class FieldMenu : Node2D
     /// <summary>The Call command was chosen.</summary>
     public event Action? CallRequested;
 
+    /// <summary>
+    /// The field's own use of an item on the spot the leader stands at (the executable's item use, 0x8008AF90): it
+    /// uses the item and starts the spot's program, and says whether it did. The field scene sets it; it is null when
+    /// the menu is used away from the field.
+    /// </summary>
+    public Func<int, bool>? UseItemOnSpot { get; set; }
+
     public void Setup(WindowArt art, FieldMenuText text, ItemStats items, ItemNames names, Func<int, Texture2D?> icons, CharacterGrowth growth)
     {
         _art = art; _text = text; _items = items; _names = names; _icons = icons; _growth = growth;
@@ -647,6 +654,12 @@ public partial class FieldMenu : Node2D
                     ListItems();
                     _reorderFrom = -1;
                 }
+                break;
+            case Stage.Items when ItemAt < _carried.Count && _items.SpotUsable(_carried[ItemAt]):
+                // The item goes on the spot the leader stands at (the executable's item use, 0x8008AF90): the field
+                // starts the spot's program with the flag the item use sets and var[11] = the item.
+                if (UseItemOnSpot?.Invoke(_carried[ItemAt]) != true) { Sound?.PlaySound(3, 0); break; }
+                Close();
                 break;
             case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
                 ListMembers(); At = Stage.ItemMember;

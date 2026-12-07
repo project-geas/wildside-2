@@ -61,10 +61,10 @@ public partial class EventContracts
 
         // Slot 76: restore.
         world = R0World(); overlay = world.Overlay;
-        overlay.LeaderMarkX = 1; overlay.LeaderMarkY = -2; overlay.LeaderMarkZ = 3; overlay.LeaderMarkByte = -3;
+        overlay.LeaderMarkX = 1; overlay.LeaderMarkY = -2; overlay.LeaderMarkZ = 3; overlay.LeaderMarkByte = 12;
         overlay.RestoreSlot76Leader(world);
-        Expect(world.Leader.Position.X == 256 && world.Leader.Position.Y == -512 && world.LeaderByte15 == -3 && world.FieldState00 == 0xFD
-            && world.FieldState01 == 0xFF && world.FieldState02 == -3, "slot 76's restore writes the leader and the field state");
+        Expect(world.Leader.Position.X == 256 && world.Leader.Position.Y == -512 && world.LeaderByte15 == 12 && world.FieldState00 == 0x0C
+            && world.FieldState01 == 0x00 && world.FieldState02 == 12, "slot 76's restore writes the leader and the field state");
 
         // Slot 76: the shell sits on a sphere of radius 16 around the actor.
         world = R0World(); overlay = world.Overlay;
