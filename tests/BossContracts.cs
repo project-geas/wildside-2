@@ -61,6 +61,9 @@ namespace Wol.Games.Wild2.Tests;
 /// <c>--peddler</c> plays the event on the road to Damzen City (slot 28, field 185): the slot's dispatcher asks
 /// whether to watch it (“Watch the event? View / Don't view”), and the event is the collapsed peddler the party
 /// finds on the road, with Irving's communicator beeping in the middle of it.
+/// <c>--damzen</c> plays the travel to Damzen City: the party is on the world map, where the road's cutscene has
+/// unlocked the place (the flag 528), and talks to it, which walks the party onto the place and into the town
+/// (slot 12, field 107), whose own program shows the town's name card and puts the party at its entrance.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -637,6 +640,12 @@ public partial class BossContracts : Node
                 host.World.Flags[1023] = 1;
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 28), 185);
             }
+            // --damzen: the travel to Damzen City. The party's on the world map, where the road's cutscene has
+            // unlocked the place (the flag 528), and talks to it (the map's record 9): the place's program walks
+            // the party onto the place and enters the town (slot 12, field 107), whose dispatcher shows the town's
+            // name card and puts the party at its entrance (480,0,48).
+            bool damzen = OS.GetCmdlineUserArgs().Contains("--damzen");
+            if (damzen) host.World.Flags[528] = 1;
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -787,7 +796,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1469,6 +1478,39 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the pendant scene leaves flag 308 at {host.World.Flags[308]}, not 1");
                     GD.Print("BOSS_FLIGHT_OK: the flight out of the Varukisas played: Brad flew the plane away, the party landed in the water and Lilka held up the pendant");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the flight out of the Varukisas at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The travel to Damzen City: the party stands by the place on the world map (the map's record 9, at
+                // (14656,-34,9536)), faces it and presses Cross, as a player does: the map's talk starts the place's
+                // program, which walks the party onto the place and into the town (slot 12, field 107).
+                if (damzen && !damzenDone && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0 && host.HasControl)
+                {
+                    if (!damzenPlaced)
+                    {
+                        damzenPlaced = true;
+                        host.World.Leader.Position.Set(14656 << 8, -34 << 8, 9512 << 8);
+                    }
+                    int turn = (host.World.Camera.YawApplied + 128) >> 8;
+                    host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (0 + turn) & 15 : -1, false, host.Frames % 8 is 4 or 5);
+                    continue;
+                }
+                // The travel to Damzen City: the party talks to the place on the world map (the map's record 9),
+                // which walks them onto it and into the town (slot 12, field 107).
+                if (damzen && !damzenDone && host.Slot?.Index == 12 && scene.Room.Room?.Index == 107 && host.HasControl)
+                {
+                    damzenDone = true;
+                    mapWalk = null;
+                    // The town's dispatcher leaves the flag of the town (986); the place's own one-shot (1028)
+                    // belongs to the search that plays the arrival (the leader walks onto the place).
+                    if (host.World.Flags[986] != 1)
+                        throw new InvalidOperationException($"the travel to Damzen City leaves flag 986 at {host.World.Flags[986]}, not 1");
+                    if (host.World.Overlay.NameCard.Picture != 6)
+                        throw new InvalidOperationException($"the town's caption leaves the name card's picture at {host.World.Overlay.NameCard.Picture}, not 6");
+                    var at = host.World.Leader.Position;
+                    GD.Print($"BOSS_DAMZEN: the party is in Damzen City at ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}); the name card's picture {host.World.Overlay.NameCard.Picture}; the place's one-shot 1028 at {host.World.Flags[1028]}");
+                    GD.Print("BOSS_DAMZEN_OK: the travel to Damzen City played: the place on the map walked the party into the town, whose name card showed");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the travel to Damzen City at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2576,7 +2618,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
