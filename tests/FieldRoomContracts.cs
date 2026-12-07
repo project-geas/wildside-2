@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Godot;
+using Wol.Games.Wild2.Battle;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Runtime;
@@ -45,6 +46,84 @@ public partial class FieldRoomContracts : Node
                 var room = map.Room(bounds[0]);
                 foreach (var v in room.Mesh?.Vertices ?? [])
                     if (v.X >= bounds[1] && v.X <= bounds[3] && v.Z >= bounds[2] && v.Z <= bounds[4]) GD.Print($"VERTEX ({v.X},{v.Y},{v.Z})");
+                GetTree().Quit(0);
+                return;
+            }
+            if (_arguments.TryGetValue("sections", out var field))
+            {
+                // --sections=field: the room's sections, their lengths and their first bytes (a reading aid).
+                using var map = StageMap.Open(disc);
+                var room = map.Room(int.Parse(field));
+                for (int i = 0; i < room.Sections.Count; i++)
+                {
+                    var section = room.Sections[i];
+                    GD.Print($"SECTION {i}: {section.Length} bytes: {Convert.ToHexString(section.AsSpan(0, Math.Min(32, section.Length)))}");
+                }
+                GetTree().Quit(0);
+                return;
+            }
+            if (_arguments.TryGetValue("palette", out var paletteField))
+            {
+                // --palette=field: the room's colour rows (15-bit colours) and a sample of its primitives' colours.
+                using var map = StageMap.Open(disc);
+                var room = map.Room(int.Parse(paletteField));
+                for (int row = 0; row * 512 < room.Sections[20].Length; row++)
+                {
+                    byte[] bytes = room.Sections[20].AsSpan(row * 512, 512).ToArray();
+                    for (int c = 0; c < 256; c++)
+                    {
+                        ushort entry = BitConverter.ToUInt16(bytes, c * 2);
+                        int r = (entry & 0x1F) * 8, g = (entry >> 5 & 0x1F) * 8, b = (entry >> 10 & 0x1F) * 8;
+                        if (c < 24 || (r + g + b > 0 && c % 32 == 0))
+                            GD.Print($"PALETTE {row} {c}: {r} {g} {b}");
+                    }
+                }
+                int shown = 0;
+                foreach (var primitive in room.Mesh?.Primitives ?? [])
+                {
+                    if (shown++ > 24) break;
+                    GD.Print($"PRIMITIVE code {primitive.Code:X2} cell {primitive.Cell} clut {primitive.Clut:X4} page {primitive.TexturePage:X4} colours " +
+                        string.Join(" ", primitive.Colours.Select(c => $"({c.R},{c.G},{c.B})")));
+                }
+                GetTree().Quit(0);
+                return;
+            }
+            if (_arguments.ContainsKey("colour-max"))
+            {
+                // --colour-max: the highest vertex colour the rooms' meshes carry, and how many reach it.
+                using var map = StageMap.Open(disc);
+                var counts = new Dictionary<int, int>();
+                int rooms = 0, primitives = 0;
+                for (int number = 0; number < map.Count; number++)
+                {
+                    if (!map.IsRoom(number)) continue;
+                    var room = map.Room(number);
+                    if (room.Mesh is not { } mesh) continue;
+                    rooms++;
+                    foreach (var primitive in mesh.Primitives)
+                    {
+                        primitives++;
+                        foreach (var colour in primitive.Colours)
+                        {
+                            int highest = Math.Max(colour.R, Math.Max(colour.G, colour.B));
+                            counts[highest] = counts.GetValueOrDefault(highest) + 1;
+                        }
+                    }
+                }
+                GD.Print($"COLOUR_MAX: {rooms} rooms, {primitives} primitives");
+                foreach (int value in counts.Keys.OrderByDescending(v => v).Take(12))
+                    GD.Print($"COLOUR_MAX: colour {value} (0x{value:X2}) at {counts[value]} corners");
+                GetTree().Quit(0);
+                return;
+            }
+            if (_arguments.TryGetValue("battle-light", out var stageText))
+            {
+                // --battle-light=stage: the battle stage's own lighting (its scenery section 0x22).
+                int stageIndex = int.Parse(stageText);
+                var section = BattleStage.LightingOf(content.Battle, stageIndex);
+                GD.Print($"BATTLE_LIGHT {stageIndex}: {Convert.ToHexString(section)}");
+                var light = BattleLighting.ForStage(section);
+                GD.Print($"BATTLE_LIGHT {stageIndex}: ambient ({light.Ambient.R},{light.Ambient.G},{light.Ambient.B}), far ({light.FarColour.R},{light.FarColour.G},{light.FarColour.B}), fog {light.FogNear}..{light.FogFar}");
                 GetTree().Quit(0);
                 return;
             }

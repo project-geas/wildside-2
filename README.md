@@ -728,6 +728,9 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
 godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation
 # A room through the room view and camera rig, saved as a 640x480 picture.
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=7 --focus=288,-16,160 --capture=/tmp/wa2-field7.png
+# Reading aids (headless): --sections=FIELD lists the room's sections and their first bytes, --palette=FIELD its
+# colour rows and a sample of its primitives' colours, --battle-light=STAGE the battle stage's own lighting.
+godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --sections=30
 ```
 
 ## Player control

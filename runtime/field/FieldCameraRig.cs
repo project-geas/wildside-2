@@ -68,8 +68,12 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// colours (the footage's Ashley is 0.90 of ours in red and green and 0.93 in blue) and the 2D screens keep theirs
 /// (the title picture's mid-tones are 1.00 of ours), so the retail tints the rooms' 3D colours warm and leaves
 /// everything else alone. The tint is not a depth effect: the far end of the corridor and the ground at the camera's
-/// feet want the same ratios. Where it comes from is not established; the field's room sections 2, 14, 15 and 18 are
-/// not established either, and one of them may hold the room's light.</para>
+/// feet want the same ratios. Where it comes from is not established. The field's room sections 2, 14, 15 and 18 are
+/// not established either, but they are the same in every room (section 18 is 04 00 00 00 20 20 20 1A in all of them),
+/// so they are not the room's light. The likeliest reading is that the retail lights the scenery at draw time, as it
+/// lights the battle's models: the room's mesh carries plain 8-bit vertex colours (they reach 255 in all 1,176 rooms'
+/// meshes), which the game may light again, while the sprites and the screens, which are not lit, keep theirs. Reading
+/// the executable's field draw routine would settle it.</para>
 /// Retail pictures darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The
 /// footage's rooms are also dimmer and much less blue than ours, and that is a tint of the rooms' colours rather than
 /// a depth effect (see the remarks on the field's colours); where the tint comes from is not established. The per-frame
