@@ -21,7 +21,7 @@
       "longplay_time_s": 59.0,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap). The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3."
+      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap). The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3. The text's rows are read off the footage's own ink in its native frame: the window name's ink begins on the screen's row 12 and the items' on row 38, so the name is written on row 11 and the items on row 37 (the font's glyphs sit one row below the row they are written on). What is left of the difference is the marble: the windows' skin is the disc's own 4-bit dither, and the video's low pass blurs it, so blurring our capture with sigma 1.5 lifts the frame from 0.4325 to 0.5227 and the marble's own region from 0.4833 to 0.5426, and our marble correlates 0.8955 with the footage's at no shift; the crisp dither is kept as the disc has it."
     },
     {
       "id": "title_menu_new_game",
@@ -30,7 +30,7 @@
       "longplay_time_s": 60.0,
       "search_window_s": 8.0,
       "mode": "field",
-      "notes": "Start menu cursor on New Game. The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3."
+      "notes": "Start menu cursor on New Game. The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3. The items' ink sits on the screen's row 38 in the footage, so they are written on row 37; the marble's residual is the video's low pass over the disc's dither (as on title_menu_load)."
     },
     {
       "id": "title_new_game_confirm",
@@ -48,7 +48,7 @@
       "longplay_time_s": 175.0,
       "search_window_s": 8.0,
       "mode": "field",
-      "notes": "CHARACTER SELECT ring showing Ashley card"
+      "notes": "CHARACTER SELECT ring showing Ashley card. The screen's text is written one row higher than the footage's ink now (the name on row 11, the items on row 37), which took this checkpoint from 0.4580 to 0.5247; what is left is the marble's blur in the video."
     },
     {
       "id": "ashley_truck_drive",
@@ -75,7 +75,7 @@
       "longplay_time_s": 238.5,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Ashley name entry screen"
+      "notes": "Ashley name entry screen. The window skin is the disc's own 4-bit dither and the video blurs it, so the residual here is the video's low pass, not the layout."
     },
     {
       "id": "ashley_camp",

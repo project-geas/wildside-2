@@ -35,13 +35,19 @@ public partial class StartMenu : Node2D
     public enum Form { Start, Save, Load }
 
     // Measured on retail footage (the start menu at 59.0 s of the longplay and the save screen at 862 s), in the
-    // screen's 320 columns: the footage's frame is the screen itself, 1028 pixels wide, so a column is 3.2 pixels
-    // there; the menu's four windows run the screen's full width, their border on its first and last column, the
-    // window name eight columns in, the items ten and the two slots eight; the gap between the items ten
-    // columns, and the box behind a selected item reaching 5 pixels left and 7 right of its letters.
+    // screen's 320 columns: the footage's frame is the screen itself, 1028 pixels wide, so a column is 3.2125
+    // pixels there, and the frame's 720 lines are the screen's 240 at three pixels to a line; the menu's four
+    // windows run the screen's full width, their border on its first and last column, the window name eight
+    // columns in, the items ten and the two slots eight; the gap between the items ten columns, and the box
+    // behind a selected item reaching 5 pixels left and 7 right of its letters.
     private const int WindowLeft = 0, WindowWidth = 320, TextLeft = 8, ItemLeft = 10, ItemGap = 10, BoxLeft = 5, BoxRight = 7, BoxHeight = 14;
     private static readonly (int Top, int Height)[] Windows = { (4, 26), (30, 26), (56, 111), (167, 64) };
-    private const int NameTop = 12, ItemTop = 36, Slot1Top = 62, Slot2Top = 112, Slot2MessageTop = 131, MessageTop = 193;
+    // The rows the text is written on, read off the ink in the footage's own frame: the window name's ink
+    // begins on the screen's row 12 (the frame's 36th pixel row) and the items' on row 38 (their 114th; the
+    // video's filter spreads a row over the three pixels it lands on, so the ink's own row is the middle one).
+    // The font's glyphs sit one row below the row they are written on, so the name is written on row 11 and
+    // the items on row 37; ours had begun a row lower and a row higher.
+    private const int NameTop = 11, ItemTop = 37, Slot1Top = 62, Slot2Top = 112, Slot2MessageTop = 131, MessageTop = 193;
     // The question's window, measured on retail footage (the start menu at 67.5 s and the save screen at 862 s):
     // its top on row 87, 65 rows high, and its width the question's own advance in the font (seven a
     // character) plus 27 columns, which is the window's 16 columns either side of the letters (the letters
