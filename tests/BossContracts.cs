@@ -64,6 +64,9 @@ namespace Wol.Games.Wild2.Tests;
 /// <c>--damzen</c> plays the travel to Damzen City: the party is on the world map, where the road's cutscene has
 /// unlocked the place (the flag 528), and talks to it, which walks the party onto the place and into the town
 /// (slot 12, field 107), whose own program shows the town's name card and puts the party at its entrance.
+/// <c>--doctor</c> plays the arrival in Damzen City (slot 12, field 118): the party finds the doctor with a broken
+/// finger (the slot's record 52), the scene leaves the flag 7, and the party then walks onto the spot at the door
+/// (the slot's record 26), which plays the leader's own arrival line.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -646,6 +649,14 @@ public partial class BossContracts : Node
             // name card and puts the party at its entrance (480,0,48).
             bool damzen = OS.GetCmdlineUserArgs().Contains("--damzen");
             if (damzen) host.World.Flags[528] = 1;
+            // --doctor: the arrival in Damzen City (slot 12, field 118). The party talks to the doctor (the
+            // slot's record 52, at (176,-32,80)): his program is a chain of one-shot branches, one for each of the
+            // party's visits, and the first of them is the scene of the broken finger. It leaves the flag 7 (the
+            // party has been here), and the party then walks onto the spot at the door (the slot's record 26, at
+            // (80,-32,112)), which plays the leader's own arrival line.
+            bool doctor = OS.GetCmdlineUserArgs().Contains("--doctor");
+            if (doctor)
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 12), 118);
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -796,7 +807,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false, doctorTalked = false, doctorPlaced = false, doctorDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1478,6 +1489,54 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the pendant scene leaves flag 308 at {host.World.Flags[308]}, not 1");
                     GD.Print("BOSS_FLIGHT_OK: the flight out of the Varukisas played: Brad flew the plane away, the party landed in the water and Lilka held up the pendant");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the flight out of the Varukisas at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The arrival in Damzen City: the party stands by the doctor (the slot's record 52, at
+                // (176,-32,80)), faces him and presses Cross, as a player does; his program plays the scene of the
+                // broken finger. Then the party walks onto the spot at the door (the slot's record 26, at
+                // (80,-32,112)), which plays the leader's own arrival line.
+                if (doctor && !doctorDone && host.HasControl && host.Slot?.Index == 12 && scene.Room.Room?.Index == 118)
+                {
+                    if (host.World.Flags[7] == 0)
+                    {
+                        if (!doctorTalked)
+                        {
+                            doctorTalked = true;
+                            host.World.Leader.Position.Set(176 << 8, -32 << 8, 56 << 8);
+                        }
+                        int turn = (host.World.Camera.YawApplied + 128) >> 8;
+                        host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (0 + turn) & 15 : -1, false, host.Frames % 8 is 4 or 5);
+                        continue;
+                    }
+                    else
+                    {
+                        // The spot at the door: the room's own program puts the party in it, so its touch only
+                        // fires when the party walks back into it: the check steps out of it and in again. The
+                        // loop goes on after this, so that the line the spot plays is confirmed.
+                        host.World.Leader.Position.Set(80 << 8, -32 << 8, (doctorPlaced ? 140 : 168) << 8);
+                        doctorPlaced = true;
+                    }
+                }
+                if (doctor && !doctorDone && host.Slot?.Index == 12 &&
+                    saidLines.Any(text => text.Contains("I need to contact Valeria", StringComparison.Ordinal)))
+                {
+                    doctorDone = true;
+                    foreach (string phrase in new[] { "What's this? An emergency", "Yes, it's an emergency", "Ha ha ha",
+                        "Thank you so much for helping me", "Good thing we found you", "gunpowder exploding",
+                        "place to seal off the entrance", "Try contacting", "I need to contact Valeria" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the arrival in Damzen City did not show '{phrase}'");
+                    // The doctor's scene leaves the flag 7 (the party has been here), which is what the leader's
+                    // own line at the door answers.
+                    if (host.World.Flags[7] != 1)
+                        throw new InvalidOperationException($"the arrival in Damzen City leaves flag 7 at {host.World.Flags[7]}, not 1");
+                    // The line at the door is the leader's own: the script shows it only when the party is led by
+                    // Ashley, and the doctor's scene leaves the party led by its first member.
+                    if (host.World.PartyLeaders[host.World.Scenario] != 0)
+                        throw new InvalidOperationException($"the arrival in Damzen City leaves the party led by {host.World.PartyLeaders[host.World.Scenario]}, not Ashley");
+                    GD.Print("BOSS_DOCTOR_OK: the arrival in Damzen City played: the party found the doctor with a broken finger, and the leader's own line followed at the door");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the arrival in Damzen City at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2618,7 +2677,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
