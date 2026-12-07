@@ -58,6 +58,9 @@ namespace Wol.Games.Wild2.Tests;
 /// and examines the spot at its end (the slot's record 65), which starts the scene: Ashley hurries them on and
 /// Lilka points out that Damzen City is to the southeast. The scene unlocks Damzen City (the flag 528) and hands
 /// over to the world map (slot 0).
+/// <c>--peddler</c> plays the event on the road to Damzen City (slot 28, field 185): the slot's dispatcher asks
+/// whether to watch it (“Watch the event? View / Don't view”), and the event is the collapsed peddler the party
+/// finds on the road, with Irving's communicator beeping in the middle of it.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -623,6 +626,17 @@ public partial class BossContracts : Node
             bool road = OS.GetCmdlineUserArgs().Contains("--road");
             if (road)
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 28), 174);
+            // --peddler: the event on the road to Damzen City (slot 28, field 185). The slot's dispatcher asks
+            // whether to watch it (the flag 1023, the story's own flag, says one is pending) and the event is the
+            // collapsed peddler the party finds on the road: Brad says nothing is life-threatening, and Irving's
+            // communicator beeps in the middle of it. The scene leaves the flag 1000 (the communicator's call) and
+            // the flag 100 (the peddler has been found).
+            bool peddler = OS.GetCmdlineUserArgs().Contains("--peddler");
+            if (peddler)
+            {
+                host.World.Flags[1023] = 1;
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 28), 185);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -773,7 +787,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1455,6 +1469,31 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the pendant scene leaves flag 308 at {host.World.Flags[308]}, not 1");
                     GD.Print("BOSS_FLIGHT_OK: the flight out of the Varukisas played: Brad flew the plane away, the party landed in the water and Lilka held up the pendant");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the flight out of the Varukisas at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The event on the road: the party walks onto the spot where the peddler lies (the slot's record
+                // 66, a touch area) and the slot's own program plays the scene: the party finds him, Brad says
+                // nothing is life-threatening, and Irving's communicator beeps in the middle of it.
+                if (peddler && !peddlerPlaced && host.HasControl && host.Slot?.Index == 28 && scene.Room.Room?.Index == 185)
+                {
+                    peddlerPlaced = true;
+                    host.World.Leader.Position.Set(80 << 8, -64 << 8, 400 << 8);
+                }
+                if (peddler && !peddlerDone && host.Slot?.Index == 28 && host.World.Flags[100] == 1)
+                {
+                    peddlerDone = true;
+                    foreach (string phrase in new[] { "Someone has collapsed!", "We've got to help him!", "Ooooo, ouuu.",
+                        "He'll be OK", "Can't leave him as is", "Both the Town of Meria and Valeria",
+                        "What the heck happened", "just got from" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the peddler's scene did not show '{phrase}'");
+                    // The scene leaves the flag of the communicator's call (1000) and the flag that says the peddler
+                    // has been found (100).
+                    if (host.World.Flags[1000] != 1)
+                        throw new InvalidOperationException($"the peddler's scene leaves flag 1000 at {host.World.Flags[1000]}, not 1");
+                    GD.Print("BOSS_PEDDLER_OK: the event on the road played: the party found the collapsed peddler and Irving's communicator beeped");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the event on the road at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2537,7 +2576,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
