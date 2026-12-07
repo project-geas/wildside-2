@@ -74,6 +74,10 @@ namespace Wol.Games.Wild2.Tests;
 /// own door (the slot's record 17) into the hall (field 780) and through the hall's door to the classroom (the
 /// record 25) into the classroom (field 781), where McGregor (the record 46) briefs the party on the data
 /// tablets, the energy plant and the theft that follows.
+/// <c>--spellbomb</c> goes on from the classroom to the party's leaving the school: out of the classroom (the
+/// record 26) into the corridor (field 782), back through the hall (780) to the street (771) and into the tunnel
+/// (the record 1), where Lilka catches up with the party and gives Ashley the Spell Bomb; the tunnel's other
+/// door (the record 31) leads to the world map.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -670,7 +674,13 @@ public partial class BossContracts : Node
             // slot's record 17) into the hall (field 780) and through the hall's door to the classroom (the
             // record 25) into the classroom (field 781), where McGregor (the record 46) waits.
             bool classroom = OS.GetCmdlineUserArgs().Contains("--classroom");
-            if (school || classroom) host.World.Flags[533] = 1;
+            // --spellbomb: the party leaves the Magic School after Mr. McGregor's briefing. It walks out of the
+            // classroom (the slot's record 26, a touch area at (304,-32,112)) into the corridor (field 782), back
+            // through the hall (field 780) to the street (field 771) and into the tunnel (the record 1, at
+            // (928,-192,512)), where Lilka catches up with the party and gives Ashley her Spell Bomb; the
+            // tunnel's other door (the record 31, at (160,-288,80)) leads to the world map.
+            bool spellbomb = OS.GetCmdlineUserArgs().Contains("--spellbomb");
+            if (school || classroom || spellbomb) host.World.Flags[533] = 1;
             bool doctor = OS.GetCmdlineUserArgs().Contains("--doctor");
             if (doctor)
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 12), 118);
@@ -723,6 +733,7 @@ public partial class BossContracts : Node
             bool menuCaptured = false, shopCaptured = false, shopBought = false;
             long enteredAt = -1;
             int choiceWanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--choice=", StringComparison.Ordinal)) is { } choiceArgument ? int.Parse(choiceArgument["--choice=".Length..]) : -1;
+            int tracedField = -1;
             // The option a choice or menu window was picked with.
             int choiceTaken = -1;
             // The menu the lift asked with and what the man on the floor said, as they were on the screen.
@@ -824,7 +835,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false, doctorTalked = false, doctorPlaced = false, doctorDone = false, schoolPlaced = false, schoolDoor = false, schoolDone = false, classroomHall = false, classroomTalked = false, classroomLilka = false, classroomDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false, doctorTalked = false, doctorPlaced = false, doctorDone = false, schoolPlaced = false, schoolDoor = false, schoolDone = false, classroomHall = false, classroomTalked = false, classroomLilka = false, classroomDone = false, spellbombClassroom = false, spellbombCorridor = false, spellbombHall = false, spellbombStreet = false, spellbombTunnel = false, spellbombLilka = false, spellbombDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1139,6 +1150,8 @@ public partial class BossContracts : Node
                     for (int spell = 0; spell < host.World.Spells.Length; spell++) host.World.Spells[spell] = (byte)spellWanted;
                 host.Frame();
                 scene.Driver.Advance();
+                // --trace: the room the run is in, as it changes (the slot is reported when the slot changes).
+                if (trace && scene.Room.Room?.Index != tracedField) { tracedField = scene.Room.Room?.Index ?? -1; GD.Print($"BOSS_FIELD: frame {host.Frames}: slot {host.Slot?.Index}, field {tracedField}"); }
                 if (OS.GetCmdlineUserArgs().Contains("--objects"))
                     GD.Print($"BOSS_OBJECTS: frame {host.Frames}: objects {string.Join(" ", scene.Room.Objects.Select(o => $"record {o.Record} model {o.Model} at ({o.X},{o.Y},{o.Z})"))}; actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8}) rot({a.RotationX},{a.RotationY},{a.RotationZ}) box {a.BoxSizeX}x{a.BoxSizeY}x{a.BoxSizeZ} at {a.BoxOffsetX},{a.BoxOffsetY},{a.BoxOffsetZ}{(a.BoxFromShape ? " shape" : "")}"))}; camera pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied}/{host.World.Camera.DistanceTarget} focus ({host.World.Camera.FocusApplied.X >> 8},{host.World.Camera.FocusApplied.Y >> 8},{host.World.Camera.FocusApplied.Z >> 8})/{(host.World.Camera.FocusTarget.X >> 8)},{(host.World.Camera.FocusTarget.Y >> 8)},{(host.World.Camera.FocusTarget.Z >> 8)}; draws {host.World.Overlay.Draws.Count}; fade {host.FadeCommand} colour {host.FadeColour}");
                 if (host.Slot is { } slot && slots[^1] != slot.Index)
@@ -1563,7 +1576,7 @@ public partial class BossContracts : Node
                 // (slot 17, field 765). The school's own program opens the chapter at the door of the tunnel
                 // (the slot's record 2, a touch area at (160,-288,320)), where the star pupil confronts the
                 // party about his challenge and the party says why it came.
-                if ((school || classroom) && !schoolDone && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0 && host.HasControl)
+                if ((school || classroom || spellbomb) && !schoolDone && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0 && host.HasControl)
                 {
                     if (!schoolPlaced)
                     {
@@ -1574,12 +1587,12 @@ public partial class BossContracts : Node
                     host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (0 + turn) & 15 : -1, false, host.Frames % 8 is 4 or 5);
                     continue;
                 }
-                if ((school || classroom) && !schoolDoor && host.Slot?.Index == 17 && scene.Room.Room?.Index == 765 && host.HasControl)
+                if ((school || classroom || spellbomb) && !schoolDoor && host.Slot?.Index == 17 && scene.Room.Room?.Index == 765 && host.HasControl)
                 {
                     schoolDoor = true;
                     host.World.Leader.Position.Set(160 << 8, -288 << 8, 320 << 8);
                 }
-                if ((school || classroom) && !schoolDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 771)
+                if ((school || classroom || spellbomb) && !schoolDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 771)
                 {
                     schoolDone = true;
                     foreach (string phrase in new[] { "inside the force", "get those data tablets", "There's no time to lose",
@@ -1607,7 +1620,7 @@ public partial class BossContracts : Node
                 // where McGregor (the record 46, at (160,-32,80)) waits. Talking to him plays the chapter's own
                 // scene: his briefing on the data tablets, the plan for Odessa's energy plant, the theft that
                 // follows and the key to Gate Bridge.
-                if (classroom && !classroomDone && host.World.Flags[385] == 1 && host.HasControl &&
+                if ((classroom || spellbomb) && !classroomDone && host.World.Flags[385] == 1 && host.HasControl &&
                     host.Slot?.Index == 17 && scene.Room.Room?.Index == 781)
                 {
                     classroomDone = true;
@@ -1622,35 +1635,107 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException("Mr. McGregor's classroom never led the party with Lilka");
                     if (host.World.PartyLeaders[host.World.Scenario] != 0)
                         throw new InvalidOperationException($"Mr. McGregor's classroom leaves the party led by {host.World.PartyLeaders[host.World.Scenario]}, not Ashley");
-                    GD.Print("BOSS_CLASSROOM_OK: Mr. McGregor's classroom played: McGregor briefed the party on the tablets and the plant, and Irving sent them after the thief with the key to Gate Bridge");
-                    GD.Print($"BOSS_CONTRACTS_OK: {character}: Mr. McGregor's classroom at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
-                    GetTree().Quit(0);
-                    return;
+                    if (classroom)
+                    {
+                        GD.Print("BOSS_CLASSROOM_OK: Mr. McGregor's classroom played: McGregor briefed the party on the tablets and the plant, and Irving sent them after the thief with the key to Gate Bridge");
+                        GD.Print($"BOSS_CONTRACTS_OK: {character}: Mr. McGregor's classroom at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                        GetTree().Quit(0);
+                        return;
+                    }
                 }
-                if (classroom && !classroomDone && host.Slot?.Index == 17 && scene.Room.Room?.Index == 781 &&
+                if ((classroom || spellbomb) && !classroomDone && host.Slot?.Index == 17 && scene.Room.Room?.Index == 781 &&
                     host.World.PartyLeaders[host.World.Scenario] == 2) classroomLilka = true;
-                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 771 && !classroomHall)
+                if ((classroom || spellbomb) && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 771 && !classroomHall)
                 {
                     // The corridor's door to the hall: the party walks onto the spot, as a player does.
                     host.World.Leader.Position.Set(752 << 8, -192 << 8, 1488 << 8);
                 }
-                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 780)
+                if ((classroom || spellbomb) && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 780)
                 {
                     classroomHall = true;
                     // The hall's door to the classroom.
                     host.World.Leader.Position.Set(224 << 8, -112 << 8, 560 << 8);
                 }
-                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 781 && !classroomTalked)
+                if ((classroom || spellbomb) && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 781 && !classroomTalked)
                 {
                     classroomTalked = true;
                     // The leader stands by McGregor and faces him, and presses Cross, as a player does.
                     host.World.Leader.Position.Set(160 << 8, -32 << 8, 56 << 8);
                 }
-                if (classroom && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 781)
+                if ((classroom || spellbomb) && !classroomDone && host.Slot?.Index == 17 && host.HasControl && scene.Room.Room?.Index == 781)
                 {
                     int turn = (host.World.Camera.YawApplied + 128) >> 8;
                     host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (0 + turn) & 15 : -1, false, host.Frames % 8 is 4 or 5);
                     continue;
+                }
+                // The party leaves the Magic School: out of the classroom (the slot's record 26, a touch area at
+                // (304,-32,112)) into the corridor (field 782), back through the hall (field 780) to the street
+                // (field 771) and into the tunnel (the record 1, at (928,-192,512)), where Lilka catches up with
+                // the party and gives Ashley her Spell Bomb; the tunnel's other door (the record 31, at
+                // (160,-288,80)) leads to the world map.
+                // Lilka leads the party while her scene plays (the cell 0x22[-3] = 2, the leader saved in var[63]).
+                if (spellbomb && !spellbombDone && host.Slot?.Index == 17 && scene.Room.Room?.Index == 771 &&
+                    host.World.PartyLeaders[host.World.Scenario] == 2) spellbombLilka = true;
+                if (spellbomb && classroomDone && !spellbombDone && host.HasControl && host.Slot?.Index == 17)
+                {
+                    if (scene.Room.Room?.Index == 781 && !spellbombClassroom)
+                    {
+                        spellbombClassroom = true;
+                        // The classroom's own door, as a player walks onto it.
+                        host.World.Leader.Position.Set(304 << 8, -32 << 8, 112 << 8);
+                    }
+                    else if (scene.Room.Room?.Index == 782 && !spellbombCorridor)
+                    {
+                        spellbombCorridor = true;
+                        // The corridor's door back to the hall.
+                        host.World.Leader.Position.Set(80 << 8, -32 << 8, 112 << 8);
+                    }
+                    else if (scene.Room.Room?.Index == 780 && !spellbombHall)
+                    {
+                        spellbombHall = true;
+                        // The hall's door to the street.
+                        host.World.Leader.Position.Set(80 << 8, -32 << 8, 336 << 8);
+                    }
+                    else if (scene.Room.Room?.Index == 771 && !spellbombStreet)
+                    {
+                        spellbombStreet = true;
+                        // The street's own door, the mouth of the tunnel, where Lilka catches up with the party.
+                        host.World.Leader.Position.Set(928 << 8, -192 << 8, 512 << 8);
+                    }
+                    else if (scene.Room.Room?.Index == 765 && host.World.Flags[280] == 1 && !spellbombTunnel)
+                    {
+                        spellbombTunnel = true;
+                        foreach (string phrase in new[] { "wait!", "Are you going, too?", "Eat My Dust",
+                            "A Spell Bomb that sends a bomb", "I will NOT lose", "Catch ya later" })
+                            if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                                throw new InvalidOperationException($"Lilka's gift of the Spell Bomb did not show '{phrase}'");
+                        // Lilka's scene gives Ashley the Spell Bomb (the item 367), leaves the flag that says the
+                        // party has it (280) and clears the two the school set (386 and 1886).
+                        if (host.World.ItemCounts[367] != 1)
+                            throw new InvalidOperationException($"Lilka's gift leaves the Spell Bomb at {host.World.ItemCounts[367]}, not 1");
+                        if (host.World.Flags[280] != 1)
+                            throw new InvalidOperationException($"Lilka's gift leaves flag 280 at {host.World.Flags[280]}, not 1");
+                        if (host.World.Flags[386] != 0)
+                            throw new InvalidOperationException($"Lilka's gift leaves flag 386 at {host.World.Flags[386]}, not 0");
+                        if (host.World.Flags[1886] != 0)
+                            throw new InvalidOperationException($"Lilka's gift leaves flag 1886 at {host.World.Flags[1886]}, not 0");
+                        if (host.World.PartyLeaders[host.World.Scenario] != 0)
+                            throw new InvalidOperationException($"Lilka's gift leaves the party led by {host.World.PartyLeaders[host.World.Scenario]}, not Ashley");
+                        if (!spellbombLilka)
+                            throw new InvalidOperationException("Lilka's gift never led the party with Lilka");
+                        // The tunnel's other door leads to the world map.
+                        host.World.Leader.Position.Set(160 << 8, -288 << 8, 80 << 8);
+                    }
+                    continue;
+                }
+                if (spellbomb && !spellbombDone && host.HasControl && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0)
+                {
+                    spellbombDone = true;
+                    var at = host.World.Leader.Position;
+                    GD.Print("BOSS_SPELLBOMB_OK: Lilka caught the party up at the tunnel and gave Ashley the Spell Bomb, and the party left Sielje");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: leaving the Magic School at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} ({at.X >> 8},{at.Y >> 8},{at.Z >> 8})");
+                    GetTree().Quit(0);
+                    return;
                 }
                 // The travel to Damzen City: the party stands by the place on the world map (the map's record 9, at
                 // (14656,-34,9536)), faces it and presses Cross, as a player does: the map's talk starts the place's
@@ -2789,7 +2874,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom && !spellbomb) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
