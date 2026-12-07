@@ -24,9 +24,12 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// 2000 about (0, 0, 0) (<see cref="BattleStage"/>); everyone stands at its place of the formation's arrangement
 /// (<see cref="EnemyFormation.PlacesOf"/>: the Kobold's formation 50 puts it at (0, −270) and Ashley at (0, 450), within
 /// a few dozen units of where the footage was first fitted), facing each other (enemies yaw 0, the party yaw 2048).</para>
-/// <para><b>The opening and an action's camera.</b> The footage's first battle (longplay 531.4 s) opens on the
-/// command menu (535.5 s, Ashley 80/80 and FP 1, the same state this screen opens in) and then plays an intro camera
-/// pan with the party's panel (536.4–537.6 s); this screen has no intro pan. Which camera an action gets is a draw of
+/// <para><b>The opening and an action's camera.</b> The footage's first battle begins at 531.4 s and the three and a
+/// half seconds before the command menu (535.0 s, Ashley 80/80 and FP 1, the same state this screen opens in) are a
+/// transition of their own: the picture comes in as a horizontal band that grows to the whole screen (532.6 s) while
+/// the camera looks straight down at the stage's floor and moves across it (533.4 s), the same floor the arena is laid
+/// on; the footage then plays an intro camera pan with the party's panel (536.4–537.6 s). This screen opens
+/// straight on the command menu, with neither the transition nor the pan. Which camera an action gets is a draw of
 /// the game's random numbers (the choice table 0x800ECA48: the effect group's byte at 0x800EC974 × 10 + rand() % 10),
 /// so it differs from run to run, as it does from the footage's: the footage's second attack (554.0 s) stands in front
 /// of the Kobold it hits, with the damage number over it.</para>
