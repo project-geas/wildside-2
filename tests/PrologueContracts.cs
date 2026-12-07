@@ -67,7 +67,10 @@ public partial class PrologueContracts : Node
             scene.Begin(start);
             host.PadOverride = FieldPad.None;
             long awaiting = -1, naming = -1;
-            int lastCapturedRoom = -1, roomFrames = 0;
+            int lastCapturedRoom = -1, roomFrames = 0, lastRestRoom = -1, roomAge = 0, still = 0;
+            bool restCaptured = false;
+            short restPitch = 0, restYaw = 0, restDistance = 0;
+            int restX = 0, restY = 0, restZ = 0;
             bool nameCaptured = false;
             string prefix = character.ToString().ToLowerInvariant();
             var slots = new List<int>();
@@ -92,6 +95,23 @@ public partial class PrologueContracts : Node
                         }
                     }
                     else roomFrames = 0;
+                    // The room once more, when it has come to rest with its line up. The camp is the case
+                    // that needs it: its camera eases from the truck's into the camp's over 190 frames, so
+                    // the picture 120 frames into the room is still fading in with the camera in motion,
+                    // while the footage's camp is the still picture the camera comes to rest at (253.3 s).
+                    if (room.Index != lastRestRoom) { lastRestRoom = room.Index; roomAge = 0; restCaptured = false; still = 0; }
+                    else roomAge++;
+                    var camp = host.World.Camera;
+                    bool atRest = camp.PitchApplied == restPitch && camp.YawApplied == restYaw && camp.DistanceApplied == restDistance
+                        && camp.FocusApplied.X == restX && camp.FocusApplied.Y == restY && camp.FocusApplied.Z == restZ;
+                    restPitch = camp.PitchApplied; restYaw = camp.YawApplied; restDistance = camp.DistanceApplied;
+                    restX = camp.FocusApplied.X; restY = camp.FocusApplied.Y; restZ = camp.FocusApplied.Z;
+                    still = atRest ? still + 1 : 0;
+                    if (!restCaptured && still >= 5 && roomAge >= 120 && host.Messages.Phase == MessagePhase.Open)
+                    {
+                        restCaptured = true;
+                        await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}_rest");
+                    }
                 }
                 if (host.Fault != null)
                     return $"{character} (slot {start.Slot}): fault at frame {host.Frames} in slot {host.Slot?.Index} after slots {string.Join(" ", slots)}: {host.Fault.Message}";

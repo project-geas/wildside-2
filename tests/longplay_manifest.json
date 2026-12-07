@@ -80,11 +80,11 @@
     {
       "id": "ashley_camp",
       "suite": "prologue",
-      "capture_file": "prologue/ashley_slot70_field253.png",
-      "longplay_time_s": 255.0,
-      "search_window_s": 6.0,
+      "capture_file": "prologue/ashley_slot70_field253_rest.png",
+      "longplay_time_s": 253.5,
+      "search_window_s": 1.5,
       "mode": "field",
-      "notes": "Camp scene before Withered Ruins handover"
+      "notes": "The camp with the Commander's line up. The footage's camp is a still picture: its frames from 254.5 s to 264 s correlate at 0.999 with no shift and the camera has come to rest by 253.25 s, while the fade-in from black (250.25 s to 252.5 s) is what moves. Our camp's camera eases from the truck's into the camp's over 190 frames and stops at the same moment, so the capture is the room at rest."
     },
     {
       "id": "route_00_field7",

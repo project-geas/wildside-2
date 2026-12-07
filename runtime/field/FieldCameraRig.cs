@@ -26,12 +26,18 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// <list type="bullet">
 /// <item>Withered Ruins entrance (field 7, longplay 4:38, the "Withered Ruins" banner): best at pitch 512, yaw 0,
 /// distance 512 (the values of cam_set_angles' most common call, (512, 0, 512)), focus (288, -16, 160), where Ashley
-/// stands; the pitch is sharp (480 and 544 score clearly lower).</item>
-/// <item>The camp (slot 70's field 253): the footage's wide view of the camp is at 251.9 s, the scene fading in
-/// from black at 250.3 s, and that is the moment our capture of it is taken. Fitting our capture against the
-/// footage's frame now wants a scale of 0.99 with a shift of four pixels left and four up, and fitting the two axes
-/// apart wants 0.980 across and 1.040 up (a correlation of 0.84 against 0.80 for the square fit): what is left is a
-/// difference of perspective, which no flat camera can hold, so this scene's camera is still not fitted.</item>
+/// stands; the pitch is sharp (480 and 544 score clearly lower). That fit was made with the harness as it was
+/// then, before it drew the room as the field does; the values are the script's own, but the pitch's
+/// sharpness is to be measured again with the harness as it is now.</item>
+/// <item>The camp (slot 70's field 253): the footage's camp is a still picture, and what moves there is the fade, not
+/// the camera. Its frames from 254.5 s to 264 s correlate at 0.999 with no shift at all; the frame at 253.0 s is three
+/// pixels from the one at 254.5 s and the frame at 253.25 s is not, so the camera comes to rest at 253.25 s, and the
+/// fade-in from black (the picture rises from 250.25 s and stands at its brightness from 252.5 s) is what the earlier
+/// reading took for a moving camera. Our camp's camera eases from the truck's into the camp's over 190 frames and
+/// stops at pitch 381, yaw 763, distance 516, focused on (576, -320, 589), which is 253.3 s from the fade-in's
+/// start: the same moment the footage's comes to rest. Drawing field 253 with that camera through this rig (the
+/// harness in tests/FieldRoomContracts, which draws the room as the field draws it) puts the room exactly where
+/// the footage shows it, a scale of 1.00 and no shift, so this scene's camera is fitted.</item>
 /// <item>Lilka's house (field 51, slot 1, which sets (384, 512, 448) and before it (384, 512, 384)): best at pitch
 /// 384, yaw 512, distance 384, focus (128, 0, 96), exactly the point slot 1's opcode 0x0D enters the room at.
 /// Of yaws 512, 1536, 2560 and 3584 only 512 shows the house as the footage does, so the yaw is used as is and the

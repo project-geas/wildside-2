@@ -19,7 +19,10 @@ namespace Wol.Games.Wild2.Tests;
 /// its room. With <c>--view=FIELD</c> (a rendering display): the room is drawn through <see cref="FieldRoomView"/> and
 /// <see cref="FieldCameraRig"/> and saved to <c>--capture=FILE</c>; the camera is the scripts' most common one (pitch
 /// 512, yaw 0, distance 512, focused on the room's start point) unless <c>--pitch=</c>, <c>--yaw=</c>,
-/// <c>--distance=</c>, <c>--focus=x,y,z</c> or <c>--h=</c> say otherwise.
+/// <c>--distance=</c>, <c>--focus=x,y,z</c> or <c>--h=</c> say otherwise. The room is drawn as the field draws
+/// it: the 3D picture on 224 of the screen's 240 lines and stretched to the screen when it is shown, so the camera
+/// sees the picture's own 320 by 224 grid and a camera fitted here is the field's camera (the camp's fit in
+/// FieldCameraRig's remarks was made here).
 /// </summary>
 public partial class FieldRoomContracts : Node
 {
@@ -296,11 +299,16 @@ public partial class FieldRoomContracts : Node
 
     private FieldRoomView Stage()
     {
-        _screen = new SubViewport { Size = new Vector2I(640, 480), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        // The room is drawn as the field draws it: the 3D picture on 224 of the screen's 240 lines, so the
+        // stage is that much shorter than the screen and the picture is stretched to the screen when it is
+        // shown (FieldHost's layout and FieldCameraRig's remarks). The camera then sees the picture's own
+        // 320 by 224 grid, which is what the footage's field pictures show.
+        _screen = new SubViewport { Size = new Vector2I(640, 448), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
         var view = new FieldRoomView();
         _screen.AddChild(view);
         _rig = new FieldCameraRig();
+        _rig.PictureLines = FieldCameraRig.FieldPictureLines;
         _screen.AddChild(_rig);
         _rig.Current = true;
         return view;
@@ -341,6 +349,8 @@ public partial class FieldRoomContracts : Node
         {
             var image = _screen.GetTexture().GetImage();
             image.Convert(Image.Format.Rgba8);
+            // The picture is shown on the screen's 240 lines, so the stage's 224 are stretched to them.
+            if (image.GetSize() != new Vector2I(640, 480)) image.Resize(640, 480, Image.Interpolation.Bilinear);
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(shot.Capture)!);
             image.SavePng(shot.Capture);
         }
