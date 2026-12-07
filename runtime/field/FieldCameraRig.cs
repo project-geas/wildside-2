@@ -11,7 +11,10 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// camera seam (<see cref="IFieldCamera"/>). In field space the view rotation is R = Rx(pitch) · Ry(yaw) (angles in
 /// 4096ths of a turn), the camera sits <c>distance</c> field units behind the focus along the view axis, and a point p
 /// is seen at camera-space R · (p - focus) + (0, 0, distance), projected onto a 240-line screen at
-/// <see cref="ProjectionDistance"/>: screen y = H · Y / Z + 120, x = H · X / Z + 160. With Ry(w) = [[cos w, 0, sin w],
+/// <see cref="ProjectionDistance"/>: screen y = H · Y / Z + 120, x = H · X / Z + 160. The 3D room is drawn with the
+/// camera, on the picture's <see cref="PictureLines"/> lines and stretched to the screen's 240; the sprites and the
+/// screens drawn over the field are drawn in the screen's own 320 by 240 grid, with the projection as it stands
+/// (see the remarks). With Ry(w) = [[cos w, 0, sin w],
 /// [0, 1, 0], [-sin w, 0, cos w]] and Rx(p) = [[1, 0, 0], [0, cos p, -sin p], [0, sin p, cos p]] (field y down), pitch 0
 /// looks along +z, a positive pitch looks down, and the yaw is FieldCamera's yaw as scripts set it (no offset).
 /// <see cref="Project"/> is that projection, used for the actor sprites, the task draws and the message windows'
@@ -36,6 +39,26 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// 87.8 at longplay 364.3 s; 560 gives 94.5); Ashley, at the focus, measures 37 lines (footage 38; 560 gives 41; at field
 /// 15's encounter, 528.95 s, 560 gives 36 against the footage's 33); the truck of the briefing (longplay 208 s) is as wide as the footage's.
 /// 512 is also the usual PlayStation projection distance for a 320 by 240 screen.</para>
+/// <para><b>The picture is drawn on 224 lines and stretched to the screen's 240.</b> The footage of the field shows the
+/// retail's picture taller than ours by 240/224 = 1.0714 about the middle line, with the width the same: in the town
+/// of Meria's square (longplay 5641.5 s) the top of the picture stands 14 lines higher in the footage than in ours and
+/// the bottom 11 lines lower, which is a magnification about the middle and not a shift, and the same 1.07 is measured
+/// in the inn's bedroom (5600 s), the camp after Kalivos (1676.5 s) and the Withered Ruins' rooms. The screens drawn
+/// over the picture are not stretched: the name entry, the character select and the battle screens, which the longplay
+/// shows in the same segments, match our pictures without a stretch, and the field's own message window stands 60 lines
+/// tall and 10 lines above the bottom in the footage and in ours alike, while the 3D behind it is taller there. So the
+/// stretch belongs to the field's 3D picture, and the field draws it on 224 lines of the screen's 240
+/// (<see cref="PictureLines"/>) and stretches it, as the PlayStation does.</para>
+/// <para>The stretch is the whole of it, and the sprites are not a part of it. With the field's picture drawn on 224
+/// lines and stretched, the geometry of the pictures matches the footage's: fitting the footage against ours (the
+/// Withered Ruins' rooms, the town of Meria and the camp after Kalivos) now wants a scale of 1.000 in both directions
+/// and no shift, where before the change it wanted 1.0714 vertically. The sprites over the picture keep the screen's
+/// own 320 by 240 grid: field 31's two flames and Ashley stand where they stood before, and the message window over
+/// them stands 60 lines tall and 10 lines above the bottom in the footage and in ours alike.</para>
+/// <para><b>The world map.</b> The world map (field 0) is drawn by the same renderer, so it shares the picture's 224
+/// lines and the stretch; its own projection is the world map's (H 256 and the GTE's screen offset (160, 168),
+/// <see cref="IFieldCamera.UseProjection"/>). The local longplay clips do not show the world map, so its picture is
+/// not measured on its own.</para>
 /// Retail pictures darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The
 /// per-frame easing of the applied values toward their targets is this rig's (<see cref="Frame"/>).
 /// </remarks>
@@ -43,6 +66,16 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
 {
     /// <summary>The projection distance H, in pixels of the 240-line field screen.</summary>
     public float ProjectionDistance { get; set; } = DefaultProjectionDistance;
+    /// <summary>
+    /// The lines the 3D picture is drawn on, before it is stretched to the screen's <see cref="ScreenLines"/> lines. The
+    /// field draws its picture on <see cref="FieldPictureLines"/> of the screen's 240 lines and stretches it, so that the
+    /// picture's vertical scale is <see cref="ScreenLines"/> / 224 of its horizontal one (see the remarks).
+    /// </summary>
+    public float PictureLines { get; set; } = ScreenLines;
+    /// <summary>The lines the field's 3D picture is drawn on (the screen's 240 less the 16 the picture leaves out).</summary>
+    public const float FieldPictureLines = 224f;
+    /// <summary>The picture's vertical stretch: the screen's lines over the lines the picture is drawn on.</summary>
+    public float PictureStretch => ScreenLines / PictureLines;
     /// <summary>H as measured from footage with the field picture mapped to the capture's full width (see the remarks).</summary>
     public const float DefaultProjectionDistance = 512f;
     /// <summary>The screen height the projection distance is measured in.</summary>
@@ -164,15 +197,16 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
         if (ProjectionCentreY == CentreY && ProjectionCentreX == CentreX)
         {
             Projection = ProjectionType.Perspective;
-            Fov = (float)(2 * Math.Atan(ScreenLines / 2 / ProjectionDistance) * 180 / Math.PI);
+            Fov = (float)(2 * Math.Atan(PictureLines / 2 / ProjectionDistance) * 180 / Math.PI);
         }
         else
         {
             // An off-centre projection: the screen spans 240 lines at H, its centre line ProjectionCentreY lines down
             // and its centre column ProjectionCentreX across, so the frustum is shifted by the difference.
             Projection = ProjectionType.Frustum;
-            Size = Near * ScreenLines / ProjectionDistance;
-            FrustumOffset = new Vector2(-Near * (ProjectionCentreX - CentreX) / ProjectionDistance, Near * (ProjectionCentreY - CentreY) / ProjectionDistance);
+            Size = Near * PictureLines / ProjectionDistance;
+            FrustumOffset = new Vector2(-Near * (ProjectionCentreX - CentreX) / ProjectionDistance,
+                Near * (ProjectionCentreY - CentreY) * PictureLines / ScreenLines / ProjectionDistance);
         }
     }
 

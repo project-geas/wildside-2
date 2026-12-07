@@ -48,6 +48,14 @@ public interface IFieldCamera
     float ProjectionDistance { get; }
 
     /// <summary>
+    /// The 3D picture's vertical stretch: the screen's lines over the lines the picture is drawn on (240/224 in the
+    /// field, where the picture is drawn on 224 lines and stretched to the screen's 240). The field's 3D is drawn on
+    /// the picture's lines and stretched to the screen; the sprites over it are not stretched, but placed and sized in
+    /// the screen's own 320 by 240 grid (see <see cref="FieldCameraRig"/>'s remarks).
+    /// </summary>
+    float PictureStretch { get; }
+
+    /// <summary>
     /// How many screen pixels one field unit spans at a field point (24.8 fixed point): the projection distance over the
     /// point's depth, 0 behind the camera. Field sprites are drawn at this scale (a sprite pixel is a field unit).
     /// </summary>

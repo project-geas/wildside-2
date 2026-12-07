@@ -172,7 +172,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         _screen.AddChild(_field);
         _backdrops = new TaskDrawLayer(this, projected: false, backdrop: true);
         _field.AddChild(_backdrops);
-        _viewRect = new TextureRect { Texture = _view.GetTexture() };
+        // The stage is drawn on the picture's lines and stretched to the screen, so its picture is drawn nearest, as
+        // the retail's own framebuffer is (the PlayStation's picture has no filtering).
+        _viewRect = new TextureRect { Texture = _view.GetTexture(), TextureFilter = TextureFilterEnum.Nearest };
         _field.AddChild(_viewRect);
         _world = new Node2D();
         _field.AddChild(_world);
@@ -240,7 +242,11 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     private void Layout()
     {
         var output = Output;
-        if (_screen.Size != output) { _screen.Size = output; _view.Size = output; }
+        // The 3D picture is drawn on the picture's lines and stretched to the screen's (the field draws it on 224 of
+        // the 240 lines), so the stage is that much shorter than the screen and the display stretches it.
+        var stage = new Vector2I(output.X, Math.Max(1, (int)(output.Y / (_camera?.PictureStretch ?? 1f))));
+        if (_screen.Size != output) _screen.Size = output;
+        if (_view.Size != stage) _view.Size = stage;
         var size = new Vector2(output.X, output.Y);
         _backdrop.Size = size; _viewRect.Size = size; _fade.Size = size; _transitionFade.Size = size;
         LayoutScale = Math.Min(output.X / 640f, output.Y / 480f);
@@ -268,6 +274,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
     public void Attach(IFieldRoom room, IFieldActors actors, IFieldCamera camera, IFieldSound? sound)
     {
         _room = room; _actors = actors; _camera = camera; _sound = sound;
+        // The camera knows how tall the 3D picture is drawn (and so how far the stage is shorter than the screen).
+        Layout();
     }
 
     /// <summary>

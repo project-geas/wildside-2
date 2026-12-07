@@ -48,6 +48,10 @@ public partial class FieldScene : Control
         Room = new FieldRoomView { Content = _content };
         Host.Stage.AddChild(Room);
         Camera = new FieldCameraRig();
+        // The field draws its 3D picture on 224 of the screen's 240 lines and stretches it to the screen, as the
+        // executable's GTE screen offset (160, 120) says: the picture's centre line is 112, eight lines down the
+        // screen (see FieldCameraRig's remarks, and the footage of the field's rooms).
+        Camera.PictureLines = FieldCameraRig.FieldPictureLines;
         Host.Stage.AddChild(Camera);
         Camera.Current = true;
         Actors = new FieldActors { RoomDepth = Room.Depth };

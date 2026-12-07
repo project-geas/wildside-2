@@ -701,7 +701,12 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   from the room's video memory (`IFieldRoom.Vram`) through `TaskDraw.gdshaderinc`; the texel fetch is shared with the
   room in `runtime/field/Vram.gdshaderinc`. Other kinds are not drawn yet (`TaskDrawLayer.Renders`).
 - `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
-  projection distance measured from footage (H = 560 on a 240-line screen).
+  projection distance measured from footage (H = 512 on a 320-column screen). The field's 3D picture is drawn on 224
+  lines and stretched to the screen's 240 (240/224 = 15/14): the retail's pictures are 1.07 taller than ours about the
+  middle line, with the width the same, and with the picture drawn that way the footage's and ours want the same
+  scale (1.000) and the same place. The sprites over the picture are not stretched but placed and sized in the
+  screen's own 320 by 240 grid, which is where the footage has them (field 31's two flames and Ashley). The world map
+  (field 0), drawn by the same renderer, shares the picture's 224 lines; the local longplay clips do not show it.
 
 ```sh
 # Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).
