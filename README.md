@@ -714,7 +714,14 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   screen and centres the projection on it, 0x8002E0E4: the geometry offset at x + w / 2, y + h / 2, which is
   (160, 112) of the whole screen), so the footage's battle arena stands 8% taller than a 240-line draw of the same
   camera, which the 224 lines make 1.02. The world map (field 0), drawn by the same renderer, shares the picture's
-  224 lines; the local longplay clips do not show it.
+  224 lines; the local longplay clips do not show it. The rooms' colours are not the disc's alone: the footage's rooms
+  are a warm tint of ours (its red is 0.87 of ours, its green 0.83 and its blue 0.53, the same in the ruins' corridor,
+  the wake-up in field 13 and the battle's arena, where the geometry matches at 1.000), while the sprites over the
+  picture and the 2D screens keep their colours (the title picture's mid-tones are 1.00 of ours). The video takes about
+  a twelfth off everything alike (the name entry's keyboard is 0.88 of ours in each channel), so the rooms are warmer
+  than ours by some 0.6 in blue and hardly at all in red and green. The retail tints the rooms' 3D warm and nothing
+  else; where the tint comes from is not established (the field's room sections 2, 14, 15 and 18 are not established
+  either).
 
 ```sh
 # Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).

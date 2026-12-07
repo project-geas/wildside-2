@@ -59,8 +59,21 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// lines and the stretch; its own projection is the world map's (H 256 and the GTE's screen offset (160, 168),
 /// <see cref="IFieldCamera.UseProjection"/>). The local longplay clips do not show the world map, so its picture is
 /// not measured on its own.</para>
+/// <para><b>The rooms' colours.</b> The footage's rooms are not the disc's colours alone: against our capture of the
+/// same room and moment (the Withered Ruins' corridor, the wake-up in field 13 and the battle's arena, each with the
+/// picture's geometry matching the footage's at a scale of 1.000), the footage's red is 0.87 of ours, its green 0.83
+/// and its blue 0.53, the same three ratios in all of them. The video takes about a twelfth off everything alike
+/// (the name entry's keyboard, flat art of its own, is 0.88 of ours in each of the three channels), so the rooms are
+/// warmer than ours by some 0.6 in blue and hardly at all in red and green. The sprites over the picture keep their
+/// colours (the footage's Ashley is 0.90 of ours in red and green and 0.93 in blue) and the 2D screens keep theirs
+/// (the title picture's mid-tones are 1.00 of ours), so the retail tints the rooms' 3D colours warm and leaves
+/// everything else alone. The tint is not a depth effect: the far end of the corridor and the ground at the camera's
+/// feet want the same ratios. Where it comes from is not established; the field's room sections 2, 14, 15 and 18 are
+/// not established either, and one of them may hold the room's light.</para>
 /// Retail pictures darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The
-/// per-frame easing of the applied values toward their targets is this rig's (<see cref="Frame"/>).
+/// footage's rooms are also dimmer and much less blue than ours, and that is a tint of the rooms' colours rather than
+/// a depth effect (see the remarks on the field's colours); where the tint comes from is not established. The per-frame
+/// easing of the applied values toward their targets is this rig's (<see cref="Frame"/>).
 /// </remarks>
 public partial class FieldCameraRig : Camera3D, IFieldCamera
 {
