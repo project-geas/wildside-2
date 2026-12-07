@@ -491,6 +491,7 @@ its record (+0x08) grows, and from 396 on it clears var[0] every frame, the same
 the generic overlay handler before, which never ends, so the scene waited for ever.
  Slot 74’s task 11 (0x8014E584) is the same vram_copy_task built at another address, with the slot’s own globals, so it is the same handler; it was bound to the generic overlay handler as well, and the bomb scene’s wait for var[0] never ended.
  Slot 36’s task 13 (0x8014F104) is the same vram_copy_task again — the bridge’s scene starts it in the arena (the field 1317), where the caption waits for var[0] to clear — and it was bound to the generic overlay handler as well, so the scene waited for ever.
+ The other twenty-three slots that have the vram_copy_task are the same code built at another address, with the slot’s own globals, and they were bound to the generic overlay handler as well: the slots 10 (task 25), 15 (14), 19 (21), 34 (28), 37 (12), 40 (18), 43 (24), 44 (9), 48 (17), 49 (14), 54 (17), 56 (13), 57 (20), 58 (9), 59 (13), 65 (14), 69 (10), 73 (8), 76 (5), 82 (6), 84 (12), 86 (7) and 112 (3). They were found by their code: the handler’s first words (27BDFFB8, 3C0780xx, 8CE3xxxx, 00804821) are the same in every slot, and the reading aid --slot-tasks=all lists every slot’s task handlers with their fingerprints and their first words.
 
 
 The six chapter slots and slot 63 keep their record table at their P2 pointer, which lies past their P0 entry table

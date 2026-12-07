@@ -23,7 +23,7 @@ namespace Wol.Games.Wild2.Tests;
 /// walks the leader straight toward that point (map units) whenever the player has control before the first battle;
 /// <c>--shoot</c> fires the leader's tool toward the walk's point once within reach (every second); <c>--talk</c> presses Cross toward the walk's point once within reach; <c>--warp=field:x:y:z[:slot]</c> moves the leader to that field and place once the player first has control (with a slot, that slot takes over at the field first);
 /// <c>--at=x:y:z</c> places the leader there (map units) when the start field gives no place; <c>--choice=n</c> takes
-/// the option n of the first choice or menu window (the cursor moves to it and the pick is taken at once); <c>--marker=record</c> only lists the fields whose markers place a record. <c>--slot-tasks=slot</c> lists the slot's task handlers with their fingerprints, and
+/// the option n of the first choice or menu window (the cursor moves to it and the pick is taken at once); <c>--marker=record</c> only lists the fields whose markers place a record. <c>--slot-tasks=slot</c> lists the slot's task handlers with their fingerprints and their first code words (<c>--slot-tasks=all</c> for every slot), and
 /// <c>--slot-code=slot:address:count</c> the slot's code words at an address (the retail code the project reads). <c>--main-game</c> plays the main
 /// game: with <c>--chain=</c> the three prologues are played in one game and, instead of stopping where the last of
 /// them enters slot 94, the run goes on into the story after the prologues, reporting each slot it reaches and each
@@ -90,6 +90,23 @@ namespace Wol.Games.Wild2.Tests;
 /// </summary>
 public partial class BossContracts : Node
 {
+    /// <summary>
+    /// The slot's code words at an address, as the retail's image holds them: the reading aid the picture handler's
+    /// copies are found with (the same code built at another address, with the slot's own globals).
+    /// </summary>
+    private static string SlotWords(Wol.Games.Wild2.Events.EventSlot slot, uint at, int count)
+    {
+        var words = new List<string>();
+        for (int i = 0; i < count; i++)
+        {
+            int offset = (int)(at + (uint)(i * 4) - Wol.Games.Wild2.Events.EventSlot.Base);
+            words.Add(offset >= 0 && offset + 4 <= slot.Image.Length
+                ? System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(slot.Image.Span[offset..]).ToString("X8")
+                : "--------");
+        }
+        return string.Join(' ', words);
+    }
+
     /// <summary>
     /// The Millennium Puzzle (slot 25) from Lilka's control to switch 68, worked out from the room data and the
     /// footage: the south branch (fields 85, 87, 86, 89, 90, 92; switch 66), the west (94, 95, 98, 97, 99; switch 67)
@@ -354,12 +371,21 @@ public partial class BossContracts : Node
             }
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--slot-tasks=", StringComparison.Ordinal)) is { } taskSpec)
             {
-                // --slot-tasks=slot: every task id's handler address.
-                var taskSlot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(taskSpec["--slot-tasks=".Length..]));
-                for (int id = 1; id < 64; id++)
+                // --slot-tasks=slot: every task id's handler address, its fingerprint and its first code words;
+                // --slot-tasks=all: the same for every slot, so a routine copied into many slots can be found.
+                var wanted = taskSpec["--slot-tasks=".Length..];
+                var installation = new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot);
+                foreach (int slotIndex in wanted == "all" ? Enumerable.Range(0, 120) : [int.Parse(wanted)])
                 {
-                    if (taskSlot.TaskHandler(id) is not { } address) continue;
-                    GD.Print($"SLOTTASK {id} {address:X8} fingerprint {taskSlot.NativeFingerprint(address)?.ToString("x16") ?? "none"}");
+                    Wol.Games.Wild2.Events.EventSlot taskSlot;
+                    try { taskSlot = Wol.Games.Wild2.Events.EventSlot.Read(installation, slotIndex); }
+                    catch (Exception) { continue; }
+                    GD.Print($"SLOT {slotIndex}");
+                    for (int id = 1; id < 64; id++)
+                    {
+                        if (taskSlot.TaskHandler(id) is not { } address) continue;
+                        GD.Print($"SLOTTASK {id} {address:X8} fingerprint {taskSlot.NativeFingerprint(address)?.ToString("x16") ?? "none"} code {SlotWords(taskSlot, address, 4)}");
+                    }
                 }
                 GetTree().Quit(0);
                 return;

@@ -413,9 +413,10 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The picture handler of vram_copy_task (slot 1's task 17, 0xf9e8053f13bdf922; slot 72's task 17, 0x69aca2486ff0f2a9;
-    /// slot 74's task 11, 0xd12a2ea9839cacd5; slot 36's task 13, 0x8e05a21c25f95956: the same code built at other addresses,
-    /// with the slot's own globals) over the
+    /// The picture handler of vram_copy_task (the same code built at another address in every slot that has it, with the
+    /// slot's own globals; the copies differ only in the address of their own data word. The slots and their task ids:
+    /// 1/17, 7/24, 10/25, 15/14, 19/21, 34/28, 36/13, 37/12, 40/18, 43/24, 44/9, 48/17, 49/14, 54/17, 56/13, 57/20,
+    /// 58/9, 59/13, 65/14, 69/10, 72/17, 73/8, 74/11, 76/5, 82/6, 84/12, 86/7 and 112/3) over the
     /// task's record (+0x04 the
     /// mode, +0x06 the row, +0x08 a frame counter) and <see cref="ClutTaskWord"/> (a level). Each frame: an opaque gouraud
     /// backdrop over the picture (<see cref="ScreenBackdrop"/>), red 96 at the top to red 64 at the bottom; the counter
@@ -431,7 +432,13 @@ public sealed partial class FieldOverlay
     /// From counter 396 on, var[0] is cleared each frame. The task runs on. The game's random generator is not
     /// reproduced (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
     /// </summary>
-    [FieldTaskHandler("display.picture", 0xf9e8053f13bdf922ul, 0x69aca2486ff0f2a9ul, 0x30cd249b1adbda2bul, 0xd12a2ea9839cacd5ul, 0x8e05a21c25f95956ul)]
+    [FieldTaskHandler("display.picture", 0xf9e8053f13bdf922ul, 0x69aca2486ff0f2a9ul, 0x30cd249b1adbda2bul, 0xd12a2ea9839cacd5ul, 0x8e05a21c25f95956ul,
+        0xe38e0a33d61a88eaul, 0xa5f40f38be789cddul, 0x4f62c3acac809239ul, 0x971448675e5fbd87ul,
+        0x9ee98f9b85bfbdc5ul, 0xce2c7bff21c03799ul, 0xa358d4eea2443a0dul, 0xaba3f49520e399daul,
+        0x640317e6a7080c33ul, 0x6d84d2d03344a23cul, 0x81b0bccfb4a8f21eul, 0x99cc8e90006b1323ul,
+        0x228da393967862b8ul, 0x861b21c23db6ae9cul, 0x9c35bf38d5faa1eful, 0x6645d359740b8b6eul,
+        0xd3e214a7e45ede64ul, 0x0f379ba5a87d2cf4ul, 0x86b31b4f245fdb07ul, 0x5f9f4be47b41fffcul,
+        0x3abb5544f6846409ul, 0x6a4ff90436178268ul, 0xa169e742eef19d10ul)]
     internal bool PictureHandler(FieldWorld world, int record)
     {
         var top = new ScreenColor(96, 0, 0);
