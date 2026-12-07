@@ -24,6 +24,12 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// 2000 about (0, 0, 0) (<see cref="BattleStage"/>); everyone stands at its place of the formation's arrangement
 /// (<see cref="EnemyFormation.PlacesOf"/>: the Kobold's formation 50 puts it at (0, −270) and Ashley at (0, 450), within
 /// a few dozen units of where the footage was first fitted), facing each other (enemies yaw 0, the party yaw 2048).</para>
+/// <para><b>The opening and an action's camera.</b> The footage's first battle (longplay 531.4 s) opens on the
+/// command menu (535.5 s, Ashley 80/80 and FP 1, the same state this screen opens in) and then plays an intro camera
+/// pan with the party's panel (536.4–537.6 s); this screen has no intro pan. Which camera an action gets is a draw of
+/// the game's random numbers (the choice table 0x800ECA48: the effect group's byte at 0x800EC974 × 10 + rand() % 10),
+/// so it differs from run to run, as it does from the footage's: the footage's second attack (554.0 s) stands in front
+/// of the Kobold it hits, with the damage number over it.</para>
 /// <para><b>Input.</b> The command cross's five icons: the direction buttons name them (left Auto, right Flee, up
 /// Equip, down Form) and the cursor returns to the middle when the direction is let go, as the executable's cross does
 /// (0x80091DF0: the direction bits 0x1 up, 0x2 down, 0x4 left, 0x8 right pick the codes 0 = Fight, 1 = Auto, 2 = Equip,

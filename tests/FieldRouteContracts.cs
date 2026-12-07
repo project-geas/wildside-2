@@ -730,6 +730,9 @@ public partial class FieldRouteContracts : Node
     /// Fights the battle on <paramref name="shown"/> as a player would: Fight on the first enemy each turn, the cross
     /// on each result line. The battle must be won; its lines are the executable's ("Got n EXP", "Acquired n Gella")
     /// with the rewards' numbers; the Gella and EXP reach the world; and the field goes on with the player in control.
+    /// <para>The three captures are taken at the game moments the footage shows, so that the longplay's frames are
+    /// compared with the same moment of the battle: the command menu the battle opens on (535.5 s), the damage number
+    /// over the enemy in the second round (554.0 s) and the second result line (557.5 s).</para>
     /// </summary>
     private async System.Threading.Tasks.Task Fight(FieldScene scene, Wol.Games.Wild2.Scenes.Battle.BattleScreen shown)
     {
@@ -759,16 +762,27 @@ public partial class FieldRouteContracts : Node
         {
             if (shown.AwaitingCommand)
             {
-                if (shown.Overlay.TargetName == null) rounds++;
-                else if (!targetSaved) { targetSaved = true; await Capture("target"); }
+                if (shown.Overlay.TargetName == null)
+                {
+                    // The command menu (the cross's five icons, the name, the HP and the FP). The footage's battle
+                    // opens on it (longplay 535.5 s, Ashley 80/80 and FP 1), so the capture is taken at the first
+                    // one: the same game moment, not the target's cross a second later.
+                    rounds++;
+                    if (rounds == 1 && !targetSaved) { targetSaved = true; await Capture("target"); }
+                }
                 shown.Confirm();
             }
             else if (shown.AwaitingResult)
             {
-                if (!resultSaved) { resultSaved = true; await Capture("result"); }
-                lines.Add(shown.Overlay.MessageText ?? ""); shown.Confirm();
+                lines.Add(shown.Overlay.MessageText ?? "");
+                // The result lines: the footage's second one is "Acquired 16 Gella" (longplay 557.5 s), so the
+                // capture is taken there.
+                if (lines.Count == 2 && !resultSaved) { resultSaved = true; await Capture("result"); }
+                shown.Confirm();
             }
-            else if (shown.Overlay.Numbers > 0 && !hitSaved) { hitSaved = true; await Capture("hit"); }
+            // The damage number over the enemy: the footage's second round's first, "38" (longplay 554.0 s). The
+            // first round's number is the footage's 540.5 s, outside the checkpoint's window.
+            else if (shown.Overlay.Numbers > 0 && rounds >= 2 && !hitSaved) { hitSaved = true; await Capture("hit"); }
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
         Expect(outcome == Wol.Games.Wild2.Battle.BattleOutcome.Victory, $"the first battle is won ({outcome?.ToString() ?? "not over"} after {rounds} commands)");

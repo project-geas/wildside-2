@@ -162,32 +162,32 @@
       "id": "route_battle_target",
       "suite": "route",
       "capture_file": "route/route_battle_target.png",
-      "longplay_time_s": 547.5,
-      "search_window_s": 10.0,
+      "longplay_time_s": 535.5,
+      "search_window_s": 3.0,
       "mode": "field",
       "regions": {
         "hud_bottom": [0, 340, 640, 140],
         "arena_3d": [0, 0, 640, 340]
       },
-      "notes": "First random battle (Kobold) command/target HUD"
+      "notes": "First random battle (Kobold) command HUD: the cross's five icons, Ashley 80/80 and FP 1"
     },
     {
       "id": "route_battle_hit",
       "suite": "route",
       "capture_file": "route/route_battle_hit.png",
       "longplay_time_s": 554.0,
-      "search_window_s": 10.0,
+      "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Kobold battle hit damage number"
+      "notes": "Kobold battle hit damage number (\"38\") over the enemy in the second round"
     },
     {
       "id": "route_battle_result",
       "suite": "route",
       "capture_file": "route/route_battle_result.png",
-      "longplay_time_s": 564.0,
-      "search_window_s": 10.0,
+      "longplay_time_s": 557.5,
+      "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Kobold battle victory result window (EXP/Gella)"
+      "notes": "Kobold battle victory result window (\"Acquired 16 Gella\")"
     },
     {
       "id": "brad_prologue_start",

@@ -62,6 +62,10 @@ public readonly record struct EncounterParty(int MeanLevelTerm, bool BackRow);
 /// formations by rand() % 11. A formation of 0 ends the encounter at once. The sign is cancellable when the group is 1,
 /// or when the party's mean of (level + 1) × 10 is at least the formation's level + 10 and the group is 0..2; otherwise
 /// the battle cannot be avoided.</para>
+/// <para><b>Which formation a run gets.</b> The group and the formation are draws of the game's random numbers
+/// (0x80074BA0), and this game's numbers are not the retail's (the game's random numbers are not the retail's; see the field world's NextRandom), so a
+/// run's battle can face another formation than the footage's: the longplay's first battle drew group 0's formation
+/// 50 (one Kobold) and a red sign, while this route's run drew group 1's formation 51 (two Kobolds) and a white one.</para>
 /// <para><b>The sign</b> counts the distance by 1 every frame, moving or not. A forced sign starts the battle once the
 /// distance passes its start + 1 (two frames); a cancellable one after <see cref="CancelFrames"/> frames (60 with
 /// ability 0x6A), while field state +0x54 is clear. A battle resets the chance, sets the threshold to 900 and the "last
