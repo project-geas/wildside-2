@@ -16,8 +16,8 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// seen from the camera that best matches the footage's first battle, and the rounds of its <see cref="BattleState"/>:
 /// each living member's command (Fight, then a target; or Flee), the round's attacks with their damage numbers, and
 /// at the end the result lines (<see cref="BattleText"/>) before <see cref="Finished"/> is raised. The 3D picture is
-/// rendered at the window's resolution and fills it whatever its aspect ratio; the windows keep the original 320 by
-/// 240 layout in a centred 4:3 area.
+/// drawn on the original 320 by 224 screen and stretched to the window's lines, as the field's picture is, and fills
+/// it whatever its aspect ratio; the windows keep the original 320 by 240 layout in a centred 4:3 area.
 /// </summary>
 /// <remarks>
 /// <para><b>Camera and places.</b> Stage 60 matches the footage (longplay 536.5 s) from pitch 128, yaw 1536 and distance
@@ -224,9 +224,10 @@ public partial class BattleScreen : Control
         _backdrop = new BattleBackdrop { Name = "Backdrop", AnchorRight = 1, AnchorBottom = 1 };
         _backdrop.Configure(stage, BattleStage.SkyOf(content.Battle, stage));
         AddChild(_backdrop);
-        // The 3D picture fills the window at its own resolution (see Resize); the camera keeps the original screen's
-        // height, so a wider window sees more of the stage at the sides.
-        _screen = new SubViewport { Size = new Vector2I(640, 480), OwnWorld3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        // The 3D picture is drawn on the original 320 by 224 screen and stretched to the window's lines (see Resize),
+        // as the field's picture is; the camera keeps the original screen's height, so a wider window sees more of the
+        // stage at the sides.
+        _screen = new SubViewport { Size = new Vector2I(640, 448), OwnWorld3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
         _shown = new TextureRect
         {
@@ -246,6 +247,12 @@ public partial class BattleScreen : Control
         _camera = new FieldCameraRig();
         _screen.AddChild(_camera);
         _camera.UseProjection(256f, FieldCameraRig.CentreY);
+        // The battle's picture is drawn on the original 320 by 224 screen (the screen the retail's draw-area
+        // rectangles are in, 0x800CF6A4, and the one the projection is centred on: 0x8002E0E4 puts the geometry
+        // offset at x + w / 2, y + h / 2 of the area, which is (160, 112) of the whole screen) and is stretched to the
+        // window's lines, as the field's picture is. The footage's battle arena stands 8% taller about the middle
+        // line than a 240-line draw of the same camera, which is the field's 240/224 = 15/14 stretch.
+        _camera.PictureLines = FieldCameraRig.FieldPictureLines;
         _camera.Current = true;
         // The overview camera (camera routine 5) from the formation's preset, using the battle's own GTE projection
         // distance H = 256 (0x8002E3A8) at the preset's exact distance (EyeScale = 1).
@@ -1742,8 +1749,9 @@ public partial class BattleScreen : Control
     }
 
     /// <summary>
-    /// The 3D picture at the window's pixel size times the render scale the player chose (DisplaySettings), and the
-    /// windows scaled to their 4:3 area.
+    /// The 3D picture on the 320 by 224 screen the retail draws it on, at the window's width and the render scale the
+    /// player chose (DisplaySettings), stretched to the window's lines by the display; and the windows scaled to their
+    /// 4:3 area.
     /// </summary>
     private void Resize()
     {
@@ -1754,7 +1762,10 @@ public partial class BattleScreen : Control
         var window = GetWindow().Size;
         float renderScale = GetNodeOrNull<Wol.Engine.Display.DisplaySettings>("/root/DisplaySettings")?.RenderScale ?? 1f;
         var size = new Vector2I(Math.Max(1, (int)(window.X * renderScale)), Math.Max(1, (int)(window.Y * renderScale)));
-        if (_screen.Size != size) _screen.Size = size;
+        // The picture is drawn on its own lines and stretched to the window's (the field's picture is too), so the
+        // stage is that much shorter than the window and the display stretches it.
+        var picture = new Vector2I(size.X, Math.Max(1, (int)(size.Y / _camera.PictureStretch)));
+        if (_screen.Size != picture) _screen.Size = picture;
         float scale = _hud.Size.Y / BattleWindow.Screen.Y;
         Window.Scale = new Vector2(scale, scale);
         Overlay.Scale = new Vector2(scale, scale);
@@ -1925,7 +1936,8 @@ void fragment() {
     COLOR = inside ? texture(TEXTURE, UV - shift) : texture(held, UV);
 }";
 
-    /// <summary>The area's place in the picture's UV: the original screen is the picture's centred 4:3 part.</summary>
+    /// <summary>The area's place in the picture's UV: the area is a rectangle of the 320 by 224 screen the picture is
+    /// drawn on, so its lines are the picture's own and its columns the screen's centred part.</summary>
     private Vector4 AreaUv((int X, int Y, int W, int H) a)
     {
         float aspect = _shown.Size.Y > 0 ? _shown.Size.X / _shown.Size.Y : 4f / 3f, across = 4f / 3f / aspect;

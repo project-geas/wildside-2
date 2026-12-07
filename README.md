@@ -281,8 +281,11 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
   battle's stage with the party and the formation's enemies standing where the footage's first battle has them, each
   looping its first motion one key a game frame (not established), and the party member's command window
   (`BattleWindow`: the marble window, the command icons from SY0 in colour tables 82–86, the name, HP and FP). The 3D
-  picture is rendered at the window's resolution and fills it at any aspect ratio; the windows keep the original 320 by
-  240 layout in a centred 4:3 area.
+  picture is drawn on the original 320 by 224 screen (the screen the retail's draw-area rectangles and the
+  projection's centre are in) and stretched to the window's lines, as the field's picture is: the footage's battle
+  arena stands 8% taller about the middle line than a 240-line draw of the same camera, and with the picture drawn
+  that way the residual warp is 1.02 instead of 1.08. The picture fills the window at any aspect ratio; the windows
+  keep the original 320 by 240 layout in a centred 4:3 area.
 - `gameplay/battle/BattleState.cs`: the rules of the fight: the commands the executable's command list holds (Attack,
   Items, Original Powers, Custom Command and Defend, with Auto, Equip and Form beside them), the damage and the healing
   formulas (every formula the data builds is read; none is left unbuilt), the elements (halved, nullified, absorbed and
@@ -706,8 +709,12 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   lines and stretched to the screen's 240 (240/224 = 15/14): the retail's pictures are 1.07 taller than ours about the
   middle line, with the width the same, and with the picture drawn that way the footage's and ours want the same
   scale (1.000) and the same place. The sprites over the picture are not stretched but placed and sized in the
-  screen's own 320 by 240 grid, which is where the footage has them (field 31's two flames and Ashley). The world map
-  (field 0), drawn by the same renderer, shares the picture's 224 lines; the local longplay clips do not show it.
+  screen's own 320 by 240 grid, which is where the footage has them (field 31's two flames and Ashley). The battle
+  screen's picture is drawn on the same 224 lines (the retail's battle draws its 3D into a rectangle of the 320 by 224
+  screen and centres the projection on it, 0x8002E0E4: the geometry offset at x + w / 2, y + h / 2, which is
+  (160, 112) of the whole screen), so the footage's battle arena stands 8% taller than a 240-line draw of the same
+  camera, which the 224 lines make 1.02. The world map (field 0), drawn by the same renderer, shares the picture's
+  224 lines; the local longplay clips do not show it.
 
 ```sh
 # Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).

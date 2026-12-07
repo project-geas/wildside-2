@@ -161,6 +161,10 @@ public partial class FieldRouteContracts : Node
                 picture.Convert(Image.Format.Rgba8);
                 picture.SavePng(System.IO.Path.Combine(_capture, $"route_battle_{picture.GetWidth()}x{picture.GetHeight()}.png"));
                 Expect(shown.Picture.GetWidth() == shown.GetWindow().Size.X, $"the battle's 3D picture is rendered at the window's width ({shown.Picture.GetWidth()} for {shown.GetWindow().Size.X})");
+                // The battle's picture is drawn on the original 320 by 224 screen and stretched to the window's lines,
+                // as the field's picture is: the footage's arena stands 8% taller than a 240-line draw of the same
+                // camera, and with the picture drawn on 224 lines the residual is 1.02.
+                Expect(shown.Picture.GetHeight() * 15 == shown.GetWindow().Size.Y * 14, $"the battle's 3D picture is drawn on 224 lines and stretched to the window's ({shown.Picture.GetHeight()} for {shown.GetWindow().Size.Y})");
             }
             Expect(shown.Window.MemberName == "Ashley" && shown.Window.MaxHp > 0, $"the command window shows Ashley ({shown.Window.MemberName}, {shown.Window.MaxHp} HP)");
             GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}; the command window for {shown.Window.MemberName}");
