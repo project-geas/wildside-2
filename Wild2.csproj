@@ -21,4 +21,7 @@
   </ItemGroup>
   <Import Project="$(WolEngineSdkRoot)/WolEngine.props" />
   <Import Project="$(WolEngineSdkRoot)/GodotApi.props" />
+  <!-- The PlayStation's own surfaces live in their own portable assembly: a PlayStation game reads the discs with
+       WolEngine.PS1, and no other console's reader is referenced here. -->
+  <Import Project="$(WolEngineCoreRoot)/WolEngine.PS1.props" />
 </Project>

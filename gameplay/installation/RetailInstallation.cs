@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Nodes;
-using Wol.Engine.Install;
+using Wol.Engine.PS1;
 
 namespace Wol.Games.Wild2.Installation;
 
@@ -88,7 +88,7 @@ public sealed class RetailInstallation
     /// in their boot line, so an image the engine rejects is tried as the other disc: a genuine disc chosen in the
     /// wrong place is named as such rather than reported as modified.
     /// </summary>
-    private static PlayStationDisc Open(string path, RetailDiscs.Disc retail)
+    private static IPS1Disc Open(string path, RetailDiscs.Disc retail)
     {
         try { return PlayStationDisc.Open(path, retail.Catalog); }
         catch (InvalidDataException)

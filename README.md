@@ -1,7 +1,7 @@
 # Project Wild 2
 
 Project Wild 2 is a clean-room reimplementation of Wild Arms 2 on the shared C#
-[wol-engine](https://github.com/RakuenSoftware/wol-engine), with independently written code and content read from
+[wol-engine](https://github.com/RakuenSoftware/wol-engine-release), with independently written code and content read from
 the player's own verified discs.
 
 **You need your own US copy of Wild Arms 2 (both discs).** On first run the game asks for each disc's image

@@ -4,7 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Godot;
-using Wol.Engine.Install;
+using Wol.Engine.PS1;
 using Wol.Games.Wild2.Installation;
 using Wol.Games.Wild2.Runtime;
 
