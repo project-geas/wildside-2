@@ -71,6 +71,15 @@ public sealed partial class FieldWorld
     /// A uniformly distributed integer in 0..<paramref name="bound"/>-1, from a linear congruential generator over
     /// <see cref="RandomState"/>. The retail generator and its sequence are not reproduced.
     /// </summary>
+    /// <remarks>
+    /// The retail's generator was read in the executable, as the user's allowed last resort: it is inlined at the sixteen
+    /// places that draw a number, and each of them multiplies the seed by 0x88888889 (the constant is in the code
+    /// sixteen times) and takes the high half of the product; the seed is a word of the game's globals (the field's
+    /// encounter routine keeps it at $gp + 332 and adds one to it). Reproducing the retail's sequence would need every
+    /// draw of it to be made in the same order, which the longplay's own play does not allow: the first battle's
+    /// formation, an action's camera and the damage's variance are all draws, and the footage's first battle has one
+    /// Kobold where this game's numbers draw two.
+    /// </remarks>
     public int NextRandom(int bound)
     {
         if (bound <= 0) throw new ArgumentOutOfRangeException(nameof(bound), $"random({bound}) has no values.");

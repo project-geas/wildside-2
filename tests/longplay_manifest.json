@@ -18,10 +18,10 @@
       "id": "title_menu_load",
       "suite": "title",
       "capture_file": "title/2_menu_load.png",
-      "longplay_time_s": 50.0,
-      "search_window_s": 8.0,
+      "longplay_time_s": 59.0,
+      "search_window_s": 3.0,
       "mode": "hires",
-      "notes": "Start menu opened on Load"
+      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap)"
     },
     {
       "id": "title_menu_new_game",

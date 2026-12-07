@@ -27,6 +27,10 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// <item>Withered Ruins entrance (field 7, longplay 4:38, the "Withered Ruins" banner): best at pitch 512, yaw 0,
 /// distance 512 (the values of cam_set_angles' most common call, (512, 0, 512)), focus (288, -16, 160), where Ashley
 /// stands; the pitch is sharp (480 and 544 score clearly lower).</item>
+/// <item>The camp (slot 70's field 253): the footage's wide view of the camp is at 251.9 s, the scene fading in
+/// from black at 250.3 s, and that is the moment our capture of it is taken. Our picture at that moment is about 10%
+/// too magnified (fitting our capture against the footage's frame wants a scale of 0.91 about the picture's centre) and
+/// brighter than the footage's, so this scene's camera is not fitted yet.</item>
 /// <item>Lilka's house (field 51, slot 1, which sets (384, 512, 448) and before it (384, 512, 384)): best at pitch
 /// 384, yaw 512, distance 384, focus (128, 0, 96), exactly the point slot 1's opcode 0x0D enters the room at.
 /// Of yaws 512, 1536, 2560 and 3584 only 512 shows the house as the footage does, so the yaw is used as is and the
