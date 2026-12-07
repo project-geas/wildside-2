@@ -54,6 +54,10 @@ namespace Wol.Games.Wild2.Tests;
 /// (308) is set and the slot is entered, so that its dispatcher plays the scene.
 /// <c>--tablets</c> plays the King's scene with the data tablets (slot 5, field 277): the flag that says the party
 /// has the three tablets (1501) is set and the slot is entered, so that its dispatcher plays the scene.
+/// <c>--road</c> plays the cutscene on the road to Damzen City (slot 28, field 186): the party walks the road
+/// and examines the spot at its end (the slot's record 65), which starts the scene: Ashley hurries them on and
+/// Lilka points out that Damzen City is to the southeast. The scene unlocks Damzen City (the flag 528) and hands
+/// over to the world map (slot 0).
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -611,6 +615,14 @@ public partial class BossContracts : Node
                 host.World.Flags[1501] = 1;
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 5), 277);
             }
+            // --road: the cutscene on the road to Damzen City (slot 28, field 186). The party leaves the bureau and
+            // walks the road; the spot at the end of it (the slot's record 65) starts the scene: Ashley hurries
+            // them on and Lilka points out that Damzen City is to the southeast. The scene unlocks Damzen City
+            // (the flag 528) before it hands over to the world map (slot 0). The slot's dispatcher puts the party
+            // at the road's first room (field 174), so the check warps them to the spot's room.
+            bool road = OS.GetCmdlineUserArgs().Contains("--road");
+            if (road)
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 28), 174);
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -761,7 +773,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1443,6 +1455,41 @@ public partial class BossContracts : Node
                         throw new InvalidOperationException($"the pendant scene leaves flag 308 at {host.World.Flags[308]}, not 1");
                     GD.Print("BOSS_FLIGHT_OK: the flight out of the Varukisas played: Brad flew the plane away, the party landed in the water and Lilka held up the pendant");
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the flight out of the Varukisas at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
+                // The road to Damzen City: the party walks the road to its last room, where the spot at the end
+                // of it (the slot's record 65) starts the cutscene: Ashley hurries them on and Lilka points out
+                // that Damzen City is to the southeast. The scene unlocks Damzen City (the flag 528) and hands
+                // over to the world map (slot 0).
+                if (road && !roadWarped && host.HasControl && host.Slot?.Index == 28)
+                {
+                    roadWarped = true;
+                    host.Warp(186, 1376, -32, 784);
+                    continue;
+                }
+                if (road && host.HasControl && host.Slot?.Index == 28 && scene.Room.Room?.Index == 186)
+                {
+                    // The leader stands next to the spot and presses Cross there, as a player examines it: the
+                    // point 16 units ahead of it (the probe) has to be in the spot's box.
+                    int turn = (host.World.Camera.YawApplied + 128) >> 8;
+                    host.PadOverride = new FieldPad(host.Frames % 8 < 2 ? (4 + turn) & 15 : -1, false, host.Frames % 8 is 4 or 5);
+                    continue;
+                }
+                if (road && !roadDone && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0 &&
+                    saidLines.Any(text => text.Contains("To Damzen City", StringComparison.Ordinal)))
+                {
+                    roadDone = true;
+                    foreach (string phrase in new[] { "Hang in there", "To Damzen City", "Let's hurry" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the road's cutscene did not show '{phrase}'");
+                    // The scene leaves its own one-shot (101) and unlocks Damzen City (528).
+                    if (host.World.Flags[101] != 1)
+                        throw new InvalidOperationException($"the road's cutscene leaves flag 101 at {host.World.Flags[101]}, not 1");
+                    if (host.World.Flags[528] != 1)
+                        throw new InvalidOperationException($"the road's cutscene leaves flag 528 at {host.World.Flags[528]}, not 1");
+                    GD.Print("BOSS_ROAD_OK: the cutscene on the road to Damzen City played: Ashley hurried the party on and Lilka pointed out that Damzen City is to the southeast");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the road to Damzen City at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
                 }
@@ -2490,7 +2537,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
