@@ -51,9 +51,12 @@ public enum MessagePhase : byte
 /// whenever the script does no more than 0x04 and 0x03 between them (36 of 49 such transitions in slots 1, 23, 70 and
 /// 72, the rest within 2 to 5 frames), and 36 + 2 × the ticks of each 0x0E wait between them otherwise. The outline
 /// shrinks in <see cref="FieldMessage.CloseFrames"/>; the rest of the 36 is <see cref="ReleaseFrames"/>, after which 0x04
-/// completes. Not established: the advance marker's art (it is drawn as a green triangle the size and place the
-/// footage shows), the button glyphs' art (drawn as an outlined cell), item and tool names and icons (not drawn),
-/// the colours of codes 11 1 and up, and code 14 and 15's pacing.</para>
+/// completes. The colour of code 11 1 is the gold of an item name: the footage's purest gold pixels are
+/// (255, 185, 0) in the chest's "Mini Carrot acquired." banner (365.75 s) and in the battle's result lines
+/// (556.5 s and 557.5 s), and the framebuffer's nearest five-bit colour is (31, 23, 0) = (255, 189, 0), which is
+/// what is drawn. Not established: the advance marker's art (it is drawn as a green triangle the size and place the
+/// footage shows), the button glyphs' art (drawn as an outlined cell), the colours of codes 11 2 and up, and code
+/// 14 and 15's pacing.</para>
 /// </remarks>
 public partial class MessageWindow : Node2D
 {
@@ -64,7 +67,7 @@ public partial class MessageWindow : Node2D
     private const float TextTop = 10.5f;
     private const float LinePitch = 17.25f;
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Green = new(116 / 255f, 211 / 255f, 119 / 255f),
-        Yellow = new(240 / 255f, 232 / 255f, 96 / 255f), Outline = new(1, 1, 1), Marker = new(0, 207 / 255f, 141 / 255f),
+        Gold = new(255 / 255f, 189 / 255f, 0 / 255f), Outline = new(1, 1, 1), Marker = new(0, 207 / 255f, 141 / 255f),
         Highlight = new(1, 1, 1, 0.26f);
 
     private WindowArt _art = null!;
@@ -158,17 +161,20 @@ public partial class MessageWindow : Node2D
     }
 
     /// <summary>
-    /// The window of an <see cref="MessageWindowStyle.Instant"/> marble box's rectangle (the tutorial boxes and the item-get
-    /// banner): its own x and width, and its top and bottom on a 224-line grid shown on the 240 lines (× 15/14), the
-    /// bottom border 2 lines inside. Footage (longplay, 640 by 480 doubled, the field's 686 columns for 320): the ledge
-    /// lesson's and the Gems lesson's boxes, rectangle (20, 152, 280, 64) (slot 23 +0x00D82), span x 20–298 and lines
-    /// 163–229.5 (494.5 s, 688 s); "Mini Carrot acquired.", (8, 12, 304, 28) (+0x00D73), spans x 8–310 and lines 13–41
-    /// (365.5 s). The rectangle is placed the same way whatever the style (see <see cref="TextWindow"/>): the retail
-    /// has one window routine, and the box is the same rectangle as the window below it.
+    /// The window of an <see cref="MessageWindowStyle.Instant"/> marble box's rectangle (the tutorial boxes and the
+    /// item-get banner): its own x and width, and its top and bottom on a 224-line grid shown on the 240 lines
+    /// (× 15/14), the border drawn inside the rectangle as the marble window's is (its gold row 2 lines inside the
+    /// rectangle's end). Footage (longplay, 640 by 480 doubled, the field's 686 columns for 320): the ledge lesson's
+    /// and the Gems lesson's boxes, rectangle (20, 152, 280, 64) (slot 23 +0x00D82), span x 20–298 and lines 163–229.5
+    /// (494.5 s, 688 s); "Mini Carrot acquired.", (8, 12, 304, 28) (+0x00D73), spans x 8–310 and lines 13–41 (365.5 s):
+    /// its top border is on the screen's line 13 and its bottom on line 41, which the rectangle (13..43 on the 240
+    /// lines) gives with the art's gold row 2 lines inside it. The rectangle is placed the same way whatever the style
+    /// (see <see cref="TextWindow"/>): the retail has one window routine, and the box is the same rectangle as the
+    /// window below it.
     /// </summary>
     private static Rect2I BoxWindow(MessageRectangle r)
     {
-        int top = (int)Math.Round(r.Y * 240 / 224.0), bottom = (int)Math.Round((r.Y + r.Height) * 240 / 224.0) - 2;
+        int top = (int)Math.Round(r.Y * 240 / 224.0), bottom = (int)Math.Round((r.Y + r.Height) * 240 / 224.0);
         return new Rect2I(r.X, top, r.Width, bottom - top);
     }
 
@@ -409,7 +415,7 @@ public partial class MessageWindow : Node2D
                     time += wait.Frames;
                     if (time > _pageFrame) { DrawSetTransformMatrix(Transform2D.Identity); return time; }
                     break;
-                case MessageColour code: colour = code.Colour switch { 0 => White, 1 => Yellow, _ => Green }; break;
+                case MessageColour code: colour = code.Colour switch { 0 => White, 1 => Gold, _ => Green }; break;
                 case MessageButton button:
                     DrawButtonGlyph(button.Button, x, row + 1);
                     x += 11;

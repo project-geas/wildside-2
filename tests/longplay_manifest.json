@@ -135,10 +135,19 @@
       "id": "route_chest_open",
       "suite": "route",
       "capture_file": "route/route_chest_open.png",
-      "longplay_time_s": 376.0,
-      "search_window_s": 10.0,
+      "longplay_time_s": 367.25,
+      "search_window_s": 3.0,
       "mode": "field",
       "notes": "Field 31 chest opened (Mini Carrot)"
+    },
+    {
+      "id": "route_chest_acquired",
+      "suite": "route",
+      "capture_file": "route/route_chest_acquired.png",
+      "longplay_time_s": 366.25,
+      "search_window_s": 2.0,
+      "mode": "field",
+      "notes": "Field 31 chest's Mini Carrot acquired. box (the footage's 365.8-366.8 s)"
     },
     {
       "id": "route_12_field16",

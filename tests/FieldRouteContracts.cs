@@ -342,7 +342,7 @@ public partial class FieldRouteContracts : Node
         host.Frame(); host.Frame();
         host.PadOverride = FieldPad.None;
         Expect(host.LastTalk is (Chest, >= 0) && host.World.Actors[host.LastTalk.Value.Actor].Id == Chest, $"Cross facing the chest examines record 91, an object of the actor table ({host.LastTalk}, leader at {host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Z >> 8})");
-        bool acquired = false, gemDuring = false;
+        bool acquired = false, gemDuring = false, boxSaved = false;
         string drawn = "";
         long awaiting = -1;
         for (int i = 0; i < 60 * 30 && (i < 8 || !host.HasControl); i++)
@@ -354,9 +354,12 @@ public partial class FieldRouteContracts : Node
             if (host.Messages.Message is { } message && message.Text.Pages.SelectMany(p => p.Lines).SelectMany(l => l.Runs) is var runs
                 && runs.Any(r => r is MessageItemName) && runs.Any(r => r is MessageGlyphs { Text: var text } && text.Contains("acquired.")))
             {
-                if (!acquired) await Save(host, "route_chest_acquired");
                 acquired = true;
                 drawn = string.Join(" / ", message.Text.Pages.SelectMany(p => p.Lines).Select(host.Messages.Text));
+                // The window draws its page a few frames after the message is shown (the box's delay), so the capture
+                // waits for the page to be on the screen: the footage's "Mini Carrot acquired." box is at 365.5 s,
+                // on the lines 13..41.
+                if (!boxSaved && host.Messages.PageShown >= 0) { boxSaved = true; await Save(host, "route_chest_acquired"); }
             }
             if (!host.Messages.AwaitingButton) { awaiting = -1; continue; }
             if (awaiting < 0) awaiting = host.Frames;

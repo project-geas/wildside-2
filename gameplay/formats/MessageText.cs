@@ -69,7 +69,7 @@ public sealed record MessageCharacterName(int Name) : MessageRun;
 /// <summary><c>0B n</c>: controller button glyph n (0..11).</summary>
 public sealed record MessageButton(int Button) : MessageRun;
 
-/// <summary><c>11 n</c>: the following characters use colour n (0 white, 1 yellow, 2 tool names; 6 is rare).</summary>
+/// <summary><c>11 n</c>: the following characters use colour n (0 white, 1 the gold of an item name, 2 tool names; 6 is rare).</summary>
 public sealed record MessageColour(int Colour) : MessageRun;
 
 /// <summary><c>14</c>: a slower drawing of what follows. The effect on screen is not established.</summary>

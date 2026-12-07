@@ -98,15 +98,16 @@ public partial class EventContracts
         // other rectangle's text area widened by 10, each on the picture's 224 lines shown on the screen's 240 lines
         // (× 15/14). The bottom rectangle therefore opens the default window, the one the footage shows on the truck
         // briefing (its gold border's top row at screen line 163, longplay 212 s), and the ledge lesson's box, the same
-        // rectangle as an instant box, is the footage's box at lines 163..229.5 (494.5 s).
+        // rectangle as an instant box, is the footage's box: its art spans the screen's lines 163..229.5 (494.5 s), and
+        // the art's bottom edge is 2 lines inside the rectangle, so the rectangle is the lines 163..231.
         Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, null, MessageWindowStyle.None)) == new Rect2I(10, 163, 300, 68),
             "a placement without a rectangle opens the default window (10, 163, 300, 68)");
         Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.None)) == new Rect2I(10, 163, 300, 68),
             "the bottom rectangle opens the default window (10, 163, 300, 68)");
         Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 24, 280, 64), MessageWindowStyle.Instant | MessageWindowStyle.Dark)) == new Rect2I(10, 26, 300, 68),
             "the top rectangle opens the window (10, 26, 300, 68)");
-        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.Instant)) == new Rect2I(20, 163, 280, 66),
-            "an instant box is its own rectangle (20, 163, 280, 66)");
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.Instant)) == new Rect2I(20, 163, 280, 68),
+            "an instant box is its own rectangle (20, 163, 280, 68)");
 
         // 0x06 then 0x04: the message waits for the stage, then the close waits for the stage.
         var talk = Host(Main().B(0x03, 0).H(5).B(0x06).B(Ascii("Pooka\r@Hi.\x10\x0c@Bye.")).B(0).B(0x04).B(0x03, 0).H(-9).B(0x00));
