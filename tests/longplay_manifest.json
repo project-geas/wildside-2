@@ -57,7 +57,7 @@
       "longplay_time_s": 188.0,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Ashley prologue exterior truck drive with dust trail"
+      "notes": "Ashley prologue exterior truck drive with dust trail. The footage's truck drive is the scene the video compresses hardest: its frames a quarter of a second apart score 0.4411 against each other (the truck over the textured canyon with its dust trail), so this checkpoint's 0.4138 is at the ceiling the video allows. Our picture registers against the footage's frame at 184.25 s at a scale of 1.00, a shift of eight pixels and a correlation of 0.936; our camera starts the orbit at 186.8 s, where the footage's starts."
     },
     {
       "id": "ashley_briefing",
@@ -84,7 +84,7 @@
       "longplay_time_s": 253.5,
       "search_window_s": 1.5,
       "mode": "field",
-      "notes": "The camp with the Commander's line up. The footage's camp is a still picture: its frames from 254.5 s to 264 s correlate at 0.999 with no shift and the camera has come to rest by 253.25 s, while the fade-in from black (250.25 s to 252.5 s) is what moves. Our camp's camera eases from the truck's into the camp's over 190 frames and stops at the same moment, so the capture is the room at rest."
+      "notes": "The camp with the Commander's line up. The footage's camp is a still picture: its frames from 254.5 s to 264 s correlate at 0.999 with no shift and the camera has come to rest by 253.25 s, while the fade-in from black (250.25 s to 252.5 s) is what moves. Our camp's camera eases from the truck's into the camp's over 190 frames and stops at the same moment, so the capture is the room at rest. What is left of the difference is the video's own resampling (the footage's frames against each other score 0.8977 there) and the depth cueing the retail's pictures have and ours do not."
     },
     {
       "id": "route_00_field7",
