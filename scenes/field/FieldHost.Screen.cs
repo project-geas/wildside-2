@@ -132,7 +132,10 @@ public partial class FieldHost
         /// <summary>
         /// The first line of the 320 by 224 field picture on the 240-line screen: it is centred, 8 lines down. The field
         /// camera's projection centre is line 120 (112 + 8), and the Withered Ruins name card's text (texture rows 10..32
-        /// drawn from picture line 88) shows on screen lines 106..129 of the footage (longplay 279.5 s).
+        /// drawn from picture line 88) shows on screen lines 106..129 of the footage (longplay 279.5 s) and on 106..128 in
+        /// ours. The message window's rectangles are on the same 224 lines but shown on the 240 lines (× 15/14), the
+        /// task draws and the window are therefore in different places: see <see cref="MessageWindow.WindowFor"/> and the
+        /// README.
         /// </summary>
         public const int PictureTop = 8;
         private const string ShaderInclude = "res://scenes/field/TaskDraw.gdshaderinc";

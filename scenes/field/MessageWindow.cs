@@ -36,9 +36,10 @@ public enum MessagePhase : byte
 /// briefing (slot 70 +0x1931) at 640 by 480 and halved: the window is (10, 163) 300 by 68 with its gold border on the
 /// skin's edge rows; the first line's glyph cells start at x 19 and y 173.5, and lines are 17.25 apart (the footage's
 /// first ink rows 349, 383 and 418 at 640 by 480; text is placed on the doubled grid, so a half line is one 640-line row). A mode-3
-/// rectangle names the text area: slot 25's black window for Lilka's sister, rectangle (20, 24, 280, 64), covers
-/// (10, 25)–(310, 91), so the window is the rectangle widened by 10 on each side. The instant marble boxes (tutorials,
-/// item banners) do not follow that rule: see <see cref="BoxWindow"/>.</para>
+/// rectangle names the text area, on the picture's 224 lines: slot 25's black window for Lilka's sister, rectangle
+/// (20, 24, 280, 64) opens the window (10, 26, 300, 68), the rectangle widened by 10 on each side and shown on the
+/// screen's 240 lines (× 15/14). The instant marble boxes (tutorials, item banners) are the rectangle itself: see
+/// <see cref="BoxWindow"/>. The window a placement opens is <see cref="WindowFor"/>.</para>
 /// <para>Instant windows (<see cref="MessageWindowStyle.Instant"/>) appear with their first line one game frame after
 /// the opcode (<see cref="FieldMessage.InstantDelay"/>) and release <see cref="FieldMessage.InstantReleaseFrames"/>
 /// after their last page.</para>
@@ -59,7 +60,7 @@ public partial class MessageWindow : Node2D
     /// <summary>Frames after the outline has shrunk until 0x04 completes and a new window may open (see the remarks).</summary>
     public const int ReleaseFrames = 36 - FieldMessage.CloseFrames;
     public static readonly Rect2I DefaultWindow = new(10, 163, 300, 68);
-    private const int TextLeft = 9, WidenX = 10, ExtraHeight = 4;
+    private const int TextLeft = 9, WidenX = 10;
     private const float TextTop = 10.5f;
     private const float LinePitch = 17.25f;
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Green = new(116 / 255f, 211 / 255f, 119 / 255f),
@@ -144,10 +145,7 @@ public partial class MessageWindow : Node2D
     {
         Message = message; _receipt = receipt; _receiptOpen = true;
         var placement = message.Placement;
-        Window = placement.Rectangle is not { } r ? DefaultWindow
-            : (placement.Style & (MessageWindowStyle.Instant | MessageWindowStyle.Dark | MessageWindowStyle.Borderless)) == MessageWindowStyle.Instant
-                ? BoxWindow(r)
-                : new Rect2I(r.X - WidenX, r.Y, r.Width + 2 * WidenX, r.Height + ExtraHeight);
+        Window = WindowFor(placement);
         _instant = (placement.Style & (MessageWindowStyle.Instant | MessageWindowStyle.Borderless)) != 0;
         _from = _anchor(placement);
         var first = message.Text.Pages.Length > 0 ? message.Text.Pages[0].Lines : Array.Empty<MessageLine>();
@@ -165,13 +163,38 @@ public partial class MessageWindow : Node2D
     /// bottom border 2 lines inside. Footage (longplay, 640 by 480 doubled, the field's 686 columns for 320): the ledge
     /// lesson's and the Gems lesson's boxes, rectangle (20, 152, 280, 64) (slot 23 +0x00D82), span x 20–298 and lines
     /// 163–229.5 (494.5 s, 688 s); "Mini Carrot acquired.", (8, 12, 304, 28) (+0x00D73), spans x 8–310 and lines 13–41
-    /// (365.5 s). Only these two rectangles were measured; the dark and borderless styles keep the rule of the remarks.
+    /// (365.5 s). The rectangle is placed the same way whatever the style (see <see cref="TextWindow"/>): the retail
+    /// has one window routine, and the box is the same rectangle as the window below it.
     /// </summary>
     private static Rect2I BoxWindow(MessageRectangle r)
     {
         int top = (int)Math.Round(r.Y * 240 / 224.0), bottom = (int)Math.Round((r.Y + r.Height) * 240 / 224.0) - 2;
         return new Rect2I(r.X, top, r.Width, bottom - top);
     }
+
+    /// <summary>
+    /// The window of a rectangle that is not an instant box (the marble window, the dark window and the borderless one):
+    /// the rectangle names the text area and the window is it widened by 10 on each side, its top and bottom on the same
+    /// 224-line grid shown on the 240 lines (× 15/14) as the instant boxes, its bottom border on its edge rows. The
+    /// bottom rectangle (20, 152, 280, 64) therefore opens the window (10, 163, 300, 68), which is the default window
+    /// (<see cref="DefaultWindow"/>) and the one the footage shows on the truck briefing (its gold border's top row at
+    /// screen line 163, longplay 212 s); the top rectangle (20, 24, 280, 64) opens (10, 26, 300, 68) and the middle
+    /// one (20, 94, 280, 64) opens (10, 101, 300, 68).
+    /// </summary>
+    private static Rect2I TextWindow(MessageRectangle r)
+    {
+        int top = (int)Math.Round(r.Y * 240 / 224.0), bottom = (int)Math.Round((r.Y + r.Height) * 240 / 224.0);
+        return new Rect2I(r.X - WidenX, top, r.Width + 2 * WidenX, bottom - top);
+    }
+
+    /// <summary>
+    /// The window a placement opens: the default window (10, 163, 300, 68) without a rectangle, an instant box's own
+    /// rectangle (<see cref="BoxWindow"/>) and any other rectangle's text area widened by 10 (<see cref="TextWindow"/>).
+    /// </summary>
+    public static Rect2I WindowFor(in MessagePlacement placement) => placement.Rectangle is not { } r ? DefaultWindow
+        : (placement.Style & (MessageWindowStyle.Instant | MessageWindowStyle.Dark | MessageWindowStyle.Borderless)) == MessageWindowStyle.Instant
+            ? BoxWindow(r)
+            : TextWindow(r);
 
     private static bool StartsWithQuote(MessageLine line) =>
         line.Runs.Length > 0 && line.Runs[0] is MessageGlyphs { Text: var text } && text.Length > 0 && (text[0] == '@' || text[0] == '(');

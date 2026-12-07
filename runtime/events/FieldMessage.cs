@@ -31,7 +31,11 @@ public enum MessageWindowStyle : ushort
     Bit5 = 0x20,
 }
 
-/// <summary>A window rectangle in the 320x240 screen (mode 3): bottom (20,152,280,64), top (20,24,280,64), banner (8,12,304,28).</summary>
+/// <summary>
+/// A window rectangle (mode 3), on the picture's 224 lines: bottom (20,152,280,64), top (20,24,280,64), middle
+/// (20,94,280,64), banner (8,12,304,28). The window it opens is the field's message window's
+/// <c>WindowFor</c> (scenes/field/MessageWindow.cs), which widens the rectangle by 10 and shows it on the 240 lines.
+/// </summary>
 public readonly record struct MessageRectangle(short X, short Y, short Width, short Height);
 
 /// <summary>

@@ -704,6 +704,14 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   pixels (`OverlayQuad`, `TaskPrimitive`; the 320 × 224 picture lies 8 lines down the 240-line screen). Textures come
   from the room's video memory (`IFieldRoom.Vram`) through `TaskDraw.gdshaderinc`; the texel fetch is shared with the
   room in `runtime/field/Vram.gdshaderinc`. Other kinds are not drawn yet (`TaskDrawLayer.Renders`).
+- The field's 2D layer is in three places, each measured on the footage. The task draws (the handlers' GPU primitives) are
+  on the picture's 224 lines and lie 8 lines down the 240-line screen: the Withered Ruins' name card's text (the
+  picture's rows 98..120) shows on the screen's lines 106..129 in the footage and on 106..128 in ours. The message
+  window's rectangles are on the same 224 lines but shown on the 240 lines (× 15/14): the ledge lesson's box (the
+  rectangle (20, 152, 280, 64)) is at the screen's lines 163..229.5 in the footage (494.5 s) and the truck briefing's
+  window's gold border's top row is at line 163 (212 s), which is the widened rectangle (10, 163, 300, 68) and the
+  window's default (`MessageWindow.WindowFor`). The sprites are in the screen's own 320 by 240 grid (field 31's two
+  flames and Ashley keep the footage's places and sizes).
 - `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
   projection distance measured from footage (H = 512 on a 320-column screen). The field's 3D picture is drawn on 224
   lines and stretched to the screen's 240 (240/224 = 15/14): the retail's pictures are 1.07 taller than ours about the

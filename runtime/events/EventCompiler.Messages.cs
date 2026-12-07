@@ -36,7 +36,7 @@ public sealed partial class EventCompiler
     /// footage shows each box's outline growing from its speaker's screen position, so the anchor is the actor the
     /// window grows from. -1 occurs in NPC talk scripts (slot 1 +0x16EB, "Memory Service"), so it is the actor whose
     /// script runs; -9 precedes system lines with no speaker ("Can't carry any more money.", slot 2 +0x0A98).</para>
-    /// <para>Mode 3 (531 uses) always has anchor -9 and one of 25 rectangles that lie in the 320x240 screen, with
+    /// <para>Mode 3 (531 uses) always has anchor -9 and one of 25 rectangles that lie on the picture's 224 lines, with
     /// style 1, 2, 18 or 34 (see <see cref="MessageWindowStyle"/> for the footage of each bit); any other style bit is
     /// rejected. Most mode-3 uses are whole entries of their own (slot 23 +0x0D73: <c>03 03 … ; 00</c>) that scripts
     /// call before a message.</para>

@@ -4,9 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using Godot;
 using Wol.Engine.Flow;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Formats;
+using Wol.Games.Wild2.Scenes.Field;
 
 namespace Wol.Games.Wild2.Tests;
 
@@ -91,6 +93,20 @@ public partial class EventContracts
         placed = Host(Main().B(0x03, 4).H(102).H(0).H(-64).H(0).B(0x00));
         Expect(placed.World.MessagePlacement == new MessagePlacement(MessageAnchorKind.Actor, 102, 0, -64, 0, null, MessageWindowStyle.None), "0x03 mode 4 anchors to an actor with an offset");
         Expect(new FieldWorld().MessagePlacement == MessagePlacement.Default, "before any 0x03 the window has the default place");
+
+        // The window a placement opens: the default window without a rectangle, an instant box's own rectangle and any
+        // other rectangle's text area widened by 10, each on the picture's 224 lines shown on the screen's 240 lines
+        // (× 15/14). The bottom rectangle therefore opens the default window, the one the footage shows on the truck
+        // briefing (its gold border's top row at screen line 163, longplay 212 s), and the ledge lesson's box, the same
+        // rectangle as an instant box, is the footage's box at lines 163..229.5 (494.5 s).
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, null, MessageWindowStyle.None)) == new Rect2I(10, 163, 300, 68),
+            "a placement without a rectangle opens the default window (10, 163, 300, 68)");
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.None)) == new Rect2I(10, 163, 300, 68),
+            "the bottom rectangle opens the default window (10, 163, 300, 68)");
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 24, 280, 64), MessageWindowStyle.Instant | MessageWindowStyle.Dark)) == new Rect2I(10, 26, 300, 68),
+            "the top rectangle opens the window (10, 26, 300, 68)");
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.Instant)) == new Rect2I(20, 163, 280, 66),
+            "an instant box is its own rectangle (20, 163, 280, 66)");
 
         // 0x06 then 0x04: the message waits for the stage, then the close waits for the stage.
         var talk = Host(Main().B(0x03, 0).H(5).B(0x06).B(Ascii("Pooka\r@Hi.\x10\x0c@Bye.")).B(0).B(0x04).B(0x03, 0).H(-9).B(0x00));
