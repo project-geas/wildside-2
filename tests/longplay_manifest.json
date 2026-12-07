@@ -20,8 +20,8 @@
       "capture_file": "title/2_menu_load.png",
       "longplay_time_s": 59.0,
       "search_window_s": 3.0,
-      "mode": "hires",
-      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap)"
+      "mode": "field",
+      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap). The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3."
     },
     {
       "id": "title_menu_new_game",
@@ -29,17 +29,17 @@
       "capture_file": "title/4_menu_new_game.png",
       "longplay_time_s": 60.0,
       "search_window_s": 8.0,
-      "mode": "hires",
-      "notes": "Start menu cursor on New Game"
+      "mode": "field",
+      "notes": "Start menu cursor on New Game. The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3."
     },
     {
       "id": "title_new_game_confirm",
       "suite": "title",
       "capture_file": "title/5_confirm.png",
-      "longplay_time_s": 65.0,
-      "search_window_s": 6.0,
-      "mode": "hires",
-      "notes": "OK to start new game? Yes / No dialog with 50% dim"
+      "longplay_time_s": 67.75,
+      "search_window_s": 1.0,
+      "mode": "field",
+      "notes": "OK to start new game? Yes / No dialog with 50% dim. The question is up from 67.2 s, after the card's blocks, and the movie starts at 68.25 s."
     },
     {
       "id": "char_select_ashley",

@@ -75,8 +75,10 @@ def build_crop_filter(mode: str, info: dict[str, Any], detected_crop: str | None
         return f"crop={custom_crop},scale=640:480:flags=bicubic"
     w, h = info["width"], info["height"]
     # Reference longplay (Oy7DPXxUS_w) is 686x480 (1028x720 at 1.5x):
-    # - hires (title/menu/select): 640x480 centered with 23px (34px @ 720p) black side bars
-    # - field/battle: 320x240 fills the full width with no side bars
+    # - hires (title art): 640x480 centered with 23px (34px @ 720p) black side bars, the 4:3 picture of the
+    #   title screen, which is the screen's own 320 columns at 3 pixels a column
+    # - field/battle/menu: the frame is the screen, its 320 columns at 3.2 pixels, so the whole frame is
+    #   the screen and is scaled whole (the menus fill it as the field scenes do)
     if mode == "hires" and w / max(h, 1) > 1.38:
         target_w = int(round(h * 4 / 3))
         offset_x = max(0, (w - target_w) // 2)
@@ -105,7 +107,8 @@ def normalize_capture(src: Path, dst: Path) -> None:
 def measure_ssim_psnr(ref_png: Path, test_png: Path, region: list[int] | None = None) -> tuple[float, float]:
     if region:
         rx, ry, rw, rh = region
-        vf = f"[0:v]crop={rw}:{rh}:{rx}:{ry}[r];[1:v]crop={rw}:{rh}:{rx}:{ry}[t];[r][t]ssim;[r][t]psnr"
+        # A filter output label can only be consumed once, so the cropped frames are split before both measures.
+        vf = f"[0:v]crop={rw}:{rh}:{rx}:{ry},split=2[r1][r2];[1:v]crop={rw}:{rh}:{rx}:{ry},split=2[t1][t2];[r1][t1]ssim;[r2][t2]psnr"
     else:
         vf = "[0:v][1:v]ssim;[0:v][1:v]psnr"
     proc = run_cmd([

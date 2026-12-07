@@ -116,14 +116,15 @@ public partial class TitleContracts : Node
         }
         Expect(runs.Count >= 3 && runs.GetRange(1, runs.Count - 1).TrueForAll(length => length == 30),
             "PUSH START BUTTON blinks 30 frames on and 30 off: " + string.Join(",", runs));
-        // The checks use cards of their own, never the player's: an empty one here ("No games found").
+        // The checks use cards of their own, never the player's: an empty one here (its blocks, none of them
+        // holding a game).
         var emptyCard = new Wol.Games.Wild2.Runtime.MemoryCard(ProjectSettings.GlobalizePath("user://checks/card-empty"));
         if (System.IO.Directory.Exists(emptyCard.Directory)) System.IO.Directory.Delete(emptyCard.Directory, recursive: true);
         _title.Menu.Card = emptyCard;
         Press("ps_start"); yield return 1; Release("ps_start"); yield return 2;
         var menu = _title.Menu;
-        Expect(_title.Screen == "menu" && menu.Selected == StartMenu.Item.Load && menu.Message.Length > 0,
-            "Start opens the menu on Load, with its message");
+        Expect(_title.Screen == "menu" && menu.Selected == StartMenu.Item.Load && menu.Message.Length == 0,
+            "Start opens the menu on Load, with the message window empty (the footage menu at 59.0 s)");
         Capture("2_menu_load");
         foreach (var (action, expected) in new[] { ("ps_right", StartMenu.Item.NewGame), ("ps_right", StartMenu.Item.MemoryCard),
                      ("ps_right", StartMenu.Item.Settings), ("ps_right", StartMenu.Item.Load), ("ps_left", StartMenu.Item.Settings) })

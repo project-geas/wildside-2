@@ -8,8 +8,8 @@ namespace Wol.Games.Wild2.Scenes.Title;
 
 /// <summary>
 /// The start menu Start opens on the title, laid out as retail footage shows it on the PlayStation's 320 by 240 screen
-/// (drawn twice its size): four windows in the start menu's skin (<see cref="WindowSkin"/>) running past both sides of
-/// the screen, holding the screen's name; the items Load, New Game and MEMORY CARD Management; the two slots; and a
+/// (drawn twice its size): four windows in the start menu's skin (<see cref="WindowSkin"/>) running the screen's full
+/// width, holding the screen's name; the items Load, New Game and MEMORY CARD Management; the two slots; and a
 /// message. Words come from the installed disc (<see cref="MenuText"/>) and are written in the title's menu font
 /// (<see cref="TitleArt"/>), the selected item white on a lighter box and the others grey. New Game asks the new game
 /// question in a window over the dimmed menu. The added Settings item, which retail lacks, sits at the right of the
@@ -34,12 +34,19 @@ public partial class StartMenu : Node2D
     /// games straight away; the circle closes it).</summary>
     public enum Form { Start, Save, Load }
 
-    // Measured on retail footage, in screen pixels: windows (top, height), text tops and left edges, the item gap,
-    // the question window, and the box behind a selected item reaching 5 pixels left and 7 right of its letters.
-    private const int WindowLeft = -8, WindowWidth = 336, TextLeft = 0, ItemGap = 8, BoxLeft = 5, BoxRight = 7, BoxHeight = 14;
+    // Measured on retail footage (the start menu at 59.0 s of the longplay and the save screen at 862 s), in the
+    // screen's 320 columns: the footage's frame is the screen itself, 1028 pixels wide, so a column is 3.2 pixels
+    // there; the menu's four windows run the screen's full width, their border on its first and last column, the
+    // window name eight columns in, the items ten and the two slots eight; the gap between the items ten
+    // columns, and the box behind a selected item reaching 5 pixels left and 7 right of its letters.
+    private const int WindowLeft = 0, WindowWidth = 320, TextLeft = 8, ItemLeft = 10, ItemGap = 10, BoxLeft = 5, BoxRight = 7, BoxHeight = 14;
     private static readonly (int Top, int Height)[] Windows = { (4, 26), (30, 26), (56, 111), (167, 64) };
     private const int NameTop = 12, ItemTop = 36, Slot1Top = 62, Slot2Top = 112, Slot2MessageTop = 131, MessageTop = 193;
-    private static readonly Rect2I Question = new(65, 87, 188, 65);
+    // The question's window, measured on retail footage (the start menu at 67.5 s and the save screen at 862 s):
+    // its top on row 87, 65 rows high, and its width the question's own advance in the font (seven a
+    // character) plus 27 columns, which is the window's 16 columns either side of the letters (the letters
+    // end five columns short of the advance). The window stands on the screen's middle, 159.
+    private const int QuestionWindowTop = 87, QuestionWindowHeight = 65, QuestionPadding = 27;
     private const int QuestionTop = 98, YesTop = 113, NoTop = 129;
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Grey = new(112 / 255f, 118 / 255f, 118 / 255f);
     private static readonly Color Box = new(1, 1, 1, 0.26f), Dim = new(0, 0, 0, 0.5f);
@@ -88,8 +95,9 @@ public partial class StartMenu : Node2D
         Stage.Blocks => [],
         _ => Selected switch
         {
-            Item.Load when Card != null && _blocks.Any(game => game != null) => [],
-            Item.Load => [_text.NoGamesFound],
+            // The footage's menu at 59.0 s, on Load with no card, shows an empty message window; "No games
+            // found" is the card's own message, when a block of the fifteen is chosen and holds no game.
+            Item.Load => [],
             Item.MemoryCard when Card != null => [],
             Item.MemoryCard => [_text.NotInserted],
             _ => [],
@@ -305,7 +313,7 @@ public partial class StartMenu : Node2D
         bool save = Shown == Form.Save;
         _art.Write(this, _managing ? _text.MemoryCardManagement : save ? _text.Save : _text.Load, TextLeft, NameTop, White);
 
-        int x = TextLeft;
+        int x = ItemLeft;
         if (_managing)
         {
             foreach (var (text, item) in ((string, ManageItem)[])[(_text.Delete, ManageItem.Delete), (_text.CancelDelete, ManageItem.CancelDelete)])
@@ -328,7 +336,7 @@ public partial class StartMenu : Node2D
                 WriteItem(text, x, ItemTop, Selected == item, White);
                 x += _art.Measure(text) + ItemGap;
             }
-            if (Shown == Form.Start) WriteItem(_settings, 320 - TextLeft - _art.Measure(_settings), NameTop, Selected == Item.Settings);
+            if (Shown == Form.Start) WriteItem(_settings, WindowLeft + WindowWidth - 1 - _art.Measure(_settings), NameTop, Selected == Item.Settings);
         }
 
         bool card = At is Stage.Blocks or Stage.Working;
@@ -355,12 +363,12 @@ public partial class StartMenu : Node2D
             ? _managing ? $"{Block + 1:D2}{_text.ConfirmDelete}" : Shown == Form.Save ? (_blocks[Block] != null ? _text.ConfirmOverwrite : _text.ConfirmSave) : _text.ConfirmLoad
             : At == Stage.Manage ? _text.ConfirmRestore
             : _text.ConfirmNewGame;
-        int qWidth = Math.Max(Question.Size.X, _art.Measure(question) + 20);
-        _art.DrawWindow(this, new Rect2I(160 - qWidth / 2, Question.Position.Y, qWidth, Question.Size.Y));
+        int qWidth = _art.Measure(question) + QuestionPadding;
+        _art.DrawWindow(this, new Rect2I(159 - qWidth / 2, QuestionWindowTop, qWidth, QuestionWindowHeight));
         WriteCentred(question, QuestionTop, White);
         string[] answers = { _text.Yes, _text.No };
         int[] tops = { YesTop, NoTop };
-        for (int i = 0; i < 2; i++) WriteItem(answers[i], 160 - (_art.Measure(answers[i]) - 1) / 2, tops[i], ConfirmChoice == i, White);
+        for (int i = 0; i < 2; i++) WriteItem(answers[i], 159 - (_art.Measure(answers[i]) - 1) / 2, tops[i], ConfirmChoice == i, White);
     }
 
     // Slot 1's blocks: 15 icons 20 pixels apart under the slot's name, numbered below (footage 852–870 s).
@@ -407,6 +415,6 @@ public partial class StartMenu : Node2D
 
     private void WriteCentred(string text, int top, Color colour)
     {
-        if (text.Length > 0) _art.Write(this, text, 160 - (_art.Measure(text) - 1) / 2, top, colour);
+        if (text.Length > 0) _art.Write(this, text, 159 - (_art.Measure(text) - 1) / 2, top, colour);
     }
 }
