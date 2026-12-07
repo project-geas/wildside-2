@@ -52,6 +52,8 @@ namespace Wol.Games.Wild2.Tests;
 /// plane's cockpit room, which starts the scene, and the pendant scene that follows it in the next slot.
 /// <c>--king</c> plays the King's scene after the pendant (slot 5, field 277): the flag the pendant scene leaves
 /// (308) is set and the slot is entered, so that its dispatcher plays the scene.
+/// <c>--tablets</c> plays the King's scene with the data tablets (slot 5, field 277): the flag that says the party
+/// has the three tablets (1501) is set and the slot is entered, so that its dispatcher plays the scene.
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -599,6 +601,16 @@ public partial class BossContracts : Node
                 host.World.Flags[308] = 1;
                 host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 5), 277);
             }
+            // --tablets: the King's scene with the data tablets (slot 5, field 277). The party brings the three
+            // tablets of the Varukisas back to Meria Boule (the flag 1501), and the slot's dispatcher plays the
+            // scene: the King asks how the tablets can be read, Irving wants Sielje's technology, and the King
+            // sends the party to the coal tunnel at Damzen City. The scene hands over to the world map (slot 0).
+            bool tablets = OS.GetCmdlineUserArgs().Contains("--tablets");
+            if (tablets)
+            {
+                host.World.Flags[1501] = 1;
+                host.Enter(Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 5), 277);
+            }
             // --travel: the travel to the next chapter. The party is on the world map after the
             // squad's mission; it talks to the place beside it (record 8), whose program sets the
             // travel's flag (1892) and enters the chapter's slot, which the story's flags choose
@@ -749,7 +761,7 @@ public partial class BossContracts : Node
             // The arrival's own end has been checked (the village), so the route that goes on from it can be.
             bool arrivalDone = false;
             // The party is on the headquarters' third floor, and the enemy attack on the village has played.
-            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false;
+            bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false;
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1437,6 +1449,23 @@ public partial class BossContracts : Node
                 // The King's scene after the pendant: the slot's dispatcher plays it for the flag the pendant
                 // scene leaves (308). The King gloating about the Guild Galad Master, Irving setting the party to
                 // look for Odessa's data tablets, and the King giving them the Hovercraft.
+                // The King's scene with the data tablets: the slot's dispatcher plays it when the party has the
+                // three tablets (the flag 1501). The King asks how they can be read, Irving wants Sielje's
+                // technology, and the King sends the party to the coal tunnel at Damzen City; the scene hands over
+                // to the world map (slot 0).
+                if (tablets && !tabletsDone && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0)
+                {
+                    tabletsDone = true;
+                    foreach (string phrase in new[] { "We now have all 3", "Sielje Region for analysis", "Make haste to Damzen" })
+                        if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                            throw new InvalidOperationException($"the King's scene with the tablets did not show '{phrase}'");
+                    if (host.World.Flags[1471] != 1)
+                        throw new InvalidOperationException($"the King's scene with the tablets leaves flag 1471 at {host.World.Flags[1471]}, not 1");
+                    GD.Print("BOSS_TABLETS_OK: the King's scene with the data tablets played: the party is sent to the coal tunnel at Damzen City");
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the King's scene with the data tablets at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
+                    GetTree().Quit(0);
+                    return;
+                }
                 if (king && !kingDone && host.HasControl && host.Slot?.Index == 5 && scene.Room.Room?.Index == 277 &&
                     saidLines.Any(text => text.Contains("I'm counting on you", StringComparison.Ordinal)))
                 {
@@ -2461,7 +2490,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
