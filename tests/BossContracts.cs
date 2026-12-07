@@ -83,6 +83,10 @@ namespace Wol.Games.Wild2.Tests;
 /// Gate Bridge is forbidden. / Sielje Region."). McGregor's Bridge Key (the item 371) is then used on the gate, as a
 /// player uses it from the field menu, and the gate opens ("Opening the Gate Bridge / is permitted.", the flag 396);
 /// the party then crosses into the bridge (slot 36, field 482).
+/// <c>--bridge</c> goes on from the gate to the bridge itself: the party walks slot 36's chain of rooms from the east
+/// gate house (the field 482) over the deck and the landings between (the fields 486 to 491) to the west gate house
+/// (the field 494), where Liz and Ard wait for the party and Trask 2.0 waits in the arena (the field 1317); the west
+/// gate house's own door opens onto the world map at the west gate (12032,-48,5184, facing the west).
 /// </summary>
 public partial class BossContracts : Node
 {
@@ -118,6 +122,38 @@ public partial class BossContracts : Node
     /// and back through 12, 17 and 18 to the ledge.
     /// </summary>
     private const string AshleyRestDetour = "W64:584,P141:620,P256:16,P320:16,P320:16,T62,P288:432,P32:624,P320:752,P32:368,W64:584,W64:384";
+
+    /// <summary>
+    /// The Gate Bridge's rooms (slot 36), in the order the party crosses them: the field the party is in, the exit
+    /// it goes through (the marker of that room's touch area) and the fields that exit leads to. The east gate
+    /// house is the field 482, where the gate's program leaves the party; the deck and the landings between are the
+    /// fields 486 to 491; the west deck is the field 492 or the field 493, as the flag 766 (the bridge's control
+    /// panel) names; the west gate house is the field 494, whose exit (the record 22) opens onto the world map (the
+    /// slot 0). The exits and the fields they lead to were read from the installed slot 36's own programs: the
+    /// record 2 of the field 482 enters the field 486 at (736,-160,320), the record 4 of the field 486 the field 487
+    /// at (208,-64,80), the record 6 of the field 487 the field 488 at (736,-160,416), the record 8 of the field
+    /// 488 the field 489 at (208,-64,80), the record 10 of the field 489 the field 490 at (736,-160,368), the record
+    /// 12 of the field 490 the field 491 at (112,0,80), the record 14 of the field 491 the west deck at
+    /// (736,-160,384), the record 18 of the field 492 and the record 20 of the field 493 the field 494 at
+    /// (144,0,80), and the record 22 of the field 494 the world map at (12032,-48,5184). The exits themselves are
+    /// the touch areas at the end of their rooms: the field 482's at (112,0,592), the field 486's at
+    /// (736,-160,1616), the field 487's at (208,-64,416), the field 488's at (736,-160,1648), the field 489's at
+    /// (208,-64,416), the field 490's at (736,-160,1696), the field 491's at (112,0,464), the west deck's at
+    /// (736,-160,1664) and the field 494's at (144,0,592).
+    /// </summary>
+    private static readonly (int Field, int X, int Y, int Z, int[] Next)[] BridgeRooms =
+    [
+        (482, 112, 0, 592, [486]),
+        (486, 736, -160, 1616, [487]),
+        (487, 208, -64, 416, [488]),
+        (488, 736, -160, 1648, [489]),
+        (489, 208, -64, 416, [490]),
+        (490, 736, -160, 1696, [491]),
+        (491, 112, 0, 464, [492, 493]),
+        (492, 736, -160, 1664, [494]),
+        (493, 736, -160, 1664, [494]),
+        (494, 144, 0, 592, [0]),
+    ];
 
     /// <summary>
     /// Brad's way through the forest (slot 24) from field 58 to Gremalkin: fields 56, 57, 55, 62, 63, a detour through
@@ -693,6 +729,11 @@ public partial class BossContracts : Node
             // permitted.", the flag 396). The party then crosses: the gate's program takes it into the bridge (slot
             // 36, field 482).
             bool gatebridge = OS.GetCmdlineUserArgs().Contains("--gatebridge");
+            // --bridge: the Gate Bridge itself. The gate opens with McGregor's Bridge Key and the party crosses
+            // the bridge (slot 36): it walks the chain of rooms from the east gate house (the field 482) over the
+            // deck and the landings between to the west gate house (the field 494), which opens onto the world map
+            // at the west gate (the map's record 38, at (12112,-48,5184)).
+            bool bridge = OS.GetCmdlineUserArgs().Contains("--bridge");
             if (school || classroom || spellbomb) host.World.Flags[533] = 1;
             bool doctor = OS.GetCmdlineUserArgs().Contains("--doctor");
             if (doctor)
@@ -851,6 +892,10 @@ public partial class BossContracts : Node
             bool onThirdFloor = false, attacked = false, attackSceneDone = false, catapultDone = false, escapeDone = false, villageArrivalDone = false, pillarEntered = false, pillarDone = false, summitDone = false, galadSeen = false, aircraftDone = false, duelPlaced = false, duelDone = false, flightPlaced = false, flightDone = false, kingDone = false, tabletsDone = false, roadWarped = false, roadDone = false, peddlerPlaced = false, peddlerDone = false, damzenPlaced = false, damzenDone = false, doctorTalked = false, doctorPlaced = false, doctorDone = false, schoolPlaced = false, schoolDoor = false, schoolDone = false, classroomHall = false, classroomTalked = false, classroomLilka = false, classroomDone = false, spellbombClassroom = false, spellbombCorridor = false, spellbombHall = false, spellbombStreet = false, spellbombTunnel = false, spellbombLilka = false, spellbombDone = false;
             bool gatebridgePlaced = false, gatebridgeTurned = false, gatebridgeRefused = false, gatebridgeOpened = false, gatebridgeDone = false;
             int gatebridgeTurning = 0;
+            // The bridge's own state: whether the party is on it, the room it is in now and the rooms it has been in.
+            bool bridgeEntered = false, bridgeDone = false;
+            int bridgeRoom = 0;
+            var bridgeRooms = new List<int>();
             // The lines the run shows, as they open, for the checks that read them, and the counters of
             // the scenes the checks look for: both the run's own path and the through machinery's count a line
             // once.
@@ -1758,7 +1803,7 @@ public partial class BossContracts : Node
                 // field menu: the gate's program starts with the flag the item use sets (962) and var[11] = the key,
                 // and the gate opens. The party then crosses: the gate's program takes it into the bridge (slot 36,
                 // field 482).
-                if (gatebridge && !gatebridgeDone && host.HasControl && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0)
+                if ((gatebridge || bridge) && !gatebridgeDone && !bridgeEntered && host.HasControl && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0)
                 {
                     if (!gatebridgePlaced)
                     {
@@ -1818,6 +1863,66 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CONTRACTS_OK: {character}: the Gate Bridge at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}");
                     GetTree().Quit(0);
                     return;
+                }
+                // The bridge itself: the party walks it from the east gate to the west one. Each room of the chain
+                // (slot 36) is left through its exit, the touch area at the end of the room: the party walks onto
+                // it, as a player does, and the room's own program takes it into the next room. The chain is the
+                // east gate house (the field 482), the deck and the landings between (the fields 486 to 491), the
+                // west deck (the field 492 or 493) and the west gate house (the field 494), whose exit opens onto
+                // the world map at the west gate.
+                if (bridge && !bridgeDone)
+                {
+                    if (host.Slot?.Index == 36 && host.HasControl)
+                    {
+                        bridgeEntered = true;
+                        int field = scene.Room.Room?.Index ?? -1;
+                        if (field != bridgeRoom)
+                        {
+                            // A new room of the bridge: it must be the one the room before led to.
+                            if (bridgeRoom != 0)
+                            {
+                                var from = BridgeRooms.FirstOrDefault(room => room.Field == bridgeRoom);
+                                if (from.Field == 0 || !from.Next.Contains(field))
+                                    throw new InvalidOperationException($"the bridge's field {bridgeRoom} led to the field {field}, not {string.Join(" or ", from.Next)}");
+                            }
+                            bridgeRoom = field;
+                            bridgeRooms.Add(field);
+                            var at0 = host.World.Leader.Position;
+                            GD.Print($"BOSS_BRIDGE: frame {host.Frames}: the party is in the bridge's field {field} at ({at0.X >> 8},{at0.Y >> 8},{at0.Z >> 8}), flag 766 {host.World.Flags[766]}, last touch {host.LastTouch}");
+                            // The party goes to the room's exit, the touch area at the end of the room: the room's
+                            // own program takes it through into the next room, as a player walking onto the area
+                            // does. (The party is put on the exit rather than walked to it: the landings hold the
+                            // bridge's machinery, whose solids stand in the corridor, so the walk to the exit is
+                            // not established there.)
+                            var room = BridgeRooms.FirstOrDefault(r => r.Field == field);
+                            if (room.Field == 0)
+                                throw new InvalidOperationException($"the party is in the bridge's field {field}, which the check does not know");
+                            host.World.Leader.Position.Set(room.X << 8, room.Y << 8, room.Z << 8);
+                        }
+                    }
+                    // The party is out of the bridge: on the world map, at the west gate. The west gate house's
+                    // own door (the record 22) puts the party on the map at (12032,-48,5184), facing the west,
+                    // which is the way the gate's spot (the map's record 38, at (12112,-48,5184)) lies.
+                    if (bridgeEntered && host.Slot?.Index == 0 && scene.Room.Room?.Index == 0)
+                    {
+                        bridgeDone = true;
+                        // The panel in the field 491 and Liz and Ard, who wait on the bridge for the party.
+                        foreach (string phrase in new[] { "Good. The bridge is still down.", "I've been waiting for you all." })
+                            if (!saidLines.Any(text => text.Contains(phrase, StringComparison.Ordinal)))
+                                throw new InvalidOperationException($"the bridge did not show '{phrase}'");
+                        // Liz and Ard's fight and Trask 2.0's, in the arena (the field 1317).
+                        if (battles < 2)
+                            throw new InvalidOperationException($"the bridge fought {battles} battle(s), not the two of Liz and Ard and of Trask 2.0");
+                        var at = host.World.Leader.Position;
+                        if (at.X >> 8 != 12032 || at.Y >> 8 != -48 || at.Z >> 8 != 5184)
+                            throw new InvalidOperationException($"the party is on the world map at ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}), not at the west gate (12032,-48,5184)");
+                        if (host.World.Leader.Facing is not { Kind: Wol.Games.Wild2.Events.ActorFacingKind.Direction, Direction: 12 })
+                            throw new InvalidOperationException($"the party is on the world map facing {host.World.Leader.Facing}, not the west");
+                        GD.Print("BOSS_BRIDGE_OK: the party crossed the Gate Bridge from the east gate to the west one, through the rooms " + string.Join(", ", bridgeRooms));
+                        GD.Print($"BOSS_CONTRACTS_OK: {character}: the Gate Bridge crossed at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} ({at.X >> 8},{at.Y >> 8},{at.Z >> 8}) facing {host.World.Leader.Facing}");
+                        GetTree().Quit(0);
+                        return;
+                    }
                 }
                 // The travel to Damzen City: the party stands by the place on the world map (the map's record 9, at
                 // (14656,-34,9536)), faces it and presses Cross, as a player does: the map's talk starts the place's
@@ -2437,7 +2542,7 @@ public partial class BossContracts : Node
                     // frame goes on to the route.
                     if (route == null || routeAt >= route.Count) continue;
                 }
-                if (!chained && !catapult && battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
+                if (!chained && !catapult && !bridge && battles > 0 && (route == null || routeAt == route.Count && battles > battlesAtRouteEnd) && (host.HasControl || slots.Count > slotsAtBattle))
                 {
                     GD.Print($"BOSS_CONTRACTS_OK: {character} from slot {start.Slot} field {start.Field}: {battles} battle(s) won, then {(host.HasControl ? "control" : "a hand-over")} at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
                     GetTree().Quit(0);
@@ -2956,7 +3061,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom && !spellbomb) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom && !spellbomb && !bridge) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
