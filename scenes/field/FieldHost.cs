@@ -489,7 +489,6 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             Messages.Frame();
             if (Frames % 2 == 0)
             {
-                StepActors();
                 ResolveWaits();
                 Runtime.AdvanceTick();
                 // The retail's script context holds the running actor only while an actor's program runs: it takes
@@ -499,6 +498,13 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
                 World.HandlerPhase = (int)(Runtime.Tick & 1);
                 World.Camera.Point14.Set(World.Camera.FocusApplied.X >> 8, World.Camera.FocusApplied.Y >> 8, World.Camera.FocusApplied.Z >> 8);
                 World.Overlay.RunTasks(World, Slot);
+                // The step lists move their actors after the tasks and object handlers have run, so a handler sees
+                // where its actor stood before this tick's step. Slot 70's truck needs it: its camera handler puts the
+                // focus 8 units (one step) ahead of the truck and its wheel handler takes the truck at x 2304 for x 384,
+                // the place its step list wraps it to in the same tick, so the truck, its wheels and the camera all
+                // stand at the wrap together and the truck never leaves the picture, as the footage shows (longplay
+                // 189.9 and 197.9 s). A list that ends this tick still ends before the next tick's waits are resolved.
+                StepActors();
                 SkyFrame();
                 RainFrame();
                 PillarFrame();
