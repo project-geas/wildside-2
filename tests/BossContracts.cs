@@ -959,6 +959,9 @@ public partial class BossContracts : Node
             {
                 if (scene.Battle is { } shown)
                 {
+                    // The battle's opening (the band the picture comes in as) is skipped: these checks
+                    // are about the commands and the fight, not the transition that stands before them.
+                    shown.SkipOpening();
                     BattleOutcome? outcome = null;
                     shown.Finished += result => outcome = result;
                     var state = shown.State;

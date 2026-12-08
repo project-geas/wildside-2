@@ -46,11 +46,18 @@ def probe_video(video: Path) -> dict[str, Any]:
     data = json.loads(proc.stdout)
     stream = data["streams"][0]
     dur_str = stream.get("duration") or data.get("format", {}).get("duration") or "0"
+    rate = stream.get("r_frame_rate", "30/1")
+    if "/" in rate:
+        num, den = rate.split("/", 1)
+        fps = float(num) / float(den) if float(den) else 30.0
+    else:
+        fps = float(rate)
     return {
         "width": int(stream["width"]),
         "height": int(stream["height"]),
         "duration": float(dur_str),
-        "fps": stream.get("r_frame_rate", "30/1"),
+        "fps": rate,
+        "frames_a_second": fps,
     }
 
 
@@ -243,13 +250,20 @@ def main() -> int:
             cand_dir = tmp / cp_id
             cand_dir.mkdir(parents=True, exist_ok=True)
 
-            vf = f"fps={1.0 / args.step:.6f}," + build_crop_filter(mode, info, detected_crop, cp.get("crop"))
+            # Every candidate is one of the video's own frames: the input seek lands on the frame after the
+            # window's start and every n-th frame is kept (the video is 60 frames a second), so a candidate sits at
+            # its own time to the frame. The fps filter would not do that: it starts its slots at the keyframe the
+            # seek landed on, and its candidates ended up a tenth of a second late (the footage's band wipe, which
+            # grows 80 rows a tenth of a second, was measured against the wrong frame).
+            skip = max(1, int(round(args.step * info["frames_a_second"])))
+            vf = f"select='not(mod(n\\,{skip}))'," + build_crop_filter(mode, info, detected_crop, cp.get("crop"))
             proc = run_cmd([
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
                 "-ss", f"{rel_start:.3f}",
                 "-i", str(args.video),
                 "-t", f"{span + args.step * 0.5:.3f}",
                 "-vf", vf,
+                "-fps_mode", "passthrough",
                 str(cand_dir / "cand_%04d.png"),
             ])
             cands = sorted(cand_dir.glob("cand_*.png"))
@@ -260,10 +274,13 @@ def main() -> int:
                 print(f"[ERR ] {cp_id}: frame extraction failed")
                 continue
 
+            # The first frame the seek landed on: the frame after the window's start (the seek keeps the frames
+            # from the target on), so a candidate is that frame plus its own step.
+            first_frame = (math.floor(rel_start * info["frames_a_second"]) + 1) / info["frames_a_second"]
             best_ssim = -1.0
             best_psnr = 0.0
             best_cand = cands[0]
-            best_time = clip_start + rel_start
+            best_time = clip_start + first_frame
 
             for idx, cand in enumerate(cands):
                 ssim, psnr = measure_ssim_psnr(cand, norm_cap)
@@ -271,7 +288,7 @@ def main() -> int:
                     best_ssim = ssim
                     best_psnr = psnr
                     best_cand = cand
-                    best_time = clip_start + rel_start + idx * args.step
+                    best_time = clip_start + first_frame + idx * args.step
 
             region_metrics: dict[str, dict[str, float]] = {}
             for rname, rect in (cp.get("regions") or {}).items():

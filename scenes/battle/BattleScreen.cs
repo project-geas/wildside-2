@@ -92,7 +92,7 @@ public partial class BattleScreen : Control
     /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
     public const int MarkHeight = 170;
 
-    private enum Phase { Command, Fight, Target, Items, Ally, Spells, Force, Equip, Form, Playing, Result, Defeated, Done }
+    private enum Phase { Opening, Command, Fight, Target, Items, Ally, Spells, Force, Equip, Form, Playing, Result, Defeated, Done }
 
     /// <summary>The second cross under Fight, as the footage shows it: Items left, Attack in the middle, Defend right
     /// (Force above and the star below are not built).</summary>
@@ -123,6 +123,14 @@ public partial class BattleScreen : Control
 
     private SubViewport _screen = null!;
     private Control _hud = null!;
+    /// <summary>The battle's opening: the seconds since the battle began.</summary>
+    private double _opening;
+    /// <summary>The phase the battle takes when the opening ends (the command menu's).</summary>
+    private Phase _menu;
+    /// <summary>The band the picture comes in as: the fraction of the picture's height it covers (0.5 is all of it).</summary>
+    private float _band;
+    /// <summary>The black above and below the band, hiding the picture outside it.</summary>
+    private ColorRect _bandTop = null!, _bandBottom = null!;
     private FieldRoomView _view = null!;
     private FieldCameraRig _camera = null!;
     private readonly List<(Combatant Fighter, BattleUnit Unit, BattleMotion Motion, int X, int Z, int Yaw)> _units = new();
@@ -244,6 +252,11 @@ public partial class BattleScreen : Control
             StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear,
         };
         AddChild(_shown);
+        // The opening's bands: the black that hides the picture outside the band it comes in as (see OpeningGap).
+        _bandTop = new ColorRect { Name = "BandTop", Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
+        AddChild(_bandTop);
+        _bandBottom = new ColorRect { Name = "BandBottom", Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
+        AddChild(_bandBottom);
         // The windows keep the original 320 by 240 layout in a 4:3 area centred in the window.
         var frame = new AspectRatioContainer { Ratio = 4f / 3f, StretchMode = AspectRatioContainer.StretchModeEnum.Fit, AnchorRight = 1, AnchorBottom = 1 };
         AddChild(frame);
@@ -323,6 +336,26 @@ public partial class BattleScreen : Control
         _form.Closed += CloseScreens;
         Resize();
         NextCommand();
+        // The battle's opening: the command menu is ready, but the picture comes in as a band over the stage's floor
+        // and the player waits for it (the footage: 531.4-535.0 s).
+        _menu = _phase;
+        _phase = Phase.Opening;
+        _opening = 0;
+        _hud.Visible = false;
+    }
+
+    /// <summary>Whether the battle's opening is still running (the picture comes in as a band over the floor).</summary>
+    public bool Opening => _phase == Phase.Opening;
+
+    /// <summary>The seconds since the battle began, while the opening runs.</summary>
+    public double OpeningTime => _opening;
+
+    /// <summary>Ends the opening at once: the picture whole and the camera at the arena's angle.</summary>
+    public void SkipOpening()
+    {
+        if (_phase != Phase.Opening) return;
+        _opening = OpeningMenu;
+        StepOpening(0);
     }
 
     public override void _Process(double delta)
@@ -349,11 +382,47 @@ public partial class BattleScreen : Control
                 start();
             }
         if (stepped) { StepArea(); _light?.Step(); _backdrop.Step(); _rain.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        // The opening holds the camera on its own path: over the stage's floor, then to the arena's angle.
+        if (_phase == Phase.Opening) StepOpening(delta);
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
             if (_eventTime <= 0) PlayNext();
         }
+    }
+
+    /// <summary>
+    /// One frame of the battle's opening: the band grows and the camera moves (see the remarks on the opening).
+    /// </summary>
+    private void StepOpening(double delta)
+    {
+        _opening += delta;
+        // The band: nothing for the black gap, then it grows to the whole picture.
+        _band = (float)Math.Clamp((_opening - OpeningShatter - OpeningGap) / OpeningBand, 0, 1) * 0.5f;
+        // The camera: over the floor while the band grows, then it moves to the arena's angle.
+        var (eye, focus) = (_shots.Eye, _shots.Focus);
+        var (from, fromFocus) = (OpeningEye(), OpeningFocus);
+        if (_opening > OpeningShatter + OpeningGap + OpeningBand)
+        {
+            double t = Math.Clamp((_opening - OpeningShatter - OpeningGap - OpeningBand) / OpeningMove, 0, 1);
+            t = t * t * (3 - 2 * t);
+            eye = (from.X + (eye.X - from.X) * t, from.Y + (eye.Y - from.Y) * t, from.Z + (eye.Z - from.Z) * t);
+            focus = (fromFocus.X + (focus.X - fromFocus.X) * t, fromFocus.Y + (focus.Y - fromFocus.Y) * t, fromFocus.Z + (focus.Z - fromFocus.Z) * t);
+        }
+        PlaceCamera(eye, focus);
+        if (_opening < OpeningMenu) return;
+        // The command menu stands.
+        _band = 0.5f;
+        _hud.Visible = true;
+        _phase = _menu;
+    }
+
+    /// <summary>The opening camera's eye: its focus, pitch, yaw and distance put together as the rig does.</summary>
+    private static (double X, double Y, double Z) OpeningEye()
+    {
+        double p = OpeningPitch * Math.Tau / 4096, w = OpeningYaw * Math.Tau / 4096;
+        double forwardX = -Math.Sin(w) * Math.Cos(p), forwardY = Math.Sin(p), forwardZ = Math.Cos(w) * Math.Cos(p);
+        return (OpeningFocus.X - forwardX * OpeningDistance, OpeningFocus.Y - forwardY * OpeningDistance, OpeningFocus.Z - forwardZ * OpeningDistance);
     }
 
     /// <summary>
@@ -372,10 +441,49 @@ public partial class BattleScreen : Control
     private BattleCamera _shots = null!;
     private Func<int> _cameraRandom = () => 0;
 
+    /// <summary>
+    /// The battle's opening, as the footage's first battle shows it (longplay 529.0-535.0 s): the field's picture
+    /// shatters away over the first 2.4 s (529.0-531.4 s), the screen is black for 0.95 s more (531.4-532.35 s),
+    /// then the picture comes in as a horizontal band that grows to the whole screen over 0.6 s (532.35-532.95 s)
+    /// while the camera looks down at the stage's floor, and the camera moves to the arena's angle over the next
+    /// 1.5 s (532.95-534.45 s); the command menu stands half a second later (535.0 s). The band grows at a line
+    /// (the footage's band is 41 rows of 480 at 532.4 s, 121 at 532.5, 200 at 532.6, 283 at 532.7, 364 at 532.8
+    /// and 439 at 532.9, the whole 480 at 533.0), its middle on the picture's middle line.
+    /// </summary>
+    /// <remarks>
+    /// <para>The transition's clock is this screen's: the field's shatter (its own half of it, the BattleShatter in
+    /// scenes/field/FieldScene.cs) reads it, so the field's picture is gone before the band comes in. Not
+    /// established: the retail's shard count, their paths and the effect that draws them; the shatter's pieces are
+    /// fitted on the footage's fragments (about five by five pixels of the 320 by 240 screen) and on how much of the
+    /// picture is left at every moment.</para>
+    /// <para>Not established: the retail's opening camera. The executable's battle-camera records lie
+    /// outside the installed executable (0x800FB37C is past the file's end at 0x800F6124, the header's load
+    /// address being 0x80011124), so the opening's camera is fitted on the footage's band alone: the floor's tiles
+    /// and their slope.</para>
+    /// </remarks>
+    public const double OpeningShatter = 2.4;
+    /// <summary>The black gap between the shatter and the band (the footage: 531.4-532.35 s).</summary>
+    public const double OpeningGap = 0.95;
+    /// <summary>The seconds the band takes to grow to the whole picture (the footage: 532.35-532.95 s).</summary>
+    public const double OpeningBand = 0.6;
+    /// <summary>The seconds the camera takes to move to the arena's angle (the footage: 532.95-534.45 s).</summary>
+    public const double OpeningMove = 1.5;
+    /// <summary>The seconds from the battle's start to the command menu (the footage: 529.0-535.0 s).</summary>
+    public const double OpeningMenu = 6.0;
+    /// <summary>
+    /// The opening camera, fitted on the footage's band (the stage's floor tiles and their slope): pitch 640, yaw 512,
+    /// distance 2100, focused on (0, 0, 90), the middle of the arena's floor. Not established: where the retail's
+    /// camera stands exactly; the tiles' size and their slope are what the footage gives.
+    /// </summary>
+    private const int OpeningPitch = 640, OpeningYaw = 512, OpeningDistance = 2100;
+    private static readonly (double X, double Y, double Z) OpeningFocus = (0, 0, 90);
+
     /// <summary>The camera as it is now, placed on the rig (the preset's distance taken × <see cref="EyeScale"/>).</summary>
-    private void PlaceCamera()
+    private void PlaceCamera() => PlaceCamera(_shots.Eye, _shots.Focus);
+
+    /// <summary>Places the camera from an eye and a focus (the distance taken × <see cref="EyeScale"/>).</summary>
+    private void PlaceCamera((double X, double Y, double Z) eye, (double X, double Y, double Z) focus)
     {
-        var (eye, focus) = (_shots.Eye, _shots.Focus);
         double dx = eye.X - focus.X, dy = eye.Y - focus.Y, dz = eye.Z - focus.Z, reach = Math.Sqrt(dx * dx + dy * dy + dz * dz);
         if (reach < 1) return;
         int yaw = (int)Math.Round(Math.Atan2(dx, -dz) * 4096 / Math.Tau) & 0xFFF;
@@ -1785,6 +1893,14 @@ public partial class BattleScreen : Control
         if (Continue != null) Continue.Scale = new Vector2(scale, scale);
         _equip.Scale = new Vector2(scale, scale);
         _form.Scale = new Vector2(scale, scale);
+        // The opening's bands: the picture's black above and below the band it comes in as.
+        float half = _band * Size.Y;
+        _bandTop.Position = Vector2.Zero;
+        _bandTop.Size = new Vector2(Size.X, Math.Max(0, Size.Y / 2 - half));
+        _bandBottom.Position = new Vector2(0, Size.Y / 2 + half);
+        _bandBottom.Size = new Vector2(Size.X, Math.Max(0, Size.Y / 2 - half));
+        _bandTop.Visible = _band < 0.5f;
+        _bandBottom.Visible = _band < 0.5f;
     }
 
     /// <summary>Unit <paramref name="i"/>'s motion key now.</summary>

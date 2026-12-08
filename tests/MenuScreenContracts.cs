@@ -274,6 +274,9 @@ public partial class MenuScreenContracts : Node
         var screen = new BattleScreen { Name = "Battle", World = world };
         AddChild(screen);
         screen.Begin(content, 60, state, () => 0);
+        screen.SkipOpening();
+        // The battle's opening (the band the picture comes in as) is skipped: these checks are about
+        // the commands, not the transition that stands before them.
         Expect(screen.ChoosingCommand, "the command cross is up");
         screen.Window.Selected = BattleWindow.EquipIcon;
         screen.Confirm();
@@ -316,6 +319,9 @@ public partial class MenuScreenContracts : Node
         var mScreen = new BattleScreen { Name = "MysticCheck", World = world };
         AddChild(mScreen);
         mScreen.Begin(content, 60, mState, () => 0);
+        mScreen.SkipOpening();
+        // The battle's opening (the band the picture comes in as) is skipped: these checks are about
+        // the commands, not the transition that stands before them.
         mScreen.Confirm(); // Fight
         mScreen.Move(mScreen.FightCommands.IndexOf(BattleScreen.FightChoice.Force));
         mScreen.Confirm(); // Force -> Mystic (slot 0)
@@ -470,6 +476,9 @@ public partial class MenuScreenContracts : Node
             var battle = new BattleScreen { Name = "BattleCapture", World = world };
             AddChild(battle);
             battle.Begin(content, 60, state, () => 0);
+            battle.SkipOpening();
+        // The battle's opening (the band the picture comes in as) is skipped: these checks are about
+        // the commands, not the transition that stands before them.
             world.Characters[2].Fp = 800;
 
             async System.Threading.Tasks.Task GrabMain(string name)

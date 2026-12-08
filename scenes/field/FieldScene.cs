@@ -244,7 +244,7 @@ public partial class FieldScene : Control
         AddChild(Battle);
         Battle.Finished += EndBattle;
         Battle.Begin(_content, battle.Stage, state, () => world.NextRandom(0x8000));
-        if (shatterImage is { } snap && !snap.IsEmpty()) AddChild(new BattleShatter(snap));
+        if (shatterImage is { } snap && !snap.IsEmpty()) AddChild(new BattleShatter(snap, Battle));
     }
 
     /// <summary>
@@ -678,23 +678,37 @@ public partial class FieldScene : Control
     }
 
     /// <summary>
-    /// Retail battle-entry glass-shatter transition: tessellates the frozen field snapshot into 96 tumbling triangle
-    /// shards (8 × 6 cells × 2) that burst outward and darken over 28 frames before clearing.
+    /// Retail battle-entry transition, the field's half of it: the field's picture breaks into small pieces that fly
+    /// apart and fade away (the footage: 529.0-531.4 s), and the screen is black until the battle's band comes in
+    /// (532.35 s). The pieces are small (the footage's fragments are about five by five pixels of the 320 by 240
+    /// screen) and the picture is mostly gone within a second (the footage: a quarter of it is left at 529.7 s, a
+    /// fiftieth at 530.5 s), the last of them drifting on until the screen is black.
     /// </summary>
+    /// <remarks>
+    /// The clock is the battle screen's (the transition has one clock, and the battle screen owns it): the pieces are
+    /// drawn while the battle's opening runs, and the battle's band comes in after the shatter is over.
+    /// </remarks>
     private sealed partial class BattleShatter : Node2D
     {
-        private const int Columns = 8, Rows = 6, TotalFrames = 28;
+        /// <summary>The picture's cells: 16 by 12, each cut in two triangles (the footage's fragments are about five
+        /// by five pixels of the 320 by 240 screen).</summary>
+        private const int Columns = 16, Rows = 12;
+        /// <summary>How long a piece takes to fade (the picture erodes over about half a second).</summary>
+        private const float Fade = 0.35f;
+
         private readonly ImageTexture _texture;
         private readonly Vector2 _size;
-        private readonly (Vector2[] Local, Vector2[] Uvs, Vector2 Center, Vector2 Velocity, float Spin)[] _shards;
-        private int _frame;
+        private readonly (Vector2[] Local, Vector2[] Uvs, Vector2 Center, Vector2 Velocity, float Spin, float End)[] _shards;
+        private readonly Wol.Games.Wild2.Scenes.Battle.BattleScreen _battle;
 
-        public BattleShatter(Image snapshot)
+        /// <summary>Draws the field's frozen picture as the pieces that fly apart; the clock is the battle's opening.</summary>
+        public BattleShatter(Image snapshot, Wol.Games.Wild2.Scenes.Battle.BattleScreen battle)
         {
             ZIndex = 100;
+            _battle = battle;
             _texture = ImageTexture.CreateFromImage(snapshot);
             _size = new Vector2(snapshot.GetWidth(), snapshot.GetHeight());
-            _shards = new (Vector2[], Vector2[], Vector2, Vector2, float)[Columns * Rows * 2];
+            _shards = new (Vector2[], Vector2[], Vector2, Vector2, float, float)[Columns * Rows * 2];
             float cw = _size.X / Columns, ch = _size.Y / Rows;
             var mid = _size * 0.5f;
             int idx = 0;
@@ -709,42 +723,49 @@ public partial class FieldScene : Control
                 }
         }
 
+        /// <summary>A piece: its triangle, where it flies to, how it turns and when it is gone.</summary>
         private void AddShard(int idx, Vector2 a, Vector2 b, Vector2 c, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 mid)
         {
             var center = (a + b + c) / 3f;
             var outDir = (center - mid).Normalized();
             uint h = (uint)(idx * 2654435761u);
-            float speed = 4f + (h & 7) * 1.4f;
-            float jitter = ((int)((h >> 4) & 15) - 8) * 0.6f;
-            float spin = (((h >> 8) & 1) == 0 ? 1f : -1f) * (0.08f + ((h >> 9) & 7) * 0.025f);
-            _shards[idx] = ([a - center, b - center, c - center], [ua, ub, uc], center, outDir * speed + new Vector2(jitter, -3f), spin);
+            // The piece flies out of the picture and turns as it goes; the drift and the fall are small beside it.
+            float speed = (0.15f + (h & 7) * 0.02f) * _size.X;
+            float drift = ((int)((h >> 4) & 15) - 8) * 0.01f * _size.X;
+            float spin = (((h >> 8) & 1) == 0 ? 1f : -1f) * (0.5f + ((h >> 9) & 7) * 0.3f);
+            // When the piece is gone: most of the picture is gone within a second, the last of it drifts on.
+            float u = ((h >> 16) & 0xFF) / 255f;
+            float end = u < 0.5f ? 0.1f + u : u < 0.75f ? 0.6f + (u - 0.5f) * 1.4f : u < 0.9f ? 0.95f + (u - 0.75f) * 4.3f
+                : u < 0.97f ? 1.6f + (u - 0.9f) * 7.1f : 2.1f + (u - 0.97f) * 10f;
+            _shards[idx] = ([a - center, b - center, c - center], [ua, ub, uc], center,
+                outDir * speed + new Vector2(drift, -0.02f * _size.Y), spin, end);
         }
 
         public override void _Process(double delta)
         {
-            if (++_frame >= TotalFrames) { QueueFree(); return; }
+            if (_battle.OpeningTime >= Wol.Games.Wild2.Scenes.Battle.BattleScreen.OpeningShatter) { QueueFree(); return; }
             QueueRedraw();
         }
 
         public override void _Draw()
         {
-            float t = _frame;
-            float fade = Math.Clamp(1f - t / TotalFrames, 0f, 1f);
-            DrawRect(new Rect2(Vector2.Zero, GetViewportRect().Size), new Color(0, 0, 0, fade));
+            float t = (float)_battle.OpeningTime;
             var scale = GetViewportRect().Size / _size;
-            var tint = new Color(fade, fade, fade, fade);
-            Color[] colors = [tint, tint, tint];
-            foreach (var (local, uvs, center, vel, spin) in _shards)
+            foreach (var (local, uvs, center, vel, spin, end) in _shards)
             {
+                float alpha = Math.Clamp((end - t) / Fade, 0f, 1f);
+                if (alpha <= 0f) continue;
                 float angle = spin * t;
                 float cs = MathF.Cos(angle), sn = MathF.Sin(angle);
-                var pos = center + vel * t + new Vector2(0, 0.45f * t * t);
+                var pos = center + vel * t + new Vector2(0, 0.06f * _size.Y * t * t);
                 Vector2[] pts =
                 [
                     (pos + new Vector2(local[0].X * cs - local[0].Y * sn, local[0].X * sn + local[0].Y * cs)) * scale,
                     (pos + new Vector2(local[1].X * cs - local[1].Y * sn, local[1].X * sn + local[1].Y * cs)) * scale,
                     (pos + new Vector2(local[2].X * cs - local[2].Y * sn, local[2].X * sn + local[2].Y * cs)) * scale,
                 ];
+                var tint = new Color(alpha, alpha, alpha, alpha);
+                Color[] colors = [tint, tint, tint];
                 DrawPolygon(pts, colors, uvs, _texture);
             }
         }

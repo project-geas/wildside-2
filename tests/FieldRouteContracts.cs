@@ -148,6 +148,38 @@ public partial class FieldRouteContracts : Node
             if (_capture.Length > 0)
             {
                 int key = shown.Key;
+                // The field's half of the transition: the field's picture breaks into pieces that fly apart
+                // and fade (the footage: 529.0-531.4 s). The capture is taken as the footage shows it at
+                // 529.6 s (the battle's opening 0.6 s in), when a third of the picture is left.
+                for (int frame = 0; frame < 600 && shown.Opening && shown.OpeningTime < 0.6; frame++)
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var pieces = shown.GetViewport().GetTexture().GetImage();
+                if (shown.GetViewport().UseHdr2D)
+                {
+                    pieces.Convert(Image.Format.Rgbaf);
+                    for (int y = 0; y < pieces.GetHeight(); y++)
+                        for (int x = 0; x < pieces.GetWidth(); x++) pieces.SetPixel(x, y, pieces.GetPixel(x, y).LinearToSrgb());
+                }
+                pieces.Convert(Image.Format.Rgba8);
+                pieces.SavePng(System.IO.Path.Combine(_capture, "route_battle_shatter.png"));
+                // The battle's opening: the field's picture shatters away (the footage: 529.0-531.4 s),
+                // the screen is black until 532.35 s and the picture comes in as a band over the stage's
+                // floor, whole at 532.95 s. The capture is taken while the band grows, at the moment the
+                // footage shows it at 532.55 s (the battle's opening 3.55 s in): a band about a third of the
+                // picture's height, its middle on the picture's middle line.
+                for (int frame = 0; frame < 600 && shown.Opening && shown.OpeningTime < 3.55; frame++)
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                var band = shown.GetViewport().GetTexture().GetImage();
+                if (shown.GetViewport().UseHdr2D)
+                {
+                    band.Convert(Image.Format.Rgbaf);
+                    for (int y = 0; y < band.GetHeight(); y++)
+                        for (int x = 0; x < band.GetWidth(); x++) band.SetPixel(x, y, band.GetPixel(x, y).LinearToSrgb());
+                }
+                band.Convert(Image.Format.Rgba8);
+                band.SavePng(System.IO.Path.Combine(_capture, "route_battle_opening.png"));
                 for (int i = 0; i < 20; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 Expect(shown.Key > key, $"the battle's units move through their motion's keys ({key} to {shown.Key})");
                 // The whole window: the 3D picture at the window's size and the command window over it.
@@ -187,6 +219,9 @@ public partial class FieldRouteContracts : Node
             double share = (double)off / (stageBytes.Length / 4 * 3);
             GD.Print($"ROUTE_PICTURE_COLOURS: the battle's picture holds five-bit colours ({share:P1} of its colours are off the grid)");
             Expect(share < 0.05, $"the battle's picture holds five-bit colours, as the PlayStation's framebuffer does ({share:P1} of its colours are off the grid)");
+            // The battle's opening ends with the command menu (the footage: 535.0 s).
+            for (int frame = 0; frame < 600 && shown.Opening; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Expect(!shown.Opening, "the battle's opening ends with the command menu");
             Expect(shown.Window.MemberName == "Ashley" && shown.Window.MaxHp > 0, $"the command window shows Ashley ({shown.Window.MemberName}, {shown.Window.MaxHp} HP)");
             GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}; the command window for {shown.Window.MemberName}");
             await Fight(scene, shown);

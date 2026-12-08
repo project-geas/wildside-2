@@ -168,6 +168,18 @@
       "notes": "Field 13 pitfall wake-up beside Musketeer. Our picture is the footage's frame at 493.5 s: the footage's still picture (492.75-493.25 s) is the cutscene's camera, and the camera jumps to the leader at 493.4 s as the control starts. Our camera rests on the leader (pitch 512, yaw 0, distance 512, the focus on her at (252, -32, 152)) and the picture does not move in the frames after the scene. The leader's sprite is in the same place in both (the hair's blob overlaps at one pixel), but our room sits eight pixels (four columns) to the right of the footage's: the pillar, the upper wall and the floor in front measure +7, +8 and +8. The harness draws the field's picture exactly, and field 13 drawn with the focus four units to the left puts the room where the footage's is (-1, -1 / -1, -1 / -1, 0) - but the leader's sprite would then be eight pixels right of the footage's, so the difference is where the leader stands, not the camera's angles. Not established: why she stands four units to the right of the footage's."
     },
     {
+      "id": "route_battle_opening",
+      "suite": "route",
+      "capture_file": "route/route_battle_opening.png",
+      "longplay_time_s": 532.6,
+      "search_window_s": 1.5,
+      "mode": "field",
+      "regions": {
+        "band": [0, 144, 640, 196]
+      },
+      "notes": "The battle's opening: the field's picture shatters away (529.0-531.4 s; the picture erodes, a quarter of it is left at 529.7 s and a fiftieth at 530.5 s, and the last fragments drift on until the screen is black), the screen is black for 0.95 s more (531.4-532.35 s), the picture comes in as a horizontal band that grows to the whole screen in 0.6 s (532.35-532.95 s) while the camera looks down at the stage's floor, the camera moves to the arena's angle over 1.5 s (532.95-534.45 s) and the command menu stands half a second later (535.0 s). The band grows at a line: 41, 121, 200, 283, 364, 439 and 480 rows of the 480 at 532.4 to 533.0 s, 800 rows a second, its middle on row 240. Ours is 198 rows at the capture with its middle on row 239 - the footage's 532.6 s frame - and the checkpoint scores 0.7378 against it (the band's own region 0.44, against the black around it that the two pictures share). What the band shows is the stage's floor seen from the opening's camera, which is fitted on the footage's tiles and their slope alone: not established, where the retail's camera stands (the executable's battle-camera records lie outside the installed executable, 0x800FB37C being past its end at 0x800F6124)."
+    },
+    {
       "id": "route_battle_target",
       "suite": "route",
       "capture_file": "route/route_battle_target.png",
