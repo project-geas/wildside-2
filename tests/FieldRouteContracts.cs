@@ -458,6 +458,11 @@ public partial class FieldRouteContracts : Node
         Expect(world.Flags[12] != 0 && scene.Room.Objects.Any(o => o.Record == 105 && o.Model == 4), "the knife hit the switch: flag 12 and the switch's model 4");
         Expect(world.Flags[104] != 0 && gateTop <= gateY - 48 && gateGone, $"the gate rose 49 units and was put away (from {gateY} to {gateTop})");
         Expect(host.HasControl, "the player has control after the scene");
+        var wakeCamera = host.World.Camera;
+        GD.Print($"ROUTE_WAKE_CAMERA: pitch {wakeCamera.PitchApplied}/{wakeCamera.PitchTarget} yaw {wakeCamera.YawApplied}/{wakeCamera.YawTarget} " +
+            $"distance {wakeCamera.DistanceApplied}/{wakeCamera.DistanceTarget} focus ({wakeCamera.FocusApplied.X >> 8},{wakeCamera.FocusApplied.Y >> 8},{wakeCamera.FocusApplied.Z >> 8})/" +
+            $"({wakeCamera.FocusTarget.X >> 8},{wakeCamera.FocusTarget.Y >> 8},{wakeCamera.FocusTarget.Z >> 8}) leader " +
+            $"({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8}) ease {wakeCamera.PositionEase}/{wakeCamera.AngleEase}");
         await Save(host, "route_wake_up");
     }
 
