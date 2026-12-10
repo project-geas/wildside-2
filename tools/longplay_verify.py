@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -135,6 +136,54 @@ def measure_ssim_psnr(ref_png: Path, test_png: Path, region: list[int] | None = 
     return ssim, psnr
 
 
+def measure_blurred_ssim(ref_png: Path, test_png: Path, tmp: Path, sigma: float) -> float:
+    """The SSIM of the two pictures with the video's own low pass over both of them.
+
+    The footage is a recording of a screen, so its picture is softer than the disc's own dither:
+    the dithered screens (the menus, the windows) are measured against a reference the video has
+    already blurred. The same blur goes over both pictures, so the measure stays a comparison of
+    the two and the raw score is still the one the verdict is taken from.
+    """
+    if sigma <= 0:
+        return 0.0
+    blurred = []
+    for src in (ref_png, test_png):
+        out = tmp / (src.stem + "_blur.png")
+        proc = run_cmd([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(src), "-vf", f"gblur=sigma={sigma}", str(out),
+        ])
+        if proc.returncode != 0:
+            return 0.0
+        blurred.append(out)
+    ssim, _ = measure_ssim_psnr(blurred[0], blurred[1])
+    return ssim
+
+
+def footage_ceiling(video: Path, clip_start: float, t_target: float, vf: str, tmp: Path, step: float) -> float:
+    """The footage's own agreement with itself a quarter of a second later.
+
+    The video is a recording, and it is not a clean one: it resamples, it compresses and it holds
+    its own frames still only so far. Two of its frames a quarter of a second apart are the best
+    two pictures of the same moment the footage can give, so their agreement is the ceiling the
+    video allows of a checkpoint: a capture that scores near it is as close to the retail as this
+    recording can show.
+    """
+    frames = []
+    for index, moment in enumerate((t_target, t_target + step)):
+        out = tmp / f"ceiling_{index}.png"
+        proc = run_cmd([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-ss", f"{moment - clip_start:.3f}", "-i", str(video),
+            "-frames:v", "1", "-vf", vf, str(out),
+        ])
+        if proc.returncode != 0:
+            return 0.0
+        frames.append(out)
+    ssim, _ = measure_ssim_psnr(frames[0], frames[1])
+    return ssim
+
+
 def make_side_by_side(ref_png: Path, test_png: Path, out_png: Path) -> None:
     # 3-panel 1920x480: Retail | Project Wild 2 | Amplified 3x Difference
     lavfi = (
@@ -190,6 +239,8 @@ def main() -> int:
     parser.add_argument("--only", default="", help="Comma-separated checkpoint IDs to evaluate")
     parser.add_argument("--step", type=float, default=0.25, help="Candidate frame sample interval in seconds")
     parser.add_argument("--ssim-pass", type=float, default=0.85, help="Minimum SSIM to mark PASS automatically")
+    parser.add_argument("--workers", type=int, default=8, help="Candidates scored at once")
+    parser.add_argument("--blur", type=float, default=1.5, help="The video's own low pass, in pixels, for the second score")
     args = parser.parse_args()
 
     if not args.video.exists():
@@ -282,13 +333,20 @@ def main() -> int:
             best_cand = cands[0]
             best_time = clip_start + first_frame
 
-            for idx, cand in enumerate(cands):
-                ssim, psnr = measure_ssim_psnr(cand, norm_cap)
+            # The candidates are scored in parallel: each is an independent ffmpeg run, and the
+            # census walks the eight clips of the longplay, so the wall clock of the whole run is
+            # what decides whether a checkpoint is measured again after a change.
+            scored = list(ThreadPoolExecutor(max_workers=args.workers).map(
+                lambda pair: (pair[0], measure_ssim_psnr(pair[1], norm_cap)), list(enumerate(cands))))
+            for idx, (ssim, psnr) in scored:
                 if ssim > best_ssim:
                     best_ssim = ssim
                     best_psnr = psnr
-                    best_cand = cand
+                    best_cand = cands[idx]
                     best_time = clip_start + first_frame + idx * args.step
+
+            blurred_ssim = measure_blurred_ssim(best_cand, norm_cap, tmp, args.blur)
+            ceiling = footage_ceiling(args.video, clip_start, t_target, vf, tmp, args.step)
 
             region_metrics: dict[str, dict[str, float]] = {}
             for rname, rect in (cp.get("regions") or {}).items():
@@ -303,6 +361,8 @@ def main() -> int:
             entry.update({
                 "status": status,
                 "ssim": round(best_ssim, 4),
+                "ssim_blurred": round(blurred_ssim, 4),
+                "ceiling": round(ceiling, 4),
                 "psnr": round(best_psnr, 2),
                 "matched_s": round(best_time, 2),
                 "drift_s": round(best_time - t_target, 2),

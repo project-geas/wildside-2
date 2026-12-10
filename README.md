@@ -21,8 +21,11 @@ volume. New Game asks its question, then plays the opening movie from disc 1 thr
 which reads the installed raw sectors directly (Start skips it), then CHARACTER SELECT: the cards of Ashley, Brad and
 Lilka on a turning ring over its background, all decoded from UTIL.OVR's picture pack (a palette and an LZSS 8-bit
 picture each). The chosen character's prologue start (event slot 70, 24 or 1, with its scenario words, read from
-WILDARM2.EXE) is the title sequence's result, and the field takes over with that slot. Load reads the card in slot 1, asks which of
-its saved games to load and goes on in the field with the saved game's slot and state. The title, menu and
+WILDARM2.EXE) is the title sequence's result, and the field takes over with that slot. Load checks the card in slot 1
+(the retail's own check, with "Checking MEMORY CARD" and "MEMORY CARD not inserted" over slot 2's row when the
+machine has none) and then stands the card's books on the menu: the fifteen blocks of slot 1, slot 2's fifteen the
+same books dimmed with a cross over them, numbered under each, with the chosen block's game and its summary in the
+message window. It asks which saved game to load and goes on in the field with the saved game's slot and state. The title, menu and
 character select match retail footage.
 
 ## Build
@@ -58,6 +61,404 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 # question, the movie and its skip, and CHARACTER SELECT: ring turns and the choice of each character's prologue.
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/title_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-title
 ```
+
+### Parity census
+
+`tools/longplay_census.py` measures every checkpoint of the footage manifest against the local longplay and prints
+them in one table. The longplay is held here as eight clips, one per stretch of it (`longplay_00_15` covers the first
+fifteen minutes and so on), and the verifier measures one clip at a time and leaves the checkpoints outside it
+unmeasured; the census runs it over every clip and merges the reports, so all forty are measured at once. The
+verifier's candidate frames go to a scratch directory beside the reports, because the shared `/tmp` is often full.
+
+```sh
+python3 tools/longplay_census.py --captures test-results/longplay/captures --out test-results/tmp/parity
+```
+
+A checkpoint passes at an SSIM of 0.85 or more. The table holds three numbers a checkpoint is read by: the
+SSIM of our picture against the footage's own frame (`ssim`), the same SSIM with the video's low pass over both
+pictures (`blur`; the video is a recording and it is not a clean one), and the footage's agreement with itself a
+quarter of a second later (`ceil`, the ceiling the video allows of that moment). A checkpoint whose `ssim` is at its
+`ceil` has nothing of ours left in it: the truck drive scores 0.3741 against a ceiling of 0.4100, and the character
+select 0.5247 against 0.5225. A low `ceil` is a moment the footage is moving through (the battle's opening, 0.3905,
+the band wipe; Brad's control in field 58, 0.6733, the room's fade).
+
+A checkpoint's time is the moment the footage shows what the checkpoint names, and five of them pointed at a black
+frame: Brad's name entry (the screen comes in at 1890.5 s), Brad's control in field 58 (the room at 1909 s),
+Marina's name entry (5570 s), the common room of Merria (5609.25 s) and the town's square (5641.25 s). The
+times are those moments now, with the measurement of each in the manifest's notes. Two of the Meria times were still
+wrong after that: the common room is not at 5610 s (the footage is still in the bedroom there) and the town's square
+is not at 5641.5 s (the frame there is black, and the square comes in at 5643 s), so they are 5946 s and 5645 s now
+- the inn's rooms come in at 5880 s, the common room with the counter and the boy at 5900 to 5960 s, and the search
+over the whole clip put our capture's best match at 5946 s. The bedroom's checkpoint is named for the inn of Merria,
+not for Meria Boule, which is the town of the next chapter.
+
+The census reads the manifest of the project it runs in (`tests/longplay_manifest.json`), so it is run from the
+project's root.
+
+The captures are the checks' own pictures - `prologue_contracts`, `field_route_contracts`, `title_contracts` and
+`boss_contracts` write them with `--capture=DIR` - and a capture is only as fresh as the code that made it, so after
+a change to the game the captures are made again before the census is read. The verifier scores the candidates in
+parallel (eight at a time), so a clip takes half a minute and the whole census five. The captures under `main_game`
+are made again by the main game's own route: the check plays the opening of the town of Merria from the inn's
+bedroom and takes the name entry, the bedroom, the common room, and the square as the orphans greet the player and
+as they thank him. The ones under `boss_kalivos` were made again on 9 December 2026 with the build that plays an
+action as the footage plays it, and again on 10 December 2026 with the build that takes a battle effect's picture at
+the effect's own first frames and with the build whose closing camera takes the view back to the arena's overview at
+every action's end, and the four checkpoints that read them now point at the moments of the footage they
+name: the command cross at 1457.5 s, the weapon window at 1443.0 s, the claw's banner at 1450.4 s and the claw's effect
+at 1452.4 s (the times measured on the footage, frame by frame).
+
+```sh
+# The captures the census reads, made again after a change to the game.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/prologue_contracts.tscn -- --install-root=/path/to/installation --prologue=ashley --capture=test-results/longplay/captures/prologue
+# Brad's riverbank chase is read 600 frames into the room, so his prologue is captured at that frame as well.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/prologue_contracts.tscn -- --install-root=/path/to/installation --prologue=brad --capture=test-results/longplay/captures/prologue --capture-frames=600
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_route_contracts.tscn -- --install-root=/path/to/installation --capture=test-results/longplay/captures/route
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/boss_contracts.tscn -- --install-root=/path/to/installation --start=ashley:3:207 --route=main --capture=test-results/longplay/captures/main_game
+# The Kalivos fight's own pictures (the command cross, the weapon window, the action's banner and the effect), taken
+# in the fight's own field: the run plays the fight and goes on for the frames the through count names.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/boss_contracts.tscn -- --install-root=/path/to/installation --start=ashley:72:254 --through=12000 --capture=test-results/longplay/captures/boss_kalivos
+```
+
+At the census of 10 December 2026 (the captures made again after the truck drive, the battle's opening, the
+main game's opening, the message window's own height and the message window's own place, the window's rectangle read
+against the footage's picture as the whole frame, the menu font's space, the name entry screen's own place, the
+battle's action timing, the wake-up's walk, the camera's focus at a field load, Brad's riverbank chase and the
+battle's effect at the flash's own frames)
+forty-one of the checkpoints are measured, their mean 0.5836 (0.5829 before the battle's closing camera took the view
+back to the arena's overview, 0.5835 before the battle's effect was measured at the
+flash's own frames, 0.5781 before Brad's riverbank chase was measured
+against the footage's own moment, 0.5727 before the camera's focus at a field load was
+measured, 0.5715 over the forty of the census before the battle's
+action timing was added, and 0.5658 before the wake-up's walk was measured): six pass (the title's PUSH START BUTTON,
+Ashley's briefing, and the four route rooms), seven are for review (the ruins' entrance, the chest's two moments, the
+battle's opening, Brad's control in field 58, the bedroom in the inn of Merria and the wake-up in field 13) and
+twenty-eight fail. The
+failures are of three kinds, and the three numbers tell them apart:
+
+- the video's own limit: the start menu (0.4631), its card check (0.4849) and its card screen (0.4632), the
+  name entry (0.5471) and the new game question (0.5139), all with a ceiling of 1.0: the residual is the video's low
+  pass over the disc's four-bit dither, and with the blur over both pictures the scores rise to 0.69 to 0.78. What
+  the recording does to a picture was measured (9 December 2026, this turn): the clips are 1028 by 720 yuv420p
+  tagged BT.709 limited range, they carry a per-pixel noise of six to eight luma (the same in every frame of a
+  still picture, so the footage's agreement with itself stays at one), their upscale is soft where ours is the
+  disc's own dither, and the game's screens read 0.90 to 0.95 of ours in the footage (the title's art 0.98, the
+  name entry's skin 0.90). The noise alone holds a flat area's contrast term near 0.62, so the scores of the
+  screens are held down by the recording as much as by ours. The
+  menu's words now stand at the footage's own columns, for the menu font's space moves on one pixel less than its
+  letters: the footage's items are a pixel narrower after each of their spaces, and with that rule every ink run of
+  the start menu's text matches the footage's exactly (the prompt of the name entry, "Enter the name for Musketeer
+  B.", has five spaces and stands at the footage's columns 8, 51, 76, 112, 137, 206 and 216 with it). The name
+  entry's screen is drawn one to one on the 320 by 240 screen for the same reason: the skin's own dither runs at its
+  seventeen pixels in the footage and at sixteen in a squeezed canvas, and the keyboard's letters stand at the
+  footage's columns (37, 127 and 217, sixteen apart) and rows (84, 97 and on). The start menu's own `Settings` item, which the retail lacks and the
+  roadmap asks for, stands in the top window's right half as well. The frame round the chosen item is now the
+  retail's own: the executable's selection routine (0x80084D20) and the start menu's caller (0x8008C190) give it
+  the item's place less four columns, the item's advance (seven a letter and six a space) plus eight, and twelve rows, and it
+  is a one-pixel outline, not the panel we drew, for the footage's frame at 59.0 s shows the marble unchanged
+  inside it. The footage's start menu never moves its cursor (the player goes to MEMORY CARD Management instead),
+  so the checkpoint that reads our cursor on New Game measures it against the footage's cursor on Load;
+- the video's own compression: the truck drive (0.3741, ceiling 0.4100), the canyon and its dust trail being the
+  hardest thing in the clip to compress, and the battle's result window (0.4578, ceiling 0.4649);
+- our own gap: the common room (0.3508, the footage's own moment of it at 5946 s), the post-Kalivos
+  camp (0.6532, the sprites' poses and the props' places), the battle's hit (0.4337), the Kalivos action's
+  banner (0.3382) and its effect (0.2153, the effect's
+  art and the camera's random shot), Brad's riverbank chase (0.6889, the room's own bands agree with the footage's
+  at 0.946 to 0.977 in the rank correlation, so what is left is the video's low pass and the figures' own poses) and
+  the Lilka prologue (0.2869 to 0.4351), where the picture is of the wrong
+  thing or a moment away from the footage's. The wake-up in field 13 was in that list (0.4355) and its cause was
+  measured: the scene's walk put the leader exactly on the point its script names, while the footage's leader
+  stands short of it, so the camera rested eight units further from the footage's and the room stood eleven rows
+  lower; the walk now ends within reach of the point and the picture scores 0.7206 (for review). Meria's square (0.4093) and the orphans (0.3651) were in that
+  list and their cause was measured: our camera followed the leader while the script's step list walked him, so the
+  scene's view moved off the square the footage holds (the greeting's message window stood where the footage's
+  stands and reads the same line, "Tomy: Hey, Dude! What's up? Thanks for helpin' out the other day."). The
+  footage's camera holds its view of the square over that walk, so the focus stays at the script's point and the
+  room's picture stands where the footage's does (the building's awning and door correlate 0.90 with the footage's
+  at a shift of 0 and 2 pixels). The leader's own place is measured too: a script's step list moves him at the
+  speed his actor record holds (opcode 0x19's speed), not at the player's walk speed, and the footage has him walk
+  out of the bakery at the two units a tick slot 3's 0x19 gives him, so he stops at the doorstep at (1229, -32, 802)
+  where ours stops at (1232, -32, 804). What is left of the difference is the cobblestones' fine texture, which the
+  video's own compression has softened (0.6672 and 0.6325 with the video's low pass over both pictures). Measured on
+  the pictures, the square and the orphans agree with the footage at 0.9304 and 0.9554 in the rank correlation (a
+  measure that does not care about the colours) with a shift of one pixel to the left, and at 0.8799 and 0.8688 with
+  the video's low pass over both pictures; the camp (0.5159) agrees at 0.938 and 0.8948 the same way, and ours is
+  three to seven luma brighter over the frame. Brad's field 62 was such a case (0.4429) and its cause was measured:
+  the camera at a field load looks at the entry point and not at the leader, and with that it scores 0.6619, and 0.8157
+  with the video's low pass over both pictures (the field's own passage has the measurement).
+
+  The start menu's card screen is the picture the footage holds at 63.0 s, and ours now stands in the same
+  place: the fifteen books of slot 1, slot 2's fifteen the same books dimmed with a cross over them, "MEMORY CARD
+  not inserted" over slot 2's row and "No games found" below. The books are the PlayStation's save icon, measured
+  on the footage's own pixels: a red cover ten columns wide and fourteen rows high with a dark spine down its
+  left, a gold label over it, the pale edge of the pages at the foot and a black shadow behind it; the number is
+  written eighteen rows under the book's top, in white for slot 1 and in black for slot 2. The check with no card
+  in the machine is the retail's own, timed on the footage frame by frame: the menu opens at 58.95 s, the check
+  begins at 60.37 s with "Checking MEMORY CARD" in the message window and "MEMORY CARD not inserted" over slot
+  2's row, and the books stand there 131 frames later, when the menu's other items go grey (the footage's
+  unselected items sit at 144 to 166 luma, ours at 152). A button press takes the books away again and the menu
+  stands as it did before (the footage at 66.53 s). Two scenes have one more thing we do not draw:
+  a thin white rectangle on the floor, shallow and long, that stands beside the characters in the cutscene's camera
+  (the footage at 490.0 s in field 13 and at 934.0 s in field 58); what draws it is not established.
+
+  The battle's camera is the retail's own and it matches the footage: the overview the executable's camera
+  routine 5 builds from the formation's preset (0x800C2C10: the eye (530, -200, 530) about the arena's middle,
+  pitch 170, yaw 1536) puts the enemy on the screen's column 120 and Ashley on 255 for the formation the
+  footage's battle had (one Kobold, arrangement 0), and the footage's frame at 536.5 s has them at 117 and 260.
+  The camera goes back to that overview as the command menu stands, for the footage's command menus are all
+  from it (535.5 s and 1457.5 s).
+
+  The camera's way back is the retail's own, and ours had none of it (10 December 2026, this turn). The
+  footage of the Kalivos fight holds it frame by frame: the camera cuts to the overview at 1456.5 s, as the
+  command window comes up, and comes to rest there by 1457.4 s; the frames between (1454.8 to 1456.5 s) stand
+  still, the damage number's own wait. The retail's step 22 sets the closing camera when the action ends
+  (0x800A7298: camera record 2, routine 5, motion 3, the rates 25 and 25), and the record it puts is the one
+  in use, so the effect's own camera stops with it. Our code had neither the closing camera nor the record's
+  being the one in use: the battle's camera kept the action's own shot until a later action set another over it,
+  and the command cross stood with Kalivos filling the picture. The closing camera now goes back to the overview
+  at every action's end, the effect's camera stops with it, and the command cross stands with the arena in the
+  overview, as the footage's does: the checkpoint goes from 0.3897 to 0.5312. The picture is taken when the
+  camera has come to where it heads (the retail's flag 0x23), for the footage holds the cross with the arena
+  in the overview from 1457.0 s on, and only then.
+
+  Our route's battle is another draw of the random encounter (formation 51 with
+  two Kobolds against the footage's one), so its fighters stand elsewhere: the two battles are not the same
+  fight, and the footage's command window at 535.5 s is still the field's dark strip, the battle's panel
+  standing later.
+
+  The boss battle's own windows are in that list too, and they moved twice: the command cross (the five
+  commands as the five icons of the sheet's second five cells) took the cross from 0.2553 to 0.5312 against the
+  footage's at 1457.5 s, and the weapon window from 0.3149 to 0.4986 against the footage's at 1443.0 s. The panels
+  the footage splits the bottom window into then took the weapon window on to 0.5395: the list stands over the
+  command window, so the member's own HP and FP lie under it and are not seen, and the targets stand beside the
+  weapon (the footage at 1443.0 s: "ShotWeapon 4/7 FP 6" and "Kalivos" over "Left Claw"). The letter in the target
+  list is the enemy's own and a linked part carries its body's (the footage's "Kalivos" and "Left Claw" are both
+  lettered A at 1440.75 s, 1442.75 s, 1443.0 s and 1444.5 s, where ours lettered the parts B and C). The cross is at 0.5299
+  now that the name stands in its plate, the HP value is written from column 186 and the camera goes back to the
+  arena's overview as the command menu stands (the footage's command menus are all from it). The arena's own art is
+  the same as the footage's (both fight on a brown stone room with a brick floor, checked over the whole fight), so
+  what is left in them is the effect's art and the fight's own values (the footage's Ashley has 62 of 100 HP and
+  75 FP where ours has 80 of 80 and 1).
+
+  The battle's actions are played as the footage plays them (9 December 2026, this turn). The action's name banner
+  stands for two seconds while the camera moves in to the action's shot, and the effect lands after it. In the
+  footage of the Kalivos fight the banner stands from 1450.33 to 1452.33 s over Kalivos's Blade Claw L and from
+  1460.72 to 1462.72 s over the player's ShotWeapon, two seconds each, and the claw's arm sweeps in at 1452.4 s,
+  the screen's flash comes at 1453.5 s and the damage number at 1454.6 s (its digits are revealed one after the
+  other, "13" at 1454.8 s), with Ashley at 75 of 100 HP before the hit and 62 after. Ours stands its banner over the
+  camera's move, lands the effect after it, pops the number when the effect ends, and closes the command's own
+  windows when the round plays, where the weapon window used to stand over the enemy's action. What is left of the
+  difference is the effect's art (the retail draws the screen's flash and the claw's arm where we draw the hit
+  burst) and the camera's shot, which is one of ten drawn at random, so the two pictures never frame the fight the
+  same way. The damage number's own value is the fight's, not the action's: the footage's Ashley stands at 75 of 100
+  HP where ours stands at 80 of 80, so the two hits are not the same hit. The number stands over the fighter's head, at
+  the top of its sprite, as the footage's does (the "38" over the Kobold at 554.0 s, and the target's arrow over
+  Kalivos's head at 1440.75 s), where a fixed height of 170 battle units stood it far above the fighter.
+
+  The claw's own picture was measured against the footage (9 December 2026, and again 10 December 2026, this
+  turn). The footage holds the flash at 1453.5 to 1453.6 s: the whole arena washes red (the frame's mean red 120,
+  where the arena's own brown stands at about 110) with a pale yellow core on Ashley of about 43 pixels' radius and
+  the sparks' scatter over 230 pixels. Our capture had been taken twelve frames into the effect, where the ring has
+  grown four times over and faded, which is a moment the footage does not hold, so the battle's captures are now
+  taken at the effect's own first frames, and the verifier's search finds the flash's frame (1453.7 s) for our
+  picture where it found the frame before it.
+
+  What the footage holds was measured again, frame by frame, against the frame before it (10 December 2026, this
+  turn). At 1453.5 s the difference is one smooth disc of red-orange light over the wall and the floor behind
+  Ashley - over neither Kalivos's body nor the head-up panel - with a radial falloff that reaches about 150 pixels
+  of the screen; at 1453.6 s a bright yellow-white core stands on Ashley, about 21 pixels of the screen across; and
+  at 1453.8 s a pale disc with a sharp edge stands round her, about 100 pixels of the screen across. That last one
+  is the shock ring sixteen frames after the strike, its size then 96, and 96 × 510 over the depth there is about a
+  hundred pixels: the depth in that shot is about 490, which is the camera's own distance.
+
+  The retail's rule is in its ring drawer (0x800C6B30, 0x800C6E70): the ring's radius on screen is its size × 510
+  over the point's depth, the depth being the GTE's own register shifted right by two, which is the depth in world
+  units. Our rings took their size × 2040 over 512 times the pixels a world unit takes, which is twice the retail's
+  rule, and they are now sized by it (size × 510 over the projection distance 256). The retail's program for the
+  claw (group 59 of BTL/BATLOVR.BIN) sets the two rings as we do - the blue-black shock ring from 32 growing 6 a
+  frame, the yellow-to-red burst from 64 shrinking 4 a frame, the fade 255 less 15 a frame and the bands at 0, 175
+  and 255 of the radius - but its shock ring has thirty-two segments (0x801CBBB0) where the burst has sixteen
+  (0x801CBC90), and ours drew sixteen for both, so the claw's shock ring is now drawn with the retail's
+  thirty-two.
+
+  What is left of the difference is the camera (10 December 2026, this turn). The claw's action is filmed by the
+  pair shot, routine 2, and the claws carry that camera row in their own unit records (row 0; Kalivos's body
+  carries 13, the sweep), which our code reads. The retail's pair shot (0x800C2594) takes the focus and the
+  distance from the two fighters' model point 6 and stands the eye a quarter of a turn to the side of the line
+  between them, 1.5 times their distance away and a quarter of that distance high. The footage's claw shot is
+  level with Ashley's head with the wall behind her; ours looks down at the floor from above with Kalivos's head in
+  the foreground. Our fight's own overview now stands with the footage's (Kalivos at the left, Ashley at the right,
+  the same bands and the same panel) but our Kalivos stands nearer the middle than the footage's, about a tenth
+  taller (125 pixels of the comparison picture where the footage's stands 137, the pose apart) and in a different
+  stance, while Ashley stands about where the footage's does.
+
+  The pair shot is the retail's own now (11 December 2026, this turn). Its code (0x800C2594) was read again: the
+  focus is midway between the two fighters' model point 6 and at the mean of their head heights (each one's point
+  less half its height, the record's +0x76), the eye stands a quarter turn to the side of the line between them
+  (the side by their order on the screen, the unit's +0x90) and the distance away is the larger of 1.5 times the
+  distance between the two points and twice the larger radius (0x800C2760). Our code had none of that: it focused
+  the target itself (Ashley) and stood 1.5 times the distance to it plus its radius away, so the camera sat over
+  the pair with the enemy in the foreground. The focus and the distance now follow the retail's rule (the command
+  cross 0.5312 to 0.5325, the fight's other pictures unchanged, for the effect's own picture is taken with the
+  camera still on the banner's shot). Not established: the eye's height (the routine writes a value at +0x32
+  that reads as 0 or 1 on one reading and as the distance's quarter on another; ours leaves the eye at the focus's
+  height, which is the level shot the footage shows).
+
+  The footage's Kalivos is never still, and ours never moved (11 December 2026, turn 11). At the command menu
+  (1457.5 s) he stands turned with his claw-arm swung out to his right, where ours stood square to the camera;
+  the pose ours showed is the footage's own standing pose (the four frames measured at 1554.5, 1555.5, 1556.5 and
+  1557.5 s have him square to the camera and turned once between them), so the retail's Kalivos changes his stance
+  while ours held one: our units played their standing motion only, and an action's own motion was not played.
+
+  The motion an action plays is the effect's own (11 December 2026, turn 12). The claw's effect carries it:
+  BATLOVR.BIN's record for group 59 (effect 5900, Blade Claw L) holds 8144 bytes in its section 2, a motion stream
+  of 36 keys, and the effect's cast table (the unit 331, the index 0 and the key 19, at 0x801CCB1C) names the
+  Kalivos as the one who plays it. The retail's rule is that the effect's start routine looks the caster's unit up
+  in that table and, on a match, plays the effect's motion section 2 + the entry's index on the caster and sets the
+  caster's signal key to the entry's (0x800B153C), so the strike waits for the caster's key. Blade Claw R (group 37,
+  effect 3700) is the same program with the key 14. Our code plays the Kalivos's claw motion now and waits for his
+  key 19, so the strike falls 19 frames after the banner ends (1452.96 s) and the shock ring's sixteen frames put
+  the flash at 1453.5 s, as the footage has it.
+
+  Why our units never moved: the act motion was the constant part 18, and the Kalivos has no part 18 - his entry
+  holds parts 1, 2, 3, 4, 14, 15 and 27 and his 16 to 26 are empty - so the retail's own fallback (a part shorter
+  than five bytes becomes part 22) found nothing either and he stood still. The action record's byte at +0x0F is
+  not the motion part (it runs from 0 to 255 over the 3,770 records): it is the action's type. A unit's record's
+  +0x75 is read by the action's handler (0x800B6530) and is 2 for the Kalivos and 0 for Ashley and the Kobold;
+  what it selects there is not established.
+
+  The camera's shot is drawn at random, and the retail's generator is now known (11 December 2026, turn 12): the
+  executable's rand() (0x800D5BC0) is the ANSI C one (the seed times 1103515245 plus 12345, the seed's upper half
+  and 0x7FFF), and the game's own rand() (0x8009D900, seeded at the boot from the C one) is the seed times
+  0x41C64E6D plus 0x3039, the upper half and 0xEFFF. The camera draws its shot with the C one (0x800B3914: the
+  choice is 0x800ECA48[row x 10 + rand() % 10]), so the shot a fight shows is the retail's own draw, and it cannot
+  be matched without the whole session's calls before it.
+
+  The two fights are on the same stage (11 December 2026, this turn). Stage 60 is the Kalivos's arena: its wall (the
+  small blocks with the dark square holes) and its ledge are the footage's Kalivos arena's, while the footage's first
+  battle (the Kobold at 535.5 s) shows the larger blocks of a nearer wall - the same wall, seen from the closer
+  camera the footage's own formation's preset gives, since our capture is another draw of the random encounter
+  (formation 51, two Kobolds, arrangement 1) with its own preset. So the route battle's rows are held by the random
+  encounter's draw and not by the stage. Not established: the depth
+  our camera has at Ashley when the effect starts, and the act key the retail's program waits for (14 or 19), for
+  our effect starts with the action rather than at the strike, which is where the footage's flash is. The act key is
+  known now (19 for Blade Claw L, 14 for Blade Claw R), so our claw falls at the strike, nineteen frames after the
+  banner ends, where the footage's flash is; what still differs is the camera, which the retail draws at random.
+  Not
+  established either: what washes the arena red in the footage, for the retail's program calls no light routine;
+  the difference picture rules out a screen tint (the panel is untouched) and leaves the wash as the burst's own
+  glow and the sparks' scatter, which at the retail's rule reach about 220 pixels of the 640 by 480 picture.
+
+  The wake-up in field 13 is the one of these whose difference is measured (8 December 2026, this turn): the
+  leader's head stands in the same place in both pictures (the best match of her hair is 0 columns and 1 row off),
+  but the room is lower in ours: the fallen Musketeer 4 rows and 4 columns to the left and up, the pillar 11 rows
+  and 3 columns, the floor in front 15 rows and 1 column. Our whole picture is about twelve rows lower than the
+  footage's (moving it up twelve rows takes the SSIM from 0.427 to 0.578) and about two percent larger (the
+  footage's row is 0.981 of ours less 3.7 rows). A sweep of the room
+  drawn through the harness (pitch 416 to 576, distance 480 to 544, the focus's height -32, -40 and -48) put the
+  room's rows where the footage's only at pitch 416, but it was measured against a cropped reference and is
+  superseded below. Our
+  camera rests on the leader (pitch 512, yaw 0, distance 512, the focus on her at (252, -32, 152); the harness's
+  ROUTE_WAKE_CAMERA print), and the floor is flat at -32 for sixteen units around her in the disc's collision.
+  The leader's sprite matching while the room does not means the difference is not in the camera's angles alone.
+
+  That offset was measured again with the verifier's own SSIM over shifted copies of our capture (9 December 2026,
+  this turn): the best shift is one column to the left and six rows up (twelve rows of the 640 by 480 picture), and it
+  takes the SSIM from 0.4355 to 0.5706, so the twelve rows name the same offset.
+
+  The clip's frame carries no pillarbox bars at that moment (the column means of the frame at 493.0 s run from 24 to
+  41 with no dark columns, and cropdetect finds a letterbox, 1028 by 564 at y 80, at 120 s instead), so the verifier's
+  field reference, the whole frame scaled to 640 by 480, is the right one: an independent fit of each axis against it
+  wants a horizontal scale of 1.00 and a vertical one of 0.94 for this picture and 1.00 and 0.98 for the Withered
+  Ruins' entrance at 277.02 s. The pillarbox crop the note above named was measuring a picture that is not there.
+
+  What differs is established (10 December 2026, this turn): the camera rests on the leader when the control
+  comes back, so the picture is the leader's own place, and the footage's camera is eight units nearer in z than ours
+  was. A sweep of the room drawn through the harness (pitch 512, yaw 0, distance 512; the focus x 248 to 256, z 138
+  to 152, y -36 to -28, 120 renders) puts the room's rows where the footage's only at the focus (253, -32, 144): the
+  best render (x 254, z 144, y -32) matches the footage's rows to 0.79 on the mean and 0.56 on the spread (ncc 0.904),
+  z 146 is 2.4 rows off and z 152 eleven. The scene's script says why: slot 23's record 68 (the fallen Musketeer's
+  talk) moves the leader with opcode 0x1F to the point (252, -16, 152), and our walk put her exactly on it, so the
+  camera focused eight units further from the footage's. The footage's leader stands short of the point, so the walk
+  ends within reach of it and not on it: the leader now stops at (253, -32, 144), the camera focuses her there, the
+  room's features match the footage's to a row (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1) and
+  the verifier's SSIM over the whole frame rose from 0.4355 to 0.7206.
+
+  The reach of eight units is the one the field's own ground query uses for the slot routines' settling; the exact
+  value is not established, and the leader's place before the scene (the player's own walk, which the footage does
+  not show) sets where within the reach she stops, so the room matches to a row rather than exactly.
+
+  One thing in the room's drawing still differs from the footage's (10 December 2026, this turn): the pillar's
+  decorative band is a different tile: ours is a meander (a square spiral), the footage's a braided band, on a band of
+  the same shape and place; the room's detail page (the video memory slot at 448, 0) holds the tiles, and the meander
+  is in it. Not established: which tile the pillar's band should draw. The earlier fit, a focus eight units above the
+  leader's feet scoring 0.5351 against the footage's frame at 493.0 s, does not survive the measure over the room's
+  own features: it was the verifier's SSIM over the whole frame against a room only render, so the leader's area,
+  which the footage holds still and the render cannot, carried the score.
+
+  The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
+  scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the
+  pitch 512 to 256, the yaw 512 to 0 and the distance 512 to 384, the angles ease back to (512, 512, 512) at frames
+  8444 to 8468, and the yaw eases to 0 over the last 28 frames before the control returns.
+
+  Brad's flashback is cut the way the footage cuts it (9 December 2026, this turn). The picture fades to black (the
+  script's own fade: subtracted white, 16 frames), holds black, flashes white (the overlay set to 240 at once and
+  added to the picture, which is the full white frame the footage shows, 242.8, 241.6 and 239.5) and fades out of
+  it again (the overlay to 0, a step of 40) into the next shot. The white stands 24 frames at the first cut and 12 at
+  the second, and the footage's stands 24 and 14 (1837.233 s and 1848.833 s). The black hold is 20 frames in ours and
+  106 in the footage (1.77 s); the harness dismisses the dialogue 60 frames after its window opens, so the two holds
+  are not the same moment, and what makes the retail's hold longer is not established. The three shots are our fields
+  55, 62 and 56, in that order (the whole-frame SSIM against the footage's frames at 1842, 1850 and 1857.5 s: 0.5226,
+  0.3852 and 0.5002). Our picture of
+  the second shot stands where the footage's stands (one column to the left, no row off) and carries its colour
+  (74.8, 49.6 and 2.8 against 72.9, 45.6 and 3.4); what is left of the difference is in the room's lower half, which
+  is flatter and brighter in ours. The footage's shot is a still picture (its frames a second apart agree at 0.96 to
+  1.00 while it stands), so the camera is at rest in both and the difference is in the room's drawing.
+
+  The four Brad rooms match the footage's four moments in order (field 55 against 1842 s at 0.5226, field 62 against
+  1850 s at 0.3852, field 56 against 1857.5 s at 0.5002 and field 58 against 1781 s at 0.6889, the whole-frame SSIM).
+  The camera at a field load looks at the entry point and not at the leader, and field 62 is the room that shows it
+  (10 December 2026, this turn). The room is entered 32 units above its floor - the script's own entry (672,-320,400) -
+  and the footage's shot of the room agrees with our room rendered with the focus at that entry point: measured over
+  the room's own bands (the picture's bottom and its right wall, free of the figures and of the message window) the
+  harness's render at the entry point agrees with the footage at 0.93 with no shift, where our capture, focused on the
+  leader, sat sixty lines higher at 0.74. The rule is the retail's own: the field's entry gives the leader his place
+  and the camera looks at that place, and the leader is settled on the ground under it afterwards (the floor under the
+  entry is at -288), so the camera stands 32 units above the floor the leader stands on. The leader himself is not in
+  the picture: the script hides him (0x18 with actor 0) and shows five actors in his place, two of which walk (the step
+  lists at +0x02C7F and +0x02C98). With the camera looking at the entry point the checkpoint rises from 0.4429 to
+  0.6619, and with the video's low pass over both pictures to 0.8157 (the footage's own ceiling for that moment is
+  0.9481): what is left is the video's blur over the disc's four-bit dither, as on the name entries and the menus, and
+  the scene's figures' own places and poses. The five rooms of the flashback are of the room kind 3, one of the six
+  kinds the field rooms' headers hold and one the executable's reading of is not established: the census of the 1,179
+  rooms gives 0 in 1,014 of them, 1 in 3, 3 in 36, 9 in 22, 14 in 49, 15 in 54 and 2048 in 1. The shot before it
+  (field 55, 1842 s) is the camera at rest: our capture of that room with the camera at rest agrees with the footage
+  at 0.889, where the capture 120 frames into the room, with the camera still easing, reaches 0.560.
+
+  Brad's riverbank chase is the first of his rooms, and the checkpoint that named it pointed at the wrong
+  moment of the footage: 1834 s is the black cut that ends the scene (1835.27 s the white flash), so the row compared
+  its picture with a black frame and held 0.4652 (10 December 2026, this turn). The capture the census holds for the
+  room, the one 120 frames into it, is the title card "Five years ago" on the black screen - the scene's opening and
+  not its chase - so the chase is read from the picture 600 frames into the first visit of field 58 instead. The scene
+  runs from 1771 s (the card, up for about two seconds) through Brad alone in the canyon (1774-1787 s) to the pursuers'
+  first line at 1789 s, and the room with Brad in it is that picture: 0.6889 against the
+  footage's 1781 s (0.8195 with the video's low pass over both pictures, the footage's own ceiling 0.9383, the match at
+  1781.02 s). The room is the footage's room: over its own bands (the picture's top, its middle and the ground, free of
+  the figures) it agrees with the footage at 0.977, 0.956 and 0.946 in the rank correlation, the whole picture at
+  0.9605 with a shift of one pixel to the left, so what is left of the SSIM is the video's low pass and the figures'
+  own poses. The prologue's dialogue is the footage's and in its order - the check prints every message as it opens
+  (PROLOGUE_MESSAGE): the card, "That's strange. I thought we chased him in here.", "In this weather, even he'd be
+  exhausted. He can't be very far." with "We've gotta look some more!", "Call in a bunch of Barghests! They'll chase
+  him out.", then "Escapee: Are they gone?", "Tsk, this reminds me of that other time." and "But there wasn't any
+  miserable rain then.", the sepia flashback (fields 55, 62 and 56), "This is no time to get stingy with the
+  ammunition.", the posse's talk, the name entry and the player's control in field 58. The pauses between the lines are
+  the player's and not the game's, so the scene's length is not to be read off the footage: from the card to the first
+  line the footage has 18 s and we have 19.2 s.
+
+Two of the checkpoints name moments the local clips do not hold: the longplay's 45th to 65th minute (the stretch
+between Brad's chapter and Lilka's puzzle) is not among the eight clips, and Lilka's name entry and the village's
+arrival are in it. Their times point at the nearest moment the clips do hold and their notes say so, so their scores
+say nothing about the screens they name.
 
 ## Event scripts
 
@@ -219,7 +620,11 @@ slot.
   `gameplay/field/NameEntry.cs` (rules) and `scenes/field/NameEntryScreen.cs` (the three windows, the face from
   `SYS/SY0.BIN`'s system pictures, the letter grid and the ←, →, RESET and OK buttons, laid out from the footage: an
   entry without a face (a person) shows the name further left and higher, as the footage has it (the hostage's entry at
-  1060.5 s and Marina's in the main game's opening at 5569 s). OK stores the name in `FieldWorld.CharacterNames` or
+  1060.5 s and Marina's in the main game's opening at 5569 s). The screen is drawn one to one on the 320 by 240
+  screen (the footage's skin dither runs at its seventeen pixels and the grid's letters stand at the columns 37, 127
+  and 217, sixteen apart), and the prompt is written in the title's gothic font, whose space moves on one pixel less
+  than its letters (with that rule the footage's prompt stands at the columns 8, 51, 76, 112, 137, 206 and 216).
+  OK stores the name in `FieldWorld.CharacterNames` or
   `FieldWorld.Names`.
 
 ```sh
@@ -233,6 +638,21 @@ slot.
 # kind the opening makes; each must have a renderer.
 godot-dotnet --headless --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/field_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-field
+```
+
+The prologue check plays each protagonist's prologue from New Game to the player's control and saves the room it is
+in, 120 frames into it and again when the camera has come to rest with a message up (the census reads those). Its
+reading aids are `--capture-frames=a,b,c`, which saves a picture at those frames into every room as well (the footage's
+moment of a scene is measured against our pictures taken at each of them), and the prints PROLOGUE_CAMERA (the camera as
+it stands at the capture), PROLOGUE_ACTOR (every actor of the room and its place), PROLOGUE_SPRITE (where each actor
+is drawn), which is where the figures of a capture come from, and PROLOGUE_MESSAGE (every message as it opens, its
+pages and its lines), which is where the prologue's dialogue comes from and how it is read against the footage's. A
+room the prologue enters twice has a capture of each visit: the first visit's pictures keep the plain name and the
+later ones take `_v2`, `_v3` after it.
+
+```sh
+# Each protagonist's prologue from New Game to the control, with the rooms' pictures and the actors' places.
+gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/prologue_contracts.tscn -- --install-root=/path/to/installation --capture=/tmp/wa2-prologue --capture-frames=40,60,80,100
 ```
 
 ## Battles on the field
@@ -280,7 +700,20 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
 - `scenes/battle/BattleScreen.cs`: when a battle stops the field, the field scene opens the battle screen: the
   battle's stage with the party and the formation's enemies standing where the footage's first battle has them, each
   looping its first motion one key a game frame (not established), and the party member's command window
-  (`BattleWindow`: the marble window, the command icons from SY0 in colour tables 82–86, the name, HP and FP). The 3D
+  (`BattleWindow`: the marble window, the command icons from SY0, the name, HP and FP). The window's cross holds two
+  sets of five icons, both of them from SYS/SY0.BIN picture 1's row 0, where the icon k at the cell 64 + 16k has its
+  own colour table 82 + k and its larger 20 by 20 drawing at the row 120, the cell 20k: the first five are the Fight
+  cross (the flame in the middle, the runner right, the horn left, the vest above, the arrows below) and the second
+  five are the command cross the footage shows while the commands are chosen (the crossed swords in the middle, the
+  pouch left, the starburst above, the star below, the shield right). The footage's longplay 536.0 s and 4604.1 s
+  show that second cross standing where the Fight cross stood a moment before, and no list of names and no help
+  line with it. The window's own parts are measured on the footage of the Kalivos battle (1423-1460 s): the name stands
+  in a thin frame from column 58 to 125 while the command cross is up, the HP label's box is on columns 172-189 and
+  lines 177-185, the FP value ends at column 264 and the force cells under the bar are seven pixels wide with a
+  two-pixel line between them. The bottom of the screen holds several windows side by side, and the lists stand over
+  the command window: the target list over its right part (132-297) while the command cross is up, the item list over
+  its left part (12-149) with the member's status on the right (150-314), and the power list (0-153) with the target
+  list (154-319) beside it. The battle shows no help line above them. The 3D
   picture is drawn on the original 320 by 224 screen (the screen the retail's draw-area rectangles and the
   projection's centre are in) and stretched to the window's lines, as the field's picture is: the footage's battle
   arena stands 8% taller about the middle line than a 240-line draw of the same camera, and with the picture drawn
@@ -292,6 +725,15 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
   weak), the statuses and the buffs, the spells' and the ARMs' costs, the experience and the level up, and the
   victory's and the defeat's outcome. `scenes/battle/BattleOverlay.cs` draws the commands, the targets and the
   numbers; `scenes/battle/BattleEffects.cs` the effects the battle's data names.
+
+  The battle's checkpoint that is ours and not the video's is the hit (0.4066, the ceiling 0.9665): the footage's
+  first battle has one Kobold where our encounter's numbers draw two, the footage's damage number over the enemy is
+  39 and 38 where ours is 40, and our camera stands on the enemy while the footage's keeps the arena's angle. Both
+  the formation and the damage's variance are draws of the retail's random generator, which this game does not
+  reproduce (see `FieldWorld.NextRandom`), so the picture cannot be the footage's until the generator is. The
+  generator itself is read out of the executable (the seed is a word of the globals at $gp + 332, each draw adds one
+  to it and takes the high half of the product with 0x88888889); what is not established is the draw's order in a
+  whole play, which the longplay's own route cannot show.
 
 ## The main game
 
@@ -634,21 +1076,47 @@ man of that floor and what he says.
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
 cut into the parts the checks need) and writes each checkpoint's SSIM. The footage is a recording and not the game: its
 frames are an upscaled picture, so an edge that is one pixel in our render is a two pixel ramp in the reference, and the
-numbers understate the game by that much. The post-Kalivos camp (slot 70's field 253) is the clearest case: the scene
-matches the footage (the same actors and props, the ground's spatial spectrum the same, the picture correlated at 0.75
-over the ground), and a Gaussian blur of two pixels on both sides takes its score from 0.30 to 0.48. What is left there
-is the camera: our picture is five to fifteen per cent smaller than the footage's, the near ground twelve pixels too
-high and the cliff fourteen too low, as a camera a little further away would put it.
+numbers understate the game by that much. The post-Kalivos camp (slot 70's field 253) scores 0.6532 (0.8177 with the
+video's low pass over both pictures): the scene matches the footage (the same actors and props, the ground's spatial
+spectrum the same, the picture correlated at 0.75 over the ground), and what is left there is the sprites' own poses
+and the props' places, not the camera.
 
 The longplay has the main game's opening in it, in its 90th to 102nd minute (the part is
 `test-results/longplay/video/longplay_90_102_meria.mp4`): the `Town of Meria` card over the town's square (5526 s),
 the name entry for the innkeeper's daughter Marina (5569 s), the wake-up in Baker's room (5600 s), the inn's rooms,
 and the town itself, where the orphans ask for the favour (5680 s) and the player goes up to the roofs for the
-kitten (5760 s). The manifest's checkpoints for it (`meria_name_entry`, `meria_boule_bedroom`,
-`meria_common_room`, `meria_town_card` and `meria_town_orphans`) compare our captures with the footage: the wake-up
-in Baker's room scores 0.73 and the name entry 0.52, and the town's square and the common room score lower (0.15 and
-0.31), because the footage's camera is on the leader and ours stands a little further away, and because the player
-in the footage is a step or two from where ours is when the scene plays.
+kitten (5760 s). The manifest's checkpoints for it (`meria_name_entry`, `meria_inn_bedroom`,
+`meria_common_room`, `meria_town_card` and `meria_town_orphans`) compare our captures with the footage.
+
+The opening is played by the check itself (`--start=ashley:3:207 --route=main`): the party wakes in Baker's room,
+goes down to the common room and out into the square, where the orphans greet the player and thank him. The scene's
+lines come out of our game as the footage has them, with the same words and the same speakers' names ("Tomy",
+"Scott", "Baker's wife", "Vacant-looking boy", "Boy in native dress"), and the bedroom scores 0.7988 (0.8916 with
+the video's low pass over both pictures) and the name entry 0.5376 (0.7705 with it). The route's first step is a straight walk and
+not the planner's way: the bed the player wakes in stands on the cell the leader gets up on, and the movement's side
+probes slide the leader west of it, so the planner's own way (a 16-unit step that has to end on the next cell) has
+none.
+
+The square and the orphans score 0.4093 and 0.3651, and the cause of the rest of the gap there is measured.
+The scene's camera is the slot's own (`cam_rotate_frames`): at the greeting it is pitch 408, yaw 384, distance 482,
+with the focus on the script's point (1232, -32, 784), and at the thanks pitch 384, yaw 2800, distance 452. The
+camera holds that view while the script's step list walks the leader out of the bakery to the orphans, as the
+footage's does (5641 to 5644.5 s); it used to follow him instead, which took the scene's view off the square and
+cost the greeting 0.1532 and the orphans 0.1539. With the camera held, the room's own picture stands where the
+footage's does: the building's awning and door correlate 0.90 with the footage's at a shift of 0 and 2 pixels, and
+the orphans stand in the same places in both pictures.
+
+The leader's own place is measured now too. A script's step list moves the leader at the speed his actor record
+holds (opcode 0x19's speed), not at the player's walk speed: slot 3's 0x19 (+0x079BD) sets him at (1232, -32, 896)
+with the speed 512 (two units a tick), and his list (+0x07A25) walks him north (heading 2) for 224 ticks and one
+more. The footage's leader comes out of the bakery at 5643.3 s and stops at the doorstep at 5644.4 s, and
+inverting the camera's projection on him puts him at (1229, -32, 802): 94 units from the doorway, which is 47
+ticks at two units a tick. Our walk at the player's four units a tick went twice as far, to (1232, -32, 712); at
+the record's own speed it stops at (1232, -32, 804), and the leader stands where the footage's does. What is left
+of the difference is the cobblestones' fine texture, which the video's own compression has softened (the blurred
+scores are 0.6672 and 0.6325). A sweep of the pitch (352 to 448), the distance (420 to 484) and the yaw (2560 to
+3040) at the thanks frame scores 0.143 to 0.152 with no peak in it, so the angles are not the whole of the
+difference either.
 
 ## Resolution and aspect ratio
 
@@ -658,6 +1126,12 @@ height, so wider windows see more at the sides, and everything laid out on the o
 the encounter sign, the gem, windows, name entry) stands in a centred 4:3 area scaled to the window. The title's
 full-screen 4:3 pictures are letterboxed. The pixel checks pin the field at 640 by 480 (`FieldHost.OutputSize`);
 `field_control_contracts` also checks a 1280 by 720 output.
+
+The longplay's frames are 1028 by 720 and the whole frame is the screen: the screen's 320 columns at 3.2125 pixels a
+column and its 240 lines at 3, so the frame's picture is stretched horizontally by a seventh against the disc's own.
+The measure is the item banner's text, whose glyph cells are the disc's own font: on that scale its cells land on ours
+to a pixel, while a scale of 3.0125 pixels a column (with the picture inset 35 pixels) would make them six per cent
+wider than ours. The black at the frame's edges is the game's own, not the recording's.
 
 The second command draws stage 60 from the camera that best matches the footage's first battle (longplay 536.5 s);
 `--units=unit:x:y:z:yaw[:scale%[:motion part[:key]]],...` adds units (the Kobold is unit 18, Ashley unit 0). Units stand twice their
@@ -707,10 +1181,24 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
 - The field's 2D layer is in three places, each measured on the footage. The task draws (the handlers' GPU primitives) are
   on the picture's 224 lines and lie 8 lines down the 240-line screen: the Withered Ruins' name card's text (the
   picture's rows 98..120) shows on the screen's lines 106..129 in the footage and on 106..128 in ours. The message
-  window's rectangles are on the same 224 lines but shown on the 240 lines (× 15/14): the ledge lesson's box (the
-  rectangle (20, 152, 280, 64)) is at the screen's lines 163..229.5 in the footage (494.5 s) and the truck briefing's
-  window's gold border's top row is at line 163 (212 s), which is the widened rectangle (10, 163, 300, 68) and the
-  window's default (`MessageWindow.WindowFor`). The sprites are in the screen's own 320 by 240 grid (field 31's two
+  window's rectangles are on the same 224 lines but shown on the 240 lines (× 15/14, the top line the nearest and
+  the height the scaled height rounded up) and a rectangle is the window's own place, its columns and its width as they
+  are, the instant
+  boxes (the ledge lesson's, the item banner's) like the rest: the ledge lesson's box (the rectangle (20, 152, 280, 64))
+  and the truck briefing's window are both the window (20, 163, 280, 69), the window's default
+  (`MessageWindow.WindowFor`), and the footage's gold border rows are at 163 and 230 with its columns at 20 and 299 in
+  both (500 s and 212 s) and in the Meria square's two boxes (5645 s and 5700 s); the item banner's box (the rectangle
+  (8, 12, 304, 28)) is the window (8, 13, 304, 30), its gold border's columns at 8 and 311 (365.6 s).
+  The footage's picture is the whole frame, the screen's 320 columns at 3.2125 pixels a column and its 240 lines at 3:
+  the item banner's text, whose glyph cells are the disc's own font, lands on our own cells to a pixel on that scale.
+  The first line's cells stand 11 rows below the window's top (the footage's first ink row at 174.67 with the window's
+  top at 163, 212 s, 253.5 s and 500 s) and 9.5 in the item banner (its ink row at 23 with the top at 13, 365.6 s), the
+  lines 17.25 apart.
+  The window's advance marker is a green shard at the
+  box's bottom centre, six pixels wide and nine lines deep (the footage's rows 223 to 231 and its columns 154 to 161 in
+  the truck briefing, the ledge lesson and the Meria thanks), on a box's last page; on the pages before it a spinning
+  emerald stands at the screen's bottom right (the footage's rows 211 to 219 and its columns 284 to 291, the Meria
+  greeting and the truck briefing's second box), and the item-get banner carries no marker at all (365.6 s). The sprites are in the screen's own 320 by 240 grid (field 31's two
   flames and Ashley keep the footage's places and sizes).
 - `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
   projection distance measured from footage (H = 512 on a 320-column screen). The field's 3D picture is drawn on 224
@@ -781,8 +1269,16 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
 - Scripted input: the leader's step list (opcode 0x1B on actor 0) is its input under the same rules, not a move of
   its own: each item's low nibble is a field direction, and bit 4 turns the leader without walking (slot 23's ledge
   lesson pushes Ashley against the edge through its narration, then walks her 16 frames back and turns her round).
+- A script's move (opcode 0x1F): the actor walks to the point at its speed, a step a game frame, in a straight line,
+  and the walk ends within eight units of the point, not on it: the footage of field 13's wake-up shows the leader
+  standing at (253, -32, 144), short of the point (252, -16, 152) her scene names, and the camera that rests on her
+  when the control comes back draws the room where the footage's draws it (the eight units are the reach the field's
+  own ground query uses for the slot routines' settling; the exact value is not established).
 - Camera: while not held (`FieldWorld.CameraHeld`), the focus is the leader, as the footage keeps it on screen. A new
-  room starts from pitch 512, yaw 0, distance 512.
+  room starts from pitch 512, yaw 0, distance 512. The focus follows the leader while the leader moves under the
+  player's control or dashes; a script's step list moves him with the camera where the script put it, because the
+  footage's camera holds its view over a scripted walk (the town of Meria's square, 5641 to 5644.5 s, where the
+  camera keeps the script's focus at (1232, -32, 784) while the leader walks out of the bakery to the orphans).
 - Talk and touch: Cross starts the nearest talk record (an actor, or an object's marker) within 32 units and 45° of
   the facing; entering the 64-unit square around a touch record's marker starts it, on any level the record's own box
   (section 2) reaches: a touch area may stand above the ground it covers (the roof of the town of Meria: the area 118

@@ -21,7 +21,7 @@
       "longplay_time_s": 59.0,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap). The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3. The text's rows are read off the footage's own ink in its native frame: the window name's ink begins on the screen's row 12 and the items' on row 38, so the name is written on row 11 and the items on row 37 (the font's glyphs sit one row below the row they are written on). What is left of the difference is the marble: the windows' skin is the disc's own 4-bit dither, and the video's low pass blurs it, so blurring our capture with sigma 1.5 lifts the frame from 0.4325 to 0.5227 and the marble's own region from 0.4833 to 0.5426, and our marble correlates 0.8955 with the footage's at no shift; the crisp dither is kept as the disc has it."
+      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap). The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3. The text's rows are read off the footage's own ink in its native frame: the window name's ink begins on the screen's row 12 and the items' on row 38, so the name is written on row 11 and the items on row 37 (the font's glyphs sit one row below the row they are written on). What is left of the difference is the marble: the windows' skin is the disc's own 4-bit dither, and the video's low pass blurs it, so blurring our capture with sigma 1.5 lifts the frame from 0.4631 to 0.7248 and the marble's own region (the item window's skin at the right of the text) from 0.5477 to 0.8085, and the two pictures agree at 0.9781 over the whole frame with that blur; the crisp dither is kept as the disc has it. The frame round the chosen item is the retail's own: the executable's selection routine (0x80084D20) and the start menu's caller (0x8008C190) give it the item's place less four columns, the item's advance of seven a character plus eight, and twelve rows, and it is a one-pixel outline, not the panel we drew, for the footage's frame at 59.0 s shows the marble unchanged inside it. The menu's words now stand at the footage's own columns: the menu font's space moves on one pixel less than its letters (the footage's items are a pixel narrower after each of their spaces), and with that rule every ink run of the menu's text matches the footage's exactly (0.4631 SSIM, 0.7248 with the video's blur over both pictures, the footage's ceiling 1.0)."
     },
     {
       "id": "title_menu_new_game",
@@ -30,7 +30,7 @@
       "longplay_time_s": 60.0,
       "search_window_s": 8.0,
       "mode": "field",
-      "notes": "Start menu cursor on New Game. The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3. The items' ink sits on the screen's row 38 in the footage, so they are written on row 37; the marble's residual is the video's low pass over the disc's dither (as on title_menu_load)."
+      "notes": "Start menu cursor on New Game. The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3. The items' ink sits on the screen's row 38 in the footage, so they are written on row 37; the marble's residual is the video's low pass over the disc's dither (as on title_menu_load). The footage's start menu never moves its cursor: from 59.0 s to 62.6 s the frame stands on Load and the player opens MEMORY CARD Management instead, so this checkpoint reads our cursor on New Game against the footage's cursor on Load, and the frame round the chosen item is the difference. The menu's words stand at the footage's own columns (the font's space moves on one pixel less than its letters): 0.4621 SSIM, 0.7239 with the video's blur over both pictures, the footage's ceiling 1.0."
     },
     {
       "id": "title_new_game_confirm",
@@ -39,7 +39,25 @@
       "longplay_time_s": 67.75,
       "search_window_s": 1.0,
       "mode": "field",
-      "notes": "OK to start new game? Yes / No dialog with 50% dim. The question is up from 67.2 s, after the card's blocks, and the movie starts at 68.25 s."
+      "notes": "OK to start new game? Yes / No dialog with 50% dim. The question is up from 67.2 s, after the card's blocks, and the movie starts at 68.25 s. The answers are chosen with the game's own filled box (the footage's box stands 62 luma over the marble, ours 74), not with the system's frame the start menu uses. The question's words stand at the footage's own columns (the font's space moves on one pixel less than its letters): 0.5139 SSIM, 0.7089 with the video's blur over both pictures, the footage's ceiling 1.0."
+    },
+    {
+      "id": "title_load_checking",
+      "suite": "title",
+      "capture_file": "title/19_load_no_card_check.png",
+      "longplay_time_s": 60.4,
+      "search_window_s": 1.0,
+      "mode": "field",
+      "notes": "The start menu's own card check with no card in the machine: the message window says Checking MEMORY CARD and the retail says over slot 2's row that no card is in the machine, with the menu still up. Measured on the footage frame by frame: the menu opens at 58.95 s, the check begins at 60.37 s (both lines at once, and slot 1's name lights up with them) and the books stand there at 62.55 s, 131 frames later, when the menu's other items go grey (the footage's unselected items sit at 144 to 166 luma, ours at 152) and the message window says No games found. The menu's words stand at the footage's own columns (the font's space moves on one pixel less than its letters): 0.4849 SSIM, 0.7350 with the video's blur over both pictures, the footage's ceiling 1.0."
+    },
+    {
+      "id": "title_load_blocks",
+      "suite": "title",
+      "capture_file": "title/19_load_no_card.png",
+      "longplay_time_s": 63.0,
+      "search_window_s": 1.0,
+      "mode": "field",
+      "notes": "The start menu's card screen with no card in the machine: slot 1's fifteen books numbered 1 to 15, slot 2's fifteen the same books dimmed with a cross over them, MEMORY CARD not inserted over slot 2's row and No games found in the message window. The books are the PlayStation's save icon measured on the footage's own pixels: a red cover ten columns wide and fourteen rows high with a dark spine down its left, a gold label over it and the pale edge of the pages at the foot, and a black shadow behind it down and to the right; the number is written eighteen rows under the book's top, in white for slot 1 and in black for slot 2. The books stand there until 66.53 s, when a button press takes them away again and the menu stands as it did before. The menu's words stand at the footage's own columns (the font's space moves on one pixel less than its letters): 0.4632 SSIM, 0.6892 with the video's blur over both pictures, the footage's ceiling 1.0."
     },
     {
       "id": "char_select_ashley",
@@ -75,7 +93,7 @@
       "longplay_time_s": 238.5,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Ashley name entry screen. The window skin is the disc's own 4-bit dither and the video blurs it, so the residual here is the video's low pass, not the layout."
+      "notes": "Ashley name entry screen. The screen is drawn one to one on the 320 by 240 screen, as the footage has it: the skin's own dither runs at its seventeen pixels, the keyboard's letters stand at the footage's columns (37, 127 and 217, sixteen apart) and rows (84, 97 and on), and the windows reach both edges of the screen. The prompt is written in the menu font, whose space moves on one pixel less than its letters (the footage's prompt, 'Enter the name for Musketeer B.', is exactly a pixel narrower after each of its five spaces), and with that rule our words stand at the footage's own columns (8, 51, 76, 112, 137, 206, 216). What is left of the difference is the video's low pass over the disc's four-bit dither: 0.5471 SSIM, 0.7756 with the video's blur over both pictures, the footage's own ceiling 1.0."
     },
     {
       "id": "ashley_camp",
@@ -84,7 +102,7 @@
       "longplay_time_s": 253.5,
       "search_window_s": 1.5,
       "mode": "field",
-      "notes": "The camp with the Commander's line up. The footage's camp is a still picture: its frames from 254.5 s to 264 s correlate at 0.999 with no shift and the camera has come to rest by 253.25 s, while the fade-in from black (250.25 s to 252.5 s) is what moves. Our camp's camera eases from the truck's into the camp's over 190 frames and stops at the same moment, so the capture is the room at rest. What is left of the difference is the video's own resampling (the footage's frames against each other score 0.8977 there) and the depth cueing the retail's pictures have and ours do not."
+      "notes": "The camp with the Commander's line up. The footage's camp is a still picture: its frames from 254.5 s to 264 s\ncorrelate at 0.999 with no shift and the camera has come to rest by 253.25 s, while the fade-in from black (250.25 s\nto 252.5 s) is what moves. Our camp's camera eases from the truck's into the camp's over 190 frames and stops at the\nsame moment, so the capture is the room at rest. Measured against the footage, the pictures agree at 0.938 in the rank\ncorrelation (a measure that does not care about the colours) with a shift of one pixel to the left, and at 0.8948 with\nthe video's low pass over both pictures; ours is three luma brighter over the whole frame (114.1 against 110.9). What\nis left of the difference is the video's own resampling (the footage's frames against each other score 0.8977 there),\nnot the room's drawing."
     },
     {
       "id": "route_00_field7",
@@ -165,7 +183,7 @@
       "longplay_time_s": 490.0,
       "search_window_s": 10.0,
       "mode": "field",
-      "notes": "Field 13 pitfall wake-up beside Musketeer. Our picture is the footage's frame at 493.5 s: the footage's still picture (492.75-493.25 s) is the cutscene's camera, and the camera jumps to the leader at 493.4 s as the control starts. Our camera rests on the leader (pitch 512, yaw 0, distance 512, the focus on her at (252, -32, 152)) and the picture does not move in the frames after the scene. The leader's sprite is in the same place in both (the hair's blob overlaps at one pixel), but our room sits eight pixels (four columns) to the right of the footage's: the pillar, the upper wall and the floor in front measure +7, +8 and +8. The harness draws the field's picture exactly, and field 13 drawn with the focus four units to the left puts the room where the footage's is (-1, -1 / -1, -1 / -1, 0) - but the leader's sprite would then be eight pixels right of the footage's, so the difference is where the leader stands, not the camera's angles. Not established: why she stands four units to the right of the footage's."
+      "notes": "Field 13 pitfall wake-up beside Musketeer. Our picture is the footage's frame at 493.5 s: the footage's still picture (492.75-493.25 s) is the cutscene's camera, and the camera jumps to the leader at 493.4 s as the control starts. The camera rests on the leader when the control comes back, so the picture is the leader's own place: her sprite stands in the same place in both pictures (the best match of her hair and torso is 0 columns and 0 rows off) while the room's features stood 11 to 14 rows lower in ours. A sweep of the room drawn through the harness (pitch 512, yaw 0, distance 512; the focus x 248 to 256, z 138 to 152, y -36 to -28) puts the room's rows where the footage's only at the focus (253, -32, 144): the best render (x 254, z 144, y -32) matches the footage's rows to 0.79 on the mean and 0.56 on the spread (ncc 0.904), z 146 is 2.4 rows off and z 152 eleven. The camera is therefore eight units nearer in z than ours was. The scene's script says why: slot 23's record 68 (the fallen Musketeer's talk) moves the leader with opcode 0x1F to the point (252, -16, 152), and our walk put her exactly on it, so the camera focused eight units further from the footage's. The footage's leader stands short of the point, so the walk ends within reach of it and not on it: the leader now stops at (253, -32, 144), the camera focuses her there, and the room's features match the footage's to a row (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1). The verifier's SSIM over the whole frame rose from 0.4355 to 0.7206 (REVIEW, at 493.27 s). The reach of eight units is the one the field's own ground query uses for the slot routines' settling; the exact value is not established, and the leader's place before the scene (the player's own walk, which the footage does not show) sets where within the reach she stops, so the room matches to a row rather than exactly. Not established: which tile the pillar's decorative band draws (ours a meander, the footage's a braided band; the band now stands in the same place, and only the tile on it differs)."
     },
     {
       "id": "route_battle_opening",
@@ -190,7 +208,7 @@
         "hud_bottom": [0, 340, 640, 140],
         "arena_3d": [0, 0, 640, 340]
       },
-      "notes": "First random battle (Kobold) command HUD: the cross's five icons, Ashley 80/80 and FP 1"
+      "notes": "First random battle (Kobold) command HUD: the cross's five icons, Ashley 80/80 and FP 1. The arena and the camera are the footage's: the retail's overview (camera routine 5, 0x800C2C10, from the formation's preset: the eye (530, -200, 530) about the arena's middle, pitch 170, yaw 1536) puts the enemy on the screen's column 120 and Ashley on 255 when the formation is the one the footage's battle had (one Kobold, arrangement 0, the enemy at (0, -200) and Ashley at (0, 300)), and the footage's frame at 536.5 s has them at 117 and 260. Our battle is another draw of the random encounter (formation 51, two Kobolds, arrangement 1), so our fighters stand on the columns 95, 142 and 217: the two battles are not the same fight. The footage's command window at 535.5 s is still the field's dark strip, not the battle's panel, so the moment is the battle's opening in the footage and the command menu in ours.\n\nThe arena is the same stage in both (11 December 2026, this turn), so what is left is the camera and not the art: stage 60 is the Kalivos's arena (its wall's small blocks with the dark square holes and its ledge are the footage's Kalivos arena's), while the footage's first battle shows the larger blocks of a nearer wall - the same wall, seen from the closer camera the footage's own formation's preset gives. Our capture's preset is its own formation's, and the formation is the random encounter's draw (rand() % 11 of the group's eleven formations, 0x80074BA0), which we cannot match without the retail's own random sequence."
     },
     {
       "id": "route_battle_hit",
@@ -199,7 +217,7 @@
       "longplay_time_s": 554.0,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Kobold battle hit damage number (\"38\") over the enemy in the second round"
+      "notes": "Kobold battle hit damage number over the enemy in the second round. The footage holds the camera on the struck fighter and the number stands just over its head (longplay 554.0 s: '38' over the Kobold at the right); ours pops the number when the effect ends, as the footage does, and stands it over the head of the fighter it struck. Our fight is another draw of the random encounter (two Kobolds against the footage's one) and the camera's shot is one of ten drawn at random, so the number stands away from the fighter the footage shows."
     },
     {
       "id": "route_battle_result",
@@ -217,88 +235,97 @@
       "longplay_time_s": 1849.5,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad prologue flashback scene (field 62)"
+      "notes": "Brad prologue flashback scene (field 62). The footage's shot at 1850 s is this room and not another: the pictures\nagree at 0.637 in the rank correlation (a measure that does not care about the sepia's colours) where the next of the\nslot's five rooms reaches 0.490. The camera at a field load looks at the entry point and not at the leader, and that\nis what the footage shows: the room agrees with our room rendered with the focus at the script's own entry\n(672,-320,400) - measured over the room's own bands (the picture's bottom and its right wall, free of the figures\nand of the message window) the harness's render at that focus agrees with the footage at 0.93 with no shift, where\nour capture, focused on the leader, sat sixty lines higher at 0.74. The rule is the retail's own: the field's entry\ngives the leader his place and the camera looks at that place, and the leader is settled on the ground under it\nafterwards (the floor under the entry is at -288), so the camera stands 32 units above the floor the leader stands\non. The leader himself is not in the picture: the script hides him (0x18 with actor 0) and shows five actors in his\nplace, two of which walk (the step lists at +0x02C7F and +0x02C98, which take the actors from z 288 and 256 to 468\nand 444). Our camera looks at the entry point now, and the checkpoint rises from 0.4429 to 0.6619 (the whole-frame\nSSIM) and to 0.8157 with the video's low pass over both pictures, against the footage's own ceiling of 0.9481 for\nthat moment. What is left is the video's blur over the disc's four-bit dither, as on the name entries and the menus,\nand the scene's figures: our capture is two seconds into the room, when the two walking actors have finished their\nwalk, where the footage's frame catches them in it. That is worth little: our captures at 40, 60, 80, 100 and 110\nframes into the room score 0.6653, 0.6653, 0.6655, 0.6640 and 0.6673."
     },
     {
       "id": "brad_name_entry",
       "suite": "prologue",
       "capture_file": "prologue/brad_name_entry.png",
-      "longplay_time_s": 1890.0,
+      "longplay_time_s": 1890.75,
       "search_window_s": 4.0,
       "mode": "field",
-      "notes": "Brad name entry screen"
+      "notes": "Brad name entry screen. The footage's frame at 1890 s is black (the screen comes in after it): the entry is up from 1890.5 s to 1891.5 s, so the time is 1890.75 s, a quarter of a second into the screen. The screen is drawn as the footage has it (one to one, the skin's dither at its seventeen pixels, the keyboard's letters at the columns 37, 127 and 217) and the prompt is written with the menu font, whose space moves on one pixel less than its letters: 0.5467 SSIM, 0.7757 with the video's blur over both pictures, the footage's ceiling 1.0."
     },
     {
       "id": "brad_forest_chase",
       "suite": "prologue",
-      "capture_file": "prologue/brad_slot24_field58.png",
-      "longplay_time_s": 1834.0,
+      "capture_file": "prologue/brad_slot24_field58_f600.png",
+      "longplay_time_s": 1781.0,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad prologue riverbank scene (field 58)"
+      "notes": "Brad prologue riverbank scene (field 58, the first visit of the room: the chase). The footage's scene runs from 1771 s, where the centred card \"Five years ago\" stands on the black screen (1771-1773 s), through Brad alone in the canyon (1774-1787 s) to the pursuers' first line at 1789 s (\"That's strange. I thought we chased him in here.\"), and it is cut to black at 1834 s. The checkpoint is the room with Brad in it, 600 frames into our first visit of field 58 (the camera at rest, no window), and the footage's own moment for it is 1781 s: 0.6889 SSIM, 0.8195 with the video's low pass over both pictures, the footage's ceiling 0.9383, the match at 1781.02 s (drift +0.02 s).\nBoth the time and the capture were wrong before: the manifest pointed at 1834.0 s, which is the black cut (1835.27 s the white flash), so the row compared its picture with a black frame and held 0.4652; and the capture the census holds for the room, the one 120 frames into it, is the title card \"Five years ago\" on the black screen, the scene's opening and not its chase.\nThe room is the footage's room: over its own bands (the picture's top, its middle and the ground, free of the figures) it agrees with the footage at 0.977, 0.956 and 0.946 in the rank correlation, the whole picture at 0.9605 with a shift of one pixel to the left, so what is left of the SSIM is the video's low pass and the figures' own poses.\nThe prologue's dialogue is the footage's, in its order: \"Five years ago\" (our frame 12), \"That's strange. I thought we chased him in here.\" (1162), \"In this weather, even he'd be exhausted. He can't be very far.\" and \"We've gotta look some more!\" (1810), \"Call in a bunch of Barghests! They'll chase him out.\" (2042), \"Escapee: Are they gone?\", \"Tsk, this reminds me of that other time.\" and \"But there wasn't any miserable rain then.\" (2756), then the sepia flashback (field 55 at 3130, 62 at 3752, 56 at 4178), \"This is no time to get stingy with the ammunition.\" (4964), the posse's talk and the name entry (5707) and the player's control in field 58 (6380). The footage's pauses between the lines are the player's and not the game's, so the scene's length is not to be read off the footage: from the card to the first line the footage has 18 s and we have 19.2 s."
     },
     {
       "id": "brad_control_field58",
       "suite": "prologue",
       "capture_file": "prologue/brad_control_slot24_field58.png",
-      "longplay_time_s": 1908.0,
+      "longplay_time_s": 1909.5,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad first player control in field 58"
+      "notes": "Brad first player control in field 58. The footage is black from 1903 s to 1908 s (the room's fade), so the time is 1909.5 s, in the room with the player in control."
     },
     {
       "id": "lilka_village_start",
       "suite": "prologue",
       "capture_file": "prologue/lilka_slot1_field50.png",
-      "longplay_time_s": 4170.0,
-      "search_window_s": 270.0,
+      "longplay_time_s": 4141.0,
+      "search_window_s": 30.0,
       "mode": "field",
-      "notes": "Lilka prologue opening scene (slot 1 field 50)"
+      "notes": "Lilka prologue opening scene (slot 1 field 50), the village of the Magic School. The footage of the village's arrival, and of the name entry before it, lies in the longplay's 45th to 65th minute, which is not among the local clips (they run from Brad's chapter at 2700 s to Lilka's puzzle at 3900 s), so the nearest moment the clips hold is the puzzle at 4141 s and the checkpoint measures that (0.4350). Not established: the longplay's own time for the village's arrival."
     },
     {
       "id": "lilka_name_entry",
       "suite": "prologue",
       "capture_file": "prologue/lilka_name_entry.png",
-      "longplay_time_s": 4170.0,
-      "search_window_s": 270.0,
+      "longplay_time_s": 4187.5,
+      "search_window_s": 30.0,
       "mode": "field",
-      "notes": "Lilka name entry screen"
+      "notes": "Lilka name entry screen: our screen asks 'Enter the mysterious girl's name.' and shows Lilka in the field with the keyboard below. The screen is drawn as the footage has it (one to one, the skin's dither at its seventeen pixels, the keyboard's letters at the columns 37, 127 and 217) and the prompt is written with the menu font, whose space moves on one pixel less than its letters. The footage of it lies in the longplay's 45th to 65th minute, which is not among the local clips, so the checkpoint measures the nearest moment the clips hold (the puzzle at 4187.5 s, 0.3190) and the score says nothing about the screen."
     },
     {
       "id": "lilka_control_field82",
       "suite": "prologue",
       "capture_file": "prologue/lilka_control_slot25_field82.png",
-      "longplay_time_s": 4820.0,
-      "search_window_s": 60.0,
+      "longplay_time_s": 4474.0,
+      "search_window_s": 12.0,
       "mode": "field",
-      "notes": "Lilka first player control in Millennium Puzzle (slot 25 field 82)"
+      "notes": "Lilka first player control in Millennium Puzzle (slot 25 field 82): the four switchblocks, the gate in the middle and the tall pillars. The footage walks the puzzle twice (4170 to 4230 s and 4440 to 4560 s); the best match is 4474 s (0.4157), which is the same room seen from another camera."
     },
     {
       "id": "boss_kalivos_fight_list",
       "suite": "boss",
       "capture_file": "boss_kalivos/battle_fight_list.png",
-      "longplay_time_s": 1560.0,
-      "search_window_s": 30.0,
+      "longplay_time_s": 1457.5,
+      "search_window_s": 2.0,
       "mode": "field",
-      "notes": "Kalivos boss battle Fight command list"
+      "notes": "The command cross of the Kalivos fight: the five commands as the five icons of the sheet's second five cells (the crossed swords in the middle, the pouch left, the starburst above, the star below, the shield right), the member's name in its plate (columns 58-125, lines 188-198), the HP and the FP. The footage shows that cross where the commands are chosen (longplay 1457.5 s, and the same cross in the first battle at 536.0 s and in Lilka's at 4604.1 s); the Fight cross (the flame, the runner, the horn, the vest and the arrows) stands in the same place before it.\n\nThe camera goes back to the arena's overview as the command menu stands, for the footage's command menus are all from there (535.5 s and 1457.5 s both show the whole arena with Kalivos at the left and Ashley at the right). The way back is the retail's own (10 December 2026, this turn): its step 22 sets the closing camera when the action ends (0x800A7298: camera record 2, routine 5, motion 3, the rates 25 and 25), and the record it puts is the one in use, so the effect's own camera stops with it. Ours had neither, so the battle's camera kept the action's own shot until a later action set another over it, and the cross stood with Kalivos filling the picture (0.3897). The closing camera now goes back to the overview at every action's end, the effect's camera stops with it, and the picture is taken when the camera has come to where it heads (the retail's flag 0x23), for the footage holds the cross with the arena in the overview from 1457.0 s on: 0.5312, and 0.5325 with the pair shot of the claw's action the retail's own (11 December 2026, this turn: the focus midway between the two fighters' model point 6, the distance the larger of 1.5 times their distance and twice the larger radius, 0x800C2594).\n\nWhat is left of the difference is the Kalivos himself (11 December 2026, turn 12). At the command menu he stands turned with his claw-arm swung out to his right, where ours stands square to the camera; the pose ours shows is the footage's own standing pose (the frames measured at 1554.5, 1555.5, 1556.5 and 1557.5 s have him square to the camera and turned once between them), so the retail's Kalivos changes his stance while ours holds one.\n\nThe motion an action plays is the effect's own, and it is played now (11 December 2026, turn 12): the claw's effect carries it (BATLOVR.BIN's record for group 59 holds 8144 bytes in its section 2, a motion stream of 36 keys), the effect's cast table names the Kalivos (the unit 331, the index 0 and the key 19, at 0x801CCB1C) as the one who plays it, and the effect's start routine plays that motion on the caster and sets the caster's signal key, so the strike waits for his key 19 (0x800B153C). Why our units never moved at all: the act motion was the constant part 18, and the Kalivos has no part 18 (his entry holds parts 1, 2, 3, 4, 14, 15 and 27; his 16 to 26 are empty), so the retail's own fallback - a part shorter than five bytes becomes part 22 - found nothing either.\n\nThe row stands at 0.5312, unchanged by that: the pose at the command menu is still the rest pose. What holds the retail's turned pose there is not established; the candidates are the motion's last key (what our player holds), the signal key the effect fires at (19), and a loop (the retail's own starter flag a3 = -1), and the footage's own frames at 1554.5 to 1557.5 s show him turning between two frames, so the pose is not one the stance could keep. Not established either: the unit record's model scale (ours stands 125 pixels high where the footage's stands 137, the pose apart) and the eye's height of the pair shot (the routine writes a value at +0x32 that reads as 0 or 1 on one reading and as the distance's quarter on another)."
     },
     {
       "id": "boss_kalivos_effect",
       "suite": "boss",
       "capture_file": "boss_kalivos/battle_effect_5900.png",
-      "longplay_time_s": 1500.0,
-      "search_window_s": 60.0,
+      "longplay_time_s": 1452.4,
+      "search_window_s": 1.5,
       "mode": "field",
-      "notes": "Kalivos Blade Claw L effect and 29 FP Force cell"
+      "notes": "Kalivos's Blade Claw L: the claw's effect over Ashley, with the member's HP and FP under it. The footage's own moments of the action were measured frame by frame: the banner 'Blade Claw L' stands from 1450.33 to 1452.33 s, two seconds, while the camera moves in to Kalivos's close-up, the claw's arm sweeps in at 1452.4 s, the screen's flash comes at 1453.5 s and the damage number at 1454.6 s (its digits are revealed one after the other, '13' at 1454.8 s), with Ashley at 75 of 100 HP before the hit and 62 after.\n\nThe motion an action plays is the effect's own (11 December 2026, turn 12). BATLOVR.BIN's record for group 59 (effect 5900, Blade Claw L) holds 8144 bytes in its section 2, a motion stream of 36 keys over 35 pieces, and the effect's cast table (the unit 331, the index 0 and the key 19, at 0x801CCB1C) names the Kalivos as the one who plays it. The retail's rule is that the effect's start routine looks the caster's unit up in that table and, on a match, plays the effect's motion section 2 + the entry's index on the caster and sets the caster's signal key to the entry's (0x800B153C), so the strike waits for the caster's key. Blade Claw R (group 37, effect 3700) is the same program with the key 14. Our code follows it now: the Kalivos swings his claw and the strike falls nineteen frames after the banner ends, the shock ring's sixteen frames putting the flash at 1453.5 s, where the footage has it.\n\nThe picture is still not the footage's (0.2495, the video's own ceiling for this moment 0.4564): the footage's flash washes the whole arena red (the frame's mean red 120 where ours is 210) with a pale yellow core of about 43 pixels' radius on Ashley and the sparks' scatter over 230 pixels, while ours is an orange wash over the whole picture with the ring's radius at about 250 pixels. The retail's program for the claw (group 59 of BTL/BATLOVR.BIN) sets the two rings as we do (the blue-black shock ring from 32 growing 6 a frame, the yellow-to-red burst from 64 shrinking 4 a frame, the fade 255 less 15 a frame and the bands at 0, 175 and 255 of the radius), and its ring drawer takes the ring's world radius as size x 510 over the point's depth (0x800C6E70), which our rings now do as well (10 December 2026, this turn), with the shock ring's thirty-two segments (0x801CBBB0) where the burst has sixteen (0x801CBC90). What is left is the flash the footage washes the arena with, for the retail's program calls no light routine, and the camera's shot, which is one of ten drawn at random (0x800B3914: the choice is 0x800ECA48[row x 10 + the C rand() % 10], the ANSI C generator 0x800D5BC0, whose seed the boot sets from the game's own), so the two pictures never frame the fight the same way."
+    },
+    {
+      "id": "boss_kalivos_banner",
+      "suite": "boss",
+      "capture_file": "boss_kalivos/battle_banner_Blade_Claw_L.png",
+      "longplay_time_s": 1450.4,
+      "search_window_s": 2.5,
+      "mode": "field",
+      "notes": "Kalivos's Blade Claw L banner: the action's name in the message window over the arena while the camera moves in to the action's shot. The banner stands for two seconds in the footage (1450.33-1452.33 s) and the effect lands after it, and our own action does the same now. The camera's shot is one of ten drawn at random, so the framing differs from the footage's."
     },
     {
       "id": "boss_kalivos_spell_window",
       "suite": "boss",
-      "capture_file": "main_game/battle_spell_window.png",
-      "longplay_time_s": 1555.0,
-      "search_window_s": 40.0,
+      "capture_file": "boss_kalivos/battle_spell_window.png",
+      "longplay_time_s": 1443.0,
+      "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Kalivos ShotWeapon Original Power window"
+      "notes": "The weapon window of the Kalivos fight: the weapon and its bullets and FP cost on the left (columns 0-153) and the targets on the right (154-319), which is the layout the footage shows at 1443.0 s (\"ShotWeapon 4/7 FP 6\" and \"Kalivos\" over \"Left Claw\"). The list stands over the command window, so the member's own HP and FP lie under it and are not seen; the target list is there while the weapon is chosen. Before the panels were split the right half held the HP and FP and the window scored 0.4986; with the split it scores 0.5476."
     },
     {
       "id": "post_kalivos_camp",
@@ -307,52 +334,52 @@
       "longplay_time_s": 1676.5,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Post-Kalivos camp debriefing (slot 70 field 253)"
+      "notes": "Post-Kalivos camp debriefing (slot 70 field 253). The capture was made afresh by the chained prologue run (--chain=ashley,brad,lilka --main-game): the earlier one was three months old and showed another moment of the scene, and it scored 0.3039 where this one scores 0.6532 (0.8177 with the video's low pass over both pictures). What is left is the sprites' poses and the props' places, not the camera."
     },
     {
       "id": "meria_name_entry",
       "suite": "main_game",
       "capture_file": "main_game/meria_name_entry.png",
-      "longplay_time_s": 5569.0,
+      "longplay_time_s": 5570.5,
       "search_window_s": 4.0,
       "mode": "field",
-      "notes": "The name entry for the innkeeper's daughter Marina (slot 3, person 2)"
+      "notes": "The name entry for the innkeeper's daughter Marina (slot 3, person 2). The footage's frame at 5569 s is black (the screen comes in after it), and the entry is up from 5570 s to 5571.25 s, so the time is 5570.5 s. Our capture is the same screen, drawn one to one (the skin's dither at its seventeen pixels, the keyboard's letters at the columns 37, 127 and 217) and written with the menu font, whose space moves on one pixel less than its letters: 0.5376 SSIM, 0.7705 with the video's low pass over both pictures, the footage's ceiling 1.0."
     },
     {
       "id": "meria_town_card",
       "suite": "main_game",
-      "capture_file": "main_game/meria_town_card.png",
-      "longplay_time_s": 5640.0,
-      "search_window_s": 12.0,
+      "capture_file": "main_game/meria_town_greet.png",
+      "longplay_time_s": 5645.0,
+      "search_window_s": 6.0,
       "mode": "field",
-      "notes": "The town of Meria's square as the player arrives (slot 3 field 186)"
+      "notes": "The town of Meria's square as the orphan greets the player (slot 3 field 186): 'Tomy: Hey, Dude! What's up? Thanks for\nhelpin' out the other day.' The square comes in at 5643 s after the black from 5640 s, and the line is up from 5644.5\ns, so the time is 5645 s. The camera holds its view of the square while the leader walks out of the bakery to the\norphans (the footage's 5641 to 5644.5 s), so the camera's focus stays at the script's (1232, -32, 784); with that the\nroom's own picture stands where the footage's does (the building's awning and door correlate 0.90 with the footage's\nat a shift of 0 and 2 pixels) and the window scores 0.4093 (0.6672 with the video's low pass). The leader's own place\nis settled by the footage: a script's step list moves him at the speed his actor record holds (opcode 0x19's speed),\nnot at the player's walk speed, and slot 3's 0x19 (+0x079BD) gives him 512 (two units a tick). The footage's leader\ncomes out of the bakery at 5643.3 s and stops at the doorstep at 5644.4 s, which the camera's projection inverted on him\nputs at (1229, -32, 802); our walk at that speed stops at (1232, -32, 804). What is left of the difference is the\ncobblestones' fine texture, which the video's own compression has softened: measured on the pictures, they agree at\n0.9304 in the rank correlation (a measure that does not care about the colours) with a shift of one pixel to the left,\nand at 0.8799 with the video's low pass over both pictures; ours is seven luma brighter over the frame (123.4 against\n116.2)."
     },
     {
-      "id": "meria_boule_bedroom",
+      "id": "meria_inn_bedroom",
       "suite": "main_game",
-      "capture_file": "main_game/through_18300.png",
+      "capture_file": "main_game/meria_bedroom_control.png",
       "longplay_time_s": 5600.0,
       "search_window_s": 10.0,
       "mode": "field",
-      "notes": "Meria Boule: the player wakes in Baker's room (slot 3 field 207) with Marina"
+      "notes": "Baker's room in the inn of Merria (slot 3 field 207), where the player wakes and Marina wakes them. The footage's room is up from 5596 s and the player is at the bed at 5600 s. (The checkpoint's old name, Meria Boule, is the town of the next chapter; the room is in Merria.)"
     },
     {
       "id": "meria_common_room",
       "suite": "main_game",
       "capture_file": "main_game/meria_common_room.png",
-      "longplay_time_s": 5612.0,
-      "search_window_s": 12.0,
+      "longplay_time_s": 5946.0,
+      "search_window_s": 8.0,
       "mode": "field",
-      "notes": "The common room of Meria Boule (slot 3 field 204), where the boy waits"
+      "notes": "The common room of the inn of Merria (slot 3 field 204), where the boy waits. The time was wrong: the footage at 5629.5\ns is still the bedroom (the inn's rooms come in at 5880 s, the common room with the counter and the boy at 5900 to 5960\ns and the bedroom with the ladder at 5965 s), and the search over the whole clip found this capture's best match at 5946\ns, where it scores 0.3508. The footage's frame there is the room 19 pixels higher and 13 to the left than ours (0.9574\nin the rank correlation, a measure that does not care about the colours), so the camera's focus stands a little higher\nand further left than ours. The footage is moving through the room at that moment (its own frames a quarter of a\nsecond apart agree at 0.3112, the lowest ceiling of the census), so the checkpoint reads two different moments of the\nroom rather than one: what is left of the difference is the leader's place in the room and the colours."
     },
     {
       "id": "meria_town_orphans",
       "suite": "main_game",
-      "capture_file": "main_game/meria_orphans_talk.png",
+      "capture_file": "main_game/meria_town_thanks.png",
       "longplay_time_s": 5680.0,
-      "search_window_s": 20.0,
+      "search_window_s": 6.0,
       "mode": "field",
-      "notes": "The town of Meria (slot 3 field 186): the leader beside the orphans, Tim's favour"
+      "notes": "The town of Meria's square as the orphan thanks the player: 'Scott: Thank you for helping our dear friend the other\nday.' The line is up at 5680 s. The camera holds the script's view of the square as it does for the greeting, and the\nwindow scores 0.3651 (0.6325 with the video's low pass). The leader's place is as in the greeting: the script's speed,\nnot the player's walk speed, puts him where the footage's stands. Measured on the pictures, they agree at 0.9554 in the\nrank correlation (a measure that does not care about the colours) with a shift of one pixel to the left, and at 0.8688\nwith the video's low pass over both pictures; ours is five luma brighter over the frame (114.6 against 109.5). What is\nleft of the difference is the video's own compression of the cobblestones' dither."
     }
   ]
 }
