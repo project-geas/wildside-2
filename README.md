@@ -123,17 +123,19 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 At the census of 10 December 2026 (the captures made again after the truck drive, the battle's opening, the
 main game's opening, the message window's own height and the message window's own place, the window's rectangle read
 against the footage's picture as the whole frame, the menu font's space, the name entry screen's own place, the
-battle's action timing, the wake-up's walk, the camera's focus at a field load, Brad's riverbank chase and the
+battle's action timing, the camera's focus at a field load, Brad's riverbank chase and the
 battle's effect at the flash's own frames)
-forty-one of the checkpoints are measured, their mean 0.5836 (0.5829 before the battle's closing camera took the view
+forty-one of the checkpoints are measured, their mean 0.5766 (0.5836 while the wake-up's walk was in the tree: it was
+measured in a working state that was not committed and is lost, so the walk is not in the tree and this is the mean
+without it; 0.5829 before the battle's closing camera took the view
 back to the arena's overview, 0.5835 before the battle's effect was measured at the
 flash's own frames, 0.5781 before Brad's riverbank chase was measured
 against the footage's own moment, 0.5727 before the camera's focus at a field load was
 measured, 0.5715 over the forty of the census before the battle's
 action timing was added, and 0.5658 before the wake-up's walk was measured): six pass (the title's PUSH START BUTTON,
-Ashley's briefing, and the four route rooms), seven are for review (the ruins' entrance, the chest's two moments, the
-battle's opening, Brad's control in field 58, the bedroom in the inn of Merria and the wake-up in field 13) and
-twenty-eight fail. The
+Ashley's briefing, and the four route rooms), six are for review (the ruins' entrance, the chest's two moments, the
+battle's opening, Brad's control in field 58 and the bedroom in the inn of Merria) and
+twenty-nine fail. The
 failures are of three kinds, and the three numbers tell them apart:
 
 - the video's own limit: the start menu (0.4631), its card check (0.4849) and its card screen (0.4632), the
@@ -166,10 +168,11 @@ failures are of three kinds, and the three numbers tell them apart:
   art and the camera's random shot), Brad's riverbank chase (0.6889, the room's own bands agree with the footage's
   at 0.946 to 0.977 in the rank correlation, so what is left is the video's low pass and the figures' own poses) and
   the Lilka prologue (0.2869 to 0.4351), where the picture is of the wrong
-  thing or a moment away from the footage's. The wake-up in field 13 was in that list (0.4355) and its cause was
-  measured: the scene's walk put the leader exactly on the point its script names, while the footage's leader
-  stands short of it, so the camera rested eight units further from the footage's and the room stood eleven rows
-  lower; the walk now ends within reach of the point and the picture scores 0.7206 (for review). Meria's square (0.4093) and the orphans (0.3651) were in that
+  thing or a moment away from the footage's. The wake-up in field 13 is in that list (0.4355) and its cause was
+  measured: the scene's walk puts the leader exactly on the point its script names, while the footage's leader
+  stands short of it, so the camera rests eight units further from the footage's and the room stands eleven rows
+  lower; the walk that ends within reach of the point was measured at 0.7206 (for review) in a working state that was
+  not committed and is lost, so the tree still walks her onto the point. Meria's square (0.4093) and the orphans (0.3651) were in that
   list and their cause was measured: our camera followed the leader while the script's step list walked him, so the
   scene's view moved off the square the footage holds (the greeting's message window stood where the footage's
   stands and reads the same line, "Tomy: Hey, Dude! What's up? Thanks for helpin' out the other day."). The
@@ -380,9 +383,12 @@ failures are of three kinds, and the three numbers tell them apart:
   z 146 is 2.4 rows off and z 152 eleven. The scene's script says why: slot 23's record 68 (the fallen Musketeer's
   talk) moves the leader with opcode 0x1F to the point (252, -16, 152), and our walk put her exactly on it, so the
   camera focused eight units further from the footage's. The footage's leader stands short of the point, so the walk
-  ends within reach of it and not on it: the leader now stops at (253, -32, 144), the camera focuses her there, the
-  room's features match the footage's to a row (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1) and
-  the verifier's SSIM over the whole frame rose from 0.4355 to 0.7206.
+  should end within reach of it and not on it: with her stopping at (253, -32, 144) and the camera focusing her there,
+  the room's features matched the footage's to a row (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1)
+  and the verifier's SSIM over the whole frame rose from 0.4355 to 0.7206.
+
+  That change is not in the tree: it was measured in a working state that was not committed and is lost, and its
+  picture is kept beside the route's captures (route/route_wake_up_leader_short.png) as the target to reproduce.
 
   The reach of eight units is the one the field's own ground query uses for the slot routines' settling; the exact
   value is not established, and the leader's place before the scene (the player's own walk, which the footage does
