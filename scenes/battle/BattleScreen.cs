@@ -329,13 +329,13 @@ public partial class BattleScreen : Control
         _view.Show(vram, _stage.Vertices, _stage.Primitives);
         _rain.Configure(World != null && World.Flags[RainFlag] != 0, (x, y, z) => _camera.Project(x, y, z));
         Pose();
+        _hud.AddChild(Effects);
+        Effects.Setup((x, y, z) => _camera.Project(x, y, z), (x, y, z) => _camera.ScaleAt(x, y, z),
+            data => { foreach (var (ux, uy, w, h, pixels) in data.Uploads()) _view.Upload(ux, uy, w, h, pixels); });
         Window = new BattleWindow { Name = "Window" };
         _hud.AddChild(Window);
         var first = state.Party[0];
         Window.Setup(content, first.Name, first.Record.Hp, first.Record.MaxHp, first.Record.Fp / 10);
-        _hud.AddChild(Effects);
-        Effects.Setup((x, y, z) => _camera.Project(x, y, z), (x, y, z) => _camera.ScaleAt(x, y, z),
-            data => { foreach (var (ux, uy, w, h, pixels) in data.Uploads()) _view.Upload(ux, uy, w, h, pixels); });
         Overlay = new BattleOverlay { Name = "Overlay" };
         _hud.AddChild(Overlay);
         Overlay.Setup(content);
@@ -552,7 +552,9 @@ public partial class BattleScreen : Control
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
         int node = unit.Points.Count > n ? unit.Points[n] : 255;
         int modelYaw = (_facing[i] + 2048) & 0xFFF;
-        var at = node == 255 ? null : _playing[i].Motion.PointOf(node, x, 0, z, modelYaw, BattleMotion.BattleScale, KeyOf(i));
+        // Retail 0x800BB4DC–0x800BB574: unit model scale is unit_record[+0x02] / 4096 on all three axes.
+        double unitScale = scale / 4096.0 * BattleMotion.BattleScale;
+        var at = node == 255 ? null : _playing[i].Motion.PointOf(node, x, 0, z, modelYaw, unitScale, KeyOf(i));
         return at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
     }
 
@@ -2521,7 +2523,8 @@ void fragment() {
             int first = primitives.Count;
             var (ox, oz) = DodgeOffset(i);
             int modelYaw = (_facing[i] + 2048) & 0xFFF;
-            playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), modelYaw, vertices, primitives, BattleMotion.BattleScale, at,
+            double unitScale = (unit.Scale == 0 ? 4096 : unit.Scale) / 4096.0 * BattleMotion.BattleScale;
+            playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), modelYaw, vertices, primitives, unitScale, at,
                 _light, ScreenDepth);
             unit.AddShadow((int)(_at[i].X + ox), (int)(_at[i].Z + oz), modelYaw, vertices, primitives);
             if (_frozen.Contains(i))
