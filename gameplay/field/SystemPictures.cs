@@ -204,4 +204,14 @@ public sealed class SystemPictures
         if (character < 0 || character >= Faces) throw new ArgumentOutOfRangeException(nameof(character));
         return Cut(FacePicture, character * FaceSize, 0, FaceSize, FaceSize, FacePalette + character);
     }
+
+    /// <summary>
+    /// The field actor ground shadow (0x80063380–0x80063664): a 16 by 16 4-bit sprite at (240, 16) of picture 1
+    /// (VRAM (896, 256), uploaded at 0x800303B0) in palette 25 (CLUT 0x7E4A = (160, 505), uploaded at 0x80030384),
+    /// drawn with PS1 subtractive blending (abr = 2) and RGB modulation (48, 48, 48).
+    /// </summary>
+    public const int ActorShadowPicture = 1, ActorShadowX = 240, ActorShadowY = 16, ActorShadowSize = 16, ActorShadowPalette = 25;
+
+    /// <summary>The 16 by 16 field actor ground shadow sprite.</summary>
+    public RasterImage ActorShadow() => Cut(ActorShadowPicture, ActorShadowX, ActorShadowY, ActorShadowSize, ActorShadowSize, ActorShadowPalette);
 }

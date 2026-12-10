@@ -555,7 +555,11 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("slot70.truck_camera_follow", 0x94ea7c7796fb0bb3ul)]
     internal bool TruckCameraFollowHandler(FieldWorld world, int record)
     {
-        var truck = world.Actor(TruckActor).Position;
+        FieldActor? found = null;
+        for (int i = world.Actors.Count - 1; i > 0; i--)
+            if (world.Actors[i].Id == TruckActor) { found = world.Actors[i]; break; }
+        if (found is null) return true;
+        var truck = found.Position;
         int x = truck.X / 256 == 2304 ? 0x18800 : truck.X + 2048;
         world.Camera.FocusTarget.Set(x, 0x00FF4000, truck.Z);
         return true;
@@ -565,12 +569,17 @@ public sealed partial class FieldOverlay
     /// Task 6 every frame: the truck's shadow, a grid of 12 by 9 black half-transparent quads of 12 by 7 units on the
     /// truck's ground plane (its y), from 64 units behind to 80 ahead in x and from 32 to one side to 31 to the other in
     /// z, row by row: black <see cref="TaskFieldQuad"/>s with corners (x, y, z), (x, y, z + 7), (x + 12, y, z) and
-    /// (x + 12, y, z + 7). Positions are the truck's in whole units, rounded toward zero.
+    /// (x + 12, y, z + 7). Positions are the truck's in whole units, rounded toward zero. Draws nothing when actor 17
+    /// is absent from the current room (e.g. field 253's camp, which leaves task 6 running after field 252).
     /// </summary>
     [FieldTaskHandler("slot70.truck_shadow", 0xc9634bcca0227d0bul)]
     internal bool TruckShadowHandler(FieldWorld world, int record)
     {
-        var truck = world.Actor(TruckActor).Position;
+        FieldActor? found = null;
+        for (int i = world.Actors.Count - 1; i > 0; i--)
+            if (world.Actors[i].Id == TruckActor) { found = world.Actors[i]; break; }
+        if (found is null) return true;
+        var truck = found.Position;
         int x = truck.X / 256, y = truck.Y / 256, z = truck.Z / 256;
         for (int quad = 0; quad < 108; quad++)
         {
