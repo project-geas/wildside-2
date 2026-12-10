@@ -52,6 +52,38 @@ public partial class FieldRoomContracts : Node
                 GetTree().Quit(0);
                 return;
             }
+            if (_arguments.TryGetValue("ground", out var groundArea))
+            {
+                // --ground=field:x0:z0:x1:z1: the ground under the points of that square (a reading aid for heights).
+                var bounds = groundArea.Split(':').Select(int.Parse).ToArray();
+                using var map = StageMap.Open(disc);
+                var room = map.Room(bounds[0]);
+                var collision = room.Collision;
+                for (int x = bounds[1]; x <= bounds[3]; x++)
+                    for (int z = bounds[2]; z <= bounds[4]; z++)
+                    {
+                        int? ground = collision?.Ground(x, -16, z, RoomCollision.MoveReach);
+                        int? far = collision?.Ground(x, -16, z, 8);
+                        GD.Print($"GROUND ({x},{z}): {ground?.ToString() ?? "none"} (reach 8: {far?.ToString() ?? "none"})");
+                    }
+                GetTree().Quit(0);
+                return;
+            }
+            if (_arguments.TryGetValue("markers", out var markerField))
+            {
+                // --markers=field: the room's marker table and the record shapes (a reading aid for the room's places).
+                using var map = StageMap.Open(disc);
+                var room = map.Room(int.Parse(markerField));
+                foreach (var marker in room.Markers)
+                    GD.Print($"MARKER record {marker.Record} at ({marker.X},{marker.Y},{marker.Z}) gem {marker.GemFlag}");
+                for (int i = 0; i < room.Shapes.Count; i++)
+                {
+                    var shape = room.Shapes[i];
+                    GD.Print($"SHAPE record {i} size ({shape.SizeX},{shape.SizeY},{shape.SizeZ}) offset ({shape.BoxOffsetX},{shape.BoxOffsetY},{shape.BoxOffsetZ})");
+                }
+                GetTree().Quit(0);
+                return;
+            }
             if (_arguments.TryGetValue("sections", out var field))
             {
                 // --sections=field: the room's sections, their lengths and their first bytes (a reading aid).
