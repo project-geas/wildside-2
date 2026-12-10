@@ -478,9 +478,12 @@ public partial class FieldActors : Node2D, IFieldActors
         long dx = tx - actor.Position.X, dz = tz - actor.Position.Z;
         double length = Math.Sqrt(dx * dx + dz * dz);
         int speed = Math.Max(256, actor.Speed);
-        if (length <= speed) { actor.Position.Set(tx, ty, tz); _guided = null; return; }
+        // The retail's 0x1F arrival check (0x8004EEC4, 0x8004EF28) snaps the leader's X and Z and never writes Y,
+        // so the leader stays on the ground for subsequent scripted walks (e.g. slot 23 entry 68 +0x0368C).
+        if (length <= speed) { actor.Position.Set(tx, ReferenceEquals(actor, world.Leader) ? actor.Position.Y : ty, tz); _guided = null; return; }
         actor.Position.X += (int)Math.Round(dx * speed / length);
         actor.Position.Z += (int)Math.Round(dz * speed / length);
         actor.Facing = new ActorFacing(ActorFacingKind.Direction, (int)Math.Round(Math.Atan2(dx, dz) * 8 / Math.PI) & 15);
     }
 }
+

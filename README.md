@@ -1275,11 +1275,15 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
 - Scripted input: the leader's step list (opcode 0x1B on actor 0) is its input under the same rules, not a move of
   its own: each item's low nibble is a field direction, and bit 4 turns the leader without walking (slot 23's ledge
   lesson pushes Ashley against the edge through its narration, then walks her 16 frames back and turns her round).
-- A script's move (opcode 0x1F): the actor walks to the point at its speed, a step a game frame, in a straight line,
-  and the walk ends within eight units of the point, not on it: the footage of field 13's wake-up shows the leader
-  standing at (253, -32, 144), short of the point (252, -16, 152) her scene names, and the camera that rests on her
-  when the control comes back draws the room where the footage's draws it (the eight units are the reach the field's
-  own ground query uses for the slot routines' settling; the exact value is not established).
+- A script's move (opcode 0x1F): the statement handler (0x80077F20, read as the user's allowed last resort) sets the
+  actor's movement mode and writes the point into the field's target block (0x8011DE10): the flag at +0x00 cleared,
+  the point's world coordinates at +0x08 (x), +0x0A (y) and +0x0C (z) and its fixed-point copies at +0x10..+0x14.
+  The field's control (0x8004CF9C) reads the target each frame and walks the leader by the field's own movement rules
+  (0x80056278); on arrival (0x8004EEC4 and 0x8004EF28) it snaps the leader's X and Z to the target and never writes Y,
+  so the leader stays on the ground under it. That matters for field 13's wake-up (slot 23 entry 68): 0x1F moves
+  Ashley to (252, -16, 152) on a floor at y -32, and +0x0368C then runs a 0x1B step list (code 0x02, 2 ticks at speed
+  1024 = 4 units/tick) that walks her 8 units south to (252, -32, 144). Keeping her Y on the ground lets that walk
+  succeed instead of stalling in mid-air, lifting `route_wake_up` from 0.4355 to 0.5921 (0.7712 blurred, PSNR 24.80 dB).
 - Camera: while not held (`FieldWorld.CameraHeld`), the focus is the leader, as the footage keeps it on screen. A new
   room starts from pitch 512, yaw 0, distance 512. The focus follows the leader while the leader moves under the
   player's control or dashes; a script's step list moves him with the camera where the script put it, because the
