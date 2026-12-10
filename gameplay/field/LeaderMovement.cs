@@ -171,6 +171,13 @@ public sealed class LeaderState
 /// step list (opcode 0x1B) is taken as input under these rules (FieldHost.Control.cs); with the pad cleared during the
 /// event the "oops" state lets go within two frames, and an edge met by the list stops the leader without "oops" again:
 /// the footage's ledge lesson keeps Ashley at the edge through its narration and then walks her 16 game frames away.</para>
+/// <para><b>A script's walk has its own speed.</b> The leader under a step list moves at the speed its actor record holds
+/// (opcode 0x19's speed, 24.8 units a tick), not at the player's walk speed: the footage's town of Meria (longplay 5641
+/// to 5644.5 s) has the leader walk out of the bakery at the two units a tick slot 3's 0x19 (+0x079BD) gives him, and
+/// he stops at the doorstep at (1229, -32, 802), which the projection inverted on the footage's leader gives; the walk
+/// at two units a tick reaches (1232, -32, 804), and at the player's four it would go twice as far (1232, -32, 712).
+/// The retail's data agrees: of the 5,225 leader step lists in the 128 slots, 4,435 are given a speed first (256 units a
+/// tick in 2,540 of them and 512 in 1,471), and the leader's record keeps that speed until another 0x19 changes it.</para>
 /// </remarks>
 public sealed class LeaderMovement
 {
@@ -282,9 +289,11 @@ public sealed class LeaderMovement
     /// <summary>
     /// One game frame: the pad (or a running scripted dash) moves the leader at (x, y, z) (24.8) through the room, or the
     /// "oops" state or a leap runs (see the remarks). <paramref name="obstacle"/> answers whether a whole-unit point
-    /// (x, z) lies in another actor's box. Returns true when the leader moved.
+    /// (x, z) lies in another actor's box. <paramref name="listedSpeed"/> is the speed a script's step list moves the
+    /// leader at (24.8 units a tick, the speed its actor record holds); 0 leaves the leader at the walk speed.
+    /// Returns true when the leader moved.
     /// </summary>
-    public bool Step(ref int x, ref int y, ref int z, FieldPad pad, int yaw, RoomCollision? room, Func<int, int, bool>? obstacle, LeaderRules rules = default)
+    public bool Step(ref int x, ref int y, ref int z, FieldPad pad, int yaw, RoomCollision? room, Func<int, int, bool>? obstacle, LeaderRules rules = default, int listedSpeed = 0)
     {
         Blocked = LeaderBlock.None;
         Sound = LeaderSound.None;
@@ -333,7 +342,10 @@ public sealed class LeaderMovement
         }
         if (padDirection == -1) { Speed = 0; Dashing = false; return false; }
         int target = padDirection == -2 ? Facing : FieldDirection(padDirection, yaw);
-        Speed = Dashing || _scriptedFrames >= 0 ? Math.Min(DashSpeed, Math.Max(Speed, DashStart) + DashAcceleration) : WalkSpeed;
+        // A script's step list moves the leader at the speed its actor record holds (opcode 0x19), not at the player's
+        // walk speed: the footage's town of Meria (longplay 5641 to 5644.5 s) has the leader walk out of the bakery to
+        // the orphans at two units a tick, the speed slot 3's 0x19 (+0x079BD) gives him, while the player walks at four.
+        Speed = Dashing || _scriptedFrames >= 0 ? Math.Min(DashSpeed, Math.Max(Speed, DashStart) + DashAcceleration) : listedSpeed > 0 ? listedSpeed : WalkSpeed;
         // The direction of travel is the mean of the facing and the target, the short way round.
         int turn = ((target - Facing + 8) & 15) - 8;
         int travel = (Facing + turn / 2) & 15;

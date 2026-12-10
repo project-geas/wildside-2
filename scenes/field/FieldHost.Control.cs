@@ -23,7 +23,14 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// 4096, as player.dash and player.dash_forward start it) moves the leader without control and ends its mode when it ends.</para>
 /// <para><b>Camera.</b> While the leader moves under control or dashes, and the camera is not held
 /// (<see cref="FieldWorld.CameraHeld"/>), the camera's focus is the leader's position, target and applied: the footage
-/// keeps the leader at one screen point in every walking and dashing frame of the Withered Ruins.</para>
+/// keeps the leader at one screen point in every walking and dashing frame of the Withered Ruins. A script's step list
+/// moves the leader with the camera where the script put it: the footage's town of Meria holds its view of the square
+/// while the leader walks out of the bakery to the orphans (longplay 5641 to 5645 s, the camera's focus at (1232, -32,
+/// 784) the whole while).</para>
+/// <para><b>A script's walk.</b> A step list on the leader is its input, and it moves at the speed its actor record holds
+/// (opcode 0x19's speed), not at the player's walk speed (<see cref="LeaderMovement"/>): the footage's town of Meria has
+/// the leader walk out of the bakery at two units a tick and stop at the doorstep at (1229, -32, 802), which the walk
+/// at that speed reaches (1232, -32, 804).</para>
 /// <para><b>Talk</b> (Cross newly pressed with control): the nearest actor of the table with a talk record
 /// (<see cref="EventTrigger.Talk"/>), shown, or marker of such a record (objects the room places but no actor shows),
 /// within <see cref="TalkReach"/> units and 45° of the leader's facing; its record's entry is requested as an event with
@@ -172,7 +179,10 @@ public partial class FieldHost
         // A step list's and a scripted dash's directions are the field's (yaw 0), not the screen's. The dash's is inferred
         // from the footage (clip 3:35 of Lilka's prologue): slot 25's dash 8, under camera yaw 1024, takes Lilka south off
         // block 55 onto block 61 beside small Switchblock 65, where she has control.
-        Movement.Step(ref px, ref py, ref pz, pad, listed != null || Movement.ScriptedDash ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash });
+        // A script's step list moves the leader at the speed its actor record holds (opcode 0x19), not at the
+        // player's walk speed: the footage's town of Meria (longplay 5641 to 5644.5 s) has him walk out of the bakery
+        // to the orphans at the two units a tick slot 3's 0x19 (+0x079BD) gives him.
+        Movement.Step(ref px, ref py, ref pz, pad, listed != null || Movement.ScriptedDash ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash }, listed != null ? leader.Speed : 0);
         if (Frames < 120) GD.Print($"CONTROL_TRACE: frame {Frames} pad {pad.Direction} yaw {World.Camera.YawApplied} mfacing {Movement.Facing} speed {Movement.Speed} oops {Movement.State.Oops} oopsc {Movement.State.OopsCounter} air {Movement.State.Air} block {Movement.Blocked} leader {leader.Facing} has {HasControl}");
         _stepped = HasControl && (px != leader.Position.X || pz != leader.Position.Z);
         leader.Position.Set(px, py, pz);
@@ -199,7 +209,11 @@ public partial class FieldHost
             dash.Length = 0;
             if (pad.Direction >= 0) dash.Direction = pad.Direction;
         }
-        if ((World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
+        // The camera follows the leader while the leader moves under the player's control or dashes. A script's
+        // step list moves him with the camera where the script put it: the footage's town of Meria (longplay 5641 s)
+        // holds the camera on the square while the leader walks out of the bakery to the orphans, and the picture
+        // does not move over the walk.
+        if (listed == null && (World.FieldMode & FieldWorld.CameraHeld) == 0) World.Camera.Focus(px, py, pz, 0);
         FallOutFrame();
         if (!HasControl || wasOops || Movement.Oops || Movement.InAir) return;
         if (PadOverride == null)
