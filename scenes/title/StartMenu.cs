@@ -11,7 +11,8 @@ namespace Wol.Games.Wild2.Scenes.Title;
 /// (drawn twice its size): four windows in the start menu's skin (<see cref="WindowSkin"/>) running the screen's full
 /// width, holding the screen's name; the items Load, New Game and MEMORY CARD Management; the two slots; and a
 /// message. Words come from the installed disc (<see cref="MenuText"/>) and are written in the title's menu font
-/// (<see cref="TitleArt"/>), the selected item white on a lighter box and the others grey. New Game asks the new game
+/// (<see cref="TitleArt"/>), the selected item white and the others grey, with the system's own one-pixel frame
+/// round the selected one. New Game asks the new game
 /// question in a window over the dimmed menu. The added Settings item, which retail lacks, sits at the right of the
 /// first window because the item row is full.
 /// <para>The same window is the Save screen a script opens (opcode 0x16, screen 7; footage after Ashley's prologue,
@@ -38,9 +39,14 @@ public partial class StartMenu : Node2D
     // screen's 320 columns: the footage's frame is the screen itself, 1028 pixels wide, so a column is 3.2125
     // pixels there, and the frame's 720 lines are the screen's 240 at three pixels to a line; the menu's four
     // windows run the screen's full width, their border on its first and last column, the window name eight
-    // columns in, the items ten and the two slots eight; the gap between the items ten columns, and the box
-    // behind a selected item reaching 5 pixels left and 7 right of its letters.
-    private const int WindowLeft = 0, WindowWidth = 320, TextLeft = 8, ItemLeft = 10, ItemGap = 10, BoxLeft = 5, BoxRight = 7, BoxHeight = 14;
+    // columns in, the items ten and the two slots eight; the gap between the items ten columns.
+    // The frame round the chosen item is the system's own: the executable's selection routine (0x80084D20) takes
+    // the item's place and its length in the font and gives the frame its rectangle, and the start menu's caller
+    // (0x8008C190) hands it the item's x less four, the item's advance (seven a character) plus eight, and twelve
+    // rows. The frame is a one-pixel outline, not a panel: the footage's frame at 59.0 s shows the marble
+    // unchanged inside it, and only its edge lit.
+    private const int WindowLeft = 0, WindowWidth = 320, TextLeft = 8, ItemLeft = 10, ItemGap = 10,
+        FrameLeft = 4, FrameRight = 4, FrameHeight = 12;
     private static readonly (int Top, int Height)[] Windows = { (4, 26), (30, 26), (56, 111), (167, 64) };
     // The rows the text is written on, read off the ink in the footage's own frame: the window name's ink
     // begins on the screen's row 12 (the frame's 36th pixel row) and the items' on row 38 (their 114th; the
@@ -413,8 +419,10 @@ public partial class StartMenu : Node2D
     {
         if (selected)
         {
-            var rect = new Rect2(x - BoxLeft, top - 1, _art.Measure(text) - 1 + BoxLeft + BoxRight, BoxHeight);
-            DrawRect(rect, Box);
+            // The system's frame round the chosen item (see the remarks): a one-pixel outline four columns left of
+            // the letters, the item's advance plus eight columns wide and twelve rows high.
+            var rect = new Rect2(x - FrameLeft, top, _art.Measure(text) + FrameLeft + FrameRight, FrameHeight);
+            DrawRect(rect, Box, filled: false);
         }
         _art.Write(this, text, x, top, selected ? White : unselected ?? Grey);
     }
