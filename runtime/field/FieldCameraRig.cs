@@ -62,9 +62,10 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// (<see cref="PictureLines"/>) and stretches it, as the PlayStation does. The task draws over the picture are in the
 /// picture's own 224 lines and lie 8 lines down the 240-line screen (the Withered Ruins' name card's text, the
 /// picture's rows 98..120, shows on the footage's lines 106..129 and on 106..128 in ours), and the message window's
-/// rectangles are on the same 224 lines but shown on the 240 lines (× 15/14): the ledge lesson's box (the rectangle
-/// (20, 152, 280, 64)) is at the footage's lines 163..229.5 (494.5 s) and the truck briefing's window's gold border's
-/// top row at line 163 (212 s).</para>
+/// rectangles are on the same 224 lines but shown on the 240 lines (× 15/14, the top line the nearest and the height
+/// the scaled height rounded up): the ledge lesson's box (the rectangle (20, 152, 280, 64)) is the window
+/// (20, 163, 280, 69) and the truck briefing's window (10, 163, 300, 69), and the footage's gold border rows are at
+/// 163 and 230 in both (500 s and 212 s).</para>
 /// <para>The stretch is the whole of it, and the sprites are not a part of it. With the field's picture drawn on 224
 /// lines and stretched, the geometry of the pictures matches the footage's: fitting the footage against ours (the
 /// Withered Ruins' rooms, the town of Meria and the camp after Kalivos) now wants a scale of 1.000 in both directions

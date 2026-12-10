@@ -145,7 +145,12 @@ public partial class FieldRouteContracts : Node
             var shown = scene.Battle ?? throw new InvalidOperationException("the battle screen did not open");
             Expect(shown.StageIndex == host.Battle!.Stage && shown.UnitCount == 1 + host.Battle.Formation.Enemies.Sum(e => e.Count),
                 $"the battle screen shows stage {host.Battle.Stage} with Ashley and the formation's enemies ({shown.StageIndex}, {shown.UnitCount} units)");
-            if (_capture.Length > 0)
+            // The battle's picture lives in a SubViewport: without a rendering device (a plain --headless run)
+            // its texture is null, and the steps that read it are skipped (the check runs on a display).
+            var screen = shown.GetViewport().GetTexture();
+            bool hasPicture = screen is not null;
+            if (!hasPicture) GD.Print("ROUTE_PICTURE_SKIPPED: the battle's picture needs a rendering device (run the check on a display)");
+            if (_capture.Length > 0 && hasPicture)
             {
                 int key = shown.Key;
                 // The field's half of the transition: the field's picture breaks into pieces that fly apart
@@ -203,22 +208,25 @@ public partial class FieldRouteContracts : Node
             // footage's rooms show: the footage's brown (71, 48, 23) is our (65, 41, 16) with the video's own gain of
             // about 0.9 (the footage's white text peaks at 223 of our 255), and with the floor in place the field's
             // checkpoints' mean SSIM against the footage rose from 0.7496 to 0.7736.
-            var stage = shown.Picture.GetImage();
-            if (stage.GetFormat() == Image.Format.Rgbaf)
-                for (int y = 0; y < stage.GetHeight(); y++)
-                    for (int x = 0; x < stage.GetWidth(); x++) stage.SetPixel(x, y, stage.GetPixel(x, y).LinearToSrgb());
-            stage.Convert(Image.Format.Rgba8);
-            byte[] stageBytes = stage.GetData();
-            int off = 0;
-            for (int i = 0; i < stageBytes.Length; i += 4)
-                for (int c = 0; c < 3; c++)
-                {
-                    double fifth = stageBytes[i + c] * 31.0 / 255.0;
-                    if (Math.Abs(fifth - Math.Round(fifth)) > 0.1) off++;
-                }
-            double share = (double)off / (stageBytes.Length / 4 * 3);
-            GD.Print($"ROUTE_PICTURE_COLOURS: the battle's picture holds five-bit colours ({share:P1} of its colours are off the grid)");
-            Expect(share < 0.05, $"the battle's picture holds five-bit colours, as the PlayStation's framebuffer does ({share:P1} of its colours are off the grid)");
+            if (hasPicture)
+            {
+                var stage = screen!.GetImage();
+                if (stage.GetFormat() == Image.Format.Rgbaf)
+                    for (int y = 0; y < stage.GetHeight(); y++)
+                        for (int x = 0; x < stage.GetWidth(); x++) stage.SetPixel(x, y, stage.GetPixel(x, y).LinearToSrgb());
+                stage.Convert(Image.Format.Rgba8);
+                byte[] stageBytes = stage.GetData();
+                int off = 0;
+                for (int i = 0; i < stageBytes.Length; i += 4)
+                    for (int c = 0; c < 3; c++)
+                    {
+                        double fifth = stageBytes[i + c] * 31.0 / 255.0;
+                        if (Math.Abs(fifth - Math.Round(fifth)) > 0.1) off++;
+                    }
+                double share = (double)off / (stageBytes.Length / 4 * 3);
+                GD.Print($"ROUTE_PICTURE_COLOURS: the battle's picture holds five-bit colours ({share:P1} of its colours are off the grid)");
+                Expect(share < 0.05, $"the battle's picture holds five-bit colours, as the PlayStation's framebuffer does ({share:P1} of its colours are off the grid)");
+            }
             // The battle's opening ends with the command menu (the footage: 535.0 s).
             for (int frame = 0; frame < 600 && shown.Opening; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             Expect(!shown.Opening, "the battle's opening ends with the command menu");

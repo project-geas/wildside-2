@@ -192,11 +192,14 @@ public partial class FieldControlContracts : Node
             var refusal = Converse(host);
             Expect(refusal.Count == 1 && Plain(refusal[0].Message).Contains("I came here to", StringComparison.Ordinal) && Plain(refusal[0].Message).Contains("I refuse to abandon", StringComparison.Ordinal),
                 $"record 1's program shows Ashley's refusal ({string.Join(" || ", refusal.Select(r => Plain(r.Message)))})");
-            // Then its step list (+0x02373: direction 0 for 12 ticks) walks her back up the corridor under the movement rules, the first frame turning her round (LeaderMovement).
+            // Then its step list (+0x02373: direction 0 for 12 ticks) walks her back up the corridor under the movement
+            // rules, the first frame turning her round (LeaderMovement). A script's list moves the leader at the speed her
+            // actor record holds: this program sets it to 512 (two units a tick, slot 23's 0x19 at +0x00D49), the speed
+            // the footage's town of Meria has the leader walk out of the bakery at (longplay 5641 to 5644.5 s).
             int backZ = (leader.Position.Z - touchedZ) >> 8;
             GD.Print($"CONTROL_TOUCH: the refusal, then Ashley walks {backZ} units back into the room; control at frame {host.Frames}");
-            Expect(host.HasControl && backZ == 11 * 4 && leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 0 },
-                $"record 1 walks Ashley 12 game frames back up the corridor, facing the room ({backZ} units, {leader.Facing})");
+            Expect(host.HasControl && backZ == 11 * 2 && leader.Facing is { Kind: ActorFacingKind.Direction, Direction: 0 },
+                $"record 1 walks Ashley 12 game frames back up the corridor at the two units a tick her record holds, facing the room ({backZ} units, {leader.Facing})");
             await Scenes(host);
             await Widescreen(host);
             // Leader cycling (Start) and tool cycling (L2/R2): switch active leader among party members and cycle owned tools.
@@ -382,7 +385,7 @@ public partial class FieldControlContracts : Node
             + $"entry 137 at {started}, camera {world.Camera.PitchApplied}/{world.Camera.YawApplied}/{world.Camera.DistanceApplied} at {camera}, the box with its first line at {page}");
         Expect(stopped > 0 && oops == stopped && world.LeaderState.OopsFacing == 8, "the leader stops at the edge in the oops state, facing its walk (field word +0x5E)");
         Expect(started == oops + 2 && camera == started, "the next game frame the lesson starts and the camera closes in");
-        Expect(page == camera + FieldMessage.InstantDelay && host.Messages.Window == new Rect2I(20, 163, 280, 66),
+        Expect(page == camera + FieldMessage.InstantDelay && host.Messages.Window == new Rect2I(20, 163, 280, 69),
             $"one game frame later the box appears at the screen's bottom with its first line (page at {page}, window {host.Messages.Window})");
         Expect(world.Camera.PitchApplied == 512 && world.Camera.YawApplied == ((2560 - 256 * world.LeaderState.OopsFacing) & 4095) && world.Camera.DistanceApplied == 384, "the lesson's camera: pitch 512, distance 384, the yaw +0x03EEC computes from the facing");
         // Answer the narration; the leader pushes at the edge without leaving it.
