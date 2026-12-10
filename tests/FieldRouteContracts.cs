@@ -208,9 +208,12 @@ public partial class FieldRouteContracts : Node
             // footage's rooms show: the footage's brown (71, 48, 23) is our (65, 41, 16) with the video's own gain of
             // about 0.9 (the footage's white text peaks at 223 of our 255), and with the floor in place the field's
             // checkpoints' mean SSIM against the footage rose from 0.7496 to 0.7736.
-            if (hasPicture)
+            // The battle's 3D picture is the SubViewport's own texture, the one drawn into the five-bit grid. The
+            // window over it (the command window and the rest of the bottom screen) is the disc's own four-bit dither,
+            // which is not on that grid, so it is the picture itself that is measured and not the whole window.
+            var stage = shown.Picture?.GetImage();
+            if (stage is not null)
             {
-                var stage = screen!.GetImage();
                 if (stage.GetFormat() == Image.Format.Rgbaf)
                     for (int y = 0; y < stage.GetHeight(); y++)
                         for (int x = 0; x < stage.GetWidth(); x++) stage.SetPixel(x, y, stage.GetPixel(x, y).LinearToSrgb());
