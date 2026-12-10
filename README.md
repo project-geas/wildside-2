@@ -563,9 +563,10 @@ DSP. The data are the disc's own blocks, decoded from the installed files (`game
   the entries G+0x08 and G+0x0A name where they changed and replays the current music (the last 0x1D that played a
   track) unless it still plays. Ashley's prologue so starts the truck theme in its first room and the ruins theme at
   field 7.
-- The title plays TIT.BIN's theme once on the title screen, on the same driver (OPENING.EXE links an identical copy).
-- Not played yet: the IXA XA streams (16 files × 8 channels of 37.8 kHz stereo; 0x1D's 0x080000), the second music
-  of 0x8011A548, 0x1C's option 0x10 table and the title's menu sound effects.
+- The title plays TIT.BIN's theme once on the title screen, on the same driver (OPENING.EXE links an identical copy),
+  and the start menu plays the resident SYSSND.BIN menu effects (0 move, 1 confirm, 2 cancel, 3 error; WILDARM2.EXE 0x8008B890–0x8008BE80).
+- Not played yet: the second music of 0x8011A548 and 0x1C's option 0x10 table. (IXA XA streams — 16 files × 8 channels
+  of 37.8 kHz stereo — play via 0x1D's 0x080000 and are verified by `SOUND_XA_OK`.)
 
 ```sh
 # Every sound image decodes (banks, programs, regions with each sample's ADPCM blocks, effect scripts, sequences) and
@@ -679,7 +680,7 @@ spoils, the defeat's `Continue` and its Gimel Coins). The field checks report th
   steps raise a distance (10 a walking game frame, 15 dashing); past a threshold (300 in a new game, then 450; 900 after
   a battle) rand() % 100 is tried against the chance (8% in the Withered Ruins), which grows by 15% with every miss. A
   hit chooses a group by weight and a formation, and shows the "!": red (forced, the battle two game frames later) or
-  white (cancellable; 30 frames; the cancel press is not implemented). The leader stands while it shows. The rules were
+  white (cancellable; 30 frames; Circle cancels with sound 0x2A, `0x80075758`). The leader stands while it shows. The rules were
   read from the executable's encounter routines (the user's allowed last resort) and are written independently.
 
 ## Battle data
