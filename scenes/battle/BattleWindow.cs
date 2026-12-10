@@ -15,7 +15,9 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// <remarks>
 /// <para><b>Measured on the footage.</b> The window covers columns 0–319 and lines 171–238. The icons are 16 by 16 cells
 /// around (24, 197): Equip above, Auto left, Fight in the middle, Flee right, Form below. The name starts at column 60
-/// on line 188, the HP value ends at column 225 and the FP bar spans columns 276–311.</para>
+/// on line 188 and stands in a thin frame that runs from column 58 to 125 and from line 188 to 198 while the command
+/// cross is up (the footage at 1440.75 s and 1457.5 s); the HP label's box is on columns 172–189 and lines 177–185,
+/// the HP value ends at column 226, the FP value ends at column 264 and the FP bar spans columns 277–310.</para>
 /// <para><b>From the disc.</b> The icons are SYS/SY0.BIN picture 1's first five 16 by 16 icons at (64, 0) (flame,
 /// runner, horn, vest, arrows), icon k in colour table 82 + k: of SY0's 208 tables those five, in that order, match the
 /// footage's icons best. The sheet holds each of them a second time, larger, in a 20 by 20 cell at (index * 20, 120);
@@ -54,22 +56,49 @@ public partial class BattleWindow : Node2D
     public static readonly Rect2I Area = new(0, 171, 320, 68);
     /// <summary>The icons' cells: Fight, Flee, Auto, Equip, Form (SY0 icon order).</summary>
     public static readonly Vector2I[] IconCells = [new(24, 197), new(40, 197), new(8, 197), new(24, 181), new(24, 213)];
+    /// <summary>
+    /// The command cross: the five commands of the executable's list (Attack, Items, Original Powers, Custom Command
+    /// and Defend) in the sheet's second five icons, which stand on the cross's own places: Attack in the middle,
+    /// Items left, Original Powers above, Custom Command below and Defend right. The footage shows the cross where the
+    /// Fight cross stands while the commands are chosen (longplay 536.0 s and 4604.1 s of the longplay).
+    /// </summary>
+    public static readonly Vector2I[] CommandIconCells = [new(24, 197), new(8, 197), new(24, 181), new(24, 213), new(40, 197)];
+    /// <summary>The sheet's icon each command of the list uses: the icon k at the cell 64 + 16k, in its own colour
+    /// table 82 + k (the crossed swords, the pouch, the starburst, the star and the shield).</summary>
+    public static readonly int[] CommandIconSheet = [5, 9, 8, 6, 7];
     public const int IconPicture = 1, IconX = 64, IconSize = 16, IconPalette = 82;
     /// <summary>The chosen command's icon is the larger drawing of the same sheet: a 20 by 20 cell at
     /// (index * 20, 120), drawn two pixels up and left of its cell.</summary>
     public const int IconBigSize = 20, IconBigY = 120, IconBigOffset = 2;
-    public const int NameX = 60, TextTop = 188, HpRight = 226, FpRight = 268;
-    public static readonly Vector2I HpLabelAt = new(174, 179), FpLabelAt = new(250, 179);
+    public const int NameX = 60, TextTop = 188, FpRight = 268;
+    /// <summary>Where the HP value starts: the footage writes it from column 186 and the maximum after the slash
+    /// (the footage at 535.5 s, 1457.5 s and 4620 s: "80/80", "62/100" and "73/75", all beginning at 186).</summary>
+    public const int HpValueLeft = 186;
+    public static readonly Vector2I HpLabelAt = new(174, 178), FpLabelAt = new(250, 178);
+    /// <summary>The name's plate: the thin frame the retail draws round the member's name while the command cross is
+    /// up (the footage at 1440.75 s and 1457.5 s of the longplay): columns 58-125, lines 188-198.</summary>
+    public static readonly Rect2I NameBox = new(58, 188, 68, 11);
+    /// <summary>The member's status panel: the window the retail draws on the right while the item list stands on
+    /// the left (the footage at 1423.75 s: its frame's gold edge on columns 150 and 314).</summary>
+    public static readonly Rect2I StatusArea = new(150, 171, 165, 67);
     /// <summary>The FP bar's inside: the fill starts at its left column and its width follows the FP.</summary>
     public static readonly Rect2I FpBar = new(277, 191, 34, 3);
     /// <summary>The light line under the FP bar, and the grey cap that closes its right end.</summary>
     public const int FpBarEdge = 194, FpBarCap = 312;
-    /// <summary>The force cells under the FP bar: one for each force ability the member can pay for.</summary>
-    public static readonly Rect2I ForceGauge = new(277, 195, 8, 4);
+    /// <summary>The force cells under the FP bar: one for each force ability the member can pay for. Each cell is
+    /// seven pixels wide and the black line between them two (the footage at 1457.5 s: the cells on columns
+    /// 277-283, 286-292, 295-301 and 304-310).</summary>
+    public static readonly Rect2I ForceGauge = new(277, 195, 7, 4);
     public const int ForceCells = 4, ForceCellPitch = 9, ForceCost = 25;
 
     private static readonly Color Yellow = Rgb(248, 186, 0), Red = Rgb(236, 72, 72), Green = Rgb(114, 209, 119), LabelGreen = Rgb(92, 167, 96),
         BoxTop = Rgb(40, 52, 104), BoxBottom = Rgb(8, 10, 40), BoxEdge = Rgb(150, 150, 120);
+    /// <summary>The name plate's frame, as the footage shows it (a faint light line, the peak of the video's
+    /// stretched line at (74, 88, 85) over the marble at (40, 52, 52)).</summary>
+    private static readonly Color NameFrame = Rgb(108, 128, 124);
+    /// <summary>The status panel's name plate: its fill and its edge, as the footage shows them at 1423.75 s
+    /// ((67, 78, 76) and (141, 151, 146)).</summary>
+    private static readonly Color StatusPlate = Rgb(67, 78, 76), StatusPlateEdge = Rgb(141, 151, 146);
     /// <summary>The FP bar's colours, measured on the footage.</summary>
     private static readonly Color BarTrough = Rgb(7, 16, 30), BarTroughTop = Rgb(12, 23, 39), BarFillTop = Rgb(0, 20, 60),
         BarEdge = Rgb(85, 85, 101), BarRight = Rgb(25, 38, 61), BarCap = Rgb(69, 82, 92);
@@ -82,6 +111,9 @@ public partial class BattleWindow : Node2D
 
     private WindowArt? _art;
     private ImageTexture[] _icons = [], _bigIcons = [];
+    private ImageTexture[] _commandIcons = [], _commandBigIcons = [];
+    private bool _commandMode;
+    private int _commandCursor = -1;
     private ImageTexture? _hpLabel, _fpLabel;
     private string _name = "", _statusTag = "";
     private int _hp, _maxHp, _fp;
@@ -94,6 +126,13 @@ public partial class BattleWindow : Node2D
     public int MaxHp => _maxHp;
     /// <summary>The icon the cursor is on (an index into <see cref="IconCells"/>), -1 for none.</summary>
     public int Selected { get => _selected; set { _selected = value; QueueRedraw(); } }
+    /// <summary>Whether the window shows the command cross (the five commands) in place of the Fight cross.</summary>
+    public bool CommandMode { get => _commandMode; set { if (_commandMode == value) return; _commandMode = value; QueueRedraw(); } }
+    /// <summary>Whether the member's status stands in its own panel on the right (the item list's state, where the
+    /// command window's own HP and FP lie under it).</summary>
+    public bool StatusPanel { get; set; }
+    /// <summary>The command the cursor is on (an index into <see cref="CommandIconCells"/>), -1 for none.</summary>
+    public int CommandCursor { get => _commandCursor; set { if (_commandCursor == value) return; _commandCursor = value; QueueRedraw(); } }
     /// <summary>The icons the cursor can take: Fight, Flee (the retail's Escape), Auto, Equip and Form (the retail's
     /// command codes 0 = Fight, 1 = Auto, 2 = Equip, 3 = Form and 4 = Escape, the cross's icons standing in that order).</summary>
     public const int FightIcon = 0, FleeIcon = 1, AutoIcon = 2, EquipIcon = 3, FormIcon = 4;
@@ -109,6 +148,14 @@ public partial class BattleWindow : Node2D
         {
             _icons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconX + IconSize * k, 0, IconSize, IconSize, IconPalette + k)));
             _bigIcons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconBigSize * k, IconBigY, IconBigSize, IconBigSize, IconPalette + k)));
+        }
+        _commandIcons = new ImageTexture[CommandIconCells.Length];
+        _commandBigIcons = new ImageTexture[CommandIconCells.Length];
+        for (int k = 0; k < _commandIcons.Length; k++)
+        {
+            int icon = CommandIconSheet[k];
+            _commandIcons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconX + IconSize * icon, 0, IconSize, IconSize, IconPalette + icon)));
+            _commandBigIcons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconBigSize * icon, IconBigY, IconBigSize, IconBigSize, IconPalette + icon)));
         }
         var art = BattleSystemArt.Decode(content.Battle);
         _hpLabel = Label(art, BattleSystemArt.HpLabel);
@@ -174,17 +221,11 @@ public partial class BattleWindow : Node2D
             return;
         }
         _art.DrawWindow(this, Area);
-        if (_selected >= 0)
-            for (int k = 0; k < IconCells.Length; k++)
-            {
-                var cell = new Rect2(IconCells[k], new Vector2(IconSize, IconSize));
-                DrawPolygon([cell.Position, cell.Position + new Vector2(IconSize, 0), cell.End, cell.Position + new Vector2(0, IconSize)],
-                    [BoxTop, BoxTop, BoxBottom, BoxBottom]);
-                // The chosen command's icon is the larger drawing of the same sheet, put two pixels up and left.
-                if (k == _selected) DrawTexture(_bigIcons[k], IconCells[k] - new Vector2I(IconBigOffset, IconBigOffset));
-                else DrawTexture(_icons[k], IconCells[k]);
-                DrawRect(cell, k == _selected ? Yellow : BoxEdge, filled: false, width: k == _selected ? 2 : 1);
-            }
+        if (_commandMode) DrawCommandCross();
+        else if (_selected >= 0) DrawFightCross();
+        // The name's plate: the retail draws it round the name while the command cross is up (the footage at
+        // 1440.75 s and 1457.5 s), and not with the Fight cross.
+        if (_commandMode) DrawRect(new Rect2(NameBox.Position, new Vector2(NameBox.Size.X, NameBox.Size.Y)), NameFrame, filled: false, width: 1);
         _art.Write(this, _name, NameX, TextTop, Colors.White);
         if (_statusTag.Length > 0) _art.Write(this, _statusTag, NameX + _art.Measure(_name) + 6, TextTop, Yellow);
         DrawLabel(_hpLabel, HpLabelAt);
@@ -192,20 +233,66 @@ public partial class BattleWindow : Node2D
         string max = _maxHp.ToString(System.Globalization.CultureInfo.InvariantCulture), hp = _hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
             fp = _fp.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var soloHpColour = HpColour(_hp, _maxHp);
-        int x = HpRight - _art.Measure(max);
-        _art.Write(this, max, x, TextTop, soloHpColour);
-        x -= _art.Measure("/") + 1;
-        _art.Write(this, "/", x, TextTop, Green);
-        x -= _art.Measure(hp) + _art.Measure(" ");
-        _art.Write(this, hp, x, TextTop, soloHpColour);
+        _art.Write(this, hp, HpValueLeft, TextTop, soloHpColour);
+        int slash = HpValueLeft + _art.Measure(hp) + 4;
+        _art.Write(this, "/", slash, TextTop, Green);
+        _art.Write(this, max, slash + 7, TextTop, soloHpColour);
         _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Colors.White);
         DrawFpBar();
         DrawForceGauge();
+        if (StatusPanel) DrawStatusPanel();
+    }
+
+    /// <summary>The member's status panel: its name on the plate, the HP label and the HP value (the footage at
+    /// 1423.75 s: the name's plate on columns 157-214, the HP label's box at 221 and the value at 235-282).</summary>
+    private void DrawStatusPanel()
+    {
+        if (_art is null || _hpLabel is null) return;
+        _art.DrawWindow(this, StatusArea);
+        int x = StatusArea.Position.X + 7, y = StatusArea.Position.Y + 8;
+        var plate = new Rect2(x - 1, y - 2, 58, 13);
+        DrawRect(plate, StatusPlate);
+        DrawRect(plate, StatusPlateEdge, filled: false, width: 1);
+        _art.Write(this, _name, x, y, Colors.White);
+        if (_statusTag.Length > 0) _art.Write(this, _statusTag, x + _art.Measure(_name) + 6, y, Yellow);
+        DrawLabel(_hpLabel, new Vector2I(StatusArea.Position.X + 73, 178));
+        string max = _maxHp.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            hp = _hp.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var colour = HpColour(_hp, _maxHp);
+        int value = StatusArea.Position.X + 85;
+        _art.Write(this, hp, value, y, colour);
+        int slash = value + _art.Measure(hp) + 4;
+        _art.Write(this, "/", slash, y, Green);
+        _art.Write(this, max, slash + 7, y, colour);
     }
 
     /// <summary>Retail HP colour rule (0x8003703C): gold at full HP, white above 1/3 max, red at or below 1/3 max.</summary>
     private static Color HpColour(int hp, int maxHp) =>
         maxHp > 0 && hp >= maxHp ? Yellow : maxHp > 0 && hp > maxHp / 3 ? Colors.White : Red;
+
+    /// <summary>The Fight cross: its five icons in their boxes, the one under the cursor the larger drawing.</summary>
+    private void DrawFightCross()
+    {
+        for (int k = 0; k < IconCells.Length; k++) DrawIcon(IconCells[k], _icons[k], _bigIcons[k], k == _selected);
+    }
+
+    /// <summary>The command cross: the five commands in their boxes, the one under the cursor the larger drawing.</summary>
+    private void DrawCommandCross()
+    {
+        for (int k = 0; k < CommandIconCells.Length; k++) DrawIcon(CommandIconCells[k], _commandIcons[k], _commandBigIcons[k], k == _commandCursor);
+    }
+
+    /// <summary>One icon of a cross in its box: the larger drawing of the sheet for the one under the cursor, put two
+    /// pixels up and left of its cell.</summary>
+    private void DrawIcon(Vector2I at, Texture2D icon, Texture2D big, bool chosen)
+    {
+        var cell = new Rect2(at, new Vector2(IconSize, IconSize));
+        DrawPolygon([cell.Position, cell.Position + new Vector2(IconSize, 0), cell.End, cell.Position + new Vector2(0, IconSize)],
+            [BoxTop, BoxTop, BoxBottom, BoxBottom]);
+        if (chosen) DrawTexture(big, at - new Vector2I(IconBigOffset, IconBigOffset));
+        else DrawTexture(icon, at);
+        DrawRect(cell, chosen ? Yellow : BoxEdge, filled: false, width: chosen ? 2 : 1);
+    }
 
     /// <summary>The FP bar: the trough, the gradient fill, the light line under it and the cap at its right end.</summary>
     private void DrawFpBar() => DrawFpBarAt(FpBar, _fp);
@@ -243,10 +330,8 @@ public partial class BattleWindow : Node2D
         }
         for (int k = 1; k < ForceCells; k++)
         {
-            int x = gauge.Position.X + ForceCellPitch * k - 1;
-            DrawRect(new Rect2(x, gauge.Position.Y, 1, 1), ForceTop);
-            DrawRect(new Rect2(x, gauge.Position.Y + 1, 1, 2), ForceLine);
-            DrawRect(new Rect2(x, gauge.Position.Y + 3, 1, 1), ForceBottom);
+            int x = gauge.Position.X + ForceCellPitch * k - 2;
+            DrawRect(new Rect2(x, gauge.Position.Y, 2, gauge.Size.Y), ForceBottom);
         }
     }
 

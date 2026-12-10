@@ -8,6 +8,10 @@ namespace Wol.Games.Wild2.Installation;
 /// The installed <see cref="File"/> as the PlayStation loads it: a PS-X EXE, whose 0x800-byte header names (word +0x18)
 /// the memory address the bytes after the header load at. The game's tables are read from it by their memory
 /// addresses; this is the one place that maps an address to the file's bytes.
+/// <para>The file's words are little-endian, the PlayStation's MIPS notwithstanding: the tables read as
+/// little-endian halfwords (the battle camera's shot table at 0x800ED2AC holds 512, -512, 100, -100 that way and
+/// 25,600 and -25,345 the other), and the code at the header's entry point (0x800D5494) reads as little-endian
+/// MIPS (lui $v0, 0x800F, addiu $v0, $v0, 0x5F10: the stack pointer), so the words are taken as they stand.</para>
 /// </summary>
 public static class GameExecutable
 {

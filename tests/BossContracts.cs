@@ -31,6 +31,11 @@ namespace Wol.Games.Wild2.Tests;
 /// at the village: the flag of the arrival (407) is set and the hall (slot 7's field 557) is entered again, as the
 /// chapter-select menu's own pick of the chapter does, so that the slot's field program plays the arrival scene.
 /// With a route (--route=village) the check goes on from the village: the party walks out of it to the headquarters' third floor.
+/// With <c>--capture=DIR</c> the check writes its pictures as it plays (the name entry, the room the player has the
+/// control in, and the lines of the town of Meria's own scene): <c>--capture-every=N</c> takes one every N frames
+/// (600 by default), <c>--capture-frames=a,b,c</c> takes one at each of the frames and prints the camera and the
+/// actors it sees, and <c>--camera-sweep=frame:p0:p1:pstep:d0:d1:dstep[:y0:y1:ystep]</c> takes the picture under
+/// each pitch, distance and yaw of the grid at that frame (the reading aid for a room's camera).
 /// <c>--catapult</c> plays the chapter's bomb scene: the flag of the scene (356) is set and the slot it is in (74)
 /// is entered at its field (1336), as the enemy attack on the village hands over to it, so that the slot's own
 /// dispatcher plays the scene: the party fights the living bomb, the catapult shoots the warship's monsters away
@@ -179,12 +184,22 @@ public partial class BossContracts : Node
     /// </summary>
     private const string BradForestRoute = "P864:1120,P640:1376,P752:1120,P544:2080,P672:1760,P960:736,P432:512,P208:160,T30,P16:32,P16:176,P160:512,P480:1376,P336:1568,P584:428,S76,Z60,P544:2096,P368:768";
 
+    /// <summary>The lines of the town of Meria's own scene (slot 3's field 186) that the footage shows, and the
+    /// picture taken as each shows: the orphan who greets the player and the one who thanks them.</summary>
+    private static readonly (string Phrase, string Name)[] MeriaSceneLines =
+    [
+        ("Hey, Dude!", "meria_town_greet.png"),
+        ("Thank you for helping our dear", "meria_town_thanks.png"),
+    ];
+
     /// <summary>The main game's opening (slot 3): the player wakes in Baker's room (field 207), goes down to the
     /// common room (fields 206 and 204), talks to the boy and walks into the touch record that plays the scene of the
     /// town of Meria (field 186). Each point is a door's touch area: the step is done when the room changes. Its last
     /// step is in the town: the leader walks off the bakery's doorstep to the orphans and talks to one of them (record
-    /// 89, who asks for the favour).</summary>
-    private const string MainGameOpeningRoute = "P80:176,P128:112,T61,P112:48,T89";
+    /// 89, who asks for the favour). The first step is a straight walk and not the planner's way: the bed the player
+    /// wakes in stands on the cell the leader gets up on, and the movement's side probes slide the leader west of it,
+    /// so the planner's own way (a 16-unit step that has to end on the next cell) has none.</summary>
+    private const string MainGameOpeningRoute = "W80:176,P128:112,T61,P112:48,T89";
 
     /// <summary>The favour of the town of Meria (slot 3): the orphans ask for the kitten that took their treasure;
     /// the leader climbs onto the roof of the town (the examined spot 113 in field 206), walks east along the roof to
@@ -421,12 +436,17 @@ public partial class BossContracts : Node
             if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--listing=", StringComparison.Ordinal)) is { } listSpec)
             {
                 // --listing=slot:entry: the instructions of the slot's entry program, in order.
-                var parts3 = listSpec["--listing=".Length..].Split(':').Select(int.Parse).ToArray();
-                var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), parts3[0]);
+                var parts3 = listSpec["--listing=".Length..].Split(':').ToArray();
+                var slot = Wol.Games.Wild2.Events.EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), int.Parse(parts3[0]));
                 var compiler = new Wol.Games.Wild2.Events.EventCompiler(slot);
-                compiler.CompileEntry(slot.Entries[parts3[1]]);
-                foreach (var (offset, opcode, bytes) in compiler.Listing)
-                    GD.Print($"LISTING {offset:X5} op {opcode:X2} bytes {Convert.ToHexString(bytes)}");
+                // --listing=slot:all: every entry of the slot, each with its own program.
+                foreach (int entry in parts3[1] == "all" ? Enumerable.Range(0, slot.Entries.Length) : [int.Parse(parts3[1])])
+                {
+                    compiler.CompileEntry(slot.Entries[entry]);
+                    GD.Print($"ENTRY {entry}");
+                    foreach (var (offset, opcode, bytes) in compiler.Listing)
+                        GD.Print($"LISTING {offset:X5} op {opcode:X2} bytes {Convert.ToHexString(bytes)}");
+                }
                 GetTree().Quit(0);
                 return;
             }
@@ -832,11 +852,18 @@ public partial class BossContracts : Node
             int autoStyle = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--auto=", StringComparison.Ordinal)) is { } autoArg ? int.Parse(autoArg["--auto=".Length..]) : 0;
             bool autoSet = false;
             bool captured = false, capturedFrame = false, spellWindowCaptured = false, spellCastCaptured = false, motionSheetDone = false;
-            bool fightListChecked = false, fightListCaptured = false;
+            bool fightListChecked = false, fightListCaptured = false, fightListUp = false;
+            int fightListRises = 0;
+            // The pictures of the town of Meria's opening, each taken once (the main game's own slot 3).
+            HashSet<string> meriaShots = new();
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
             int[]? cameraSweep = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camera-sweep=", StringComparison.Ordinal)) is { } sw ? sw["--camera-sweep=".Length..].Split(':').Select(int.Parse).ToArray() : null;
             long? captureFrame = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frame=", StringComparison.Ordinal)) is { } cf ? long.Parse(cf["--capture-frame=".Length..]) : null;
+            // --capture-frames=a,b,c: a picture at each of the frames, with the camera and the actors it sees.
+            HashSet<long> captureFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-frames=", StringComparison.Ordinal)) is { } cfs
+                ? cfs["--capture-frames=".Length..].Split(',').Select(long.Parse).ToHashSet() : [];
+            HashSet<long> capturedFrames = [];
             HashSet<long>? truckShots = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--truck-shots=", StringComparison.Ordinal)) is { } ts
                 ? ts["--truck-shots=".Length..].Split(',').Select(s => long.Parse(s)).ToHashSet() : null;
             // --spell=n: the party's spell list (the world's, 0x80055418) is set to the spell n, so an effect no
@@ -906,6 +933,7 @@ public partial class BossContracts : Node
             bool commandChecked = false, runCaptured = false;
             int effectsSeen = 0;
             var effectCaptured = new HashSet<int>();
+            string? lastBanner = null;
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
             List<(int X, int Z)>? path = null;
@@ -1022,11 +1050,17 @@ public partial class BossContracts : Node
                                 if (!on || !off) throw new InvalidOperationException("the Auto command does not turn Auto Battle on and off");
                             }
                         }
-                        // --capture: the Fight command's list as it opens.
-                        if (capture != null && !fightListCaptured && shown.FightCursor != null)
+                        // --capture: the Fight command's list as it opens, at the panel's second opening: the
+                        // footage holds it after the enemy's first action (longplay 1457.5 s, where Ashley stands at 62 of
+                        // 100 HP after the claw), so our picture is taken at that moment too.
+                        if (shown.FightCursor == null) fightListUp = false;
+                        else if (!fightListUp) { fightListUp = true; fightListRises++; }
+                        if (capture != null && !fightListCaptured && fightListRises >= 2 && shown.FightCursor != null)
                         {
+                            // The footage holds the command cross with the arena in the overview (the camera has come
+                            // to where it heads, the retail's flag 0x23), so the picture waits for the camera to arrive.
+                            for (int settle = 0; settle < 60 && !shown.CameraArrived; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                             fightListCaptured = true;
-                            for (int settle = 0; settle < 6; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                             var picture = shown.GetViewport().GetTexture().GetImage();
                             if (shown.GetViewport().UseHdr2D)
                             {
@@ -1047,12 +1081,17 @@ public partial class BossContracts : Node
                             if (!fightListChecked && shown.FightCursor != null)
                             {
                                 fightListChecked = true;
-                                var list = shown.Overlay.ListLines;
-                                string[] names = list?.Select(line => line.Name).ToArray() ?? [];
-                                GD.Print($"BOSS_FIGHT_LIST: {string.Join(", ", names)}; help {string.Concat(shown.Overlay.HelpRuns?.Select(run => run.Text) ?? [])}");
+                                // The commands are chosen on the command cross, so the list is the screen's own: the
+                                // executable's commands in its order (the plain names at 0x8001E2D5 on) and the help
+                                // line of the one under the cursor (the legends at 0x8001E1F4 on).
+                                var lines = shown.FightCommandLines;
+                                string[] names = lines.Select(line => line.Name).ToArray();
+                                int at = shown.FightCursor is { } cursor ? shown.FightCommands.IndexOf(cursor) : -1;
+                                string help = at >= 0 && at < lines.Count ? lines[at].Help : "";
+                                GD.Print($"BOSS_FIGHT_LIST: {string.Join(", ", names)}; help {help}");
                                 if (!names.SequenceEqual(new[] { "Attack", "Items", "Original Powers", "Custom Command", "Defend" }))
                                     throw new InvalidOperationException($"the Fight list does not hold the executable's commands ({string.Join(", ", names)})");
-                                if (!string.Concat(shown.Overlay.HelpRuns?.Select(run => run.Text) ?? []).Contains("Attack with normal weapon"))
+                                if (!help.Contains("Attack with normal weapon"))
                                     throw new InvalidOperationException("the help line does not name the command under the cursor");
                             }
                             // A player's plain plan: Fight; heal with the first usable item (the Heal Berry) when the
@@ -1158,14 +1197,44 @@ public partial class BossContracts : Node
                             System.IO.Directory.CreateDirectory(capture!);
                             opening.SavePng(System.IO.Path.Combine(capture!, $"battle_{battles + 1}_{state.Enemies[0].Name}.png"));
                         }
+                        // --capture: each action's name banner as it first shows (battle_banner_NAME.png). The banner
+                        // stands while the camera moves to the action's shot, so this is the picture of the action's
+                        // presentation over the arena.
+                        if (capture != null && shown.Overlay.MessageText is { Length: > 0 } banner && banner != lastBanner)
+                        {
+                            lastBanner = banner;
+                            string name = new string(banner.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
+                            string file = System.IO.Path.Combine(capture, $"battle_banner_{name}.png");
+                            // The first time each banner stands is kept: the later ones are the same action again, over a
+                            // fight that has gone on.
+                            if (!System.IO.File.Exists(file))
+                            {
+                                for (int settle = 0; settle < 2; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                var shot = shown.GetViewport().GetTexture().GetImage();
+                                if (shown.GetViewport().UseHdr2D)
+                                {
+                                    shot.Convert(Image.Format.Rgbaf);
+                                    for (int y = 0; y < shot.GetHeight(); y++)
+                                        for (int x = 0; x < shot.GetWidth(); x++) shot.SetPixel(x, y, shot.GetPixel(x, y).LinearToSrgb());
+                                }
+                                shot.Convert(Image.Format.Rgba8);
+                                System.IO.Directory.CreateDirectory(capture);
+                                shot.SavePng(file);
+                                GD.Print($"BOSS_CAPTURE: {file}");
+                            }
+                        }
                         // --capture: each effect number the first time it starts (battle_effect_N.png), a few frames in.
+                        // The frames are the effect's own first ones, where the footage holds a hit's burst: the claw's
+                        // red flash is at 1453.6 s of the longplay, one or two frames after Kalivos's arm lands, and by
+                        // the twelfth frame the ring has grown four times over and faded, so the picture taken then is a
+                        // moment the footage does not hold.
                         if (capture != null && shown.EffectsStarted != effectsSeen)
                         {
                             effectsSeen = shown.EffectsStarted;
                             int number = shown.LastEffect;
                             if (effectCaptured.Add(number))
                             {
-                                for (int settle = 0; settle < (number == 0 ? 3 : 12); settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                                 var hit = shown.GetViewport().GetTexture().GetImage();
                                 if (shown.GetViewport().UseHdr2D)
                                 {
@@ -2264,6 +2333,33 @@ public partial class BossContracts : Node
                     warp = null;
                     continue;
                 }
+                // --camera-sweep=frame:p0:p1:pstep:d0:d1:dstep[:y0:y1:ystep]: at that frame, the picture under each
+                // pitch, distance and yaw of the grid (a reading aid for fitting a room's camera to the footage).
+                if (capture != null && cameraSweep != null && host.Frames >= cameraSweep[0])
+                {
+                    var cam = host.World.Camera;
+                    int[] yaws = cameraSweep.Length > 9 ? Enumerable.Range(0, (cameraSweep[8] - cameraSweep[7]) / cameraSweep[9] + 1).Select(k => cameraSweep[7] + k * cameraSweep[9]).ToArray() : [cam.YawApplied];
+                    for (int pitch = cameraSweep[1]; pitch <= cameraSweep[2]; pitch += cameraSweep[3])
+                        for (int distance = cameraSweep[4]; distance <= cameraSweep[5]; distance += cameraSweep[6])
+                            foreach (int yaw in yaws)
+                            {
+                                cam.PitchTarget = cam.PitchApplied = (short)pitch;
+                                cam.DistanceTarget = cam.DistanceApplied = (short)distance;
+                                cam.YawTarget = cam.YawApplied = (short)yaw;
+                                host.Frame();
+                                cam.PitchTarget = cam.PitchApplied = (short)pitch;
+                                cam.DistanceTarget = cam.DistanceApplied = (short)distance;
+                                cam.YawTarget = cam.YawApplied = (short)yaw;
+                                scene.Camera.Apply(cam);
+                                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                System.IO.Directory.CreateDirectory(capture);
+                                host.Picture().SavePng(System.IO.Path.Combine(capture, $"sweep_p{pitch}_d{distance}_y{yaw}.png"));
+                            }
+                    GD.Print("BOSS_SWEEP_DONE");
+                    GetTree().Quit(0);
+                    return;
+                }
                 if (through && throughFrom >= 0)
                 {
                     if (host.HasControl != throughControl || (host.Slot?.Index ?? -1) != throughSlot || (scene.Room.Room?.Index ?? -1) != throughField)
@@ -2281,29 +2377,6 @@ public partial class BossContracts : Node
                     }
                     if (trace && host.Frames - throughFrom < 900 && ((host.Frames - throughFrom) % 20 == 0 || host.Frames is > 12870 and < 12910)) GD.Print($"BOSS_THROUGH_LEADER: frame {host.Frames} ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) control {host.HasControl} air {host.World.LeaderState.Air} speed {host.Movement.Speed} facing {host.Movement.Facing} ground {scene.Room.Room?.Collision?.Ground(host.World.Leader.Position.X >> 8, host.World.Leader.Position.Y >> 8, host.World.Leader.Position.Z >> 8, 64)?.ToString() ?? "none"} mesh {scene.Room.Room?.Mesh?.Vertices.Count}");
                     if (trace && (host.Frames - throughFrom) % 600 == 300) GD.Print($"BOSS_THROUGH_CAMERA: pitch {host.World.Camera.PitchApplied}/{host.World.Camera.PitchTarget} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget} distance {host.World.Camera.DistanceApplied} focus ({host.World.Camera.FocusApplied.X >> 8}, {host.World.Camera.FocusApplied.Y >> 8}, {host.World.Camera.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})"); GD.Print($"BOSS_THROUGH_TASKS: frame {host.Frames}: tasks {string.Join(" ", host.World.Overlay.Tasks)}; var[0] {host.World.Variables[0]}; control blockers {host.ControlBlockers}");
-                    // --camera-sweep=frame:p0:p1:pstep:d0:d1:dstep: at that frame, the picture under each pitch and
-                    // distance of the grid (a reading aid for fitting the world map's camera to the footage).
-                    if (capture != null && cameraSweep != null && host.Frames >= cameraSweep[0])
-                    {
-                        var cam = host.World.Camera;
-                        for (int pitch = cameraSweep[1]; pitch <= cameraSweep[2]; pitch += cameraSweep[3])
-                            for (int distance = cameraSweep[4]; distance <= cameraSweep[5]; distance += cameraSweep[6])
-                            {
-                                cam.PitchTarget = cam.PitchApplied = (short)pitch;
-                                cam.DistanceTarget = cam.DistanceApplied = (short)distance;
-                                host.Frame();
-                                cam.PitchTarget = cam.PitchApplied = (short)pitch;
-                                cam.DistanceTarget = cam.DistanceApplied = (short)distance;
-                                scene.Camera.Apply(cam);
-                                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                                System.IO.Directory.CreateDirectory(capture);
-                                host.Picture().SavePng(System.IO.Path.Combine(capture, $"sweep_p{pitch}_d{distance}.png"));
-                            }
-                        GD.Print("BOSS_SWEEP_DONE");
-                        GetTree().Quit(0);
-                        return;
-                    }
                     if (capture != null && (host.Frames - throughFrom) % captureEvery == captureEvery / 2)
                     {
                         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -2606,6 +2679,18 @@ public partial class BossContracts : Node
                     System.IO.Directory.CreateDirectory(capture);
                     host.Picture().SavePng(System.IO.Path.Combine(capture, $"boss_frame{when}.png"));
                     GD.Print($"BOSS_CAPTURE: frame {host.Frames}, leader at ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8})");
+                }
+                // --capture-frames=a,b,c: a picture at each of the frames, each with the camera and the actors it sees.
+                if (capture != null && captureFrames.Count > 0)
+                {
+                    foreach (long shot in captureFrames.Where(w => w <= host.Frames && capturedFrames.Add(w)).Order())
+                    {
+                        for (int settle = 0; settle < 4; settle++) { host.Frame(); await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); }
+                        System.IO.Directory.CreateDirectory(capture);
+                        host.Picture().SavePng(System.IO.Path.Combine(capture, $"scene_frame{shot}.png"));
+                        var cam = host.World.Camera;
+                        GD.Print($"BOSS_SCENE: frame {host.Frames}: camera pitch {cam.PitchApplied}/{cam.PitchTarget} yaw {cam.YawApplied}/{cam.YawTarget} distance {cam.DistanceApplied}/{cam.DistanceTarget} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8}) mode {host.World.FieldMode:X} control {host.HasControl} dash {host.Movement.ScriptedDash} tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))} actors {string.Join(" ", host.World.Actors.Select(a => $"{a.Id}@({a.Position.X >> 8},{a.Position.Y >> 8},{a.Position.Z >> 8})"))}");
+                    }
                 }
                 if (host.HasControl && capture != null && !captured)
                 {
@@ -2948,6 +3033,37 @@ public partial class BossContracts : Node
                         && ((leaderRecord.Status & 8) == 0 ? content.ItemStats.HpEffect(item) != 0 && item != BattleState.GimelCoin : (content.ItemStats.Cures(item) & 8) != 0));
                     if (leaderRecord.Hp * 10 < leaderRecord.MaxHp * 6 && healable && scene.OpenMenu()) { host.PadOverride = FieldPad.None; continue; }
                 }
+                // --capture-every=N: with a route, a capture every N frames (the reading aid for a scene's
+                // camera, whose move is watched frame by frame).
+                if (capture != null && route != null && host.Frames % captureEvery == 0)
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    System.IO.Directory.CreateDirectory(capture);
+                    host.Picture().SavePng(System.IO.Path.Combine(capture, $"frame_{host.Frames}.png"));
+                }
+                // --capture: the town of Meria's opening (the main game's own slot 3): the bedroom the player
+                // wakes in, the common room below it and the town itself, each as the footage shows it.
+                if (capture != null && host.Slot?.Index == MainGameSlot)
+                {
+                    string? shot = null;
+                    if (host.HasControl && scene.Room.Room?.Index == 207) shot = "meria_bedroom_control.png";
+                    else if (host.HasControl && scene.Room.Room?.Index == 204) shot = "meria_common_room.png";
+                    else if (host.HasControl && scene.Room.Room?.Index == 186) shot = "meria_town_card.png";
+                    else if (host.LastTalk?.Record == 89 && host.Messages.Message is { }) shot = "meria_orphans_talk.png";
+                    else if (scene.Room.Room?.Index == 186 && host.Messages.AwaitingButton && host.Messages.Message is { } townLine)
+                    {
+                        string said = FieldControlContracts.Plain(townLine);
+                        shot = MeriaSceneLines.FirstOrDefault(line => said.Contains(line.Phrase, StringComparison.Ordinal)).Name;
+                    }
+                    if (shot != null && meriaShots.Add(shot))
+                    {
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        System.IO.Directory.CreateDirectory(capture);
+                        host.Picture().SavePng(System.IO.Path.Combine(capture, shot));
+                        var cam = host.World.Camera;
+                        GD.Print($"BOSS_CAPTURE: frame {host.Frames}: {shot} camera pitch {cam.PitchApplied}/{cam.PitchTarget} yaw {cam.YawApplied}/{cam.YawTarget} distance {cam.DistanceApplied}/{cam.DistanceTarget} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing}");
+                    }
+                }
                 if (host.HasControl && route != null && routeAt < route.Count)
                 {
                     menuUses = 0;
@@ -3099,7 +3215,19 @@ public partial class BossContracts : Node
                 else awaiting = -1;
                 if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
                 {
-                    if (naming < 0) { naming = host.Frames; GD.Print($"BOSS_NAME_ENTRY: frame {host.Frames}: the name entry for {scene.NameEntry.Entry.Bank} {scene.NameEntry.Entry.Index}"); }
+                    if (naming < 0)
+                    {
+                        naming = host.Frames;
+                        GD.Print($"BOSS_NAME_ENTRY: frame {host.Frames}: the name entry for {scene.NameEntry.Entry.Bank} {scene.NameEntry.Entry.Index}");
+                        // --capture: the name entry of the innkeeper's daughter (the main game's own slot 3).
+                        if (capture != null && host.Slot?.Index == MainGameSlot && meriaShots.Add("meria_name_entry.png"))
+                        {
+                            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                            System.IO.Directory.CreateDirectory(capture);
+                            host.Picture().SavePng(System.IO.Path.Combine(capture, "meria_name_entry.png"));
+                            GD.Print($"BOSS_CAPTURE: frame {host.Frames}: meria_name_entry.png");
+                        }
+                    }
                     else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                     else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
                 }

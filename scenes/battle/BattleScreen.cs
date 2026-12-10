@@ -89,8 +89,13 @@ public partial class BattleScreen : Control
     private (int X, int Z) EnemyAt(int i) => _places[Math.Min(EnemyFormation.FirstEnemyPlace + i, EnemyFormation.Places - 1)];
     public const int EnemyYaw = 0, PartyYaw = 2048, MotionPart = 1;
     public const double KeyRate = 30, EventSeconds = 1.0;
-    /// <summary>How high over a fighter's feet its damage number and the target arrow show (battle units).</summary>
-    public const int MarkHeight = 170;
+    /// <summary>
+    /// The seconds an action's name banner stands, measured on the footage of the Kalivos fight: the banner is up
+    /// from 1450.33 to 1452.33 s over Kalivos's Blade Claw L and from 1460.72 to 1462.72 s over the player's
+    /// ShotWeapon, two seconds each. The camera moves to the action's shot while the banner stands and the
+    /// action's effect lands after it.
+    /// </summary>
+    public const double ActionBannerSeconds = 2.0;
 
     private enum Phase { Opening, Command, Fight, Target, Items, Ally, Spells, Force, Equip, Form, Playing, Result, Defeated, Done }
 
@@ -188,6 +193,19 @@ public partial class BattleScreen : Control
     private readonly Queue<BattleEvent> _events = new();
     private readonly Queue<IReadOnlyList<BattleTextRun>> _results = new();
     private double _eventTime;
+    /// <summary>The seconds the action's name banner has left to stand, and the action's strike that waits for it.</summary>
+    private double _banner;
+    private Action? _pendingStrike;
+    /// <summary>Whether an action is still playing (its banner, its strike and its effect): the round's next event
+    /// waits for it, as the footage's actions play one after the other.</summary>
+    private bool _actionPlaying;
+    private int _actionFrames;
+    /// <summary>Whether the closing camera is due: the action has ended, and it takes over once the camera has
+    /// arrived (the retail's step 22, after step 26).</summary>
+    private bool _closingPending;
+    /// <summary>The effects started when the last action's strike happened, and what waits for that effect to end.</summary>
+    private int _effectBefore;
+    private readonly List<Action> _afterEffect = new();
 
     /// <summary>The stage shown.</summary>
     public int StageIndex => _stage.Index;
@@ -381,13 +399,37 @@ public partial class BattleScreen : Control
                 _casts.RemoveAt(c);
                 start();
             }
-        if (stepped) { StepArea(); _light?.Step(); _backdrop.Step(); _rain.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { StepArea(); _light?.Step(); _backdrop.Step(); _rain.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); AfterEffect(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         // The opening holds the camera on its own path: over the stage's floor, then to the arena's angle.
         if (_phase == Phase.Opening) StepOpening(delta);
         if (_phase == Phase.Playing)
         {
             _eventTime -= delta;
-            if (_eventTime <= 0) PlayNext();
+            // The round's next event waits for the action that is playing (its banner, its strike and its effect).
+            if (_eventTime <= 0 && !_actionPlaying) PlayNext();
+        }
+        // The action's name banner stands for its two seconds and the action's strike waits for it to end.
+        if (_banner > 0)
+        {
+            _banner -= delta;
+            if (_banner <= 0)
+            {
+                _banner = 0;
+                Overlay.ShowMessage(null);
+                if (_pendingStrike is { } strike) { _pendingStrike = null; strike(); }
+            }
+        }
+        // An action that has gone on far longer than any of the retail's ends all the same.
+        if (_actionPlaying && ++_actionFrames > 600)
+        {
+            _actionPlaying = false;
+            if (_afterEffect.Count > 0)
+            {
+                var after = _afterEffect[0];
+                _afterEffect.RemoveAt(0);
+                after();
+            }
+            if (_pendingStrike is { } late) { _pendingStrike = null; late(); }
         }
     }
 
@@ -439,6 +481,9 @@ public partial class BattleScreen : Control
     public bool MotionView { get; set; }
 
     private BattleCamera _shots = null!;
+
+    /// <summary>Whether the battle camera has come to where it heads (the retail's battle flag 0x23).</summary>
+    public bool CameraArrived => _shots.Arrived;
     private Func<int> _cameraRandom = () => 0;
 
     /// <summary>
@@ -511,14 +556,66 @@ public partial class BattleScreen : Control
         return at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
     }
 
+    /// <summary>
+    /// Shows an action's name banner (the message window over the action's camera) and holds the action's strike
+    /// until the banner's window ends: the footage shows the banner up while the camera moves to the action's shot
+    /// and the action's effect landing after it (the Kalivos fight at 1450.33-1452.33 s and 1460.72-1462.72 s).
+    /// </summary>
+    private void Banner(IReadOnlyList<BattleTextRun>? message)
+    {
+        Overlay.ShowMessage(message);
+        _banner = message is { Count: > 0 } ? ActionBannerSeconds : 0;
+        _pendingStrike = null;
+        _actionPlaying = true;
+        _actionFrames = 0;
+    }
+
+    /// <summary>
+    /// An action's strike: it waits for the banner's window to end, and the damage numbers pop when the effect it
+    /// starts has ended (the retail's step 20 waits for the effect to end, 0x800B8038: the actor's +0x7D4 bit 0x200).
+    /// </summary>
+    private void StrikeNow(Action strike, IReadOnlyList<(int Damage, Vector2 At, bool Heal)>? numbers = null)
+    {
+        void Run()
+        {
+            _effectBefore = EffectsStarted;
+            strike();
+            _afterEffect.Add(() =>
+            {
+                if (numbers != null) foreach (var (damage, at, heal) in numbers) Overlay.AddNumber(damage, at, heal);
+                _actionPlaying = false;
+                _closingPending = true;
+                _eventTime = EventSeconds;
+            });
+        }
+        if (_banner > 0) _pendingStrike = Run;
+        else Run();
+    }
+
+    /// <summary>The waiting that ends when the effect has started and ended again.</summary>
+    private void AfterEffect()
+    {
+        if (_afterEffect.Count == 0) return;
+        if (EffectsStarted > _effectBefore && Effects.Running == 0)
+        {
+            var after = _afterEffect[0];
+            _afterEffect.RemoveAt(0);
+            after();
+        }
+    }
+
     /// <summary>What an action does when it lands (its effect, <see cref="BattleEffects"/>; the target's flinch): when the
     /// actor's run reaches the target, or at once when there is no run. Effects not built yet show nothing.</summary>
-    private void Land(Combatant actor, Combatant target, int action, IReadOnlyList<Combatant>? spread = null)
+    private void Land(Combatant actor, Combatant target, int action, IReadOnlyList<Combatant>? spread = null,
+        IReadOnlyList<(int Damage, Vector2 At, bool Heal)>? numbers = null)
     {
         void Strike()
         {
-            Act(actor, target);
-            Effect(actor, target, action, spread);
+            StrikeNow(() =>
+            {
+                Act(actor, target);
+                Effect(actor, target, action, spread);
+            }, numbers);
         }
         int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
         if (i >= 0 && _runTo[i] != null && !_runHome[i]) _onStrike[i] = Strike;
@@ -570,20 +667,27 @@ public partial class BattleScreen : Control
     /// 3, 86, 415 index 2, unit 281 index 1; Vortex (5, 0x801CC274/27C) unit 2 index 0, 281 index 1; Freeze (8,
     /// 0x801CC2B8/2C4/2D0) units 2, 77, 413 index 0, 281 index 1; Heal (10, 0x801CC7D8) units 2, 77, 413 index 0, 414
     /// index 1; every key 20.
+    /// <para>Kalivos's claws: the same program (its table at 0x801CCB1C, the unit 331 and the key) for Blade Claw R
+    /// (group 37, effect 3700, key 14) and Blade Claw L (group 59, effect 5900, key 19). The effect's section 2 is
+    /// the claw motion itself (36 keys), so the Kalivos swings his claw and the effect waits for his key 19 before
+    /// it strikes: with the banner's two seconds over at 1452.33 s the strike falls at 1452.96 s and the shock
+    /// ring's sixteen frames put the flash at 1453.5 s, as the footage has it.</para>
     /// </summary>
     private static (int Index, int Key)? CastOf(int group, Combatant caster)
     {
         int unit = caster.Unit;
-        (int Unit, int Index)[] table = group switch
+        (int Unit, int Index, int Key)[] table = group switch
         {
-            3 => [(2, 0), (77, 0), (413, 0), (3, 2), (86, 2), (415, 2), (281, 1)],
-            4 => [(2, 0), (77, 0), (413, 0), (3, 2), (86, 2), (415, 2), (281, 1)],
-            5 => [(2, 0), (281, 1)],
-            8 => [(2, 0), (77, 0), (413, 0), (281, 1)],
-            10 => [(2, 0), (77, 0), (413, 0), (414, 1)],
+            3 => [(2, 0, 20), (77, 0, 20), (413, 0, 20), (3, 2, 20), (86, 2, 20), (415, 2, 20), (281, 1, 20)],
+            4 => [(2, 0, 20), (77, 0, 20), (413, 0, 20), (3, 2, 20), (86, 2, 20), (415, 2, 20), (281, 1, 20)],
+            5 => [(2, 0, 20), (281, 1, 20)],
+            8 => [(2, 0, 20), (77, 0, 20), (413, 0, 20), (281, 1, 20)],
+            10 => [(2, 0, 20), (77, 0, 20), (413, 0, 20), (414, 1, 20)],
+            37 => [(331, 0, 14)],
+            59 => [(331, 0, 19)],
             _ => [],
         };
-        foreach (var (u, index) in table) if (u == unit) return (index, 20);
+        foreach (var (u, index, key) in table) if (u == unit) return (index, key);
         return null;
     }
 
@@ -1026,6 +1130,11 @@ public partial class BattleScreen : Control
         if (input is InputEventKey { Echo: true }) return;
         bool handled = true;
         if (_phase == Phase.Command && !FixedCommand && DirectionReleased(input)) Window.Selected = BattleWindow.FightIcon;
+        else if (_phase == Phase.Fight && !FixedCommand && DirectionReleased(input)) MoveCommand(-1);
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_up")) MoveCommand(0);
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_down")) MoveCommand(1);
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_left")) MoveCommand(2);
+        else if (_phase == Phase.Fight && input.IsActionPressed("ps_right")) MoveCommand(3);
         else if (_phase == Phase.Command && input.IsActionPressed("ps_left"))
             Window.Selected = FixedCommand && Window.Selected == BattleWindow.FleeIcon ? BattleWindow.FightIcon : BattleWindow.AutoIcon;
         else if (_phase == Phase.Command && input.IsActionPressed("ps_right"))
@@ -1387,9 +1496,9 @@ public partial class BattleScreen : Control
     {
         Overlay.ShowTarget(null, null);
         Overlay.ShowList(null);
+        Window.CommandMode = false;
+        Window.StatusPanel = false;
         var skills = State.ForceSkills(_member!.Character);
-        int selected = _forceAt >= 0 && _forceAt < skills.Length ? skills[_forceAt] : -1;
-        Overlay.ShowHelp(selected >= 0 ? [new BattleTextRun(_content.BattleActions.SkillHelp(selected), 0)] : null);
         Overlay.ShowSpells(Enumerable.Range(0, BattleState.ForceAbilities).Select(k => (skills[k] < 0 ? "--------" : _content.BattleActions.SkillName(skills[k]),
             BattleState.ForceCost(k), skills[k] >= 0 && State.CanForce(_member, k) && BattleState.ForceBuilt(skills[k]))).ToList(), _forceAt, forceList: true);
     }
@@ -1398,10 +1507,51 @@ public partial class BattleScreen : Control
     {
         Overlay.ShowSpells(null);
         Overlay.ShowTarget(null, null);
+        Overlay.ShowList(null);
+        Overlay.ShowHelp(null);
+        Window.StatusPanel = false;
+        // The commands are chosen on the command cross, the five icons of the sheet's second five cells; the footage
+        // shows that cross in place of the Fight cross while they are chosen (longplay 536.0 s and 4604.1 s), and no
+        // list of names and no help line with it.
         var list = FightList();
         int cursor = Math.Max(0, list.IndexOf(_fight));
-        Overlay.ShowList(list.Select(choice => (Name: _text.Raw(FightName(choice)), Help: _text.Raw(FightHelp(choice)))).ToList(), cursor);
-        Overlay.ShowHelp(_text.Format(FightHelp(_fight)));
+        Window.CommandMode = true;
+        Window.CommandCursor = cursor;
+    }
+
+    /// <summary>The commands of the list with the executable's names and help lines (the plain names at 0x8001E2D5
+    /// on, the help lines at 0x8001E1F4 on).</summary>
+    public IReadOnlyList<(string Name, string Help)> FightCommandLines =>
+        FightList().Select(choice => (Name: _text.Raw(FightName(choice)), Help: _text.Raw(FightHelp(choice)))).ToList();
+
+    /// <summary>The place the command cursor stands on: the middle (Attack) or one of the four sides (up, down, left,
+    /// right: the powers, the custom command, the items and the defend).</summary>
+    private static int PlaceOf(FightChoice choice) => choice switch
+    {
+        FightChoice.Powers => 0,
+        FightChoice.Force => 1,
+        FightChoice.Items => 2,
+        FightChoice.Defend => 3,
+        _ => -1
+    };
+
+    /// <summary>Moves the command cursor on the command cross: the direction names the command it stands on, and from
+    /// a command off the middle the direction that leads back to the middle returns to it.</summary>
+    public void MoveCommand(int direction)
+    {
+        var list = FightList();
+        int place = PlaceOf(_fight);
+        int wanted = place < 0 ? direction : (place ^ 1) == direction ? -1 : direction;
+        FightChoice command = wanted < 0 ? FightChoice.Attack : wanted switch
+        {
+            0 => FightChoice.Powers,
+            1 => FightChoice.Force,
+            2 => FightChoice.Items,
+            _ => FightChoice.Defend
+        };
+        if (!list.Contains(command)) return;
+        _fight = command;
+        ShowFight();
     }
 
     /// <summary>The commands the Fight list holds, in the executable's order (its command names at 0x8001E2D5 on): the
@@ -1443,12 +1593,13 @@ public partial class BattleScreen : Control
     {
         Overlay.ShowTarget(null, null);
         Overlay.ShowList(null);
+        Overlay.ShowHelp(null);
+        Window.CommandMode = false;
+        Window.StatusPanel = false;
         var member = _member!;
         // A member with ARMs (Ashley before Access, Brad) lists them with their bullet count (cur/max) and FP cost; casters and Knight Blazer list their spells/powers.
         if (UsesArms(member))
         {
-            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < member.Arms.Count
-                ? [new BattleTextRun(_content.BattleActions.SkillHelp(member.Arms[_spellAt].Record), 0)] : null);
             Overlay.ShowSpells(
                 member.Arms.Select(arm => (arm.Name, _content.BattleActions.SkillCost(arm.Record) / 10, arm.Bullets > 0)).ToList(),
                 _spellAt,
@@ -1456,28 +1607,30 @@ public partial class BattleScreen : Control
         }
         else
         {
-            Overlay.ShowHelp(_spellAt >= 0 && _spellAt < member.Spells.Count
-                ? [new BattleTextRun(_content.BattleActions.SkillHelp(BattleSpells.FirstSkill + member.Spells[_spellAt].Number), 0)] : null);
             Overlay.ShowSpells(member.Spells.Select(spell => (spell.Name, BattleState.SpellCost(member, spell) / 10, BattleState.CanCast(member, spell))).ToList(), _spellAt);
         }
+        // The retail lists the targets beside the power list while the power is chosen (the footage at 1443.0 s).
+        var living = LivingEnemies();
+        if (living.Count > 0 && PowerTargetsEnemy(member)) Overlay.ShowTargets(TargetNames(living), 0, Mark(living[0]), null, BattleOverlay.TargetAreaPower);
+        else Overlay.ShowTargets(null, 0, null);
     }
 
     private void ShowItem()
     {
         Overlay.ShowSpells(null);
         Overlay.ShowTarget(null, null);
-        Overlay.ShowList(_usable.Select(item => (Name: ItemLine(item), Help: "")).ToList(), _itemAt,
-            _usable.Select(item => _content.ItemIcon(item)).ToList());
-        string desc = _itemAt >= 0 && _itemAt < _usable.Count ? _content.ItemNames.Description(_usable[_itemAt]) : "";
-        Overlay.ShowHelp(desc.Length > 0 ? [new BattleTextRun(desc, 0)] : null);
+        Overlay.ShowHelp(null);
+        Window.CommandMode = false;
+        // The item list stands in the command window's left part and the member's status on its right (the footage at
+        // 1423.75 s); the retail shows no help line above them.
+        Window.StatusPanel = true;
+        Overlay.ShowList(_usable.Select(item => (Name: ItemName(item), Help: "")).ToList(), _itemAt,
+            _usable.Select(item => _content.ItemIcon(item)).ToList(),
+            _usable.Select(item => State.Carried(item).ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList());
     }
 
-    /// <summary>An item's line in the item list: its name and how many are carried.</summary>
-    private string ItemLine(int item)
-    {
-        string name = new((_content.ItemNames[item] ?? $"Item {item}").Where(c => c >= ' ').ToArray());
-        return $"{name} x{State.Carried(item)}";
-    }
+    /// <summary>An item's name in the item list; how many are carried stands in the list's own column.</summary>
+    private string ItemName(int item) => new((_content.ItemNames[item] ?? $"Item {item}").Where(c => c >= ' ').ToArray());
 
     /// <summary>Party targets selectable in Phase.Ally: includes KO'd allies for Revive/Hi-Revive spells and Down-curing items.</summary>
     private List<Combatant> AllyTargets()
@@ -1492,6 +1645,7 @@ public partial class BattleScreen : Control
         Overlay.ShowSpells(null);
         Overlay.ShowList(null);
         Overlay.ShowHelp(null);
+        Window.StatusPanel = false;
         var allies = AllyTargets();
         if (allies.Count == 0) return;
         _ally = Math.Clamp(_ally, 0, allies.Count - 1);
@@ -1499,11 +1653,11 @@ public partial class BattleScreen : Control
         if ((_spell?.IsMultiTarget == true || _force is BattleState.ExtendSkill or BattleState.MysticSkill || megaBerry) && allies.Count > 1)
         {
             var marks = allies.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
-            Overlay.ShowTarget("All Allies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null);
+            Overlay.ShowTarget("All Allies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null, null, TargetWindow());
             return;
         }
         var ally = allies[_ally];
-        Overlay.ShowTarget(ally.Name, Mark(ally));
+        Overlay.ShowTargets(allies.Select(member => (Name: member.Name, Letter: "")).ToList(), _ally, Mark(ally), null, TargetWindow());
     }
 
     private static string BattleStatusTag(Combatant fighter)
@@ -1527,19 +1681,38 @@ public partial class BattleScreen : Control
 
     private void ShowTarget()
     {
-        Overlay.ShowSpells(null);
         Overlay.ShowList(null);
         Overlay.ShowHelp(null);
+        Window.CommandMode = false;
+        Window.StatusPanel = false;
+        // A power's list stays up while its target is chosen: the retail shows the two side by side (the footage at
+        // 1443.0 s: the power on the left and the targets on the right).
+        bool power = _spell != null || _arm != null || _force >= 0;
+        if (!power) Overlay.ShowSpells(null);
         var living = LivingEnemies();
         if ((_spell?.IsMultiTarget == true || _force is BattleState.ExtendSkill or BattleState.MysticSkill) && living.Count > 1)
         {
             var marks = living.Select(Mark).Where(m => m.HasValue).Select(m => m!.Value).ToList();
-            Overlay.ShowTarget("All Enemies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null);
+            Overlay.ShowTarget("All Enemies", marks.Count > 0 ? marks[0] : null, marks.Count > 1 ? marks.Skip(1).ToList() : null, null, TargetWindow());
             return;
         }
         var enemy = State.Enemies[_target];
-        Overlay.ShowTarget($"{enemy.Name} {enemy.Letter}", Mark(enemy));
+        Overlay.ShowTargets(TargetNames(living), living.IndexOf(enemy), Mark(enemy), null, TargetWindow());
     }
+
+    /// <summary>The targets' names and letters, in the order the retail lists them.</summary>
+    private static List<(string Name, string Letter)> TargetNames(List<Combatant> enemies) =>
+        enemies.Select(enemy => (Name: enemy.Name, Letter: enemy.Letter.ToString())).ToList();
+
+    /// <summary>Whether the power under the cursor is aimed at an enemy, and so the retail shows the targets beside
+    /// the power list (the footage at 1443.0 s).</summary>
+    private bool PowerTargetsEnemy(Combatant member) => UsesArms(member) || member.Spells.Count > 0 &&
+        _spellAt >= 0 && _spellAt < member.Spells.Count && member.Spells[_spellAt].OnEnemy;
+
+    /// <summary>The window the target list stands in: over the command cross the retail draws it at columns 132-297 and
+    /// over a power list at 154-319 (the footage at 1440.75 s and 1443.0 s of the longplay).</summary>
+    private Rect2I TargetWindow() => _spell != null || _arm != null || _force >= 0
+        ? BattleOverlay.TargetAreaPower : BattleOverlay.TargetArea;
 
     /// <summary>The next member without a command takes one; when all have, the round plays.</summary>
     private void NextCommand()
@@ -1547,10 +1720,23 @@ public partial class BattleScreen : Control
         _force = -1;
         _firstPick = null;
         Overlay.ShowMessage(null);
+        // The command's own panels close when the command is given: the round plays with no list over the picture
+        // (the footage: Kalivos's Blade Claw L at 1450.33 s has no window over the arena, and the player's own
+        // weapon window is gone before the enemy's action plays).
+        Overlay.ShowSpells(null);
+        Overlay.ShowTarget(null, null);
+        Overlay.ShowList(null);
+        Overlay.ShowHelp(null);
         if (State.NextCommander is { } member)
         {
             _member = member;
             _phase = Phase.Command;
+            // The camera goes back to the overview as the command menu stands: the footage shows the arena from
+            // there with the command window over it (longplay 535.5 s and 1457.5 s), and an action's own camera
+            // would still be standing where the last action left it.
+            _shots.Overview(_content.Executable, State.CameraPreset, State.Layout, 25);
+            Window.CommandMode = false;
+            Window.StatusPanel = false;
             Window.Selected = BattleWindow.FightIcon;
             Window.Show(member.Name, member.Record.Hp, member.Record.MaxHp, member.Record.Fp / 10, BattleStatusTag(member));
             return;
@@ -1574,10 +1760,11 @@ public partial class BattleScreen : Control
                 {
                     int atkAction = happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack;
                     ActionCamera(happened.Actor, happened.Target, atkAction);
-                    Overlay.ShowMessage(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
+                    Banner(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
                     var spread = new List<Combatant>();
                     if (happened.Target != null) spread.Add(happened.Target);
-                    if (Mark(happened.Target!) is { } at) Overlay.AddNumber(happened.Damage, at);
+                    var numbers = new List<(int Damage, Vector2 At, bool Heal)>();
+                    if (Mark(happened.Target!) is { } at) numbers.Add((happened.Damage, at, false));
                     if (happened.Ability >= 0)
                     {
                         while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Attack && ReferenceEquals(next.Actor, happened.Actor)
@@ -1585,23 +1772,26 @@ public partial class BattleScreen : Control
                         {
                             _events.Dequeue();
                             spread.Add(other);
-                            if (Mark(other) is { } alsoAt) Overlay.AddNumber(next.Damage, alsoAt);
+                            if (Mark(other) is { } alsoAt) numbers.Add((next.Damage, alsoAt, false));
                         }
                     }
                     if (spread.Count > 1)
                     {
-                        PlayMotion(happened.Actor, ActMotion, 1);
-                        foreach (var foe in spread)
+                        StrikeNow(() =>
                         {
-                            int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, foe.Body ?? foe));
-                            if (ti >= 0) Hurt(ti);
-                        }
-                        Effect(happened.Actor, happened.Target!, atkAction, spread);
+                            PlayMotion(happened.Actor, ActMotion, 1);
+                            foreach (var foe in spread)
+                            {
+                                int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, foe.Body ?? foe));
+                                if (ti >= 0) Hurt(ti);
+                            }
+                            Effect(happened.Actor, happened.Target!, atkAction, spread);
+                        }, numbers);
                     }
                     else
                     {
                         RunAt(happened.Actor, happened.Target!);
-                        Land(happened.Actor, happened.Target!, atkAction);
+                        Land(happened.Actor, happened.Target!, atkAction, null, numbers);
                     }
                     break;
                 }
@@ -1615,7 +1805,7 @@ public partial class BattleScreen : Control
                 {
                     ActionCamera(happened.Actor, happened.Target ?? happened.Actor, _content.BattleActions.SkillAction(happened.Ability));
                     var result = (BattleAbilityResult)happened.Item;
-                    Overlay.ShowMessage(result switch
+                    Banner(result switch
                     {
                         BattleAbilityResult.Fled => _text.Format(BattleText.RanAway, happened.Actor.Name),
                         BattleAbilityResult.Joined => _text.Format(BattleText.AllyAppeared),
@@ -1646,8 +1836,9 @@ public partial class BattleScreen : Control
                     }
                     int abilityAction = happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : -1;
                     bool showAbilityNumber = abilityAction < 0 || !BattleState.IsStatShiftFormula(_content.BattleActions[abilityAction].Formula);
+                    var numbers = new List<(int Damage, Vector2 At, bool Heal)>();
                     if (showAbilityNumber && result is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && happened.Damage > 0
-                        && Mark(happened.Target!) is { } over) Overlay.AddNumber(happened.Damage, over, heal: result == BattleAbilityResult.Raised);
+                        && Mark(happened.Target!) is { } over) numbers.Add((happened.Damage, over, result == BattleAbilityResult.Raised));
                     var spread = new List<Combatant>();
                     if (happened.Target != null) spread.Add(happened.Target);
                     if (result != BattleAbilityResult.Joined && happened.Ability >= 0)
@@ -1660,11 +1851,14 @@ public partial class BattleScreen : Control
                             spread.Add(other);
                             var nextResult = (BattleAbilityResult)next.Item;
                             if (showAbilityNumber && nextResult is BattleAbilityResult.Drained or BattleAbilityResult.Raised or BattleAbilityResult.Lowered && next.Damage > 0
-                                && Mark(other) is { } alsoOver) Overlay.AddNumber(next.Damage, alsoOver, heal: nextResult == BattleAbilityResult.Raised);
+                                && Mark(other) is { } alsoOver) numbers.Add((next.Damage, alsoOver, nextResult == BattleAbilityResult.Raised));
                         }
                     }
-                    PlayMotion(happened.Actor, ActMotion, 1);
-                    if (happened.Target != null && result != BattleAbilityResult.Joined) Effect(happened.Actor, happened.Target, _content.BattleActions.SkillAction(happened.Ability), spread);
+                    StrikeNow(() =>
+                    {
+                        PlayMotion(happened.Actor, ActMotion, 1);
+                        if (happened.Target != null && result != BattleAbilityResult.Joined) Effect(happened.Actor, happened.Target, _content.BattleActions.SkillAction(happened.Ability), spread);
+                    }, numbers);
                     Pose();
                     break;
                 }
@@ -1692,10 +1886,11 @@ public partial class BattleScreen : Control
                     int spellAction = (uint)happened.Item < BattleSpells.Count ? _content.Spells[happened.Item].Action : _content.BattleActions.SkillAction(skillId);
                     string spellName = (uint)happened.Item < BattleSpells.Count ? _content.Spells[happened.Item].Name : _content.BattleActions.SkillName(skillId);
                     ActionCamera(happened.Actor, happened.Target, spellAction);
-                    Overlay.ShowMessage([new BattleTextRun(spellName, 0)]);
+                    Banner([new BattleTextRun(spellName, 0)]);
                     bool showSpellNumber = happened.Item is not (6 or 13) && BattleState.IsHpFormula(_content.BattleActions[spellAction].Formula);
                     bool healSpell = happened.Target!.Side == happened.Actor.Side || happened.Damage < 0;
-                    if (showSpellNumber && (!healSpell || happened.Damage != 0) && Mark(happened.Target!) is { } struck) Overlay.AddNumber(Math.Abs(happened.Damage), struck, heal: healSpell);
+                    var numbers = new List<(int Damage, Vector2 At, bool Heal)>();
+                    if (showSpellNumber && (!healSpell || happened.Damage != 0) && Mark(happened.Target!) is { } struck) numbers.Add((Math.Abs(happened.Damage), struck, healSpell));
                     // A spread cast (Extend) is one effect over all its targets: its other targets' events follow at once.
                     var spread = new List<Combatant> { happened.Target! };
                     while (_events.TryPeek(out var next) && next.Kind == BattleEventKind.Spell && ReferenceEquals(next.Actor, happened.Actor)
@@ -1704,17 +1899,21 @@ public partial class BattleScreen : Control
                         _events.Dequeue();
                         spread.Add(other);
                         bool nextHeal = other.Side == happened.Actor.Side || next.Damage < 0;
-                        if (showSpellNumber && (!nextHeal || next.Damage != 0) && Mark(other) is { } alsoStruck) Overlay.AddNumber(Math.Abs(next.Damage), alsoStruck, heal: nextHeal);
+                        if (showSpellNumber && (!nextHeal || next.Damage != 0) && Mark(other) is { } alsoStruck) numbers.Add((Math.Abs(next.Damage), alsoStruck, nextHeal));
                     }
-                    if (happened.Target!.Side == happened.Actor.Side) { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }
-                    else Land(happened.Actor, happened.Target!, spellAction, spread);
+                    if (happened.Target!.Side == happened.Actor.Side)
+                    {
+                        StrikeNow(() => { PlayMotion(happened.Actor, ActMotion, 1); Effect(happened.Actor, happened.Target!, spellAction, spread); }, numbers);
+                    }
+                    else Land(happened.Actor, happened.Target!, spellAction, spread, numbers);
                     break;
                 }
                 case BattleEventKind.Shot:
                     ActionCamera(happened.Actor, happened.Target, _content.Arms.Action(happened.Item));
-                    Overlay.ShowMessage([new BattleTextRun(_content.Arms.Name(happened.Item), 0)]);
-                    if (Mark(happened.Target!) is { } shotAt) Overlay.AddNumber(happened.Damage, shotAt);
-                    Land(happened.Actor, happened.Target!, _content.Arms.Action(happened.Item));
+                    Banner([new BattleTextRun(_content.Arms.Name(happened.Item), 0)]);
+                    var shotNumbers = new List<(int Damage, Vector2 At, bool Heal)>();
+                    if (Mark(happened.Target!) is { } shotAt) shotNumbers.Add((happened.Damage, shotAt, false));
+                    Land(happened.Actor, happened.Target!, _content.Arms.Action(happened.Item), null, shotNumbers);
                     break;
                 case BattleEventKind.Item:
                 {
@@ -1859,10 +2058,15 @@ public partial class BattleScreen : Control
     private Vector2? Mark(Combatant fighter)
     {
         var shown = fighter.Body ?? fighter;
-        if (PlaceOf(shown) is { } place) return _camera.Project(place.X << 8, -MarkHeight << 8, place.Z << 8);
-        foreach (var (owner, _, _, x, z, _) in _units)
-            if (owner == shown) return _camera.Project(x << 8, -MarkHeight << 8, z << 8);
-        return null;
+        int i = _units.FindIndex(u => ReferenceEquals(u.Fighter, shown));
+        if (i < 0) return null;
+        var (_, unit, _, x, z, _) = _units[i];
+        int scale = unit.Scale == 0 ? 4096 : unit.Scale;
+        // The mark stands over the fighter's head, at the top of its sprite: the footage's damage number stands just
+        // over the struck fighter (longplay 554.0 s, "38" over the Kobold) and the target's arrow hangs over its
+        // head as well (1440.75 s).
+        int height = unit.Height * scale / 4096;
+        return _camera.Project(x << 8, -height << 8, z << 8);
     }
 
     /// <summary>
@@ -2471,6 +2675,15 @@ void fragment() {
     /// <summary>A frame of running (see <see cref="_at"/>).</summary>
     private void Run()
     {
+        // Step 22: the closing camera — the overview again, eased at 25 % (0x800A7298: camera record 2, routine 5,
+        // motion 3 and the rates 25 and 25). The retail waits for the camera to arrive (step 26) before it takes
+        // over, and the record it puts is the one in use, so the effect's own camera stops with it.
+        if (_closingPending && _shots.Arrived)
+        {
+            ++_cameraEpoch;
+            _shots.Overview(_content.Executable, State.CameraPreset, State.Layout, 25);
+            _closingPending = false;
+        }
         for (int i = 0; i < _units.Count; i++)
         {
             if (_runTo[i] is not { } goal) continue;
@@ -2479,8 +2692,11 @@ void fragment() {
                 // After the strike: step 20 waits for its effect to end (0x800B8038: the actor's +0x7D4 bit 0x200), counts
                 // 3 frames (0x800B7F78), step 26 waits for the camera to arrive (0x800B2FA8: flag 0x23), step 22 sets the
                 // closing camera and step 6 runs home.
-                if (_hold[i] == AwaitEffect) { if (Effects.Running == 0) _hold[i] = EffectEndFrames; }
-                else if (_hold[i] == AwaitCamera) { if (_shots.Arrived) { _hold[i] = 0; _runTo[i] = (_units[i].X, _units[i].Z); _runHome[i] = true; } }
+                if (_hold[i] == AwaitEffect) { if (_pendingStrike is null && Effects.Running == 0) _hold[i] = EffectEndFrames; }
+                else if (_hold[i] == AwaitCamera)
+                {
+                    if (_shots.Arrived) { _hold[i] = 0; _runTo[i] = (_units[i].X, _units[i].Z); _runHome[i] = true; }
+                }
                 else if (--_hold[i] == 0) _hold[i] = AwaitCamera;
                 continue;
             }
