@@ -87,15 +87,18 @@ public partial class CharacterSelect : Node2D
         Visible = true;
     }
 
+    /// <summary>Resident SYSSND.BIN sound callback (0 turn, 1 confirm).</summary>
+    public Action<int>? PlaySound { get; set; }
+
     /// <summary>Acts on a pad press; returns whether the screen used it.</summary>
     public bool Press(InputEvent input)
     {
         if (Current != Phase.Choosing) return Current is Phase.Waiting or Phase.FadingIn or Phase.Turning or Phase.Confirming
             && (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right") || input.IsActionPressed("ps_cross"));
         int count = _choices.Count;
-        if (input.IsActionPressed("ps_right") && count > 1) Turn(-1);
-        else if (input.IsActionPressed("ps_left") && count > 1) Turn(1);
-        else if (input.IsActionPressed("ps_cross")) Enter(Phase.Confirming);
+        if (input.IsActionPressed("ps_right") && count > 1) { Turn(-1); PlaySound?.Invoke(0); }
+        else if (input.IsActionPressed("ps_left") && count > 1) { Turn(1); PlaySound?.Invoke(0); }
+        else if (input.IsActionPressed("ps_cross")) { Enter(Phase.Confirming); PlaySound?.Invoke(1); }
         else return false;
         return true;
     }
