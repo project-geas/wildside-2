@@ -35,6 +35,7 @@ CLIPS: list[tuple[str, int]] = [
     ("longplay_15_31_meria", 15 * 60),
     ("longplay_31_37_brad_intro", 31 * 60),
     ("longplay_37_45_brad", 37 * 60),
+    ("longplay_45_65_lilka", 45 * 60),
     ("longplay_65_74_lilka_intro", 65 * 60),
     ("longplay_74_82_lilka", 74 * 60),
     ("longplay_82_92_meria", 82 * 60),

@@ -65,9 +65,9 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 ### Parity census
 
 `tools/longplay_census.py` measures every checkpoint of the footage manifest against the local longplay and prints
-them in one table. The longplay is held here as eight clips, one per stretch of it (`longplay_00_15` covers the first
+them in one table. The longplay is held here as nine clips, one per stretch of it (`longplay_00_15` covers the first
 fifteen minutes and so on), and the verifier measures one clip at a time and leaves the checkpoints outside it
-unmeasured; the census runs it over every clip and merges the reports, so all forty are measured at once. The
+unmeasured; the census runs it over every clip and merges the reports, so all forty-one are measured at once. The
 verifier's candidate frames go to a scratch directory beside the reports, because the shared `/tmp` is often full.
 
 ```sh
@@ -469,10 +469,13 @@ failures are of three kinds, and the three numbers tell them apart:
   the player's and not the game's, so the scene's length is not to be read off the footage: from the card to the first
   line the footage has 18 s and we have 19.2 s.
 
-Two of the checkpoints name moments the local clips do not hold: the longplay's 45th to 65th minute (the stretch
-between Brad's chapter and Lilka's puzzle) is not among the eight clips, and Lilka's name entry and the village's
-arrival are in it. Their times point at the nearest moment the clips do hold and their notes say so, so their scores
-say nothing about the screens they name.
+The longplay's 45th to 65th minute (the stretch between Brad's chapter and Lilka's puzzle) was not among the local
+clips, so Lilka's name entry had no footage to be measured against and its checkpoint pointed at the nearest moment the
+clips did hold (the puzzle at 4187.5 s), which says nothing about the screen. The clip `longplay_45_65_lilka` now
+holds that stretch (downloaded from the same video, the 45th to the 65th minute), and scanning it for our own picture
+put the name entry at 849.4 s of it, which is 3549.4 s of the longplay; the checkpoint reads that moment now and
+scores 0.5090 against the footage's own ceiling of 0.9979 (0.7173 with the video's low pass over both pictures). The
+village's arrival is in the same stretch and is measured there too.
 
 ## Event scripts
 

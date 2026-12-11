@@ -277,10 +277,10 @@
       "id": "lilka_name_entry",
       "suite": "prologue",
       "capture_file": "prologue/lilka_name_entry.png",
-      "longplay_time_s": 4187.5,
+      "longplay_time_s": 3549.4,
       "search_window_s": 30.0,
       "mode": "field",
-      "notes": "Lilka name entry screen: our screen asks 'Enter the mysterious girl's name.' and shows Lilka in the field with the keyboard below. The screen is drawn as the footage has it (one to one, the skin's dither at its seventeen pixels, the keyboard's letters at the columns 37, 127 and 217) and the prompt is written with the menu font, whose space moves on one pixel less than its letters. The footage of it lies in the longplay's 45th to 65th minute, which is not among the local clips, so the checkpoint measures the nearest moment the clips hold (the puzzle at 4187.5 s, 0.3190) and the score says nothing about the screen."
+      "notes": "Lilka name entry screen: our screen asks 'Enter the mysterious girl's name.' and shows Lilka in the field with the keyboard below. The screen is drawn as the footage has it (one to one, the skin's dither at its seventeen pixels, the keyboard's letters at the columns 37, 127 and 217) and the prompt is written with the menu font, whose space moves on one pixel less than its letters. The footage of it lies in the longplay's 45th to 65th minute, which was not among the local clips when this checkpoint was written (it read the puzzle at 4187.5 s instead, which says nothing about the screen); the clip longplay_45_65_lilka now holds it, and scanning the new clip for our own picture put the screen at 849.4 s of it, which is 3549.4 s of the longplay."
     },
     {
       "id": "lilka_control_field82",
