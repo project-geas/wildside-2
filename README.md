@@ -281,7 +281,11 @@ failures are of three kinds, and the three numbers tell them apart:
   The retail's rule is in its ring drawer (0x800C6B30, 0x800C6E70): the ring's radius on screen is its size × 510
   over the point's depth, the depth being the GTE's own register shifted right by two, which is the depth in world
   units. Our rings took their size × 2040 over 512 times the pixels a world unit takes, which is twice the retail's
-  rule, and they are now sized by it (size × 510 over the projection distance 256). The retail's program for the
+  rule, and they are now sized by it (size × 510 over the projection distance 256): the ring's radius is size × 510
+  over the depth, the projection distance (256) and the depth cancelling as they do in the retail's rule, where the
+  world unit is the depth's own scale (11 December 2026, this turn). The picture that had been taken with the doubled
+  rule filled the whole screen with the burst; with the retail's rule it stands at about a quarter of it, which is the
+  size the footage's own ring has. The retail's program for the
   claw (group 59 of BTL/BATLOVR.BIN) sets the two rings as we do - the blue-black shock ring from 32 growing 6 a
   frame, the yellow-to-red burst from 64 shrinking 4 a frame, the fade 255 less 15 a frame and the bands at 0, 175
   and 255 of the radius - but its shock ring has thirty-two segments (0x801CBBB0) where the burst has sixteen

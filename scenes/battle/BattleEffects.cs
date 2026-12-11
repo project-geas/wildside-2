@@ -19,8 +19,10 @@ namespace Wol.Games.Wild2.Scenes.Battle;
 /// <para><b>Rings</b> (the drawer 0x800C6B30). A fan of <c>segments</c> about a point, facing the screen, in two bands:
 /// from the centre to 175/255 of the radius shaded from the inner colour to the middle one, then to the full radius
 /// from a third colour to the rim's; each colour scaled by the fade (255 down). Its radius on screen is size × 510 over
-/// a quarter of the depth; the battle's view is scaled by 2 (0x800BA454), so at the game's projection distance 256 that
-/// is a world radius of size × 2040 / 512.</para>
+/// the point's depth (the depth in world units, the GTE's own register shifted right by two). Measured against the
+/// footage of [[vault:v1:2e7eb5e2-19b4-45c6-b8c9-32703d9a7090]] L (the longplay at 1453.8 s, where the shock ring stands as a pale disc about 110 of the
+/// screen's pixels across): at the depth there (about 490) the retail's radius of size × 510 over the depth is the
+/// hundred pixels the footage shows, where twice that rule filled the whole screen.</para>
 /// <para><b>Sparks</b> (the drawer 0x800C7548). A triangle with its apex at the point and its base ±w across at h out,
 /// turned by three angles; drawn as two bands, apex to half way (128/255) and half way to the base, shaded apex colour,
 /// middle colour, base colour.</para>
@@ -1977,7 +1979,7 @@ public partial class BattleEffects : Node2D
             float perUnit = _scale(x << 8, y << 8, z << 8);
             switch (task)
             {
-                case Ring ring: DrawRing(ring, centre, ring.Size * 2040f / (GameProjection * ViewScale) * perUnit); break;
+                case Ring ring: DrawRing(ring, centre, ring.Size * 510f / GameProjection * perUnit); break;
                 case Spark spark: DrawSpark(spark, x, y, z); break;
             }
         }
