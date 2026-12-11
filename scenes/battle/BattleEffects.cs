@@ -65,8 +65,9 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>A hit's sizes: the shock ring's growth a frame, the burst's size, segments and shrinking a frame, the
-    /// sparks' width and height and their change a frame.</summary>
-    public readonly record struct HitStyle(int RingGrowth, int BurstSize, int BurstSegments, int BurstShrink, int SparkWidth, int SparkHeight, int SparkChange, int Sparks = 12);
+    /// sparks' width and height and their change a frame, and the shock ring's initial size and segment count.</summary>
+    public readonly record struct HitStyle(int RingGrowth, int BurstSize, int BurstSegments, int BurstShrink,
+        int SparkWidth, int SparkHeight, int SparkChange, int Sparks = 12, int RingSize = 0, int RingSegments = 16);
 
     /// <summary>Effect 0's (0x800C9344, 0x800C942C, 0x800C9234).</summary>
     public static readonly HitStyle Strike = new(3, 32, 32, 2, 80, 64, 4);
@@ -80,8 +81,9 @@ public partial class BattleEffects : Node2D
     public static readonly HitStyle Maul = new(6, 64, 100, 4, 160, 128, 8);
 
     /// <summary>Kalivos's 3700 and 5900 (groups 37 and 59: one program, its act key 14 or 19; at the target's point 1
-    /// 0x801CBB7C, 0x801CBC64 and sixteen sparks from 0x801CC3D4).</summary>
-    public static readonly HitStyle Claw = new(6, 64, 16, 4, 80, 64, 4, 16);
+    /// 0x801CBB7C/0x801CBBB0 shock ring from size 32 with 32 segments, 0x801CBC64/0x801CBC90 burst with 16 segments, and
+    /// sixteen sparks from 0x801CC3D4).</summary>
+    public static readonly HitStyle Claw = new(6, 64, 16, 4, 80, 64, 4, 16, RingSize: 32, RingSegments: 32);
 
     /// <summary>
     /// An effect object showing an animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8): the object's
@@ -385,7 +387,7 @@ public partial class BattleEffects : Node2D
     public void Hit(Func<(int X, int Y, int Z)> point, HitStyle style)
     {
         var black = new Color(0, 0, 0);
-        _tasks.Add(new Ring { Point = point, Segments = 16, Size = 0, Grow = style.RingGrowth, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
+        _tasks.Add(new Ring { Point = point, Segments = style.RingSegments, Size = style.RingSize, Grow = style.RingGrowth, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
         _tasks.Add(new Ring { Point = point, Segments = style.BurstSegments, Size = style.BurstSize, Grow = -style.BurstShrink, Inner = Byte(255, 255, 0), Middle = Byte(255, 0, 0), Outer = Byte(255, 0, 0), Rim = black });
         for (int i = 0; i < style.Sparks; i++)
             _tasks.Add(new Spark { Point = point, Width = style.SparkWidth, Height = style.SparkHeight, Change = style.SparkChange, A = _random.Next() & 0xFFF, B = _random.Next() & 0xFFF, C = _random.Next() & 0xFFF });

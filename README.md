@@ -671,7 +671,7 @@ which plays the fight with the party's commands and the enemy's turn, and gives 
 spoils, the defeat's `Continue` and its Gimel Coins). The field checks report the battle's start as `BATTLE_STOP`.
 
 - Opcode 0x1E (u8 stage, s16 formation, u8 mode) is a scripted battle: `BattleRequest`, with the stage the battle
-  setup's +0x08 and the mode (not established) its +0x0A.
+  setup's +0x08 and the mode its +0x0A (`0x800748D8`; read at `0x800CC924` to reverse the battle band wipe direction when non-zero).
 - `gameplay/battle/EnemyFormation.cs`: WILDARM2.EXE's 705 formations of 6 bytes at 0x80024B8C (a 10-bit level, two
   9-bit battle unit ids with 3-bit counts, an arrangement byte). `gameplay/battle/EnemyNames.cs`: the enemies' names,
   SYS/MENU.OVR's Monster Card list (unit 12 + i).
@@ -702,11 +702,11 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
   prelit ones). Every unit loads to the same video memory, so `InSlot` moves a unit and its primitives to a slot of its
   own. `gameplay/battle/BattleMotion.cs`: a motion's setup (node pieces, parents, and transforms of rotation, scale and
   translation) and its keys (offsets from the setup; all 2,922 motions read to their end); `Pose` places a unit's pieces
-  at any key. When a key is shown is not established yet.
+  at any key (advanced 1 key per 30 Hz battle frame in mode 1, `WILDARM2.EXE 0x800BB234`).
 
 - `scenes/battle/BattleScreen.cs`: when a battle stops the field, the field scene opens the battle screen: the
   battle's stage with the party and the formation's enemies standing where the footage's first battle has them, each
-  looping its first motion one key a game frame (not established), and the party member's command window
+  looping its first motion one key a 30 Hz battle frame (`0x800BB234`), and the party member's command window
   (`BattleWindow`: the marble window, the command icons from SY0, the name, HP and FP). The window's cross holds two
   sets of five icons, both of them from SYS/SY0.BIN picture 1's row 0, where the icon k at the cell 64 + 16k has its
   own colour table 82 + k and its larger 20 by 20 drawing at the row 120, the cell 20k: the first five are the Fight
