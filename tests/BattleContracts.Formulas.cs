@@ -569,7 +569,31 @@ public partial class BattleContracts
                 (int[])data.ItemCounts.Clone(), items);
             armBattle.Perform(armedFighter, 266, 0, () => 0, evs); // Bullet Charge (formula 27)
             Expect(armSp.Bullets == 6, $"Bullet Charge (formula 27) reloads ARM to max ({armSp.Bullets} == 6, 0x800A462C)");
-            Expect(spBattle.UnbuiltFormulas.Count == 0, $"All tested party spells have built formulas ({spBattle.UnbuiltFormulas.Count} unbuilt)");
+
+            // Retail formulas 41 (Sacrifice a2), 51 (Incur My Wrath), 76 (Negative Flare), 121 (High-Speed Edge).
+            var f51Battle = new BattleState([sp1, sp2], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            spRec1.MaxHp = 500; spRec1.Hp = 500; spRec1.Status = 0;
+            spRec2.MaxHp = 500; spRec2.Hp = 500; spRec2.Status = 0x8000; // DeathShield -> magic fallback
+            f51Battle.Enemies[0].Record.MaxHp = 500; f51Battle.Enemies[0].Record.Hp = 500;
+            f51Battle.Enemies[0].Record.Stats[FieldCharacter.Sor].Middle = 20; f51Battle.Enemies[0].Record.Stats[FieldCharacter.Res].Middle = 20; f51Battle.Enemies[0].Record.Refresh();
+            f51Battle.Perform(f51Battle.Enemies[0], 313, 0, () => 0, evs); // Incur My Wrath (formula 51, AoE): kills sp1, magic-damages sp2 (DeathShield)
+            Expect(!sp1.Alive && sp2.Alive && spRec2.Hp < 500,
+                $"Incur My Wrath (formula 51) kills unprotected target and falls back to magic damage on DeathShield (sp1.Alive={sp1.Alive}, sp2.Hp={spRec2.Hp}, 0x800A5274)");
+            spRec1.Hp = 500; spRec1.Status = 0; spRec2.Hp = 500; spRec2.Status = 0;
+            int nfAtp1 = spRec1.Stats[FieldCharacter.Atp].Current, nfAtp2 = spRec2.Stats[FieldCharacter.Atp].Current;
+            f51Battle.Cast(sp1, content.Spells[29], sp1, Random, evs); // Might Body stat shifts
+            f51Battle.Cast(sp1, content.Spells[29], sp2, Random, evs);
+            f51Battle.Perform(f51Battle.Enemies[0], 315, 0, () => 0, evs); // Negative Flare (formula 76)
+            Expect((spRec1.Stats[FieldCharacter.Atp].Current == nfAtp1 && spRec1.Hp < 500) || (spRec2.Stats[FieldCharacter.Atp].Current == nfAtp2 && spRec2.Hp < 500),
+                "Negative Flare (formula 76) clears target stat bonuses and deals magic damage (0x800A60BC)");
+            spRec1.Hp = 500; spRec2.Hp = 500;
+            f51Battle.Perform(f51Battle.Enemies[0], 510, 0, () => 0, evs); // High-Speed Edge (formula 121)
+            Expect(spRec1.Hp < 500 || spRec2.Hp < 500, "High-Speed Edge (formula 121) deals speed-ratio magic damage (0x800A7DE0)");
+            spRec1.Hp = 500; spRec2.Hp = 100; f51Battle.Enemies[0].Record.Hp = 500; f51Battle.Enemies[1].Record.Hp = 500;
+            f51Battle.Perform(sp1, 112, 0, () => 0, evs); // Sacrifice (formula 40 sacrifices sp2 + formula 41 follow-up on enemies)
+            Expect(f51Battle.Enemies[0].Record.Hp < 500 || f51Battle.Enemies[1].Record.Hp < 500, "Sacrifice (formulas 40 + 41) executes follow-up magic strike (0x800A4CF4)");
+            Expect(f51Battle.UnbuiltFormulas.Count == 0 && spBattle.UnbuiltFormulas.Count == 0, $"All tested formulas are built ({f51Battle.UnbuiltFormulas.Count + spBattle.UnbuiltFormulas.Count} unbuilt)");
         }
     }
 }

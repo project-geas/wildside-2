@@ -151,9 +151,10 @@ public sealed partial class BattleState
     /// <summary>0x800D0634: an ability's action (and its second, if any), each on the target its class and the mode give.</summary>
     public void Perform(Combatant user, int ability, int mode, Func<int> random, List<BattleEvent> events)
     {
+        if (!user.Alive || Outcome != BattleOutcome.None) return;
         foreach (int actionId in new[] { _actions.SkillAction(ability), _actions.SkillSecondAction(ability) })
         {
-            if (actionId < 0 || !user.Alive || Outcome != BattleOutcome.None) continue;
+            if (actionId < 0 || Outcome != BattleOutcome.None) continue;
             var action = _actions[actionId];
             var opposing = user.Side == BattleSide.Enemies ? _party : _enemies;
             var allied = user.Side == BattleSide.Enemies ? _enemies : _party;
@@ -167,7 +168,7 @@ public sealed partial class BattleState
             };
             foreach (var target in targets)
             {
-                if (!user.Alive || Outcome != BattleOutcome.None) break;
+                if (Outcome != BattleOutcome.None) break;
                 if (!target.Alive) continue;
                 var aim = ReflectTarget(user, target, _actions.SkillFlags(ability));
                 Resolve(user, aim, ability, action, random, events);
@@ -286,8 +287,21 @@ public sealed partial class BattleState
                 Strike(user, target, ability, Vary(value, random, target, action), events);
                 return;
             }
-            case 40 or 60:
-                // 0x800A4C8C (Sacrifice) and 0x800A57C8 (Demonangle): target's remaining HP as damage.
+            case 40:
+                // 0x800A4C8C (Sacrifice): target's remaining HP as damage and sets multiplier (unit 3: 4, unit 4: 1, else 2) for formula 41.
+                _sacrificeMult = target.Unit == 3 ? 4 : target.Unit == 4 ? 1 : 2;
+                Strike(user, target, ability, -t.Hp, events);
+                return;
+            case 41:
+            {
+                // 0x800A4CF4–0x800A4D60 (Sacrifice follow-up): target.Mgr - caster.Sor * _sacrificeMult * power / 10.
+                int power = SkilledPower(action.Power * 10, user, target, magic: true, random: random);
+                int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * _sacrificeMult * power / 10;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 60:
+                // 0x800A57C8 (Demonangle): target's remaining HP as damage.
                 Strike(user, target, ability, -t.Hp, events);
                 return;
             case 42:
@@ -447,6 +461,41 @@ public sealed partial class BattleState
                 Strike(user, user, ability, Vary(value, random, user, action), events);
                 return;
             }
+            case 51:
+            {
+                // 0x800A5274–0x800A53A0 (Incur My Wrath): instant defeat if rand % 100 < StatusChance and no DeathShield (0x8000);
+                // otherwise magic damage target.Mgr - attacker.Sor * power / 10.
+                if (random() % 100 < action.StatusChance && (t.Status & DeathShield) == 0)
+                    Strike(user, target, ability, -t.Hp, events);
+                else
+                {
+                    int power = SkilledPower(action.Power * 10, user, target, magic: true, random: random);
+                    int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * power / 10;
+                    Strike(user, target, ability, Vary(value, random, target, action), events);
+                }
+                return;
+            }
+            case 76:
+            {
+                // 0x800A60BC–0x800A61CC (Negative Flare): clears target's battle stat bonuses for SOR, RES, ATP, DFP, MGR, Stat7,
+                // then deals magic damage target.Mgr - attacker.Sor * power / 10.
+                foreach (int k in (ReadOnlySpan<int>)[FieldCharacter.Sor, FieldCharacter.Res, FieldCharacter.Atp, FieldCharacter.Dfp, FieldCharacter.Mgr, FieldCharacter.Stat7])
+                    if (target.StatShifts[k] != 0) { t.Stats[k].Bonus -= target.StatShifts[k]; target.StatShifts[k] = 0; }
+                t.Refresh();
+                int power = SkilledPower(action.Power * 10, user, target, magic: true, random: random);
+                int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * power / 10;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 121:
+            {
+                // 0x800A7DE0–0x800A7E58 (High-Speed Edge): -(attacker.Sor * attacker.Res * power / 10 / target.Res).
+                int power = SkilledPower(action.Power * 10, user, target, magic: true, random: random);
+                int targetRes = Math.Max(1, t.Stats[FieldCharacter.Res].Current);
+                int value = -(u.Stats[FieldCharacter.Sor].Current * u.Stats[FieldCharacter.Res].Current * power / 10 / targetRes);
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
             case 91 or 136 or 95 or 0 or EmptyFormula:
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
@@ -461,6 +510,7 @@ public sealed partial class BattleState
     public const int MaximumEnemies = 13;
     public const int InstantDeathClass = 0x40, DownGuardSkill = 12;
     private const int PhysicalFormulaNumber = 30;
+    private int _sacrificeMult = 2;
 
     private int Vary(int value, Func<int> random, Combatant target, BattleAction action, bool damaging = true)
     {
