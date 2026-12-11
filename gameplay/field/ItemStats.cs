@@ -31,6 +31,8 @@ public sealed class ItemStats
     public int HpEffect(int item) => BitConverter.ToInt16(Record(item)[0x12..]);
     /// <summary>Item <paramref name="item"/>'s FP effect (+0x14, s16): that many tenths, or for -1..-100 that many whole FP.</summary>
     public int FpEffect(int item) => BitConverter.ToInt16(Record(item)[0x14..]);
+    /// <summary>Record +0x16 (s16): the battle skill executed when <paramref name="item"/> is used in battle (WILDARM2.EXE 0x800B8AC0).</summary>
+    public int BattleSkill(int item) => BitConverter.ToInt16(Record(item)[0x16..]);
 
     /// <summary>Record +0x18: the statuses the item takes away (Antidote the poisons 0x6, Medicine disease 0x8, …; the
     /// cure items' descriptions name them in this order).</summary>
