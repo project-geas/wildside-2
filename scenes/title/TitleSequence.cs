@@ -139,7 +139,7 @@ public partial class TitleSequence : Control
         _menu.LoadChosen += game => { _stage = Stage.Started; HandOff(field => field.Resume(game)); };
         _menu.SettingsChosen += () => _settings.PopupCentered();
         _menu.Closed += ShowPressStart;
-        _select = new CharacterSelect { Visible = false };
+        _select = new CharacterSelect { Visible = false, PlaySound = PlayMenuEffect };
         _select.Setup(_content.CharacterSelect);
         _screen.AddChild(_select);
         _select.Chosen += start =>
