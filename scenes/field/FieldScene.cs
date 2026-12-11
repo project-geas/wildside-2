@@ -234,6 +234,7 @@ public partial class FieldScene : Control
             Skills = _content.PersonalSkills,
             Layout = battle.Formation.Layout,
             CameraPreset = battle.Formation.Low,
+            PartyGella = world.Gella,
         };
         // The battle's sounds (BATLSND images G+0x0E and G+0x0C) and its music command.
         Sound.EnterBattle(_content.BattleSound.Image(world.BattleEffectsImage),
@@ -353,6 +354,7 @@ public partial class FieldScene : Control
                 foreach (var entry in world.PartyGroups[fighter.Character].Entries)
                     if (entry.Member >= 0 && world.PartyGroups[fighter.Character].RecordBase + entry.Member == arm.Record) entry.Charge = arm.Bullets;
         foreach (int learned in Battle.State.LearnedRedMagic) world.LearnRedMagic(learned);
+        world.Gella = Battle.State.PartyGella;
         if (outcome == BattleOutcome.Victory)
         {
             world.Gella = Math.Min(world.Gella + Battle.State.Rewards.Gella, FieldWorld.MaximumGella);

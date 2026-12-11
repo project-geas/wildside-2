@@ -383,7 +383,7 @@ public sealed partial class BattleState
     public const int InstantDeathClass = 0x40, DownGuardSkill = 12;
     private const int PhysicalFormulaNumber = 30;
 
-    private static int Vary(int value, Func<int> random, Combatant target, BattleAction action, bool damaging = true)
+    private int Vary(int value, Func<int> random, Combatant target, BattleAction action, bool damaging = true)
     {
         value = value * (100 + (random() >> 4) % 11) / 100;
         value -= (random() >> 4) % 2;
