@@ -1138,13 +1138,25 @@ public partial class BattleScreen : Control
         else if (_phase == Phase.Fight && input.IsActionPressed("ps_left")) MoveCommand(2);
         else if (_phase == Phase.Fight && input.IsActionPressed("ps_right")) MoveCommand(3);
         else if (_phase == Phase.Command && input.IsActionPressed("ps_left"))
+        {
             Window.Selected = FixedCommand && Window.Selected == BattleWindow.FleeIcon ? BattleWindow.FightIcon : BattleWindow.AutoIcon;
+            PlaySound(0);
+        }
         else if (_phase == Phase.Command && input.IsActionPressed("ps_right"))
+        {
             Window.Selected = FixedCommand && Window.Selected == BattleWindow.AutoIcon ? BattleWindow.FightIcon : BattleWindow.FleeIcon;
+            PlaySound(0);
+        }
         else if (_phase == Phase.Command && input.IsActionPressed("ps_up"))
+        {
             Window.Selected = FixedCommand && Window.Selected == BattleWindow.FormIcon ? BattleWindow.FightIcon : BattleWindow.EquipIcon;
+            PlaySound(0);
+        }
         else if (_phase == Phase.Command && input.IsActionPressed("ps_down"))
+        {
             Window.Selected = FixedCommand && Window.Selected == BattleWindow.EquipIcon ? BattleWindow.FightIcon : BattleWindow.FormIcon;
+            PlaySound(0);
+        }
         else if (_phase is Phase.Equip or Phase.Form && input.IsActionPressed("ps_left")) MoveRank(-1);
         else if (_phase is Phase.Equip or Phase.Form && input.IsActionPressed("ps_right")) MoveRank(1);
         else if (_phase == Phase.Equip && input.IsActionPressed("ps_l1")) _equip.SwitchMember(-1);
@@ -1168,9 +1180,16 @@ public partial class BattleScreen : Control
     /// items, the allies, or the living enemies.</summary>
     public void Move(int step)
     {
-        if (_phase == Phase.Defeated) { Continue?.Choose(step < 0 ? 0 : 1); return; }
+        if (_phase == Phase.Defeated)
+        {
+            if (Continue != null) { int next = step < 0 ? 0 : 1; if (Continue.Cursor != next) PlaySound(0); Continue.Choose(next); }
+            return;
+        }
         if (_phase == Phase.Command)
+        {
             Window.Selected = step > 0 ? BattleWindow.FleeIcon : BattleWindow.AutoIcon;
+            PlaySound(0);
+        }
         else if (_phase == Phase.Fight)
         {
             // The Fight command's list: the executable's order (the names at 0x8001E2D5 on), the cursor moving along it.
@@ -1178,16 +1197,18 @@ public partial class BattleScreen : Control
             int at = Math.Max(0, list.IndexOf(_fight));
             _fight = list[(at + step + list.Count) % list.Count];
             ShowFight();
+            PlaySound(0);
         }
-        else if (_phase == Phase.Force) { _forceAt = (_forceAt + step + BattleState.ForceAbilities) % BattleState.ForceAbilities; ShowForce(); }
-        else if (_phase == Phase.Spells) { int count = PowerCount(_member!); if (count == 0) return; _spellAt = (_spellAt + step + count) % count; ShowSpell(); }
-        else if (_phase == Phase.Items) { if (_usable.Count == 0) return; _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); }
+        else if (_phase == Phase.Force) { _forceAt = (_forceAt + step + BattleState.ForceAbilities) % BattleState.ForceAbilities; ShowForce(); PlaySound(0); }
+        else if (_phase == Phase.Spells) { int count = PowerCount(_member!); if (count == 0) return; _spellAt = (_spellAt + step + count) % count; ShowSpell(); PlaySound(0); }
+        else if (_phase == Phase.Items) { if (_usable.Count == 0) return; _itemAt = (_itemAt + step + _usable.Count) % _usable.Count; ShowItem(); PlaySound(0); }
         else if (_phase == Phase.Ally)
         {
             var allies = AllyTargets();
             if (allies.Count == 0) return;
             _ally = (_ally + step + allies.Count) % allies.Count;
             ShowAlly();
+            PlaySound(0);
         }
         else if (_phase == Phase.Target)
         {
@@ -1196,6 +1217,7 @@ public partial class BattleScreen : Control
             int at = Math.Max(0, living.IndexOf(State.Enemies[_target]));
             _target = State.Enemies.ToList().IndexOf(living[(at + step + living.Count) % living.Count]);
             ShowTarget();
+            PlaySound(0);
         }
         else if (_phase == Phase.Equip) _equip.Move(step);
         else if (_phase == Phase.Form) _form.Move(step);
@@ -1215,8 +1237,9 @@ public partial class BattleScreen : Control
     /// </summary>
     private void OpenEquip()
     {
-        if ((State.CommandFlags & 0x04) != 0) { Overlay.ShowMessage(_text.Format(BattleText.CannotChangeEquipment)); return; }
+        if ((State.CommandFlags & 0x04) != 0) { PlaySound(3); Overlay.ShowMessage(_text.Format(BattleText.CannotChangeEquipment)); return; }
         if (World is not { } world) return;
+        PlaySound(1);
         Overlay.ShowMessage(null);
         _equip.Open(world, _member?.Character ?? -1);
         _equip.Visible = true;
@@ -1233,9 +1256,10 @@ public partial class BattleScreen : Control
     /// </summary>
     private void OpenForm()
     {
-        if ((State.CommandFlags & 0x02) != 0) { Overlay.ShowMessage(_text.Format(BattleText.CannotChangePlaces)); return; }
-        if ((State.CommandFlags & 0x01) != 0) { Overlay.ShowMessage(_text.Format(BattleText.TimeIsHalted)); return; }
+        if ((State.CommandFlags & 0x02) != 0) { PlaySound(3); Overlay.ShowMessage(_text.Format(BattleText.CannotChangePlaces)); return; }
+        if ((State.CommandFlags & 0x01) != 0) { PlaySound(3); Overlay.ShowMessage(_text.Format(BattleText.TimeIsHalted)); return; }
         if (World is not { } world) return;
+        PlaySound(1);
         Overlay.ShowMessage(null);
         _form.Open(world);
         _form.Visible = true;
@@ -1269,17 +1293,20 @@ public partial class BattleScreen : Control
         switch (_phase)
         {
             case Phase.Defeated:
+                PlaySound(1);
                 if (Continue is { Cursor: 0 }) State.ContinueChosen();
                 Finish();
                 break;
             case Phase.Command when Window.Selected == BattleWindow.FleeIcon:
-                if (!State.CanFlee) { Overlay.ShowMessage(_text.Format(BattleText.CannotEscape)); return; }
+                if (!State.CanFlee) { PlaySound(3); Overlay.ShowMessage(_text.Format(BattleText.CannotEscape)); return; }
+                PlaySound(1);
                 State.Command(_member!, new BattleCommand(BattleCommandKind.Flee));
                 NextCommand();
                 break;
             case Phase.Command when Window.Selected == BattleWindow.AutoIcon:
                 // Auto Battle (G+0x9B6): the game's byte, which the cross's Auto command turns on and off (0x80091DFC).
                 // The member then takes no command when it has an auto style, and the round plays without it.
+                PlaySound(1);
                 State.ToggleAuto();
                 NextCommand();
                 break;
@@ -1290,11 +1317,13 @@ public partial class BattleScreen : Control
                 OpenForm();
                 break;
             case Phase.Command:
+                PlaySound(1);
                 _phase = Phase.Fight;
                 if (!RememberCursor) _fight = FightChoice.Attack;
                 ShowFight();
                 break;
             case Phase.Fight when _fight == FightChoice.Force:
+                PlaySound(1);
                 _phase = Phase.Force;
                 _forceAt = 0;
                 ShowForce();
@@ -1303,10 +1332,11 @@ public partial class BattleScreen : Control
             {
                 // Built: the ARM-shot abilities (Lock On, Boost, Full Clip), whose command goes on to the ARM list.
                 int skill = State.ForceSkills(_member!.Character)[_forceAt];
-                if (!State.CanForce(_member, _forceAt) || !BattleState.ForceBuilt(skill)) return;
+                if (!State.CanForce(_member, _forceAt) || !BattleState.ForceBuilt(skill)) { PlaySound(3); return; }
                 if (BattleState.ForceShoots(skill) || skill == BattleState.ArmTwiceSkill)
                 {
-                    if (!_member.Arms.Any(arm => arm.Bullets > 0)) return;
+                    if (!_member.Arms.Any(arm => arm.Bullets > 0)) { PlaySound(3); return; }
+                    PlaySound(1);
                     _force = skill;
                     _phase = Phase.Spells;
                     _spellAt = 0;
@@ -1315,7 +1345,8 @@ public partial class BattleScreen : Control
                 else if (skill is BattleState.ExtendSkill or BattleState.DualCastSkill)
                 {
                     // Extend and DualCast go on to the spell list.
-                    if (!_member.Spells.Any(spell => BattleState.CanCast(_member, spell))) return;
+                    if (!_member.Spells.Any(spell => BattleState.CanCast(_member, spell))) { PlaySound(3); return; }
+                    PlaySound(1);
                     _force = skill;
                     _phase = Phase.Spells;
                     _spellAt = 0;
@@ -1324,6 +1355,7 @@ public partial class BattleScreen : Control
                 else if (BattleState.IsCombine(skill) || skill is BattleState.HiComboSkill or (>= BattleState.GatLv1Skill and <= BattleState.GatLv4Skill))
                 {
                     // Combine, Hi-Combo and Kanon's Gatling pick an enemy target.
+                    PlaySound(1);
                     _force = skill;
                     _spell = null; _arm = null;
                     _phase = Phase.Target;
@@ -1333,6 +1365,7 @@ public partial class BattleScreen : Control
                 else if (skill == BattleState.FpShiftSkill)
                 {
                     // FP Shift picks a living ally to receive Tim's FP.
+                    PlaySound(1);
                     _force = skill;
                     _spell = null; _arm = null;
                     _phase = Phase.Ally;
@@ -1345,6 +1378,7 @@ public partial class BattleScreen : Control
                     or (>= BattleState.QubeleySkill and <= BattleState.Asgard2Skill))
                 {
                     // Self-contained Force abilities (Access, Divide, Marivel's Electel summons) commit immediately.
+                    PlaySound(1);
                     Overlay.ShowTarget(null, null);
                     State.Command(_member!, new BattleCommand(BattleCommandKind.Attack, Force: skill));
                     NextCommand();
@@ -1353,7 +1387,8 @@ public partial class BattleScreen : Control
                 {
                     // Mystic goes on to the item list (mode 1).
                     _usable = State.UsableItems.ToList();
-                    if (_usable.Count == 0) return;
+                    if (_usable.Count == 0) { PlaySound(3); return; }
+                    PlaySound(1);
                     _force = skill;
                     _spell = null;
                     _attackItem = -1;
@@ -1364,6 +1399,7 @@ public partial class BattleScreen : Control
                 else
                 {
                     // Accelerator: back to the Fight cross for any command (mode 0).
+                    PlaySound(1);
                     _force = skill;
                     _phase = Phase.Fight;
                     if (!RememberCursor) _fight = FightChoice.Attack;
@@ -1372,6 +1408,7 @@ public partial class BattleScreen : Control
                 break;
             }
             case Phase.Fight when _fight == FightChoice.Powers:
+                PlaySound(1);
                 _phase = Phase.Spells;
                 _spellAt = 0;
                 ShowSpell();
@@ -1379,7 +1416,8 @@ public partial class BattleScreen : Control
             case Phase.Spells when UsesArms(_member!):
             {
                 var arm = _member!.Arms[_spellAt];
-                if (arm.Bullets <= 0) return;
+                if (arm.Bullets <= 0) { PlaySound(3); return; }
+                PlaySound(1);
                 _spell = null; _arm = arm;
                 _phase = Phase.Target; _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]); ShowTarget();
                 break;
@@ -1388,7 +1426,8 @@ public partial class BattleScreen : Control
             {
                 _arm = null;
                 var spell = _member!.Spells[_spellAt];
-                if (!BattleState.CanCast(_member, spell)) return;
+                if (!BattleState.CanCast(_member, spell)) { PlaySound(3); return; }
+                PlaySound(1);
                 if (spell.IsSelf && !BattleState.ForcePicksTwice(_force))
                 {
                     Overlay.ShowTarget(null, null);
@@ -1402,12 +1441,14 @@ public partial class BattleScreen : Control
                 break;
             }
             case Phase.Fight when _fight == FightChoice.Attack:
+                PlaySound(1);
                 _spell = null; _arm = null;
                 _phase = Phase.Target;
                 _target = State.Enemies.ToList().IndexOf(LivingEnemies()[0]);
                 ShowTarget();
                 break;
             case Phase.Fight when _fight == FightChoice.Defend:
+                PlaySound(1);
                 Overlay.ShowTarget(null, null);
                 State.Command(_member!, new BattleCommand(BattleCommandKind.Defend, Force: _force));
                 NextCommand();
@@ -1416,13 +1457,15 @@ public partial class BattleScreen : Control
                 _spell = null;
                 _attackItem = -1;
                 _usable = State.UsableItems.ToList();
-                if (_usable.Count == 0) return;
+                if (_usable.Count == 0) { PlaySound(3); return; }
+                PlaySound(1);
                 _phase = Phase.Items;
                 _itemAt = 0;
                 ShowItem();
                 break;
             case Phase.Items:
             {
+                PlaySound(1);
                 int chosen = _usable[_itemAt];
                 if (ItemStats.IsAttackItem(chosen))
                 {
@@ -1441,12 +1484,14 @@ public partial class BattleScreen : Control
             }
             case Phase.Ally or Phase.Target when BattleState.ForcePicksTwice(_force) && _firstPick == null:
                 // ARM x 2, DualCast: the first pick is kept and the list asked again (the second-pick flag 0x1000).
+                PlaySound(1);
                 _firstPick = (_arm, _spell, _phase == Phase.Ally ? AllyTargets()[_ally] : State.Enemies[_target]);
                 _phase = Phase.Spells;
                 ShowSpell();
                 break;
             case Phase.Ally:
             {
+                PlaySound(1);
                 Overlay.ShowTarget(null, null);
                 var ally = AllyTargets()[_ally];
                 State.Command(_member!, _force == BattleState.FpShiftSkill
@@ -1457,6 +1502,7 @@ public partial class BattleScreen : Control
                 break;
             }
             case Phase.Target:
+                PlaySound(1);
                 Overlay.ShowTarget(null, null);
                 State.Command(_member!, _attackItem >= 0
                     ? new BattleCommand(BattleCommandKind.Item, State.Enemies[_target], _attackItem, Force: _force)
@@ -1467,6 +1513,7 @@ public partial class BattleScreen : Control
                 NextCommand();
                 break;
             case Phase.Result:
+                PlaySound(1);
                 NextResult();
                 break;
         }
@@ -1478,18 +1525,18 @@ public partial class BattleScreen : Control
     {
         switch (_phase)
         {
-            case Phase.Target or Phase.Ally when _spell != null || _arm != null: _phase = Phase.Spells; ShowSpell(); break;
-            case Phase.Target when _attackItem >= 0: _attackItem = -1; _phase = Phase.Items; ShowItem(); break;
-            case Phase.Target when BattleState.IsCombine(_force) || _force is BattleState.HiComboSkill or (>= BattleState.GatLv1Skill and <= BattleState.GatLv4Skill): _force = -1; _phase = Phase.Force; ShowForce(); break;
-            case Phase.Ally when _force == BattleState.FpShiftSkill: _force = -1; _phase = Phase.Force; ShowForce(); break;
-            case Phase.Spells or Phase.Items when _force >= 0: _force = -1; _firstPick = null; _phase = Phase.Force; ShowForce(); break;
-            case Phase.Fight when _force >= 0: _force = -1; _phase = Phase.Force; ShowForce(); break;
-            case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: _phase = Phase.Fight; ShowFight(); break;
-            case Phase.Ally: _phase = Phase.Items; ShowItem(); break;
+            case Phase.Target or Phase.Ally when _spell != null || _arm != null: PlaySound(2); _phase = Phase.Spells; ShowSpell(); break;
+            case Phase.Target when _attackItem >= 0: PlaySound(2); _attackItem = -1; _phase = Phase.Items; ShowItem(); break;
+            case Phase.Target when BattleState.IsCombine(_force) || _force is BattleState.HiComboSkill or (>= BattleState.GatLv1Skill and <= BattleState.GatLv4Skill): PlaySound(2); _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Ally when _force == BattleState.FpShiftSkill: PlaySound(2); _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Spells or Phase.Items when _force >= 0: PlaySound(2); _force = -1; _firstPick = null; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Fight when _force >= 0: PlaySound(2); _force = -1; _phase = Phase.Force; ShowForce(); break;
+            case Phase.Force or Phase.Target or Phase.Items or Phase.Spells: PlaySound(2); _phase = Phase.Fight; ShowFight(); break;
+            case Phase.Ally: PlaySound(2); _phase = Phase.Items; ShowItem(); break;
             case Phase.Equip: _equip.Back(); break;
             case Phase.Form: _form.Back(); break;
-            case Phase.Fight: Overlay.ShowTarget(null, null); Overlay.ShowList(null); Overlay.ShowHelp(null); _force = -1; _phase = Phase.Command; break;
-            case Phase.Command when State.CancelLastCommand(): NextCommand(); break;
+            case Phase.Fight: PlaySound(2); Overlay.ShowTarget(null, null); Overlay.ShowList(null); Overlay.ShowHelp(null); _force = -1; _phase = Phase.Command; break;
+            case Phase.Command when State.CancelLastCommand(): PlaySound(2); NextCommand(); break;
         }
     }
 

@@ -169,8 +169,9 @@ public sealed partial class BattleState
             {
                 if (!user.Alive || Outcome != BattleOutcome.None) break;
                 if (!target.Alive) continue;
-                Resolve(user, target, ability, action, random, events);
-                if (action.Formula is not (PhysicalFormulaNumber or 71)) Afflict(target, action, random, events);
+                var aim = ReflectTarget(user, target, _actions.SkillFlags(ability));
+                Resolve(user, aim, ability, action, random, events);
+                if (action.Formula is not (PhysicalFormulaNumber or 71)) Afflict(aim, action, random, events);
                 Settle();
             }
         }
@@ -212,8 +213,7 @@ public sealed partial class BattleState
                 return;
             case MagicDamageFormula:
             {
-                if (target.Reflecting && target != user) { target.Reflecting = false; target = user; t = target.Record; }
-                int power = SkilledPower(action.Power * 10, user, target, magic: true);
+                int power = SkilledPower(action.Power * 10, user, target, magic: true, random: random);
                 int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * power / 10;
                 Strike(user, target, ability, Vary(value, random, target, action), events);
                 return;
@@ -221,7 +221,7 @@ public sealed partial class BattleState
             case HealFormula:
             {
                 // As a spell's heal (Cast): SOR × power / 10, varied, up to the max HP (0 when Diseased).
-                int power = SkilledPower(action.Power * 10, user, target, magic: true, damaging: false);
+                int power = SkilledPower(action.Power * 10, user, target, magic: true, damaging: false, random: random);
                 int restored = (StatusOf(target) & BattleStatus.Disease) != 0 ? 0
                     : Math.Clamp(Vary(u.Stats[FieldCharacter.Sor].Current * power / 10, random, target, action, damaging: false), 0, t.MaxHp - t.Hp);
                 t.Hp += restored;
@@ -280,7 +280,7 @@ public sealed partial class BattleState
             case 34:
             {
                 // 0x800A494C (Wire Fist, etc.): target DFP less attacker STR * power / 10.
-                int power = SkilledPower(action.Power * 10, user, target, magic: false);
+                int power = SkilledPower(action.Power * 10, user, target, magic: false, random: random);
                 int value = t.Stats[FieldCharacter.Dfp].Current - u.Stats[FieldCharacter.Str].Current * power / 10;
                 Strike(user, target, ability, Vary(value, random, target, action), events);
                 return;

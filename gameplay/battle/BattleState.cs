@@ -614,7 +614,7 @@ public sealed partial class BattleState
             return;
         }
         GainFp(attacker, AttackFp);
-        int power = SkilledPower(action.Power * 10, attacker, target, magic: false);
+        int power = SkilledPower(action.Power * 10, attacker, target, magic: false, random: random);
         if (target.Defending) power /= 2;
         var a = attacker.Record; var t = target.Record;
         int value = t.Stats[FieldCharacter.Dfp].Current - a.Stats[FieldCharacter.Atp].Current * power / 10;
@@ -686,13 +686,9 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, 0, spell.Number));
             return;
         }
-        // Hostile magic bounces off a Reflecting target back onto the caster.
-        bool hostileMagic = action.Formula is MagicDamageFormula or AbsoluteZeroFormula or LifeDrainFormula or LifeDrainDrainFormula;
-        if (target.Reflecting && target != caster && hostileMagic)
-        {
-            target.Reflecting = false;
-            target = caster;
-        }
+        // Retail Reflect check (WILDARM2.EXE 0x800AB148–0x800AB1E8): reflectable skills (skill flags bit 0x20) bounce
+        // off a target with Reflect status or Reflex gear (0x5F); Reflex never expires (0x800AB1B4).
+        target = ReflectTarget(caster, target, spell.Flags);
         // Retail unit-kind vs HitClass immunity checks (0x800AA530–0x800AA79C) and instant-death evasion checks
         // (0x800AA688, 0x800AA6B4, 0x800AA7A8–0x800AA7F0).
         if (KindBlocked(caster, target, action))
@@ -779,7 +775,7 @@ public sealed partial class BattleState
         }
         bool heals = action.Formula is HealFormula or MissingHpFormula or ReviveFormula;
         bool physical = action.Formula is BattleActions.PhysicalFormula or BionicFormula;
-        int power = SkilledPower(action.Power * 10, caster, target, magic: !physical, damaging: !heals);
+        int power = SkilledPower(action.Power * 10, caster, target, magic: !physical, damaging: !heals, random: random);
         var a = caster.Record; var t = target.Record;
         int sor = a.Stats[FieldCharacter.Sor].Current;
         int value;
@@ -899,7 +895,7 @@ public sealed partial class BattleState
             return;
         }
         int percent = force is LockOnSkill or BoostSkill ? _actions[_actions.SkillAction(force)].Power * 5 : 100;
-        int power = SkilledPower(action.Power * 10, shooter, target, magic: false);
+        int power = SkilledPower(action.Power * 10, shooter, target, magic: false, random: random);
         var t = target.Record;
         int value = t.Stats[FieldCharacter.Dfp].Current - (shooter.Record.Level * 15 + arm.Power * power / 10);
         value = value * percent / 100;
@@ -1101,19 +1097,40 @@ public sealed partial class BattleState
     private static readonly int[] PowerSteps = [0, 5, 10, 15];
 
     /// <summary>
-    /// An action's power × 10 with the attack and defend skills (0x800AAF48): a party attacker adds its Up P Attack (a
-    /// physical action, skill flags &amp; 3 = 0) or Up M Attack (magic, 1) step, a party target takes off its Up P
-    /// Defend or Up M Defend step. Healing takes no defend step (inferred: the game tests the action's class).
+    /// Retail Reflect check (WILDARM2.EXE 0x800AB148–0x800AB1E8): if the skill's flags hold bit 0x20 and
+    /// <paramref name="target"/> has Reflect active or wears Reflex (item 0x5F), bounces the skill onto
+    /// <paramref name="caster"/>. Reflex never consumes Reflect (0x800AB1B4).
     /// </summary>
-    private static int SkilledPower(int power, Combatant attacker, Combatant target, bool magic, bool damaging = true)
+    private static Combatant ReflectTarget(Combatant caster, Combatant target, int skillFlags)
+    {
+        if (target == caster || (skillFlags & ReflectableFlag) == 0) return target;
+        bool permanent = target.Record.Words[GearPlace] == ReflectItem;
+        if (!target.Reflecting && !permanent) return target;
+        if (!permanent) target.Reflecting = false;
+        return caster;
+    }
+
+    /// <summary>
+    /// An action's power × 10 with the attack and defend skills (0x800AAF48) and gear item 0x57 (0x800AB0D8): a party
+    /// attacker adds its Up P Attack (skill flags &amp; 3 = 0) or Up M Attack (1) step, a party target takes off its
+    /// Up P Defend or Up M Defend step (0x800AB090: action +0x09 &lt; 2 or == 8, excluding heals), and an attacker wearing
+    /// item 0x57 has a 25% chance ((rand &amp; 3) == 0) to double power.
+    /// </summary>
+    private static int SkilledPower(int power, Combatant attacker, Combatant target, bool magic, bool damaging = true, Func<int>? random = null)
     {
         if (attacker.Side == BattleSide.Party) power += PowerSteps[attacker.Record.SkillLevel(magic ? UpMagicAttack : UpPhysicalAttack)];
         if (damaging && target.Side == BattleSide.Party) power -= PowerSteps[target.Record.SkillLevel(magic ? UpMagicDefend : UpPhysicalDefend)];
+        if (random != null && attacker.Record.Words[GearPlace] == PowerBoostItem && (random() & 3) == 0) power *= 2;
         return power;
     }
 
-    /// <summary>FP gained (in tenths); downhearted, a single FP (0x800AB5EC).</summary>
-    private static void GainFp(Combatant fighter, int tenths) => SetFp(fighter, fighter.Record.Fp + ((StatusOf(fighter) & BattleStatus.Downhearted) != 0 && tenths > 0 ? 10 : tenths));
+    /// <summary>FP gained (in tenths): Force Unit (0x55, 0x800AB5D8) doubles FP gained before Downhearted caps positive
+    /// gains to a single FP (0x800AB5EC).</summary>
+    private static void GainFp(Combatant fighter, int tenths)
+    {
+        if (tenths > 0 && fighter.Record.Words[GearPlace] == FpItem) tenths *= 2;
+        SetFp(fighter, fighter.Record.Fp + ((StatusOf(fighter) & BattleStatus.Downhearted) != 0 && tenths > 0 ? 10 : tenths));
+    }
 
     /// <summary>
     /// A member's FP set (0x800A31BC), in tenths, kept to 0..1000. The force level is FP / 250 (0–4): each level gained

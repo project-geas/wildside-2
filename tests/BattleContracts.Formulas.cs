@@ -256,7 +256,8 @@ public partial class BattleContracts
             checkBattle.Win(growth, items, Random);
             Expect(lilkaRec.Exp == expBefore, "Forgetful party member receives 0 EXP on Victory");
 
-            // Enemy drops (Kobold has drop items at +0x40..+0x48), Revive/Hi-Revive on KO'd ally, Force Unit (0x55) end-of-round FP, FieldElements halving damage.
+            // Enemy drops (Kobold has drop items at +0x40..+0x48), Revive/Hi-Revive on KO'd ally, Force Unit (0x55) FP doubling (0x800AB5D8),
+            // Reflex (0x5F) permanent Reflect (0x800AB1B4), and Item 0x57 25% power doubling (0x800AB0D8).
             Expect(koboldUnit.Drops.Count > 0 && checkBattle.RollDrops(() => 0).Count > 0, "Kobold decodes drop table and RollDrops awards item");
             var revRec = FieldCharacter.Begin(0, data.Levels[0], data.EquipmentOf(0), data.ToolsOf(0), growth, items, Random);
             var casRec = FieldCharacter.Begin(2, data.Levels[2], data.EquipmentOf(2), data.ToolsOf(2), growth, items, Random);
@@ -267,11 +268,29 @@ public partial class BattleContracts
             var healer = new Combatant { Side = BattleSide.Party, Record = casRec, Name = "Lilka", Unit = 2, Character = 2, Spells = [content.Spells[8]] };
             var revBattle = new BattleState([healer, fallen], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true,
                 (int[])data.ItemCounts.Clone(), items);
-            int expectedAfterCast = casRec.Fp - BattleState.SpellCost(healer, content.Spells[8]);
             revBattle.Command(healer, new BattleCommand(BattleCommandKind.Cast, fallen, Spell: content.Spells[8])); // Revive
             revBattle.PlayRound(Random);
             Expect(fallen.Alive && (BattleState.StatusOf(fallen) & BattleStatus.Down) == 0, "Revive spell revives KO'd party member");
-            Expect(casRec.Fp >= expectedAfterCast + 50, $"Force Unit (0x55) restores +50 tenths FP at end of round ({casRec.Fp} >= {expectedAfterCast + 50})");
+            casRec.Fp = 100;
+            revBattle.Attack(healer, revBattle.Enemies[0], () => 0, evs);
+            Expect(casRec.Fp == 100 + BattleState.AttackFp * 2, $"Force Unit (0x55) doubles FP gained on Attack ({casRec.Fp} == {100 + BattleState.AttackFp * 2}, 0x800AB5D8)");
+            casRec.Equip(1, 0x5F, items); // Reflex (permanent Reflect)
+            casRec.Hp = casRec.MaxHp; revRec.Hp = revRec.MaxHp;
+            revBattle.Cast(fallen, content.Spells[0], healer, () => 0, evs);
+            int hpAfterFirstBounce = revRec.Hp;
+            revBattle.Cast(fallen, content.Spells[0], healer, () => 0, evs);
+            Expect(hpAfterFirstBounce < revRec.MaxHp && revRec.Hp < hpAfterFirstBounce && casRec.Hp == casRec.MaxHp,
+                "Reflex (0x5F) permanently reflects Flame onto caster (0x800AB1B4)");
+            casRec.Equip(1, -1, items);
+            revBattle.Enemies[1].Record.MaxHp = revBattle.Enemies[1].Record.Hp = 500;
+            revBattle.Attack(healer, revBattle.Enemies[1], () => 0, evs);
+            int plainHit = 500 - revBattle.Enemies[1].Record.Hp;
+            casRec.Equip(1, 0x57, items); // Power boost gear (25% double power, (rand & 3) == 0)
+            revBattle.Enemies[1].Record.Hp = 500;
+            revBattle.Attack(healer, revBattle.Enemies[1], () => 0, evs);
+            int boostedHit = 500 - revBattle.Enemies[1].Record.Hp;
+            Expect(boostedHit > plainHit, $"Item 0x57 doubles power when (rand & 3) == 0 ({boostedHit} > {plainHit}, 0x800AB0D8)");
+            casRec.Equip(1, -1, items);
 
             // Rise&Shine (spell 14) grants Sleep immunity (0x20000); Thanatos X (spell 53) grants DeathShield (0x8000); Defend grants action FP.
             int fpBeforeDefend = revRec.Fp;
