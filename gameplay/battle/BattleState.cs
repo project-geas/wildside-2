@@ -141,10 +141,10 @@ public readonly record struct LevelGain(Combatant Member, int Level);
 /// −value × 40 / its maximum HP + 4 FP, doubled while defending. FP counts tenths and is kept to 100. The battle's
 /// global damage scale (a percentage at 0x801104F0) is taken as 100, which the footage's numbers fit; where it is
 /// set is not established. Misses, elements and the abilities' terms are not modelled.</para>
-/// <para><b>Flee</b> (the odds 0x800ABE28): 100 % when the party's mean level is at least 6 above the enemies', 40 %
+/// <para><b>Flee</b> (the odds 0x800ABE28, caller 0x800D329C): 100 % when the party's mean level is at least 6 above the enemies', 40 %
 /// when more than 4 below, 70 % otherwise, times the luck table (<see cref="EscapeLuck"/>) at the party's best luck.
-/// When in the round it is tried, and that a failure costs the party its turn, are not established; here it is tried
-/// first.</para>
+/// Tried before the enemies act: on success sets battle state 3 (0x800D32AC); on failure shows "Couldn't escape!" and
+/// costs the party its turn (0x800D32C4–0x800D32DC).</para>
 /// <para><b>The refusal.</b> The executable refuses the Escape command in this order (0x80091FC4): the battle's flags, a
 /// byte at gp+0x564 (0x800F6258), with the bit 0x01 give "Time is halted" and the bit 0x10 give "Can't escape!"; the
 /// bit 0x10 is set as the battle starts and cleared only when a party member carries the ability that lets the party

@@ -28,8 +28,9 @@ namespace Wol.Games.Wild2.Battle;
 /// (<see cref="Technique"/>). Access (Ashley's Knight Blazer) is not built: its action is the empty formula
 /// (<see cref="BattleState.EmptyFormula"/>), so it does nothing, and the screen its mode opens (mode 10, 0x80094F64,
 /// which sets the command's code 0x6A) is the menu module's, which is not built.</para>
-/// <para>What a force use costs is not established: the gate is read, but no routine found spends FP for it. Here it
-/// spends the 25 × (k + 1) FP the gate asks for (inferred).</para>
+/// <para>A force use spends <c>25 × (k + 1)</c> FP (250 × (k + 1) in tenths): the menu stores <c>k + 1</c> at
+/// command +0x0D (0x80094D40), the commit routine enqueues command kind 16 with <c>250 × level</c> (0x80090F04–0x80090F34),
+/// and execution subtracts it via 0x800B2AF8 / 0x800B2B98.</para>
 /// </remarks>
 public sealed partial class BattleState
 {
