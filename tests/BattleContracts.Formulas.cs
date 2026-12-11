@@ -215,6 +215,27 @@ public partial class BattleContracts
             Expect(ev.Any(e => e.Actor == kanon && e.Ability == BattleState.GatLv1Skill), "Kanon performs Gat Lv.1");
             Expect(ev.Any(e => e.Actor == marivel && e.Ability == BattleState.QubeleySkill), "Marivel performs Qubeley");
 
+            // Retail FP Shift (0x90, formula 62, 0x800A580C): adds +250 via SetFp (curing Poison at 100 FP) without wiping Tim's remaining FP.
+            timRec.Fp = 600; kanonRec.Fp = 800; kanonRec.Status = (int)BattleStatus.Poison;
+            forceBattle.Command(tim, new BattleCommand(BattleCommandKind.Attack, kanon, Force: BattleState.FpShiftSkill));
+            forceBattle.Command(kanon, new BattleCommand(BattleCommandKind.Defend));
+            forceBattle.Command(marivel, new BattleCommand(BattleCommandKind.Defend));
+            forceBattle.PlayRound(Random);
+            Expect(timRec.Fp >= 350 && kanonRec.Fp == FieldCharacter.MaxFp && (BattleState.StatusOf(kanon) & BattleStatus.Poison) == 0,
+                $"FP Shift gives +250 via SetFp (kanon fp={kanonRec.Fp}, status=0x{kanonRec.Status:X}) and keeps Tim's remaining FP (tim fp={timRec.Fp}, 0x800A580C)");
+
+            // Retail Divide (0x92, action 227, HitClass 0x1F): misses Boss Kalivos (unit 331, record +0x08 bit 0 -> Kind 0x18, 0x800ABC00 + 0x800AA530).
+            var bossUnit = BattleUnit.Decode(content.Battle, 331);
+            Expect((bossUnit.Kind & 0x10) != 0, $"Boss {bossUnit.Name} has Kind bit 0x10 from record +0x08 bit 0 (Kind 0x{bossUnit.Kind:X2}, 0x800ABC00)");
+            timRec.Fp = FieldCharacter.MaxFp;
+            var bossBattle = new BattleState([tim], [bossUnit], content.BattleActions, content.Executable, canFlee: false,
+                (int[])data.ItemCounts.Clone(), items);
+            int bossHpBefore = bossBattle.Enemies[0].Record.Hp;
+            bossBattle.Command(tim, new BattleCommand(BattleCommandKind.Attack, Force: BattleState.DivideSkill));
+            var bossEv = bossBattle.PlayRound(Random);
+            Expect(bossBattle.Enemies[0].Record.Hp == bossHpBefore && bossEv.Any(e => e.Kind == BattleEventKind.Missed && e.Target == bossBattle.Enemies[0]),
+                $"Divide (HitClass 0x1F) misses Boss {bossUnit.Name} (Kind 0x{bossUnit.Kind:X2}, 0x800AA530)");
+
             // Party equipment elemental affinities: Fire Ring (item 77) halves Fire (element 0x04).
             timRec.Equip(1, 77, items);
             var ringElems = BattleElements.FromEquipment(timRec, items);

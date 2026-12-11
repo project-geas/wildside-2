@@ -119,21 +119,31 @@ public sealed partial class BattleState
         {
             case FpShiftSkill:
             {
-                var ally = target is { Side: BattleSide.Party, Alive: true } ? target : _party.FirstOrDefault(p => p != member && p.Alive);
+                // Retail 0x800A580C (formula 62): gives +250 tenths (25 FP) to a different ally via SetFp without
+                // wiping the caster's remaining FP (the Force Level 1 cost of 250 was already deducted).
+                var ally = target is { Side: BattleSide.Party, Alive: true } && target != member
+                    ? target : _party.FirstOrDefault(p => p != member && p.Alive);
                 if (ally != null)
                 {
-                    int transfer = Math.Max(250, member.Record.Fp);
-                    ally.Record.Fp = Math.Min(FieldCharacter.MaxFp, ally.Record.Fp + transfer);
-                    member.Record.Fp = 0;
-                    events.Add(new BattleEvent(BattleEventKind.Ability, member, ally, transfer / 10, (int)BattleAbilityResult.Raised, skill));
+                    SetFp(ally, ally.Record.Fp + ForceStep);
+                    events.Add(new BattleEvent(BattleEventKind.Ability, member, ally, ForceStep / 10, (int)BattleAbilityResult.Raised, skill));
                 }
                 return;
             }
             case DivideSkill:
+            {
+                // Retail 0x800A53E8 (formula 53, action 227, HitClass 0x1F): Boss-immune (0x800AA530), halves HP otherwise.
+                var divideAction = _actions[_actions.SkillAction(skill)];
                 foreach (var enemy in _enemies.Where(Pickable).ToList())
-                    Strike(member, enemy, skill, -(enemy.Record.Hp / 2), events);
+                {
+                    if (KindBlocked(member, enemy, divideAction))
+                        events.Add(new BattleEvent(BattleEventKind.Missed, member, enemy));
+                    else
+                        Strike(member, enemy, skill, -(enemy.Record.Hp / 2), events);
+                }
                 Settle();
                 return;
+            }
             case HiComboSkill:
                 if (Technique(member, hiCombo: true) is var hiTech and >= 0) PerformTechnique(member, hiTech, target, random, events);
                 return;
@@ -152,9 +162,14 @@ public sealed partial class BattleState
             case >= QubeleySkill and <= Asgard2Skill:
             {
                 var action = _actions[_actions.SkillAction(skill)];
-                int power = Math.Max(4, action.Power) * 10;
                 foreach (var enemy in _enemies.Where(Pickable).ToList())
                 {
+                    if (KindBlocked(member, enemy, action))
+                    {
+                        events.Add(new BattleEvent(BattleEventKind.Missed, member, enemy));
+                        continue;
+                    }
+                    int power = SkilledPower(Math.Max(4, action.Power) * 10, member, enemy, magic: true, random: random);
                     int value = enemy.Record.Stats[FieldCharacter.Mgr].Current - member.Record.Stats[FieldCharacter.Sor].Current * power / 10;
                     Strike(member, enemy, skill, Vary(value, random, enemy, action), events);
                 }
