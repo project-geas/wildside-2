@@ -345,6 +345,17 @@ public partial class BattleContracts
             autoRevBattle.PlayRound(Random);
             Expect(fallen.Alive, "Auto Battle (AutoPowers) casts Revive on KO'd ally");
 
+            // Retail AutoPowers one-shot attack check (0x800D17A4–0x800D17D8): conserves spell FP when plain Attack defeats enemy.
+            casRec.Fp = FieldCharacter.MaxFp;
+            var weakCaster = new Combatant { Side = BattleSide.Party, Record = casRec, Name = "Lilka", Unit = 2, Character = 2, Spells = [content.Spells[0]] };
+            var oneShotBattle = new BattleState([weakCaster], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items) { Auto = true };
+            oneShotBattle.Enemies[0].Record.Hp = 1;
+            casRec.Stats[FieldCharacter.Atp].Base = 50; casRec.Refresh();
+            var autoEvs = oneShotBattle.PlayRound(Random);
+            Expect(autoEvs.Any(e => e.Kind == BattleEventKind.Attack && e.Actor == weakCaster) && casRec.Fp == FieldCharacter.MaxFp,
+                "AutoPowers uses plain Attack instead of spending spell FP when Hp < Atp*2 - Dfp (0x800D17A4)");
+
             // Lucky Card (19) doubles EXP/Gella, Bullet Load (30) reloads ARMs, Mega Berry (2) heals whole party.
             var counts = (int[])data.ItemCounts.Clone();
             counts[BattleState.LuckyCardItem] = 1;

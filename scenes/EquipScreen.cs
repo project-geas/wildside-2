@@ -201,16 +201,18 @@ public partial class EquipScreen : Node2D
             case Stage.Item: WearAt = Wrap(WearAt, step, _wearable.Count); break;
             case Stage.Choice: EquipChoice ^= 1; break;
         }
+        Sound?.PlaySound(0, 0);
         QueueRedraw();
     }
 
     /// <summary>Moves the cursor between the ranks or toggles the horizontal command bar (left and right).</summary>
     public void MoveRank(int step)
     {
-        if (At == Stage.Choice) { EquipChoice ^= 1; QueueRedraw(); return; }
+        if (At == Stage.Choice) { EquipChoice ^= 1; Sound?.PlaySound(0, 0); QueueRedraw(); return; }
         if (At != Stage.Member) return;
         Rank = Wrap(Rank, step, 2);
         Clamp();
+        Sound?.PlaySound(0, 0);
         QueueRedraw();
     }
 
@@ -222,6 +224,7 @@ public partial class EquipScreen : Node2D
         int place = _places[MemberAt];
         Rank = place / FieldWorld.RankSize;
         Column = place % FieldWorld.RankSize;
+        Sound?.PlaySound(0, 0);
         QueueRedraw();
     }
 
@@ -233,6 +236,7 @@ public partial class EquipScreen : Node2D
     {
         if (At != Stage.Choice) return;
         At = Stage.Member;
+        Sound?.PlaySound(1, 0);
         QueueRedraw();
     }
 
@@ -255,6 +259,7 @@ public partial class EquipScreen : Node2D
         {
             case Stage.Member when MemberAt >= 0 && EquipChoice == 0:
                 At = Stage.Slot; SlotAt = 0;
+                Sound?.PlaySound(1, 0);
                 break;
             case Stage.Member when MemberAt >= 0:
                 Optimize();
@@ -262,6 +267,7 @@ public partial class EquipScreen : Node2D
             case Stage.Slot:
                 ListWearable();
                 At = Stage.Item; WearAt = 0;
+                Sound?.PlaySound(1, 0);
                 break;
             case Stage.Item when _cannotRemove:
                 // The executable refuses the choice when the slot has nothing to wear (the flag bit 0, 0x80087C78).
@@ -285,6 +291,7 @@ public partial class EquipScreen : Node2D
     /// choice), and out of the screen from the choice.</summary>
     public void Back()
     {
+        Sound?.PlaySound(2, 0);
         switch (At)
         {
             case Stage.Member: At = Stage.Choice; break;

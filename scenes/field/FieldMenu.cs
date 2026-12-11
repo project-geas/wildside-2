@@ -486,6 +486,7 @@ public partial class FieldMenu : Node2D
             case Stage.AutoStyle: AutoStyleAt = Wrap(AutoStyleAt, step, 3); break;
             case Stage.AutoMember: MemberAt = Wrap(MemberAt, step, _members.Count); break;
         }
+        Sound?.PlaySound(0, 0);
         QueueRedraw();
     }
 
@@ -499,21 +500,25 @@ public partial class FieldMenu : Node2D
         {
             ItemAt = Wrap(ItemAt, step, _carried.Count);
             ScrollToItem();
+            Sound?.PlaySound(0, 0);
             QueueRedraw();
         }
         else if (At == Stage.Auto)
         {
             AutoChoice ^= 1;
+            Sound?.PlaySound(0, 0);
             QueueRedraw();
         }
         else if (At == Stage.AutoMember && _members.Count > 3)
         {
             MemberAt = Wrap(MemberAt, step * 3, _members.Count);
+            Sound?.PlaySound(0, 0);
             QueueRedraw();
         }
         else if (At == Stage.Status)
         {
             StatusPage = Wrap(StatusPage, step, StatusPageCount);
+            Sound?.PlaySound(0, 0);
             QueueRedraw();
         }
     }
@@ -658,18 +663,20 @@ public partial class FieldMenu : Node2D
             case Stage.Items when ItemAt < _carried.Count && _items.SpotUsable(_carried[ItemAt]):
                 // The item goes on the spot the leader stands at (the executable's item use, 0x8008AF90): the field
                 // starts the spot's program with the flag the item use sets and var[11] = the item.
-                if (UseItemOnSpot?.Invoke(_carried[ItemAt]) != true) { Sound?.PlaySound(3, 0); break; }
+                if (UseItemOnSpot?.Invoke(_carried[ItemAt]) != true) { Sound?.PlaySound(3, 0); QueueRedraw(); return; }
+                Sound?.PlaySound(1, 0);
                 Close();
-                break;
+                return;
             case Stage.Items when ItemAt < _carried.Count && _items.FieldUsable(_carried[ItemAt]):
                 ListMembers(); At = Stage.ItemMember;
                 break;
             case Stage.Items when ItemAt < _carried.Count:
                 Sound?.PlaySound(3, 0);
-                break;
+                QueueRedraw();
+                return;
             case Stage.ItemMember when MemberAt < _members.Count:
                 int item = _carried[ItemAt];
-                if (!_world.UseItem(item, _members[MemberAt], _items)) { Sound?.PlaySound(3, 0); break; }
+                if (!_world.UseItem(item, _members[MemberAt], _items)) { Sound?.PlaySound(3, 0); QueueRedraw(); return; }
                 if (_world.ItemCounts[item] == 0)
                 {
                     ListItems();
@@ -682,7 +689,11 @@ public partial class FieldMenu : Node2D
                 StatusPage = 0;
                 At = Stage.Status;
                 break;
+            default:
+                QueueRedraw();
+                return;
         }
+        Sound?.PlaySound(1, 0);
         QueueRedraw();
     }
 
@@ -690,6 +701,7 @@ public partial class FieldMenu : Node2D
     {
         if (_equip.Visible) { _equip.Back(); SyncScreen(); return; }
         if (_form.Visible) { _form.Back(); SyncScreen(); return; }
+        Sound?.PlaySound(2, 0);
         if (At == Stage.Items && _reorderFrom >= 0) { _reorderFrom = -1; QueueRedraw(); return; }
         if (At == Stage.Album && _albumOnly) { _albumOnly = false; Close(); return; }
         At = At switch
