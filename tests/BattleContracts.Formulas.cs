@@ -551,6 +551,24 @@ public partial class BattleContracts
             spBattle.Enemies[0].Record.Hp = 0;
             Expect(spBattle.LuckyShotUsed && spBattle.RollDrops(() => 99).Count > 0 && !spBattle.LuckyShotUsed,
                 "Lucky Shot (formula 38) guarantees item drop even when random() % 100 == 99 (0x800A4BC8 + 0x800A3500)");
+
+            // Retail formulas 27 (Bullet Charge), 50 (Branch Zap), 56 (Impulse), 74 (recoil physical).
+            spBattle.Enemies[0].Record.Hp = 500; spBattle.Enemies[1].Record.Hp = 500;
+            spBattle.Perform(sp2, 174, 0, () => 0, evs); // Branch Zap (formula 50)
+            Expect(spBattle.Enemies[0].Record.Hp < 500 || spBattle.Enemies[1].Record.Hp < 500, "Branch Zap (formula 50) deals split physical damage (0x800A517C)");
+            spRec1.Fp = 200; spRec2.Fp = 200;
+            spBattle.Enemies[0].Record.Hp = 500; spBattle.Enemies[1].Record.Hp = 500;
+            spBattle.Perform(sp1, 156, 0, () => 0, evs); // Impulse (formula 56)
+            Expect(spBattle.Enemies[0].Record.Hp < 500 || spBattle.Enemies[1].Record.Hp < 500, "Impulse (formula 56) deals party-FP-scaled damage (0x800A559C)");
+            spRec2.MaxHp = 500; spRec2.Hp = 500; spBattle.Enemies[0].Record.Hp = 500;
+            spBattle.Perform(sp2, 169, 0, () => 0, evs); // formula 74 recoil
+            Expect(spRec2.Hp < 500, $"Formula 74 applies ATP*power/10-DFP damage to attacker ({500 - spRec2.Hp}, 0x800A6044)");
+            var armSp = new BattleArm { Record = 112, Name = "Bayonet", Power = 10, Action = 0, Bullets = 0, MaxBullets = 6 };
+            var armedFighter = new Combatant { Side = BattleSide.Party, Record = spRec2, Name = "Ashley", Unit = 0, Character = 0, Arms = [armSp] };
+            var armBattle = new BattleState([armedFighter], [koboldUnit], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            armBattle.Perform(armedFighter, 266, 0, () => 0, evs); // Bullet Charge (formula 27)
+            Expect(armSp.Bullets == 6, $"Bullet Charge (formula 27) reloads ARM to max ({armSp.Bullets} == 6, 0x800A462C)");
             Expect(spBattle.UnbuiltFormulas.Count == 0, $"All tested party spells have built formulas ({spBattle.UnbuiltFormulas.Count} unbuilt)");
         }
     }

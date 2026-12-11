@@ -162,7 +162,7 @@ public sealed partial class BattleState
                 3 or 5 => opposing.Where(Pickable).ToList(),
                 4 => allied.Where(fighter => fighter.Alive).ToList(),
                 2 => allied.Where(fighter => fighter.Alive).OrderBy(fighter => fighter.Record.Hp).Take(1).ToList(),
-                6 => [user],
+                0 or 6 => [user],
                 _ => Pick(user, mode, random) is { } single ? [single] : [],
             };
             foreach (var target in targets)
@@ -416,6 +416,37 @@ public sealed partial class BattleState
                 SetFp(target, target.Record.Fp + action.Power * 10);
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, action.Power, (int)BattleAbilityResult.Raised, ability));
                 return;
+            case 27:
+                // 0x800A462C (Bullet Charge): reloads the target's ARMs to full capacity.
+                foreach (var arm in target.Arms) arm.Bullets = Math.Max(arm.Bullets, arm.MaxBullets);
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
+                return;
+            case 50:
+            {
+                // 0x800A517C–0x800A524C (Branch Zap): (target.Dfp - attacker.Atp * power / 10) / enemyCount.
+                int power = SkilledPower(action.Power * 10, user, target, magic: false, random: random);
+                int count = Math.Max(1, _enemies.Count);
+                int value = (t.Stats[FieldCharacter.Dfp].Current - u.Stats[FieldCharacter.Atp].Current * power / 10) / count;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 56:
+            {
+                // 0x800A559C–0x800A5658 (Impulse): target.Dfp - sum(party.Fp) * power / 10.
+                int power = SkilledPower(action.Power * 10, user, target, magic: false, random: random);
+                int fpSum = _party.Sum(p => p.Record.Fp);
+                int value = t.Stats[FieldCharacter.Dfp].Current - fpSum * power / 10;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 74:
+            {
+                // 0x800A6044–0x800A609C: target.Dfp - attacker.Atp * power / 10 applied to the attacker.
+                int power = SkilledPower(action.Power * 10, user, target, magic: false, random: random);
+                int value = t.Stats[FieldCharacter.Dfp].Current - u.Stats[FieldCharacter.Atp].Current * power / 10;
+                Strike(user, user, ability, Vary(value, random, user, action), events);
+                return;
+            }
             case 91 or 136 or 95 or 0 or EmptyFormula:
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
