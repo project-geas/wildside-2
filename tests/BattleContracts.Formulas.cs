@@ -534,6 +534,23 @@ public partial class BattleContracts
             spBattle.Cast(sp1, content.Spells[111], spBattle.Enemies[1], Random, evs); // Banisher (formula 101)
             spBattle.Cast(sp1, content.Spells[115], spBattle.Enemies[1], Random, evs); // Last Burst (formula 102)
             Expect(spRec1.Fp == 0 && spRec1.Hp == 1, $"Last Burst (formula 102) drains caster to 0 FP and 1 HP ({spRec1.Fp}, {spRec1.Hp})");
+
+            // Retail Guardian/technique formulas: 38 (Lucky Shot), 130 (Power Charge), 131 (Aiming), 135 (Force Charge).
+            spRec1.Hp = spRec1.MaxHp; spRec1.Fp = 100;
+            int chargeBefore = sp1.Charge;
+            spBattle.Enemies[0].Record.Hp = 500;
+            spBattle.Perform(sp1, 166, 0, () => 0, evs); // Power Charge (formula 130)
+            Expect(sp1.Charge == chargeBefore + 1, $"Power Charge (formula 130) increments Charge ({sp1.Charge} == {chargeBefore + 1}, 0x800A8554)");
+            spBattle.Perform(sp1, 175, 0, () => 0, evs); // Force Charge (formula 135, power 25 -> +250 tenths)
+            Expect(spRec1.Fp == 350, $"Force Charge (formula 135) adds +250 tenths FP via SetFp ({spRec1.Fp} == 350, 0x800A8810)");
+            spRec2.Stats[FieldCharacter.Atp].Base = 50; spRec2.Refresh();
+            spBattle.Enemies[0].Record.Hp = 500;
+            spBattle.Perform(sp2, 168, 0, () => 0, evs); // Aiming (formula 131)
+            Expect(spBattle.Enemies[0].Record.Hp < 500, $"Aiming (formula 131) deals physical damage scaled by 100-Stat7 ({500 - spBattle.Enemies[0].Record.Hp}, 0x800A8570)");
+            spBattle.Perform(sp1, 209, 0, () => 0, evs); // Lucky Shot (formula 38)
+            spBattle.Enemies[0].Record.Hp = 0;
+            Expect(spBattle.LuckyShotUsed && spBattle.RollDrops(() => 99).Count > 0 && !spBattle.LuckyShotUsed,
+                "Lucky Shot (formula 38) guarantees item drop even when random() % 100 == 99 (0x800A4BC8 + 0x800A3500)");
             Expect(spBattle.UnbuiltFormulas.Count == 0, $"All tested party spells have built formulas ({spBattle.UnbuiltFormulas.Count} unbuilt)");
         }
     }

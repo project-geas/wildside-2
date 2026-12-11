@@ -1238,6 +1238,8 @@ public sealed partial class BattleState
 
     /// <summary>Whether Goldhammer (formula 37) was cast in this battle (doubles Gella reward).</summary>
     public bool GoldhammerUsed { get; private set; }
+    /// <summary>Whether Lucky Shot (formula 38, 0x800A4BC8) set battle flag 0x08 (guarantees next drop roll at 100%, 0x800A3500).</summary>
+    public bool LuckyShotUsed { get; private set; }
     /// <summary>The party's carried Gella during battle (used and spent by GellaCrazy, formula 55, 0x800A5448/0x800AAB28).</summary>
     public int PartyGella { get; set; }
     private int _gellaCrazyThrown;
@@ -1254,8 +1256,10 @@ public sealed partial class BattleState
         foreach (var enemy in _enemies.Where(Beaten))
         {
             if (enemy.Source is not { Drops.Count: > 0 } source) continue;
+            bool guaranteed = LuckyShotUsed;
+            if (guaranteed) LuckyShotUsed = false;
             foreach (var (item, rate) in source.Drops)
-                if (random() % 100 < rate) { dropped.Add(item); break; }
+                if (guaranteed || random() % 100 < rate) { dropped.Add(item); break; }
         }
         return dropped;
     }
