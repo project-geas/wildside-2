@@ -10,10 +10,6 @@
 
 #include "res://runtime/field/Vram.gdshaderinc"
 
-uniform float fog_near = 0.0;
-uniform float fog_far = 0.0;
-uniform vec3 fog_color = vec3(0.0);
-
 varying flat vec4 page;  // texture page x, y; colour table x, y (VRAM halfwords)
 varying flat vec2 kind;  // x: texel depth (0, 1, 2), or -1 when untextured; y: 1 when semi-transparent
 
@@ -64,11 +60,6 @@ void fragment()
 	if (blended) discard;
 #endif
 #ifndef DEPTH_PASS
-	if (fog_far > fog_near)
-	{
-		float f = clamp((-VERTEX.z - fog_near) / (fog_far - fog_near), 0.0, 1.0);
-		colour = mix(colour, fog_color, f);
-	}
 	// The framebuffer holds five bits a channel: the colour the retail draws is floored to that grid.
 	colour = floor(colour * 31.0) / 31.0;
 	ALBEDO = linear_of(colour);
