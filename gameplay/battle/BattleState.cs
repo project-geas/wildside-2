@@ -665,10 +665,31 @@ public sealed partial class BattleState
             return;
         }
         // Hostile magic bounces off a Reflecting target back onto the caster.
-        if (target.Reflecting && target != caster && action.Formula is MagicDamageFormula or AbsoluteZeroFormula or LifeDrainFormula or LifeDrainDrainFormula)
+        bool hostileMagic = action.Formula is MagicDamageFormula or AbsoluteZeroFormula or LifeDrainFormula or LifeDrainDrainFormula;
+        if (target.Reflecting && target != caster && hostileMagic)
         {
             target.Reflecting = false;
             target = caster;
+        }
+        // Retail magic evasion checks (WILDARM2.EXE 0x800AA688, 0x800AA6B4, 0x800AA7A8–0x800AA7F0):
+        // status bit 0x8000 or party slot-1 item 102 forces a miss; Personal Skill 12 reduces hit chance by 25% per level.
+        if (hostileMagic && target != caster)
+        {
+            if (((int)StatusOf(target) & 0x8000) != 0
+                || (target.Side == BattleSide.Party && target.Record.Equipment(1) == 102))
+            {
+                events.Add(new BattleEvent(BattleEventKind.Missed, caster, target));
+                return;
+            }
+            if (target.Side == BattleSide.Party && target.Record.SkillLevel(12) is var magicDodge and > 0)
+            {
+                int chance = 100 - 100 * magicDodge / 4;
+                if ((random() >> 4) % 100 >= chance)
+                {
+                    events.Add(new BattleEvent(BattleEventKind.Missed, caster, target));
+                    return;
+                }
+            }
         }
         if (action.Formula is 0 or EmptyFormula)
         {
