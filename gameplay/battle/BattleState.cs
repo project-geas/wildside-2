@@ -671,24 +671,18 @@ public sealed partial class BattleState
             target.Reflecting = false;
             target = caster;
         }
-        // Retail magic evasion checks (WILDARM2.EXE 0x800AA688, 0x800AA6B4, 0x800AA7A8–0x800AA7F0):
-        // status bit 0x8000 or party slot-1 item 102 forces a miss; Personal Skill 12 reduces hit chance by 25% per level.
-        if (hostileMagic && target != caster)
+        // Retail instant-death evasion checks (WILDARM2.EXE 0x800AA688, 0x800AA6B4, 0x800AA7A8–0x800AA7F0):
+        // HitClass bit 0x40 is blocked by Thanatos X (0x8000), slot-1 item 102 (0x66) / Full Libra / Secret Sign,
+        // or Down Guard (Personal Skill 12: -25% hit chance per level).
+        if ((action.HitClass & InstantDeathClass) != 0 && target.Side == BattleSide.Party)
         {
-            if (((int)StatusOf(target) & 0x8000) != 0
-                || (target.Side == BattleSide.Party && target.Record.Equipment(1) == 102))
+            if ((target.Record.Status & DeathShield) != 0
+                || target.Record.Words[GearPlace] is AllGuardA or AllGuardB or 102
+                || (target.Record.SkillLevel(DownGuardSkill) is var guard and > 0
+                    && (random() >> 4) % 100 >= 100 - 100 * guard / 4))
             {
                 events.Add(new BattleEvent(BattleEventKind.Missed, caster, target));
                 return;
-            }
-            if (target.Side == BattleSide.Party && target.Record.SkillLevel(12) is var magicDodge and > 0)
-            {
-                int chance = 100 - 100 * magicDodge / 4;
-                if ((random() >> 4) % 100 >= chance)
-                {
-                    events.Add(new BattleEvent(BattleEventKind.Missed, caster, target));
-                    return;
-                }
             }
         }
         if (action.Formula is 0 or EmptyFormula)

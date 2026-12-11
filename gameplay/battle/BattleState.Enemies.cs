@@ -179,11 +179,13 @@ public sealed partial class BattleState
     private void Resolve(Combatant user, Combatant target, int ability, BattleAction action, Func<int> random, List<BattleEvent> events)
     {
         var u = user.Record; var t = target.Record;
-        // An instant death (hit class 0x40) on a party member is blocked by Thanatos X (0x8000), Full Libra/Secret Sign (0x4A/0x6F), or Down Guard (personal skill 12).
+        // An instant death (hit class 0x40, WILDARM2.EXE 0x800AA688–0x800AA7F0) on a party member is blocked by
+        // Thanatos X (0x8000), Full Libra/Secret Sign/item 102 (0x4A/0x6F/0x66), or Down Guard (personal skill 12).
         if ((action.HitClass & InstantDeathClass) != 0 && target.Side == BattleSide.Party
             && ((target.Record.Status & DeathShield) != 0
-                || target.Record.Words[GearPlace] is AllGuardA or AllGuardB
-                || random() % 100 >= 100 - 100 * target.Record.SkillLevel(DownGuardSkill) / 4))
+                || target.Record.Words[GearPlace] is AllGuardA or AllGuardB or 102
+                || (target.Record.SkillLevel(DownGuardSkill) is var guard and > 0
+                    && (random() >> 4) % 100 >= 100 - 100 * guard / 4)))
         {
             events.Add(new BattleEvent(BattleEventKind.Missed, user, target));
             return;

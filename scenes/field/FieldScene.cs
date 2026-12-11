@@ -65,7 +65,7 @@ public partial class FieldScene : Control
         Sound = new FieldSound(Driver, _content.StageMap, _content.ResidentSound) { StreamFile = _content.StreamFile };
         NameEntry.Sound = Sound;
         Host.Attach(Room, Actors, Camera, Sound);
-        SaveScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false };
+        SaveScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, PlaySound = effect => Sound.PlaySound(effect, 0) };
         SaveScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
         Host.Windows.AddChild(SaveScreen);
         SaveScreen.Closed += Host.CloseSystemScreen;
@@ -98,7 +98,7 @@ public partial class FieldScene : Control
         var saverLayer = new CanvasLayer { Layer = 100 };
         AddChild(saverLayer);
         saverLayer.AddChild(Screensaver);
-        LoadScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, Name = "Load" };
+        LoadScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false, Name = "Load", PlaySound = effect => Sound.PlaySound(effect, 0) };
         LoadScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");
         Host.Windows.AddChild(LoadScreen);
         LoadScreen.Card = _card;
@@ -130,7 +130,7 @@ public partial class FieldScene : Control
             toolToast.Show(tool >= 0 ? _content.ToolIcon(tool) : null, label);
         };
         Host.Framed += () => { SaveScreen.Tick(); LoadScreen.Tick(); toolToast.Tick(); if (Host.HasControl) _savedBlock = null; };
-        Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false };
+        Select = new Wol.Games.Wild2.Scenes.Title.CharacterSelect { Visible = false, PlaySound = effect => Sound.PlaySound(effect, 0) };
         Select.Setup(_content.CharacterSelect);
         Host.Windows.AddChild(Select);
         Select.Chosen += BeginNextPrologue;
