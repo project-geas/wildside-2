@@ -464,8 +464,29 @@ public partial class BattleContracts
             spBattle.Enemies[1].Record.Hp = 1000;
             spRec1.Fp = FieldCharacter.MaxFp; spRec2.Fp = FieldCharacter.MaxFp;
             spBattle.Cast(sp2, content.Spells[66], spBattle.Enemies[1], Random, evs); // Left Edge (formula 34)
-            spBattle.Cast(sp1, content.Spells[100], spBattle.Enemies[1], Random, evs); // Erg Phasor (formula 42)
-            spBattle.Cast(sp1, content.Spells[103], spBattle.Enemies[1], Random, evs); // GellaCrazy (formula 55)
+            // Erg Phasor (formula 42, 0x800A4DBC): 100% HP gets mult 3, 51..99% HP gets mult 1.
+            spRec1.Hp = spRec1.MaxHp; spBattle.Enemies[1].Record.Hp = 1000;
+            spBattle.Cast(sp1, content.Spells[100], spBattle.Enemies[1], () => 0, evs);
+            int ergFull = 1000 - spBattle.Enemies[1].Record.Hp;
+            spRec1.Hp = spRec1.MaxHp * 3 / 4; spBattle.Enemies[1].Record.Hp = 1000; spRec1.Fp = FieldCharacter.MaxFp;
+            spBattle.Cast(sp1, content.Spells[100], spBattle.Enemies[1], () => 0, evs);
+            int ergMid = 1000 - spBattle.Enemies[1].Record.Hp;
+            Expect(ergFull > ergMid, $"Erg Phasor (formula 42) deals higher damage at 100% HP (mult 3) than 75% HP (mult 1) ({ergFull} > {ergMid}, 0x800A4DBC)");
+            // GellaCrazy (formula 55, 0x800A5448 + 0x800AAB28): deals -(PartyGella % 10000) and spends the remainder.
+            spBattle.PartyGella = 10345; spBattle.Enemies[1].Record.Hp = 1000; spRec1.Fp = FieldCharacter.MaxFp;
+            spBattle.Cast(sp1, content.Spells[103], spBattle.Enemies[1], () => 0, evs);
+            Expect(1000 - spBattle.Enemies[1].Record.Hp == 345 && spBattle.PartyGella == 10000,
+                $"GellaCrazy (formula 55) deals PartyGella % 10000 ({1000 - spBattle.Enemies[1].Record.Hp}) and spends remainder (Gella={spBattle.PartyGella}, 0x800A5448)");
+            // Live Elemental Gear (0x800A2EA8): equipping Fire Ring (0x4D) mid-battle halves incoming Flame damage.
+            spRec2.Equip(1, -1, items); spRec2.MaxHp = 500; spRec2.Hp = 500; spRec1.Fp = FieldCharacter.MaxFp;
+            spBattle.Cast(sp1, content.Spells[1], sp2, () => 0, evs); // Flame (fire 0x04)
+            int flamePlain = 500 - spRec2.Hp;
+            spRec2.Equip(1, 0x4D, items); spRec2.Hp = 500; spRec1.Fp = FieldCharacter.MaxFp;
+            spBattle.Cast(sp1, content.Spells[1], sp2, () => 0, evs);
+            int flameRing = 500 - spRec2.Hp;
+            Expect(flamePlain > 0 && flameRing == flamePlain / 2,
+                $"Fire Ring (0x4D) equipped mid-battle halves Flame damage ({flameRing} == {flamePlain / 2}, 0x800A2EA8)");
+            spRec2.Equip(1, -1, items);
             spBattle.Cast(sp1, content.Spells[105], spBattle.Enemies[1], Random, evs); // Canceller (formula 127)
             Expect(spBattle.Enemies[1].Record.Hp < 1000, "Kanon Bionics, Erg Phasor, GellaCrazy, and Canceller damage target");
             spBattle.Cast(sp1, content.Spells[108], sp1, Random, evs); // Air Guard (formula 25)

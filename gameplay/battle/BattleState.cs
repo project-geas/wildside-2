@@ -815,15 +815,17 @@ public sealed partial class BattleState
                 break;
             case ErgPhasorFormula:
             {
-                // Erg Phasor (formula 42, 0x800A4D64): multiplier by caster HP% (<10%:5, <51%:2, <100%:3, 100%:1).
+                // Erg Phasor (formula 42, 0x800A4D64–0x800A4DC8): multiplier by caster HP% (<10%:5, <51%:2, <100%:1, 100%:3).
                 int pct = a.MaxHp > 0 ? a.Hp * 100 / a.MaxHp : 100;
-                int mult = pct < 10 ? 5 : pct < 51 ? 2 : pct < 100 ? 3 : 1;
+                int mult = pct < 10 ? 5 : pct < 51 ? 2 : pct < 100 ? 1 : 3;
                 value = t.Stats[FieldCharacter.Mgr].Current - sor * mult * power / 10;
                 break;
             }
             case GellaCrazyFormula:
-                // GellaCrazy (formula 55, 0x800A5448): high-power non-elemental AoE strike.
-                value = t.Stats[FieldCharacter.Mgr].Current - sor * Math.Max(power, 60) / 10;
+                // GellaCrazy (formula 55, 0x800A5448 + 0x800AAB28): deals -(PartyGella % 10000) and spends the thrown
+                // remainder (PartyGella = PartyGella / 10000 * 10000) once per cast.
+                if (!spread) { _gellaCrazyThrown = PartyGella % 10000; PartyGella = PartyGella / 10000 * 10000; }
+                value = -_gellaCrazyThrown;
                 break;
             case LastBurstFormula:
                 // Last Burst (formula 102, 0x800A77C4): drops caster FP to 0 and HP to 1, deals massive AoE magic damage.
@@ -1106,10 +1108,15 @@ public sealed partial class BattleState
         }
     }
 
-    /// <summary>The target's elemental affinities combined with any <see cref="Combatant.FieldElements"/> set by Field (formula 64).</summary>
-    private static BattleElements EffectiveElements(Combatant target) =>
-        target.FieldElements == 0 ? target.Elements
-            : new BattleElements(target.Elements.Halved | target.FieldElements, target.Elements.Nullified, target.Elements.Absorbed, target.Elements.Weak);
+    /// <summary>The target's elemental affinities combined with any <see cref="Combatant.FieldElements"/> set by Field
+    /// (formula 64) and its live equipped Gear element (+0x1C, WILDARM2.EXE 0x800A2EA8–0x800A2EDC).</summary>
+    private BattleElements EffectiveElements(Combatant target)
+    {
+        int halved = target.Elements.Halved | target.FieldElements;
+        if (target.Side == BattleSide.Party) halved |= _items.ElementHalf(target.Record.Words[GearPlace]);
+        return halved == target.Elements.Halved ? target.Elements
+            : new BattleElements(halved, target.Elements.Nullified, target.Elements.Absorbed, target.Elements.Weak);
+    }
 
     /// <summary>A party member at most a tenth of its max HP (0x800A16A0): the near-death skills' condition.</summary>
     public static bool NearDeath(Combatant fighter) => fighter.Side == BattleSide.Party && fighter.Alive && fighter.Record.Hp <= fighter.Record.MaxHp / 10;
@@ -1213,6 +1220,9 @@ public sealed partial class BattleState
 
     /// <summary>Whether Goldhammer (formula 37) was cast in this battle (doubles Gella reward).</summary>
     public bool GoldhammerUsed { get; private set; }
+    /// <summary>The party's carried Gella during battle (used and spent by GellaCrazy, formula 55, 0x800A5448/0x800AAB28).</summary>
+    public int PartyGella { get; set; }
+    private int _gellaCrazyThrown;
 
     /// <summary>The beaten enemies' EXP and Gella (doubled when Lucky Card or Goldhammer was used).</summary>
     public BattleRewards Rewards => new(
