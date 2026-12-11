@@ -566,6 +566,22 @@ public sealed partial class BattleState
         return automatic ? random() % 100 < 12 * level : random() % 100 + 1 <= SkillChance(member, CriticalSkill);
     }
 
+    /// <summary>Retail unit-kind vs HitClass immunity checks (WILDARM2.EXE 0x800AA530, 0x800AA554, 0x800AA6EC,
+    /// 0x800AA72C, 0x800AA77C): kind bit 0x10 blocks HitClass 0x10 even on sure hits; kind bits 0x01/0x02/0x08 require
+    /// matching HitClass bits (bypassed by sure hits, and bit 0x02 is also bypassed when the attacker holds status
+    /// 0x00400000).</summary>
+    private static bool KindBlocked(Combatant attacker, Combatant target, BattleAction action, bool sure = false)
+    {
+        if (target.Source is not { Kind: var kind } || kind == 0) return false;
+        int flags = action.HitClass;
+        if ((kind & 0x10) != 0 && (flags & 0x10) != 0) return true;
+        if (sure) return false;
+        if ((kind & 0x02) != 0 && (flags & 0x02) == 0 && (attacker.Record.Status & 0x400000) == 0) return true;
+        if ((kind & 0x01) != 0 && (flags & 0x01) == 0) return true;
+        if ((kind & 0x08) != 0 && (flags & 0x08) == 0) return true;
+        return false;
+    }
+
     /// <summary>
     /// A physical attack (the plain Attack or a critical). Before an enemy's attack lands on a party member, Advanced
     /// Guard may turn it aside (random % 100 under its <see cref="SkillChance"/>, 0x800B4054): the Advanced Guard ability
@@ -582,8 +598,15 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Guarded, target, attacker, Ability: BattleActions.AdvancedGuardSkill));
             return;
         }
-        // The hit check (0x800AA4F0 with the Attack's accuracy routine 0x800A3858): status bit 0x1000 forces a physical
-        // miss (0x800AA65C); otherwise a hit when (r >> 4) % 100 < 100 - target.Stat7 (or target is Held).
+        var action = performed ?? (critical ? _actions[_actions.SkillAction(BattleActions.CriticalSkill)] : _attack);
+        // The hit check (0x800AA4F0 with the Attack's accuracy routine 0x800A3858): unit-kind vs HitClass immunities
+        // (0x800AA530–0x800AA79C) or status bit 0x1000 (0x800AA65C) force a physical miss; otherwise a hit when
+        // (r >> 4) % 100 < 100 - target.Stat7 (or target is Held).
+        if (KindBlocked(attacker, target, action))
+        {
+            events.Add(new BattleEvent(BattleEventKind.Missed, attacker, target));
+            return;
+        }
         int hitChance = ((int)StatusOf(target) & 0x1000) != 0 ? 0 : 100 - target.Record.Stats[FieldCharacter.Stat7].Current;
         if (!Held(target) && (random() >> 4) % 100 >= hitChance)
         {
@@ -591,7 +614,6 @@ public sealed partial class BattleState
             return;
         }
         GainFp(attacker, AttackFp);
-        var action = performed ?? (critical ? _actions[_actions.SkillAction(BattleActions.CriticalSkill)] : _attack);
         int power = SkilledPower(action.Power * 10, attacker, target, magic: false);
         if (target.Defending) power /= 2;
         var a = attacker.Record; var t = target.Record;
@@ -671,9 +693,13 @@ public sealed partial class BattleState
             target.Reflecting = false;
             target = caster;
         }
-        // Retail instant-death evasion checks (WILDARM2.EXE 0x800AA688, 0x800AA6B4, 0x800AA7A8–0x800AA7F0):
-        // HitClass bit 0x40 is blocked by Thanatos X (0x8000), slot-1 item 102 (0x66) / Full Libra / Secret Sign,
-        // or Down Guard (Personal Skill 12: -25% hit chance per level).
+        // Retail unit-kind vs HitClass immunity checks (0x800AA530–0x800AA79C) and instant-death evasion checks
+        // (0x800AA688, 0x800AA6B4, 0x800AA7A8–0x800AA7F0).
+        if (KindBlocked(caster, target, action))
+        {
+            events.Add(new BattleEvent(BattleEventKind.Missed, caster, target));
+            return;
+        }
         if ((action.HitClass & InstantDeathClass) != 0 && target.Side == BattleSide.Party)
         {
             if ((target.Record.Status & DeathShield) != 0
@@ -805,8 +831,8 @@ public sealed partial class BattleState
                 value = t.Stats[FieldCharacter.Vit].Current * power / 10;
                 break;
             case TurnUndeadFormula:
-                // TurnUndead (51, 0x800A5FA0): lethal to non-immune targets (unit Kind bit 0x10 clear).
-                value = ((target.Source?.Kind ?? 0) & 0x10) == 0 ? -t.Hp : 0;
+                // TurnUndead (51, 0x800A5FA0): lethal to non-boss undead (Kind bit 0x10 clear); deals magic damage to boss undead (0x800A5FE8).
+                value = ((target.Source?.Kind ?? 0) & 0x10) == 0 ? -t.Hp : t.Stats[FieldCharacter.Mgr].Current - sor * power / 10;
                 break;
             case LifeDrainFormula:
             case 40:
@@ -867,7 +893,7 @@ public sealed partial class BattleState
         // Lock On, Boost and Full Clip make the shot sure (battle unit +0x7D4 bit 0x800000, 0x800B3E04 and 0x800AA554);
         // Lock On and Boost scale its value by their action's power × 5 percent (0x80093118, applied at 0x800A9C90).
         bool sure = force is LockOnSkill or BoostSkill or FullClipSkill;
-        if (!sure && (random() >> 4) % 100 >= arm.Accuracy)
+        if (KindBlocked(shooter, target, action, sure) || (!sure && (random() >> 4) % 100 >= arm.Accuracy))
         {
             events.Add(new BattleEvent(BattleEventKind.Missed, shooter, target));
             return;
