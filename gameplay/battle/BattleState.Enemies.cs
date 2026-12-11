@@ -23,7 +23,8 @@ public enum BattleAbilityResult { Used, Raised, Lowered, Fled, Joined, Drained }
 /// <para><b>Conditions</b> (0x800ED410): 0 and 6 never, 1 hurt, 2 under half HP, 3 under a quarter, 4 an ally under
 /// half, 5 no fighter has acted before it this battle, 7 the fighter that acted just before is an ally, 8 it is the last
 /// of its side standing, 9 it is not, 10 / 11 / 12 its first / second / both linked parts are down (the game counts a
-/// missing part as down), 13 always, 14 Hunting Time's mark, 15 battle flag 0x20 (not modelled: false). Others are not established
+/// missing part as down), 13 always, 14 Hunting Time's mark, 15 battle flag 0x20 (any party member with AutoStyle != 0,
+/// WILDARM2.EXE 0x8009132C–0x80091348). Others are not established
 /// and count as false.</para>
 /// <para><b>Targets.</b> The ability's action (its record +0x12, low nibble) chooses the side: 1 one fighter of the
 /// other side by the slot's mode (0x800ED498: 0 a random living one, 1 the living one with the fewest HP; others as 0),
@@ -92,6 +93,7 @@ public sealed partial class BattleState
             12 => PartDown(enemy, 0) && PartDown(enemy, 1),
             13 => true,
             14 => enemy.Hunting,
+            15 => _party.Any(p => p.Record.AutoStyle != FieldCharacter.AutoManual),
             16 => _party.All(p => (p.Record.Status & 0xFFE) == 0),
             17 => _party.Any(p => (p.Record.Status & 0x02EFF000) != 0 || p.StatShifts.Any(s => s > 0)),
             18 => _party.All(p => p.Defending),
