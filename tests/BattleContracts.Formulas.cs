@@ -376,8 +376,22 @@ public partial class BattleContracts
             spBattle.Cast(sp2, content.Spells[61], spBattle.Enemies[0], Random, evs); // Last Fang (formula 30)
             spBattle.Cast(sp1, content.Spells[58], spBattle.Enemies[0], Random, evs); // Goldhammer (formula 37)
             Expect(spBattle.GoldhammerUsed, "Goldhammer (formula 37) sets GoldhammerUsed double-Gella flag");
-            spBattle.Cast(sp1, content.Spells[51], spBattle.Enemies[0], Random, evs); // TurnUndead (formula 73)
-            Expect(!spBattle.Enemies[0].Alive, "TurnUndead (formula 73) defeats non-immune enemy");
+            evs.Clear();
+            spBattle.Cast(sp1, content.Spells[51], spBattle.Enemies[0], Random, evs); // TurnUndead (formula 73, HitClass 0x04)
+            Expect(spBattle.Enemies[0].Alive && evs.Any(e => e.Kind == BattleEventKind.Missed),
+                "TurnUndead (formula 73, HitClass 0x04) misses non-undead Kobold (Kind 0x01, 0x800AA72C)");
+            BattleUnit? undeadUnit = null;
+            for (int u = 12; u < 350 && undeadUnit == null; u++)
+            {
+                try { var cand = BattleUnit.Decode(content.Battle, u); if (cand.Kind == 0x04) undeadUnit = cand; }
+                catch (Exception) { }
+            }
+            Expect(undeadUnit != null, "BATL.BIN holds a pure undead enemy (Kind 0x04)");
+            var undeadBattle = new BattleState([sp1], [undeadUnit!], content.BattleActions, content.Executable, canFlee: true,
+                (int[])data.ItemCounts.Clone(), items);
+            spRec1.Fp = FieldCharacter.MaxFp;
+            undeadBattle.Cast(sp1, content.Spells[51], undeadBattle.Enemies[0], Random, evs);
+            Expect(!undeadBattle.Enemies[0].Alive, $"TurnUndead (formula 73) defeats undead enemy ({undeadUnit!.Name}, Kind 0x{undeadUnit.Kind:X2})");
             spRec1.Hp = 10; spRec1.Fp = FieldCharacter.MaxFp;
             var lifeDrainSpell = content.Spells[74]; // Life Drain (formula 78)
             spBattle.Cast(sp1, lifeDrainSpell, spBattle.Enemies[1], Random, evs);
