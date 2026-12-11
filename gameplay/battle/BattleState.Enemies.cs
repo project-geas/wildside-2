@@ -149,7 +149,7 @@ public sealed partial class BattleState
     }
 
     /// <summary>0x800D0634: an ability's action (and its second, if any), each on the target its class and the mode give.</summary>
-    private void Perform(Combatant user, int ability, int mode, Func<int> random, List<BattleEvent> events)
+    public void Perform(Combatant user, int ability, int mode, Func<int> random, List<BattleEvent> events)
     {
         foreach (int actionId in new[] { _actions.SkillAction(ability), _actions.SkillSecondAction(ability) })
         {
@@ -368,7 +368,27 @@ public sealed partial class BattleState
                 Strike(user, target, ability, Vary(value, random, target, action), events);
                 return;
             }
-            case 55 or 58 or 91 or 136 or 95 or 0 or EmptyFormula:
+            case 55:
+            {
+                // 0x800A5488–0x800A557C (enemy GellaCrazy): deals -(sum of living enemies' Gella % 10000).
+                int sum = _enemies.Where(e => e.Alive).Sum(e => e.Gella);
+                Strike(user, target, ability, Vary(-(sum % 10000), random, target, action), events);
+                return;
+            }
+            case 58:
+            {
+                // 0x800A5690–0x800A5760 (Gella Eater): steals PartyGella * power / 100 (or all remaining Gella if < 1).
+                int stolen = 0;
+                if (PartyGella > 0)
+                {
+                    stolen = PartyGella * action.Power / 100;
+                    if (stolen == 0) stolen = PartyGella;
+                    PartyGella -= stolen;
+                }
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, stolen, (int)BattleAbilityResult.Used, ability));
+                return;
+            }
+            case 91 or 136 or 95 or 0 or EmptyFormula:
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
             default:
