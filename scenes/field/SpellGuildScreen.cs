@@ -64,15 +64,18 @@ public partial class SpellGuildScreen : Node2D
         QueueRedraw();
     }
 
+    /// <summary>Resident SYSSND.BIN sound seam (0 move, 1 confirm, 2 cancel).</summary>
+    public IFieldSound? Sound { get; set; }
+
     public bool Press(InputEvent input)
     {
         if (At == Stage.Closed) return false;
-        if (input.IsActionPressed("ps_up")) Move(-1);
-        else if (input.IsActionPressed("ps_down")) Move(1);
-        else if (input.IsActionPressed("ps_left")) Move(-Rows);
-        else if (input.IsActionPressed("ps_right")) Move(Rows);
-        else if (input.IsActionPressed("ps_cross")) Confirm();
-        else if (input.IsActionPressed("ps_circle")) Back();
+        if (input.IsActionPressed("ps_up")) { Move(-1); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_down")) { Move(1); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_left")) { Move(-Rows); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_right")) { Move(Rows); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_cross")) { Confirm(); Sound?.PlaySound(1, 0); }
+        else if (input.IsActionPressed("ps_circle")) { Back(); Sound?.PlaySound(2, 0); }
         else return false;
         return true;
     }

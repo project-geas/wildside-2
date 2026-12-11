@@ -92,17 +92,20 @@ public partial class ShopScreen : Node2D
         QueueRedraw();
     }
 
+    /// <summary>Resident SYSSND.BIN sound seam (0 move, 1 confirm, 2 cancel).</summary>
+    public IFieldSound? Sound { get; set; }
+
     public bool Press(InputEvent input)
     {
         if (At == Stage.Closed) return false;
-        if (input.IsActionPressed("ps_up")) Move(-1);
-        else if (input.IsActionPressed("ps_down")) Move(1);
+        if (input.IsActionPressed("ps_up")) { Move(-1); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_down")) { Move(1); Sound?.PlaySound(0, 0); }
         else if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_l1"))
-            Move(At is Stage.BuyCount or Stage.SellCount ? 10 : -1);
+        { Move(At is Stage.BuyCount or Stage.SellCount ? 10 : -1); Sound?.PlaySound(0, 0); }
         else if (input.IsActionPressed("ps_right") || input.IsActionPressed("ps_r1"))
-            Move(At is Stage.BuyCount or Stage.SellCount ? -10 : 1);
-        else if (input.IsActionPressed("ps_cross")) Confirm();
-        else if (input.IsActionPressed("ps_circle")) Back();
+        { Move(At is Stage.BuyCount or Stage.SellCount ? -10 : 1); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_cross")) { Confirm(); Sound?.PlaySound(1, 0); }
+        else if (input.IsActionPressed("ps_circle")) { Back(); Sound?.PlaySound(2, 0); }
         else return false;
         return true;
     }

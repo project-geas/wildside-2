@@ -582,11 +582,10 @@ public sealed partial class BattleState
             events.Add(new BattleEvent(BattleEventKind.Guarded, target, attacker, Ability: BattleActions.AdvancedGuardSkill));
             return;
         }
-        // The hit check (0x800AA4F0 with the Attack's accuracy routine 0x800A3858): a hit when the draw's
-        // (r >> 4) % 100 is under 100 less the target's stat 7, its evasion (RES / 10 for the party, 0 for the enemies
-        // met so far). Statuses that force a hit or a miss are not modelled; a miss shows no number (how the game shows
-        // one is not established) and gives no FP (inferred).
-        if (!Held(target) && (random() >> 4) % 100 >= 100 - target.Record.Stats[FieldCharacter.Stat7].Current)
+        // The hit check (0x800AA4F0 with the Attack's accuracy routine 0x800A3858): status bit 0x1000 forces a physical
+        // miss (0x800AA65C); otherwise a hit when (r >> 4) % 100 < 100 - target.Stat7 (or target is Held).
+        int hitChance = ((int)StatusOf(target) & 0x1000) != 0 ? 0 : 100 - target.Record.Stats[FieldCharacter.Stat7].Current;
+        if (!Held(target) && (random() >> 4) % 100 >= hitChance)
         {
             events.Add(new BattleEvent(BattleEventKind.Missed, attacker, target));
             return;
