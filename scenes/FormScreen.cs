@@ -107,15 +107,17 @@ public partial class FormScreen : Node2D
         if (At == Stage.Choice) FormChoice ^= 1;
         else Column = Wrap(Column, step, FieldWorld.RankSize);
         Clamp();
+        Sound?.PlaySound(0, 0);
         QueueRedraw();
     }
 
     /// <summary>Moves the cursor between the ranks or toggles the horizontal command bar (left and right).</summary>
     public void MoveRank(int step)
     {
-        if (At == Stage.Choice) { FormChoice ^= 1; QueueRedraw(); return; }
+        if (At == Stage.Choice) { FormChoice ^= 1; Sound?.PlaySound(0, 0); QueueRedraw(); return; }
         Rank = Wrap(Rank, step, 2);
         Clamp();
+        Sound?.PlaySound(0, 0);
         QueueRedraw();
     }
 
@@ -138,12 +140,14 @@ public partial class FormScreen : Node2D
             case Stage.Place when _world.PartyMembers[_world.Scenario * FieldWorld.PartySize + PlaceAt] >= 0:
                 // Only a place that holds a member can move.
                 FirstPlace = PlaceAt; At = Stage.Target;
+                Sound?.PlaySound(1, 0);
                 break;
             case Stage.Target:
                 ChangePlaces();
                 break;
             case Stage.Choice when FormChoice == FieldMenuText.ChangePlaces:
                 At = Stage.Place;
+                Sound?.PlaySound(1, 0);
                 break;
             case Stage.Choice:
                 ChangeParty();
@@ -182,6 +186,7 @@ public partial class FormScreen : Node2D
     /// and out of the screen from the choice.</summary>
     public void Back()
     {
+        Sound?.PlaySound(2, 0);
         switch (At)
         {
             case Stage.Place: At = Stage.Choice; break;
