@@ -33,14 +33,14 @@ public enum MessagePhase : byte
 /// </summary>
 /// <remarks>
 /// <para>Timings are <see cref="FieldMessage"/>'s, measured in the reference footage. Geometry, measured on the truck
-/// briefing (slot 70 +0x1931) at 640 by 480 and halved: the window is (10, 163) 300 by 69 with its gold border on the
-/// skin's edge rows (the footage's gold rows at 163 and 230, 212 s); the first line's glyph cells start at x 19 and y
-/// 173.5, and lines are 17.25 apart (the footage's first ink rows 349, 383 and 418 at 640 by 480; text is placed on the
-/// doubled grid, so a half line is one 640-line row). A mode-3
-/// rectangle names the text area, on the picture's 224 lines: slot 25's black window for Lilka's sister, rectangle
-/// (20, 24, 280, 64) opens the window (10, 26, 300, 69), the rectangle widened by 10 on each side and shown on the
-/// screen's 240 lines (× 15/14). The instant marble boxes (tutorials, item banners) are the rectangle itself: see
-/// <see cref="BoxWindow"/>. The window a placement opens is <see cref="WindowFor"/>.</para>
+/// briefing (slot 70 +0x1931) at 640 by 480 and halved: the window is (20, 163) 280 by 69 with its gold border on the
+/// skin's edge rows (the footage's gold columns at 20 and 298 and its gold rows at 163 and 229, 212 s); the first line's
+/// glyph cells start at x 28 and y 173.5, and lines are 17.25 apart (the footage's first ink rows 349, 383 and 418 at
+/// 640 by 480; text is placed on the doubled grid, so a half line is one 640-line row). A mode-3
+/// rectangle is the window, on the picture's 224 lines: slot 25's black window for Lilka's sister, rectangle
+/// (20, 24, 280, 64) opens the window (20, 26, 280, 69), the rectangle shown on the screen's 240 lines (× 15/14). The
+/// instant marble boxes (tutorials, item banners) are the rectangle too: see <see cref="WindowOf"/>. The window a
+/// placement opens is <see cref="WindowFor"/>.</para>
 /// <para>Instant windows (<see cref="MessageWindowStyle.Instant"/>) appear with their first line one game frame after
 /// the opcode (<see cref="FieldMessage.InstantDelay"/>) and release <see cref="FieldMessage.InstantReleaseFrames"/>
 /// after their last page.</para>
@@ -55,9 +55,15 @@ public enum MessagePhase : byte
 /// completes. The colour of code 11 1 is the gold of an item name: the footage's purest gold pixels are
 /// (255, 185, 0) in the chest's "Mini Carrot acquired." banner (365.75 s) and in the battle's result lines
 /// (556.5 s and 557.5 s), and the framebuffer's nearest five-bit colour is (31, 23, 0) = (255, 189, 0), which is
-/// what is drawn. The advance marker is a green shard at the box's bottom centre on the last page and a
-/// spinning emerald at the screen's bottom right on the pages before it (the footage's truck briefing, the ledge
-/// lesson and the Meria square), and the item-get banner carries none. Not established: the button glyphs' art
+/// what is drawn. The advance marker of a page with more to come is a green shard at the box's bottom centre, seven
+/// pixels wide at the top and narrowing to the tip over nine lines, which blinks: it is drawn for sixteen frames and
+/// left out for sixteen (the footage's shard is on from 207.967 s to 208.183 s and off from 208.200 s to 208.450 s at
+/// the truck briefing's first box, 495 s at the ledge lesson, 252 s at the Tony scene and 5680 s at the Meria thanks);
+/// the last page's marker is a spinning emerald at the screen's bottom right, its lit half sweeping round in a
+/// thirty-two-frame cycle (the footage's truck briefing's second box at 215 s, the ledge lesson's next box at 502.5 s
+/// and the Tony scene's "Mhm..." at 257 s, the gem's rows 210 to 220 and its columns 283 to 291 in all three). The
+/// item-get banner carries the emerald, not the shard (the footage's banner at 365.6 s shows it at columns 295 to 301
+/// and rows 21 to 31). Not established: the button glyphs' art
 /// (drawn as an outlined cell) and the colours of codes 11 2 and up. Codes 14 and 15 follow WILDARM2.EXE 0x8007AF54 /
 /// 0x8007AF78 / 0x8007B728 (character-by-character pacing at <c>2 * (dd / 2 + 1)</c> 60 Hz frames per character).</para>
 /// </remarks>
@@ -65,10 +71,8 @@ public partial class MessageWindow : Node2D
 {
     /// <summary>Frames after the outline has shrunk until 0x04 completes and a new window may open (see the remarks).</summary>
     public const int ReleaseFrames = 36 - FieldMessage.CloseFrames;
-    public static readonly Rect2I DefaultWindow = new(10, 163, 300, 69);
-    /// <summary>The item-get banner's rectangle on the picture's 224 lines: the box the retail shows an item's name in.</summary>
-    private static readonly MessageRectangle ItemBanner = new(8, 12, 304, 28);
-    private const int TextLeft = 9, WidenX = 10;
+    public static readonly Rect2I DefaultWindow = new(20, 163, 280, 69);
+    private const int TextLeft = 8;
     private const float TextTop = 10.5f;
     private const float LinePitch = 17.25f;
     private static readonly Color White = new(243 / 255f, 250 / 255f, 244 / 255f), Green = new(116 / 255f, 211 / 255f, 119 / 255f),
@@ -166,46 +170,29 @@ public partial class MessageWindow : Node2D
     }
 
     /// <summary>
-    /// The window of an <see cref="MessageWindowStyle.Instant"/> marble box's rectangle (the tutorial boxes and the
-    /// item-get banner): its own x and width, and its top and height on a 224-line grid shown on the 240 lines
-    /// (× 15/14), the border drawn inside the rectangle as the marble window's is (its gold row the third of the
-    /// skin's four-line edge piece). Footage (longplay, 640 by 480 doubled, the field's 686 columns for 320): the ledge
-    /// lesson's and the Gems lesson's boxes, rectangle (20, 152, 280, 64) (slot 23 +0x00D82), open the window
-    /// (20, 163, 280, 69), whose gold border rows are at 163 and 230 and whose columns at 20 and 299 (500 s);
-    /// "Mini Carrot acquired.", rectangle (8, 12, 304, 28) (+0x00D73), opens (8, 13, 304, 30), its gold border rows at
-    /// 13 and 41 and its columns at 8 and 310 (365.6 s). The rectangle is placed the same way whatever the style
-    /// (see <see cref="TextWindow"/>): the retail has one window routine, and the box is the same rectangle as the
-    /// window below it.
+    /// The window a rectangle opens, whatever the style: the rectangle itself, its top and height on a 224-line grid
+    /// shown on the 240 lines (× 15/14), the border drawn inside the rectangle as the marble window's is (its gold row
+    /// the third of the skin's four-line edge piece). The retail has one window routine: the instant marble boxes (the
+    /// tutorial boxes and the item-get banner) and the marble window below are the same rectangle, placed the same way.
+    /// Footage (longplay, 640 by 480 doubled, the field's 686 columns for 320): the ledge lesson's and the Gems
+    /// lesson's boxes, rectangle (20, 152, 280, 64) (slot 23 +0x00D82), open the window (20, 163, 280, 69), whose
+    /// gold border columns are at 20 and 298 and whose rows at 163 and 229 (500 s); "Carrot acquired.",
+    /// rectangle (8, 12, 304, 28) (+0x00D73), opens (8, 13, 304, 30), its gold border rows at 13 and 41 and its columns
+    /// at 8 and 310 (365.6 s); the truck briefing's marble window (the bottom rectangle, the default window
+    /// <see cref="DefaultWindow"/>) has its gold border columns at 20 and 298 (212 s).
     /// </summary>
-    private static Rect2I BoxWindow(MessageRectangle r)
+    private static Rect2I WindowOf(MessageRectangle r)
     {
         int top = (int)Math.Round(r.Y * 240 / 224.0), height = (int)Math.Ceiling(r.Height * 240 / 224.0);
         return new Rect2I(r.X, top, r.Width, height);
     }
 
     /// <summary>
-    /// The window of a rectangle that is not an instant box (the marble window, the dark window and the borderless one):
-    /// the rectangle names the text area and the window is it widened by 10 on each side, its top and height on the same
-    /// 224-line grid shown on the 240 lines (× 15/14) as the instant boxes, its bottom border on its edge rows. The
-    /// bottom rectangle (20, 152, 280, 64) therefore opens the window (10, 163, 300, 69), which is the default window
-    /// (<see cref="DefaultWindow"/>) and the one the footage shows on the truck briefing (its gold border's rows at
-    /// 163 and 230, longplay 212 s); the top rectangle (20, 24, 280, 64) opens (10, 26, 300, 69) and the middle
-    /// one (20, 94, 280, 64) opens (10, 101, 300, 69).
-    /// </summary>
-    private static Rect2I TextWindow(MessageRectangle r)
-    {
-        int top = (int)Math.Round(r.Y * 240 / 224.0), height = (int)Math.Ceiling(r.Height * 240 / 224.0);
-        return new Rect2I(r.X - WidenX, top, r.Width + 2 * WidenX, height);
-    }
-
-    /// <summary>
-    /// The window a placement opens: the default window (10, 163, 300, 69) without a rectangle, an instant box's own
-    /// rectangle (<see cref="BoxWindow"/>) and any other rectangle's text area widened by 10 (<see cref="TextWindow"/>).
+    /// The window a placement opens: the default window (20, 163, 280, 69) without a rectangle and the rectangle
+    /// itself with one (<see cref="WindowOf"/>).
     /// </summary>
     public static Rect2I WindowFor(in MessagePlacement placement) => placement.Rectangle is not { } r ? DefaultWindow
-        : (placement.Style & (MessageWindowStyle.Instant | MessageWindowStyle.Dark | MessageWindowStyle.Borderless)) == MessageWindowStyle.Instant
-            ? BoxWindow(r)
-            : TextWindow(r);
+        : WindowOf(r);
 
     private static bool StartsWithQuote(MessageLine line) =>
         line.Runs.Length > 0 && line.Runs[0] is MessageGlyphs { Text: var text } && text.Length > 0 && (text[0] == '@' || text[0] == '(');
@@ -404,35 +391,45 @@ public partial class MessageWindow : Node2D
             int optionStep = 0;
             for (int option = 0; option < Options.Length; option++, slot++) DrawLine(Options[option], slot, White, int.MinValue, ref optionStep, option == _choice);
         }
-        // The item-get banner carries no advance marker: the footage's banner (365.6 s) has none anywhere on the
-        // screen, though its page waits for the button like any other.
-        if (AwaitingButton && !choosing && Message.Placement.Rectangle != ItemBanner)
+        // The advance marker: a page with more to come shows a green shard at the box's bottom centre, the last page
+        // a spinning emerald at the box's own bottom right.
+        if (AwaitingButton && !choosing)
         {
             if (LastPage)
             {
-                // The last page's prompt: a green shard at the box's bottom centre, six pixels wide at the top and
-                // narrowing in steps to the tip over nine lines (footage: the truck briefing at 212 s, the ledge lesson
-                // at 500 s and the Meria thanks at 5700 s, the shard's rows 223 to 231 and its columns 154 to 161 in
-                // all three, the same in every frame of a page: it does not spin).
-                float cx = Window.Position.X + Window.Size.X / 2f - 2.5f, top = Window.End.Y - 9;
-                DrawColoredPolygon([new Vector2(cx - 2.5f, top), new Vector2(cx + 3.5f, top), new Vector2(cx + 2.5f, top + 4),
-                    new Vector2(cx + 1.5f, top + 7), new Vector2(cx + 0.5f, top + 9), new Vector2(cx - 0.5f, top + 7),
-                    new Vector2(cx - 1.5f, top + 4)], Marker);
-            }
-            else
-            {
-                // A page with more to come: a spinning emerald at the screen's bottom right (footage: the truck
-                // briefing's second box at 215 s, the ledge lesson's next box at 502.5 s and the Meria greeting at
-                // 5645 s; the gem's rows 211 to 219 and its columns 284 to 291 in all three, and it spins).
-                float phase = _frames * (MathF.Tau / 32f);
-                float halfW = MathF.Max(1.2f, 4f * MathF.Abs(MathF.Cos(phase)));
-                float cx = 287.5f, cy = 215f;
-                var tip = new Vector2(cx, cy - 4.5f);
-                var foot = new Vector2(cx, cy + 4.5f);
+                // The last page's prompt: a spinning emerald at the window's bottom right, its lit half sweeping
+                // round in a thirty-two-frame cycle (the footage's truck briefing's second box at 215 s, the ledge
+                // lesson's next box at 502.5 s and the Tony scene's "Mhm..." at 257 s; the gem's rows 210 to 220 and
+                // its columns 283 to 291 in the first two, and the item-get banner's gem at 295 to 301 and rows 21 to
+                // 31, 365.6 s; its own window's bottom right it is, thirteen pixels in and sixteen and a half up).
+                float phase = _pageFrame * (MathF.Tau / 32f);
+                float halfW = MathF.Max(0.5f, 4.5f * MathF.Abs(MathF.Cos(phase)));
+                float cx = Window.End.X - 13f, cy = Window.End.Y - 16.5f;
+                var tip = new Vector2(cx, cy - 5.5f);
+                var foot = new Vector2(cx, cy + 5.5f);
                 var left = new Vector2(cx - halfW, cy);
                 var right = new Vector2(cx + halfW, cy);
                 DrawColoredPolygon([tip, left, foot], MathF.Cos(phase) >= 0 ? Marker : GemDark);
                 DrawColoredPolygon([tip, foot, right], MathF.Cos(phase) >= 0 ? GemDark : Marker);
+            }
+            else
+            {
+                // A page with more to come: a green shard at the box's bottom centre, seven pixels wide at the top
+                // and narrowing in steps to the tip over nine lines (footage: the truck briefing's first box at
+                // 208 s, the ledge lesson's first box at 495 s, the Tony scene's "Excellent, as you can see!" at
+                // 252 s and the Meria thanks at 5680 s; the shard's rows 222 to 231 and its columns 154 to 161 in
+                // all four, the same in every frame of a page: it does not spin). It blinks: it is drawn for 16
+                // frames and left out for 16, so the page's prompt appears and disappears (the footage's shard is
+                // on from 207.967 s to 208.183 s and off from 208.200 s to 208.450 s, and so on).
+                float left = Window.Position.X + Window.Size.X / 2f - 6f, top = Window.End.Y - 9.5f;
+                if (_pageFrame % 32 < 16)
+                    DrawColoredPolygon([new Vector2(left, top), new Vector2(left + 7f, top), new Vector2(left + 7f, top + 3),
+                        new Vector2(left + 6f, top + 3), new Vector2(left + 6f, top + 4.5f), new Vector2(left + 5f, top + 4.5f),
+                        new Vector2(left + 5f, top + 5.5f), new Vector2(left + 4.5f, top + 5.5f), new Vector2(left + 4.5f, top + 7f),
+                        new Vector2(left + 4f, top + 7f), new Vector2(left + 4f, top + 9f), new Vector2(left + 3f, top + 9f),
+                        new Vector2(left + 3f, top + 7f), new Vector2(left + 2f, top + 7f), new Vector2(left + 2f, top + 5.5f),
+                        new Vector2(left + 1f, top + 5.5f), new Vector2(left + 1f, top + 4.5f), new Vector2(left, top + 4.5f),
+                        new Vector2(left, top + 3f)], Marker);
             }
         }
     }

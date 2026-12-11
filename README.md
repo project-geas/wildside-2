@@ -125,7 +125,11 @@ main game's opening, the message window's own height and the message window's ow
 against the footage's picture as the whole frame, the menu font's space, the name entry screen's own place, the
 battle's action timing, the camera's focus at a field load, Brad's riverbank chase and the
 battle's effect at the flash's own frames)
-forty-one of the checkpoints are measured, their mean 0.5766 (0.5836 while the wake-up's walk was in the tree: it was
+forty-one of the checkpoints are measured, their mean 0.5778 (0.5754 before the message window's rectangle was read
+against the footage's own picture and found to be the rectangle itself and not the rectangle widened by ten on each
+side, which moves the window's gold border to the footage's columns 20 and 298 and the words to the footage's own
+columns: the three checkpoints that show a window rose by 0.025 to 0.033, the camp by 0.033, the square's greeting
+by 0.025 and the orphans' thanks by 0.029; 0.5836 while the wake-up's walk was in the tree: it was
 measured in a working state that was not committed and is lost, so the walk is not in the tree and this is the mean
 without it; 0.5829 before the battle's closing camera took the view
 back to the arena's overview, 0.5835 before the battle's effect was measured at the
@@ -1105,6 +1109,11 @@ probes slide the leader west of it, so the planner's own way (a 16-unit step tha
 none.
 
 The square and the orphans score 0.4093 and 0.3651, and the cause of the rest of the gap there is measured.
+The message window's own place in them is measured too, and was wrong: the window was the rectangle widened by
+ten on each side, so it stood at x 10 and was 300 wide, while the footage's own picture shows its gold border
+at the columns 20 and 298 and its words at the columns 28 and 31 (the truck briefing at 212 s, the ledge lesson
+at 500 s and the Meria square at 5680 s all agree). The rectangle is the window, and the words stand eight
+pixels in from its left edge.
 The scene's camera is the slot's own (`cam_rotate_frames`): at the greeting it is pitch 408, yaw 384, distance 482,
 with the focus on the script's point (1232, -32, 784), and at the thanks pitch 384, yaw 2800, distance 452. The
 camera holds that view while the script's step list walks the leader out of the bakery to the orphans, as the
@@ -1193,7 +1202,7 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   are, the instant
   boxes (the ledge lesson's, the item banner's) like the rest: the ledge lesson's box (the rectangle (20, 152, 280, 64))
   and the truck briefing's window are both the window (20, 163, 280, 69), the window's default
-  (`MessageWindow.WindowFor`), and the footage's gold border rows are at 163 and 230 with its columns at 20 and 299 in
+  (`MessageWindow.WindowFor`), and the footage's gold border rows are at 163 and 229 with its columns at 20 and 298 in
   both (500 s and 212 s) and in the Meria square's two boxes (5645 s and 5700 s); the item banner's box (the rectangle
   (8, 12, 304, 28)) is the window (8, 13, 304, 30), its gold border's columns at 8 and 311 (365.6 s).
   The footage's picture is the whole frame, the screen's 320 columns at 3.2125 pixels a column and its 240 lines at 3:
@@ -1201,11 +1210,13 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
   The first line's cells stand 11 rows below the window's top (the footage's first ink row at 174.67 with the window's
   top at 163, 212 s, 253.5 s and 500 s) and 9.5 in the item banner (its ink row at 23 with the top at 13, 365.6 s), the
   lines 17.25 apart.
-  The window's advance marker is a green shard at the
-  box's bottom centre, six pixels wide and nine lines deep (the footage's rows 223 to 231 and its columns 154 to 161 in
-  the truck briefing, the ledge lesson and the Meria thanks), on a box's last page; on the pages before it a spinning
-  emerald stands at the screen's bottom right (the footage's rows 211 to 219 and its columns 284 to 291, the Meria
-  greeting and the truck briefing's second box), and the item-get banner carries no marker at all (365.6 s). The sprites are in the screen's own 320 by 240 grid (field 31's two
+  The window's advance marker of a page with more to come is a green shard at the
+  box's bottom centre, seven pixels wide and nine lines deep (the footage's rows 222 to 231 and its columns 154 to 161 in
+  the truck briefing, the ledge lesson, the Tony scene and the Meria thanks), and it blinks, on for sixteen frames and
+  off for sixteen (the footage's shard is on from 207.967 s to 208.183 s and off from 208.200 s to 208.450 s); a box's
+  last page carries a spinning emerald instead, at the window's own bottom right (the footage's rows 210 to 220 and its
+  columns 283 to 291, the Meria greeting and the truck briefing's second box; the item-get banner carries it too, at
+  its columns 295 to 301 and rows 21 to 31, 365.6 s). The sprites are in the screen's own 320 by 240 grid (field 31's two
   flames and Ashley keep the footage's places and sizes).
 - `runtime/field/FieldCameraRig.cs` places a Godot camera from `FieldCamera` (pitch, yaw, distance, focus) with the
   projection distance measured from footage (H = 512 on a 320-column screen). The field's 3D picture is drawn on 224

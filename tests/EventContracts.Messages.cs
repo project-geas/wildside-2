@@ -94,19 +94,18 @@ public partial class EventContracts
         Expect(placed.World.MessagePlacement == new MessagePlacement(MessageAnchorKind.Actor, 102, 0, -64, 0, null, MessageWindowStyle.None), "0x03 mode 4 anchors to an actor with an offset");
         Expect(new FieldWorld().MessagePlacement == MessagePlacement.Default, "before any 0x03 the window has the default place");
 
-        // The window a placement opens: the default window without a rectangle, an instant box's own rectangle and any
-        // other rectangle's text area widened by 10, each on the picture's 224 lines shown on the screen's 240 lines
-        // (× 15/14): the rectangle's top line is the nearest of the 240 and its height the scaled height rounded up.
-        // The bottom rectangle therefore opens the default window, the one the footage shows on the truck briefing (its
-        // gold border's rows at 163 and 230, longplay 212 s), and the ledge lesson's box, the same rectangle as an
-        // instant box, is the footage's box: its gold border's rows are at 163 and 230 (500 s), so the box is the lines
-        // 163..232.
-        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, null, MessageWindowStyle.None)) == new Rect2I(10, 163, 300, 69),
-            "a placement without a rectangle opens the default window (10, 163, 300, 69)");
-        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.None)) == new Rect2I(10, 163, 300, 69),
-            "the bottom rectangle opens the default window (10, 163, 300, 69)");
-        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 24, 280, 64), MessageWindowStyle.Instant | MessageWindowStyle.Dark)) == new Rect2I(10, 26, 300, 69),
-            "the top rectangle opens the window (10, 26, 300, 69)");
+        // The window a placement opens: the default window without a rectangle and the rectangle itself with one, on
+        // the picture's 224 lines shown on the screen's 240 lines (× 15/14): the rectangle's top line is the nearest of
+        // the 240 and its height the scaled height rounded up. The bottom rectangle therefore opens the default
+        // window, the one the footage shows on the truck briefing (its gold border's columns at 20 and 298 and its
+        // rows at 163 and 229, longplay 212 s), and the ledge lesson's box, the same rectangle as an instant box, is
+        // the footage's box: its gold border's columns are at 20 and 298 and its rows at 163 and 229 (500 s).
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, null, MessageWindowStyle.None)) == new Rect2I(20, 163, 280, 69),
+            "a placement without a rectangle opens the default window (20, 163, 280, 69)");
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.None)) == new Rect2I(20, 163, 280, 69),
+            "the bottom rectangle opens the default window (20, 163, 280, 69)");
+        Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 24, 280, 64), MessageWindowStyle.Instant | MessageWindowStyle.Dark)) == new Rect2I(20, 26, 280, 69),
+            "the top rectangle opens the window (20, 26, 280, 69)");
         Expect(MessageWindow.WindowFor(new MessagePlacement(MessageAnchorKind.Screen, -9, 0, 0, 0, new MessageRectangle(20, 152, 280, 64), MessageWindowStyle.Instant)) == new Rect2I(20, 163, 280, 69),
             "an instant box is its own rectangle (20, 163, 280, 69)");
 
