@@ -56,7 +56,8 @@ public sealed partial class BattleState
     };
 
     private const int GearPlace = 1, AllGuardA = 0x4A, AllGuardB = 0x6F, RegenerationItem = 0x53, FpItem = 0x55,
-        DeathShield = 0x8000, StatusProof = 0x10000, SleepProof = 0x20000, ReflectBit = 0x8000000;
+        PowerBoostItem = 0x57, ReflectItem = 0x5F,
+        DeathShield = 0x8000, StatusProof = 0x10000, SleepProof = 0x20000, ReflectBit = 0x08080000, ReflectableFlag = 0x20;
     private static readonly int[] SleepRecovery = [33, 40, 50, 60, 75], ConfusionRecovery = [40, 50, 60, 70, 80];
 
     public static BattleStatus StatusOf(Combatant fighter) => (BattleStatus)fighter.Record.Status;
@@ -154,7 +155,6 @@ public sealed partial class BattleState
             if ((now & BattleStatus.Poison) != 0) change -= record.MaxHp * 7 / 100;
             if ((now & BattleStatus.Nightmare) != 0) change -= record.MaxHp * 7 / 100;
             if (record.Words[GearPlace] == RegenerationItem && (now & BattleStatus.Disease) == 0) change += record.MaxHp / 10;
-            if (record.Words[GearPlace] == FpItem) GainFp(fighter, 50);
             if (change == 0) continue;
             record.Hp = Math.Clamp(record.Hp + change, 0, record.MaxHp);
             events.Add(new BattleEvent(BattleEventKind.Tick, fighter, fighter, change));
