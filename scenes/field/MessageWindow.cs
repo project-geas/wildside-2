@@ -58,7 +58,8 @@ public enum MessagePhase : byte
 /// what is drawn. The advance marker is a green shard at the box's bottom centre on the last page and a
 /// spinning emerald at the screen's bottom right on the pages before it (the footage's truck briefing, the ledge
 /// lesson and the Meria square), and the item-get banner carries none. Not established: the button glyphs' art
-/// (drawn as an outlined cell), the colours of codes 11 2 and up, and code 14 and 15's pacing.</para>
+/// (drawn as an outlined cell) and the colours of codes 11 2 and up. Codes 14 and 15 follow WILDARM2.EXE 0x8007AF54 /
+/// 0x8007AF78 / 0x8007B728 (character-by-character pacing at <c>2 * (dd / 2 + 1)</c> 60 Hz frames per character).</para>
 /// </remarks>
 public partial class MessageWindow : Node2D
 {
@@ -226,11 +227,23 @@ public partial class MessageWindow : Node2D
     private int PageLength(int page)
     {
         var lines = Message!.Text.Pages[page].Lines;
-        int time = 0;
+        int time = 0, charStep = 0;
         for (int line = 0; line < lines.Length; line++)
         {
             time += LineDelay(page, line);
-            foreach (var run in lines[line].Runs) if (run is MessageWait wait) time += wait.Frames;
+            foreach (var run in lines[line].Runs)
+            {
+                switch (run)
+                {
+                    case MessageWait wait: time += wait.Frames; break;
+                    case MessageSlow: charStep = 2; break;
+                    case MessagePace pace when charStep > 0: charStep = 2 * (pace.Value / 2 + 1); break;
+                    case MessageColour or MessageButton or MessageItemIcon or MessageToolIcon: break;
+                    default:
+                        if (charStep > 0) time += Text(run).Length * charStep;
+                        break;
+                }
+            }
         }
         return time;
     }
@@ -347,7 +360,7 @@ public partial class MessageWindow : Node2D
     {
         if (frame < 0) return 0;
         var lines = Message!.Text.Pages[PageIndex].Lines;
-        int time = 0, count = 0;
+        int time = 0, count = 0, charStep = 0;
         for (int index = 0; index < lines.Length; index++)
         {
             time += LineDelay(PageIndex, index);
@@ -355,7 +368,19 @@ public partial class MessageWindow : Node2D
             foreach (var run in lines[index].Runs)
             {
                 if (run is MessageWait wait) { time += wait.Frames; if (time > frame) return count; }
-                else if (run is not (MessageColour or MessageButton) && time == frame) count += Text(run).Length;
+                else if (run is MessageSlow) charStep = 2;
+                else if (run is MessagePace pace) { if (charStep > 0) charStep = 2 * (pace.Value / 2 + 1); }
+                else if (run is not (MessageColour or MessageButton or MessageItemIcon or MessageToolIcon))
+                {
+                    int len = Text(run).Length;
+                    if (charStep > 0)
+                    {
+                        if (frame >= time && frame < time + len * charStep && (frame - time) % charStep == 0) count++;
+                        time += len * charStep;
+                        if (time > frame) return count;
+                    }
+                    else if (time == frame) count += len;
+                }
             }
         }
         return count;
@@ -364,7 +389,7 @@ public partial class MessageWindow : Node2D
     private void DrawPage()
     {
         var page = Message!.Text.Pages[PageIndex];
-        int time = 0, slot = 0;
+        int time = 0, slot = 0, charStep = 0;
         var lines = page.Lines;
         bool choosing = LastPage && Options.Length > 0;
         for (int index = 0; index < lines.Length; index++, slot++)
@@ -372,10 +397,13 @@ public partial class MessageWindow : Node2D
             time += LineDelay(PageIndex, index);
             if (time > _pageFrame) return;
             var colour = PageIndex == 0 && index == 0 && _speaker ? Green : White;
-            time = DrawLine(lines[index], slot, colour, time);
+            time = DrawLine(lines[index], slot, colour, time, ref charStep);
         }
         if (choosing && _pageDrawn)
-            for (int option = 0; option < Options.Length; option++, slot++) DrawLine(Options[option], slot, White, int.MinValue, option == _choice);
+        {
+            int optionStep = 0;
+            for (int option = 0; option < Options.Length; option++, slot++) DrawLine(Options[option], slot, White, int.MinValue, ref optionStep, option == _choice);
+        }
         // The item-get banner carries no advance marker: the footage's banner (365.6 s) has none anywhere on the
         // screen, though its page waits for the button like any other.
         if (AwaitingButton && !choosing && Message.Placement.Rectangle != ItemBanner)
@@ -410,7 +438,7 @@ public partial class MessageWindow : Node2D
     }
 
     /// <summary>Draws one line in text slot <paramref name="slot"/>; runs after a wait not yet reached are left out. Returns the time after the line's waits.</summary>
-    private int DrawLine(MessageLine line, int slot, Color colour, int time, bool highlighted = false)
+    private int DrawLine(MessageLine line, int slot, Color colour, int time, ref int charStep, bool highlighted = false)
     {
         float top = Mathf.Floor((Window.Position.Y + TextTop + slot * LinePitch) * 2) / 2;
         int x = Window.Position.X + TextLeft;
@@ -435,6 +463,12 @@ public partial class MessageWindow : Node2D
                     time += wait.Frames;
                     if (time > _pageFrame) { DrawSetTransformMatrix(Transform2D.Identity); return time; }
                     break;
+                case MessageSlow:
+                    charStep = 2;
+                    break;
+                case MessagePace pace:
+                    if (charStep > 0) charStep = 2 * (pace.Value / 2 + 1);
+                    break;
                 case MessageColour code: colour = code.Colour switch { 0 => White, 1 => Gold, _ => Green }; break;
                 case MessageButton button:
                     DrawButtonGlyph(button.Button, x, row + 1);
@@ -455,7 +489,18 @@ public partial class MessageWindow : Node2D
                     }
                     break;
                 default:
-                    x = _art.Write(this, Text(run), x, row, colour);
+                    string runText = Text(run);
+                    if (charStep > 0 && time != int.MinValue)
+                    {
+                        int visible = _pageFrame < time ? 0 : Math.Min(runText.Length, (_pageFrame - time) / charStep + 1);
+                        if (visible > 0) x = _art.Write(this, runText[..visible], x, row, colour);
+                        time += runText.Length * charStep;
+                        if (visible < runText.Length) { DrawSetTransformMatrix(Transform2D.Identity); return time; }
+                    }
+                    else
+                    {
+                        x = _art.Write(this, runText, x, row, colour);
+                    }
                     break;
             }
         }

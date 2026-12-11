@@ -72,13 +72,14 @@ public sealed record MessageButton(int Button) : MessageRun;
 /// <summary><c>11 n</c>: the following characters use colour n (0 white, 1 the gold of an item name, 2 tool names; 6 is rare).</summary>
 public sealed record MessageColour(int Colour) : MessageRun;
 
-/// <summary><c>14</c>: a slower drawing of what follows. The effect on screen is not established.</summary>
+/// <summary><c>14</c>: enables slow character-by-character printing (WILDARM2.EXE 0x8007AF54 sets window +0x80 = 1,
+/// breaking the per-tick printer loop at 0x8007B78C after one character: 1 char per 30 Hz game tick = 2 frames at 60 Hz).</summary>
 public sealed record MessageSlow : MessageRun;
 
 /// <summary>
-/// <c>15 dd</c>, two ASCII digits: occurs only twice, at the start of two pages of one message after <c>14</c>
-/// (slot 25 +0x4F42, Lilka's sister speaking weakly: values 2 and 4). Its effect is not established; read as a
-/// drawing pace.
+/// <c>15 dd</c>, two ASCII digits: when slow printing (<see cref="MessageSlow"/>) is active, sets the per-character
+/// delay (WILDARM2.EXE 0x8007AF78 stores dd in 1196($gp); 0x8007B728 adds 2 each 30 Hz tick and prints when acc &gt; dd,
+/// giving <c>2 * (dd / 2 + 1)</c> 60 Hz frames per character: 02 = 4 frames/char, 04 = 6 frames/char; slot 25 +0x4F42).
 /// </summary>
 public sealed record MessagePace(int Value) : MessageRun;
 
