@@ -388,6 +388,34 @@ public sealed partial class BattleState
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, stolen, (int)BattleAbilityResult.Used, ability));
                 return;
             }
+            case 38:
+            {
+                // 0x800A4BC8 + 0x800A3500 (Lucky Shot): sets battle flag 0x08 (100% drop rate) and deals magic damage.
+                LuckyShotUsed = true;
+                int power = SkilledPower(action.Power * 10, user, target, magic: true, random: random);
+                int value = t.Stats[FieldCharacter.Mgr].Current - u.Stats[FieldCharacter.Sor].Current * power / 10;
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 130:
+                // 0x800A8554 (Power Charge): increments attacker's Charge counter by 1 (max 255).
+                user.Charge = Math.Min(255, user.Charge + 1);
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, user, 0, (int)BattleAbilityResult.Used, ability));
+                return;
+            case 131:
+            {
+                // 0x800A8570–0x800A8600 (Aiming): -((ATP * power / 10 - DFP) * (100 - target.Stat7) / 100).
+                int power = SkilledPower(action.Power * 10, user, target, magic: false, random: random);
+                int raw = u.Stats[FieldCharacter.Atp].Current * power / 10 - t.Stats[FieldCharacter.Dfp].Current;
+                int value = -(raw * (100 - t.Stats[FieldCharacter.Stat7].Current) / 100);
+                Strike(user, target, ability, Vary(value, random, target, action), events);
+                return;
+            }
+            case 135:
+                // 0x800A8810–0x800A8848 (Force Charge): adds power * 10 tenths FP to target via SetFp.
+                SetFp(target, target.Record.Fp + action.Power * 10);
+                events.Add(new BattleEvent(BattleEventKind.Ability, user, target, action.Power, (int)BattleAbilityResult.Raised, ability));
+                return;
             case 91 or 136 or 95 or 0 or EmptyFormula:
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, 0, (int)BattleAbilityResult.Used, ability));
                 return;
