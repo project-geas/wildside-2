@@ -334,6 +334,8 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         World.Overlay = new FieldOverlay();
         var image = slot.Image;
         World.Overlay.SlotByte = address => image.Span[EventSlot.OffsetOf((ushort)address)];
+        int p4 = slot.Pointers.Length > 4 ? slot.Pointers[4] : -1;
+        _sound?.SetSlotEffectTable(p4 >= 0 ? image.Span.Slice(p4, Math.Min(256, slot.ValidLength - p4)) : ReadOnlySpan<byte>.Empty);
         // The communicator's program (System's Call) runs in the same event machine, as the game's swaps the program
         // pointer to it (0x80078D38): its programs follow the slot's.
         _callProgram = Script.Programs.Length;

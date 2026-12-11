@@ -9,6 +9,9 @@ public interface IFieldSound
     /// <summary>Opcode 0x1C: <c>sound | options &lt;&lt; 16</c> to the sound driver.</summary>
     void PlaySound(int sound, int options);
 
+    /// <summary>Loads the running event slot's P4 effect table (opcode 0x1C option 0x10, WILDARM2.EXE 0x800350C0).</summary>
+    void SetSlotEffectTable(System.ReadOnlySpan<byte> table) { }
+
     /// <summary>Opcode 0x1D: a 24-bit music command.</summary>
     void ControlMusic(int command);
 

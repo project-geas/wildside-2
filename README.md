@@ -556,7 +556,8 @@ DSP. The data are the disc's own blocks, decoded from the installed files (`game
   after the call that started it (see the class remarks).
 - `runtime/sound/FieldSound.cs` is the game's sound layer for the field host: the resident sounds (SYSSND.BIN), 0x22's
   loads (G+0x0A effects, G+0x08 music, with the game's RAM and SPU layout), 0x1C (an effect table entry; option 0x04
-  the field effects, none the resident ones, 0x02 stop) and 0x1D (0x001000 and 0x010000 half and full volume, 0x020000
+  the field effects P5, option 0x10 the slot's P4 effect table on the same field effects bank, none the resident ones,
+  0x02 stop) and 0x1D (0x001000 and 0x010000 half and full volume, 0x020000
   stop, otherwise play track (low byte), from the field's music entry with 0x040000 or the resident set without). It
   is the field's `IFieldSound`: 0x22's wait ends once its loads complete, 0x0E -18 asks the driver's sequence state
   (0x800EAB84, bit 0) of the second music, and a 0x0D room entry, as the game's main loop does (0x8002AD88), loads
@@ -565,8 +566,7 @@ DSP. The data are the disc's own blocks, decoded from the installed files (`game
   field 7.
 - The title plays TIT.BIN's theme once on the title screen, on the same driver (OPENING.EXE links an identical copy),
   and the start menu plays the resident SYSSND.BIN menu effects (0 move, 1 confirm, 2 cancel, 3 error; WILDARM2.EXE 0x8008B890–0x8008BE80).
-- Not played yet: the second music of 0x8011A548 and 0x1C's option 0x10 table. (IXA XA streams — 16 files × 8 channels
-  of 37.8 kHz stereo — play via 0x1D's 0x080000 and are verified by `SOUND_XA_OK`.)
+- IXA XA streams (16 files × 8 channels of 37.8 kHz stereo) play via 0x1D's 0x080000 and 0x1C's 0x080000 and are verified by `SOUND_XA_OK`.
 
 ```sh
 # Every sound image decodes (banks, programs, regions with each sample's ADPCM blocks, effect scripts, sequences) and
