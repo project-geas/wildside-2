@@ -17,7 +17,8 @@ namespace Wol.Games.Wild2.Field;
 /// <item><term>4–8</term><description>motion banks 0–4 (<see cref="MotionBanks"/>): a <see cref="SpriteSet"/> or a
 /// single 0 word. The executable's resource lookup (its code, the user's allowed last resort) returns, for resource
 /// ids 400–499, the word at index id − 396 of the section table, so resource 400 + bank is section 4 + bank.</description></item>
-/// <item><term>9–13</term><description>another format (resources 405–409) holding no sprite sets; not established.</description></item>
+/// <item><term>9–15</term><description>CLUT colour-cycling animations (<see cref="ClutAnimations"/>, resources 209–215;
+/// paired with the seven 8-byte VRAM rectangles at byte 296 of section 1, WILDARM2.EXE 0x80033B08 / 0x80033788).</description></item>
 /// <item><term>16</term><description>the room's random encounters (<see cref="Encounters"/>), game resource 216.</description></item>
 /// <item><term>17</term><description>the room's models (<see cref="Models"/>), game resource 217.</description></item>
 /// <item><term>19</term><description>the room's mesh, compressed (<see cref="RoomMesh"/>).</description></item>
@@ -33,8 +34,8 @@ namespace Wol.Games.Wild2.Field;
 public sealed class FieldRoom
 {
     public const uint LoadAddress = 0x8015B000;
-    public const int HeaderSection = 0, SlotSection = 1, FirstBank = 4, Banks = 5, MeshSection = 19, ColourSection = 20,
-        FirstTextureSection = 21, Slots = 18;
+    public const int HeaderSection = 0, SlotSection = 1, FirstBank = 4, Banks = 5, FirstClutAnimationSection = 9,
+        ClutAnimationSlots = 7, MeshSection = 19, ColourSection = 20, FirstTextureSection = 21, Slots = 18;
 
     /// <summary>The field number the room was read as (see <see cref="StageMap"/>).</summary>
     public int Index { get; }
@@ -43,6 +44,8 @@ public sealed class FieldRoom
     public FieldRoomHeader Header { get; }
     /// <summary>Section 1: the room's 18 video memory slots.</summary>
     public IReadOnlyList<VramUpload> VramSlots { get; }
+    /// <summary>Sections 9–15 paired with section 1 bytes 296..351: the room's retail CLUT cycling animations (0x80033B08).</summary>
+    public IReadOnlyList<RoomClutAnimation> ClutAnimations { get; }
     /// <summary>Motion banks 0–4; null where the room's bank is empty.</summary>
     public IReadOnlyList<SpriteSet?> MotionBanks { get; }
     /// <summary>The room's mesh; null for the three rooms whose mesh section is a single zero word.</summary>
@@ -86,6 +89,7 @@ public sealed class FieldRoom
             slots[i] = new VramUpload(Word(0) == 0, Word(1), Word(4), Word(5), Word(6), Word(7));
         }
         VramSlots = slots;
+        ClutAnimations = ReadClutAnimations(slotSection, sections);
         var banks = new SpriteSet?[Banks];
         for (int bank = 0; bank < Banks; bank++)
         {
@@ -107,9 +111,50 @@ public sealed class FieldRoom
 
     private FieldRoom(FieldRoom room, RoomMesh mesh)
     {
-        Index = room.Index; Sections = room.Sections; Header = room.Header; VramSlots = room.VramSlots; MotionBanks = room.MotionBanks;
-        Models = room.Models; Markers = room.Markers; Shapes = room.Shapes; Encounters = room.Encounters; Mesh = mesh;
-        _vram = room._vram; UnfilledSlots = room.UnfilledSlots;
+        Index = room.Index; Sections = room.Sections; Header = room.Header; VramSlots = room.VramSlots; ClutAnimations = room.ClutAnimations;
+        MotionBanks = room.MotionBanks; Models = room.Models; Markers = room.Markers; Shapes = room.Shapes; Encounters = room.Encounters;
+        Mesh = mesh; _vram = room._vram; UnfilledSlots = room.UnfilledSlots;
+    }
+
+    private static RoomClutAnimation[] ReadClutAnimations(byte[] slotSection, byte[][] sections)
+    {
+        var list = new List<RoomClutAnimation>();
+        const int rectBase = 8 + 16 * Slots; // 296 (WILDARM2.EXE 0x80033B24)
+        for (int k = 0; k < ClutAnimationSlots; k++)
+        {
+            int at = rectBase + 8 * k;
+            if (at + 8 > slotSection.Length) break;
+            short x = BitConverter.ToInt16(slotSection, at);
+            short y = BitConverter.ToInt16(slotSection, at + 2);
+            short w = BitConverter.ToInt16(slotSection, at + 4);
+            short h = BitConverter.ToInt16(slotSection, at + 6);
+            int secIndex = FirstClutAnimationSection + k;
+            if (w <= 0 || secIndex >= sections.Length) continue;
+            byte[] data = sections[secIndex];
+            if (data.Length == 0) continue;
+            int count = Math.Min((int)data[0], 96);
+            if (count == 0) continue;
+            var tracks = new List<RoomClutTrack>(count);
+            int pos = 1;
+            for (int t = 0; t < count && pos + 2 <= data.Length; t++)
+            {
+                byte paletteIndex = data[pos];
+                byte frameCount = data[pos + 1];
+                pos += 2;
+                if (pos + 3 * frameCount > data.Length) break;
+                var keys = new RoomClutKey[frameCount];
+                for (int f = 0; f < frameCount; f++)
+                {
+                    byte duration = data[pos];
+                    ushort colour = (ushort)(data[pos + 1] | (data[pos + 2] << 8));
+                    keys[f] = new RoomClutKey(duration, colour);
+                    pos += 3;
+                }
+                if (keys.Length > 0) tracks.Add(new RoomClutTrack(paletteIndex, keys));
+            }
+            if (tracks.Count > 0) list.Add(new RoomClutAnimation(x, y, w, h, tracks));
+        }
+        return list.ToArray();
     }
 
     /// <summary>Whether <paramref name="head"/> (the first 8 bytes of a field) starts a room: section 0 at +0x100, section 1 at +0x120 or +0x124.</summary>
@@ -182,6 +227,15 @@ public sealed class FieldRoom
 /// 256-colour row (480 plus its index).
 /// </summary>
 public readonly record struct VramUpload(bool Loaded, int ColourRow, int X, int Y, int Width, int Height);
+
+/// <summary>One room CLUT cycling animation slot (WILDARM2.EXE 0x80033788 / 0x80033BFC).</summary>
+public readonly record struct RoomClutAnimation(int X, int Y, int Width, int Height, IReadOnlyList<RoomClutTrack> Tracks);
+
+/// <summary>One palette entry's keyframe loop inside a <see cref="RoomClutAnimation"/>.</summary>
+public readonly record struct RoomClutTrack(byte PaletteIndex, IReadOnlyList<RoomClutKey> Keys);
+
+/// <summary>One keyframe of a <see cref="RoomClutTrack"/>: duration in 60 Hz frames (ticked -2 per NTSC game tick) and 15-bit RGB555 colour.</summary>
+public readonly record struct RoomClutKey(byte Duration, ushort Colour);
 
 /// <summary>
 /// Section 0, the room header (0x20 bytes; 0x24 in the 20 rooms whose section 1 starts at +0x124), as 16-bit values.

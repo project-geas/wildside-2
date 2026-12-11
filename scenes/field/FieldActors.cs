@@ -81,6 +81,15 @@ public partial class FieldActors : Node2D, IFieldActors
     private bool _running;
     /// <summary>The leader's pose group this frame instead of standing or walking, or -1.</summary>
     private int _leaderPose = -1;
+    private Texture2D? _shadowTexture;
+
+    private Texture2D? GetShadowTexture()
+    {
+        if (_shadowTexture != null) return _shadowTexture;
+        var content = GetNodeOrNull<Wol.Games.Wild2.Runtime.RetailContent>("/root/RetailContent");
+        if (content?.SystemPictures is not { } pictures) return null;
+        return _shadowTexture = ImageTexture.CreateFromImage(Wol.Games.Wild2.Runtime.RetailContent.ImageOf(pictures.ActorShadow()));
+    }
 
     /// <summary>The leader's own motions are in bank 19; standing is sequence = direction, walking starts at 16.</summary>
     public const int LeaderWalk = 16;
@@ -372,6 +381,7 @@ public partial class FieldActors : Node2D, IFieldActors
             float bias = ActorSprite.DepthBias * MathF.Max(1f, SpriteProjection / camera.ProjectionDistance * 3f);
             view.Sprite.Occlude(RoomDepth, distance, scale > 0 ? up / (scale * GetParent<Node2D>().GlobalScale.Y) : 0, origin, size,
                 camera.ProjectionDistance < SpriteProjection ? bias : ActorSprite.DepthBias);
+            view.Sprite.ShadowTexture = view.Steps == 1 ? GetShadowTexture() : null;
             view.Sprite.Show(clock.Set, Pictures(clock.Set), clock.Frame, view.Mirrored);
         }
         // Draw order: farther (smaller scale) first, so nearer sprites cover them; by child order, so the layer stays
@@ -478,9 +488,12 @@ public partial class FieldActors : Node2D, IFieldActors
         long dx = tx - actor.Position.X, dz = tz - actor.Position.Z;
         double length = Math.Sqrt(dx * dx + dz * dz);
         int speed = Math.Max(256, actor.Speed);
-        if (length <= speed) { actor.Position.Set(tx, ty, tz); _guided = null; return; }
+        // The retail's 0x1F arrival check (0x8004EEC4, 0x8004EF28) snaps the leader's X and Z and never writes Y,
+        // so the leader stays on the ground for subsequent scripted walks (e.g. slot 23 entry 68 +0x0368C).
+        if (length <= speed) { actor.Position.Set(tx, ReferenceEquals(actor, world.Leader) ? actor.Position.Y : ty, tz); _guided = null; return; }
         actor.Position.X += (int)Math.Round(dx * speed / length);
         actor.Position.Z += (int)Math.Round(dz * speed / length);
         actor.Facing = new ActorFacing(ActorFacingKind.Direction, (int)Math.Round(Math.Atan2(dx, dz) * 8 / Math.PI) & 15);
     }
 }
+

@@ -183,7 +183,6 @@ public partial class FieldHost
         // player's walk speed: the footage's town of Meria (longplay 5641 to 5644.5 s) has him walk out of the bakery
         // to the orphans at the two units a tick slot 3's 0x19 (+0x079BD) gives him.
         Movement.Step(ref px, ref py, ref pz, pad, listed != null || Movement.ScriptedDash ? 0 : World.Camera.YawApplied, collision, Obstacle, Rules with { Scripted = listed != null || Movement.ScriptedDash }, listed != null ? leader.Speed : 0);
-        if (Frames < 120) GD.Print($"CONTROL_TRACE: frame {Frames} pad {pad.Direction} yaw {World.Camera.YawApplied} mfacing {Movement.Facing} speed {Movement.Speed} oops {Movement.State.Oops} oopsc {Movement.State.OopsCounter} air {Movement.State.Air} block {Movement.Blocked} leader {leader.Facing} has {HasControl}");
         _stepped = HasControl && (px != leader.Position.X || pz != leader.Position.Z);
         leader.Position.Set(px, py, pz);
         var state = World.LeaderState;
@@ -387,9 +386,9 @@ public partial class FieldHost
     public string? LeaderStep => _stepRuns.TryGetValue(World.Leader, out var run) && run.Ran is { } step ? $"code 0x{step.Code:X2} heading 0x{step.Heading:X2}" : null;
 
     /// <summary>
-    /// The leader's input from its running step list: the step's direction, whether it only turns (code bit 0x10) and
-    /// whether it presses Cross (bit 0x80). The codes are taken as pad bits: bit 0x40 marks Lilka's casts at slot 25's
-    /// big Switchblock, the executable's tool button bit; bit 0x80 then hops her off block 55 (see LeaderMovement's edge).
+    /// The leader's input from its running step list (0x80056384): bit 0x10 turns the leader to the low nibble's
+    /// facing (0x800EB848[code &amp; 0xF]) without walking; otherwise the pad bits are <c>code &amp; 0xCF</c> (low nibble
+    /// d-pad, 0x40 tool, 0x80 Cross).
     /// </summary>
     private (int Direction, bool TurnOnly, bool Cross)? ListedInput()
     {

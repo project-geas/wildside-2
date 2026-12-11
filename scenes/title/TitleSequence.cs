@@ -82,8 +82,9 @@ public partial class TitleSequence : Control
     public bool ThemePlaying => _sound.Playing(_theme);
     // Where the title's bank goes: OPENING.EXE, which plays the title, is not read, so the bank takes the place of the
     // game's resident music bank (header at 0x801FD200, samples at SPU 0x1010; see FieldSound).
-    private const long ThemeHeader = 0x801FD200;
+    private const long ThemeHeader = 0x801FD200, EffectsHeader = 0x80137A80;
     private const int ThemeSamples = 0x1010;
+    private int _effectsBank = -1;
 
     public override void _Ready()
     {
@@ -132,6 +133,7 @@ public partial class TitleSequence : Control
         _menu.Setup(art, _content.MenuSkin, _content.MenuText, SettingsItem);
         _screen.AddChild(_menu);
         _menu.NewGameConfirmed += PlayOpening;
+        _menu.PlaySound = PlayMenuEffect;
         _menu.Card = Wol.Games.Wild2.Runtime.MemoryCard.InSlot1();
         _menu.Pictures = _content.SystemPictures;
         _menu.LoadChosen += game => { _stage = Stage.Started; HandOff(field => field.Resume(game)); };
@@ -342,6 +344,19 @@ public partial class TitleSequence : Control
     /// to 46 beats per minute and ends), so it plays once; it goes on through the menu and does not restart while it is
     /// still playing.
     /// </summary>
+    private void PlayMenuEffect(int effect)
+    {
+        if (_effectsBank < 0)
+        {
+            var resident = _content.ResidentSound;
+            if (resident.Banks.Count == 0) return;
+            int offset = ThemeSamples + (_content.TitleSound.MusicBank?.Samples.Length ?? 0);
+            _effectsBank = _sound.LoadBank(resident.Banks[0], EffectsHeader, offset);
+            _sound.BankVolume(_effectsBank, 0x7F);
+        }
+        _sound.PlayEffect(_effectsBank, effect);
+    }
+
     private void PlayTheme()
     {
         var sound = _content.TitleSound;

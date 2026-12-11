@@ -72,6 +72,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
     /// </remarks>
     public void Frame()
     {
+        TickClutAnimations();
         UploadVram();
         if (_depthCamera == null || GetViewport().GetCamera3D() is not { } camera) return;
         if (GetViewport() is SubViewport view && _depthView!.Size != view.Size) _depthView.Size = view.Size;
@@ -122,8 +123,81 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         ShowMesh(Room.Mesh!.Vertices, Room.Mesh.Primitives);
     }
 
-    /// <summary>Opcode 0x21. The room's tile animations are not decoded yet: the request is not shown.</summary>
-    public void SetTileAnimation(in TileAnimation animation) { }
+    /// <summary>Opcode 0x21 (WILDARM2.EXE 0x80033654): pauses or resumes a room CLUT animation slot.</summary>
+    public void SetTileAnimation(in TileAnimation animation)
+    {
+        if (animation.Index >= 0 && animation.Index < _clutAnimations.Count)
+            _clutAnimations[animation.Index].Running = animation.Running;
+    }
+
+    private readonly List<ClutAnimationState> _clutAnimations = new();
+
+    private void LoadClutAnimations(FieldRoom room)
+    {
+        _clutAnimations.Clear();
+        foreach (var anim in room.ClutAnimations)
+            _clutAnimations.Add(new ClutAnimationState(anim));
+    }
+
+    /// <summary>Advances active room CLUT animations once per NTSC game tick (WILDARM2.EXE 0x80033BFC / 0x800336BC).</summary>
+    private void TickClutAnimations()
+    {
+        if (_vram is not { } vram || _clutAnimations.Count == 0) return;
+        foreach (var state in _clutAnimations)
+        {
+            if (!state.Running) continue;
+            var anim = state.Animation;
+            int y = anim.Y;
+            if (y < 0 || y >= FieldVram.Height || anim.Width <= 0) continue;
+            for (int t = 0; t < anim.Tracks.Count; t++)
+            {
+                var track = anim.Tracks[t];
+                int x = anim.X + (track.PaletteIndex % anim.Width);
+                if (x >= 0 && x < FieldVram.Width)
+                {
+                    ushort key = track.Keys[state.Frame[t]].Colour;
+                    ushort updated = (ushort)((vram[x, y] & 0x8000) | (key & 0x7FFF));
+                    if (vram[x, y] != updated) { vram[x, y] = updated; _vramChanged = true; }
+                }
+                state.Step(t);
+            }
+        }
+    }
+
+    private sealed class ClutAnimationState
+    {
+        public RoomClutAnimation Animation { get; }
+        public bool Running { get; set; } = true;
+        public int[] Frame { get; }
+        private readonly int[] _timer;
+
+        public ClutAnimationState(RoomClutAnimation animation)
+        {
+            Animation = animation;
+            int count = animation.Tracks.Count;
+            Frame = new int[count];
+            _timer = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                Frame[i] = -1;
+                _timer[i] = 1;
+                Step(i);
+            }
+        }
+
+        public void Step(int index)
+        {
+            _timer[index] -= 2;
+            if (_timer[index] <= 0 || Frame[index] < 0)
+            {
+                var keys = Animation.Tracks[index].Keys;
+                int next = Frame[index] + 1;
+                if (next >= keys.Count) next = 0;
+                Frame[index] = next;
+                _timer[index] += keys[next].Duration;
+            }
+        }
+    }
 
     /// <summary>A colour-table edit, applied to the room's video memory and its texture before the next frame is drawn.</summary>
     public void EditClut(in ClutEdit edit)
@@ -204,6 +278,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         _vram = new FieldVram();
         _vram.Upload(0, 0, FieldVram.Width, FieldVram.Height, room.Vram.ToBytes());
         Vram = VramTexture(_vram);
+        LoadClutAnimations(room);
         if (room.Mesh is { } mesh) ShowMesh(mesh.Vertices, mesh.Primitives);
     }
 
@@ -216,6 +291,7 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         _instance?.QueueFree();
         _instance = null;
         Room = null;
+        _clutAnimations.Clear();
         _vram = vram;
         Vram = VramTexture(vram);
         ShowMesh(vertices, primitives);
@@ -355,13 +431,6 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         };
         var material = new ShaderMaterial { Shader = shader };
         material.SetShaderParameter("vram", vram);
-        if (Room != null && Room.Index != WorldField && blend < 0)
-        {
-            // Gentle GTE-style far-plane depth cueing for field rooms (battle stages handle depth cueing in BattleLighting).
-            material.SetShaderParameter("fog_near", 768f * UnitScale);
-            material.SetShaderParameter("fog_far", 2200f * UnitScale);
-            material.SetShaderParameter("fog_color", Vector3.Zero);
-        }
         return material;
     }
 

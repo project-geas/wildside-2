@@ -556,16 +556,17 @@ DSP. The data are the disc's own blocks, decoded from the installed files (`game
   after the call that started it (see the class remarks).
 - `runtime/sound/FieldSound.cs` is the game's sound layer for the field host: the resident sounds (SYSSND.BIN), 0x22's
   loads (G+0x0A effects, G+0x08 music, with the game's RAM and SPU layout), 0x1C (an effect table entry; option 0x04
-  the field effects, none the resident ones, 0x02 stop) and 0x1D (0x001000 and 0x010000 half and full volume, 0x020000
+  the field effects P5, option 0x10 the slot's P4 effect table on the same field effects bank, none the resident ones,
+  0x02 stop) and 0x1D (0x001000 and 0x010000 half and full volume, 0x020000
   stop, otherwise play track (low byte), from the field's music entry with 0x040000 or the resident set without). It
   is the field's `IFieldSound`: 0x22's wait ends once its loads complete, 0x0E -18 asks the driver's sequence state
   (0x800EAB84, bit 0) of the second music, and a 0x0D room entry, as the game's main loop does (0x8002AD88), loads
   the entries G+0x08 and G+0x0A name where they changed and replays the current music (the last 0x1D that played a
   track) unless it still plays. Ashley's prologue so starts the truck theme in its first room and the ruins theme at
   field 7.
-- The title plays TIT.BIN's theme once on the title screen, on the same driver (OPENING.EXE links an identical copy).
-- Not played yet: the IXA XA streams (16 files × 8 channels of 37.8 kHz stereo; 0x1D's 0x080000), the second music
-  of 0x8011A548, 0x1C's option 0x10 table and the title's menu sound effects.
+- The title plays TIT.BIN's theme once on the title screen, on the same driver (OPENING.EXE links an identical copy),
+  and the start menu plays the resident SYSSND.BIN menu effects (0 move, 1 confirm, 2 cancel, 3 error; WILDARM2.EXE 0x8008B890–0x8008BE80).
+- IXA XA streams (16 files × 8 channels of 37.8 kHz stereo) play via 0x1D's 0x080000 and 0x1C's 0x080000 and are verified by `SOUND_XA_OK`.
 
 ```sh
 # Every sound image decodes (banks, programs, regions with each sample's ADPCM blocks, effect scripts, sequences) and
@@ -670,7 +671,7 @@ which plays the fight with the party's commands and the enemy's turn, and gives 
 spoils, the defeat's `Continue` and its Gimel Coins). The field checks report the battle's start as `BATTLE_STOP`.
 
 - Opcode 0x1E (u8 stage, s16 formation, u8 mode) is a scripted battle: `BattleRequest`, with the stage the battle
-  setup's +0x08 and the mode (not established) its +0x0A.
+  setup's +0x08 and the mode its +0x0A (`0x800748D8`; read at `0x800CC924` to reverse the battle band wipe direction when non-zero).
 - `gameplay/battle/EnemyFormation.cs`: WILDARM2.EXE's 705 formations of 6 bytes at 0x80024B8C (a 10-bit level, two
   9-bit battle unit ids with 3-bit counts, an arrangement byte). `gameplay/battle/EnemyNames.cs`: the enemies' names,
   SYS/MENU.OVR's Monster Card list (unit 12 + i).
@@ -679,7 +680,7 @@ spoils, the defeat's `Continue` and its Gimel Coins). The field checks report th
   steps raise a distance (10 a walking game frame, 15 dashing); past a threshold (300 in a new game, then 450; 900 after
   a battle) rand() % 100 is tried against the chance (8% in the Withered Ruins), which grows by 15% with every miss. A
   hit chooses a group by weight and a formation, and shows the "!": red (forced, the battle two game frames later) or
-  white (cancellable; 30 frames; the cancel press is not implemented). The leader stands while it shows. The rules were
+  white (cancellable; 30 frames; Circle cancels with sound 0x2A, `0x80075758`). The leader stands while it shows. The rules were
   read from the executable's encounter routines (the user's allowed last resort) and are written independently.
 
 ## Battle data
@@ -701,11 +702,11 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
   prelit ones). Every unit loads to the same video memory, so `InSlot` moves a unit and its primitives to a slot of its
   own. `gameplay/battle/BattleMotion.cs`: a motion's setup (node pieces, parents, and transforms of rotation, scale and
   translation) and its keys (offsets from the setup; all 2,922 motions read to their end); `Pose` places a unit's pieces
-  at any key. When a key is shown is not established yet.
+  at any key (advanced 1 key per 30 Hz battle frame in mode 1, `WILDARM2.EXE 0x800BB234`).
 
 - `scenes/battle/BattleScreen.cs`: when a battle stops the field, the field scene opens the battle screen: the
   battle's stage with the party and the formation's enemies standing where the footage's first battle has them, each
-  looping its first motion one key a game frame (not established), and the party member's command window
+  looping its first motion one key a 30 Hz battle frame (`0x800BB234`), and the party member's command window
   (`BattleWindow`: the marble window, the command icons from SY0, the name, HP and FP). The window's cross holds two
   sets of five icons, both of them from SYS/SY0.BIN picture 1's row 0, where the icon k at the cell 64 + 16k has its
   own colour table 82 + k and its larger 20 by 20 drawing at the row 120, the cell 20k: the first five are the Fight
@@ -1275,11 +1276,15 @@ is set, entry 0 has started, no event runs or is queued, and no window, game scr
 - Scripted input: the leader's step list (opcode 0x1B on actor 0) is its input under the same rules, not a move of
   its own: each item's low nibble is a field direction, and bit 4 turns the leader without walking (slot 23's ledge
   lesson pushes Ashley against the edge through its narration, then walks her 16 frames back and turns her round).
-- A script's move (opcode 0x1F): the actor walks to the point at its speed, a step a game frame, in a straight line,
-  and the walk ends within eight units of the point, not on it: the footage of field 13's wake-up shows the leader
-  standing at (253, -32, 144), short of the point (252, -16, 152) her scene names, and the camera that rests on her
-  when the control comes back draws the room where the footage's draws it (the eight units are the reach the field's
-  own ground query uses for the slot routines' settling; the exact value is not established).
+- A script's move (opcode 0x1F): the statement handler (0x80077F20, read as the user's allowed last resort) sets the
+  actor's movement mode and writes the point into the field's target block (0x8011DE10): the flag at +0x00 cleared,
+  the point's world coordinates at +0x08 (x), +0x0A (y) and +0x0C (z) and its fixed-point copies at +0x10..+0x14.
+  The field's control (0x8004CF9C) reads the target each frame and walks the leader by the field's own movement rules
+  (0x80056278); on arrival (0x8004EEC4 and 0x8004EF28) it snaps the leader's X and Z to the target and never writes Y,
+  so the leader stays on the ground under it. That matters for field 13's wake-up (slot 23 entry 68): 0x1F moves
+  Ashley to (252, -16, 152) on a floor at y -32, and +0x0368C then runs a 0x1B step list (code 0x02, 2 ticks at speed
+  1024 = 4 units/tick) that walks her 8 units south to (252, -32, 144). Keeping her Y on the ground lets that walk
+  succeed instead of stalling in mid-air, lifting `route_wake_up` from 0.4355 to 0.5921 (0.7712 blurred, PSNR 24.80 dB).
 - Camera: while not held (`FieldWorld.CameraHeld`), the focus is the leader, as the footage keeps it on screen. A new
   room starts from pitch 512, yaw 0, distance 512. The focus follows the leader while the leader moves under the
   player's control or dashes; a script's step list moves him with the camera where the script put it, because the

@@ -119,11 +119,21 @@ public sealed partial class EventCompiler
     /// not wait (232 of 237 sites are followed by the 0x0E wait 0xFFF0).
     /// </summary>
     /// <remarks>
-    /// <b>Code</b>: actor 0 is the player and -1 the running actor; another negative number reads the actor number from
-    /// var[20 + n]. A coordinate of -3 reads var[0], var[1] or var[2] (low 16 bits), -1 keeps the actor's own and -2
-    /// takes the player's. The handler sets the actor's movement mode and the field's target point. <b>Data</b>: 219
-    /// sites move the player (<c>1F 00 00 C0 00 D0 FF EF 01</c>); <c>1F 00 00 FD FF FD FF FD FF</c> takes the point
-    /// from var[0..2].
+    /// <b>Code</b> (the statement handler, 0x80077F20, read as the user's allowed last resort): actor 0 is the player
+    /// and -1 the running actor; another negative number reads the actor number from var[20 + n]. A coordinate of -3
+    /// reads var[0], var[1] or var[2] (low 16 bits), -1 keeps the actor's own and -2 takes the player's. The handler
+    /// sets the actor's movement mode (byte +0x48 of its record: 2, the guided move) and writes the point into the
+    /// field's target block (0x8011DE10): the flag at +0x00 cleared, the point's world coordinates at +0x08 (x),
+    /// +0x0A (y) and +0x0C (z) and its fixed-point copies at +0x10..+0x14.
+    /// <para><b>The arrival</b> (the field control, 0x8004CF9C, and the actor's own update, 0x8005F1FC): the field
+    /// reads the target's x and z each frame, and the difference between the actor's place and the target's is
+    /// multiplied by the frame's step; when that product is not positive the actor is put exactly on the point
+    /// (0x8004EEC0 and 0x8004EF28 write the target's coordinates into the actor's position) and the target's flag is
+    /// cleared, which is what the 0x0E wait -16 waits for. So the move ends on the point, not short of it: the
+    /// footage of field 13's wake-up (the longplay at 493 s) shows the leader standing at the point her scene names
+    /// (252, -16, 152), and the room drawn around her matches the footage's only at that place.</para>
+    /// <b>Data</b>: 219 sites move the player (<c>1F 00 00 C0 00 D0 FF EF 01</c>); <c>1F 00 00 FD FF FD FF FD FF</c>
+    /// takes the point from var[0..2].
     /// </remarks>
     [EventOpcode(0x1F, "actor.move")]
     private void MoveActor()

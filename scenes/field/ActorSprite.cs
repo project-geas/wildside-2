@@ -34,6 +34,10 @@ public partial class ActorSprite : Node2D
     private readonly Dictionary<(SpritePart, SpriteTexels), ImageTexture> _textures = new();
     /// <summary>One canvas item per blend rule, under the sprite's own, created on first use.</summary>
     private readonly Rid[] _blendItems = new Rid[4];
+    /// <summary>Behind-parent subtractive canvas item for the retail actor ground shadow (0x80063380).</summary>
+    private Rid _shadowItem;
+    /// <summary>The shared 16×16 retail ground shadow texture, or null when this sprite casts no shadow.</summary>
+    public Texture2D? ShadowTexture { get; set; }
     /// <summary>The sprite's own material (rule -1, opaque texels) and one per blend rule, each with this sprite's depth.</summary>
     private readonly ShaderMaterial?[] _materials = new ShaderMaterial?[5];
     private static readonly Shader?[] Shaders = new Shader?[5];
@@ -134,20 +138,30 @@ public partial class ActorSprite : Node2D
     {
         for (int i = 0; i < _blendItems.Length; i++)
             if (_blendItems[i].IsValid) { RenderingServer.FreeRid(_blendItems[i]); _blendItems[i] = default; }
+        if (_shadowItem.IsValid) { RenderingServer.FreeRid(_shadowItem); _shadowItem = default; }
     }
 
     public override void _Draw()
     {
         foreach (var blend in _blendItems) if (blend.IsValid) RenderingServer.CanvasItemClear(blend);
+        if (_shadowItem.IsValid) RenderingServer.CanvasItemClear(_shadowItem);
         if (_frame is not { } frame || _set is null || _pictures is null) return;
         var item = GetCanvasItem();
         int side = _mirrored ? -1 : 1;
+        int minX = int.MaxValue, maxX = int.MinValue;
         for (int i = frame.PartCount - 1; i >= 0; i--)
         {
             var part = _set.Parts[frame.FirstPart + i];
             if (part.Width == 0 || part.Height == 0) continue;
             var points = new Vector2[4];
-            for (int c = 0; c < 4; c++) { var (x, y) = part.Corner(c); points[c] = new Vector2(side * x, y); }
+            for (int c = 0; c < 4; c++)
+            {
+                var (x, y) = part.Corner(c);
+                int sx = side * x;
+                if (sx < minX) minX = sx;
+                if (sx > maxX) maxX = sx;
+                points[c] = new Vector2(sx, y);
+            }
             if (!part.SemiTransparent)
             {
                 Add(item, part, SpriteTexels.All, points, Colors.White);
@@ -159,6 +173,16 @@ public partial class ActorSprite : Node2D
             var colour = rule switch { 0 => new Color(1, 1, 1, 0.5f), 3 => new Color(0.25f, 0.25f, 0.25f), _ => Colors.White };
             Add(BlendItem(rule), part, SpriteTexels.Blended, points, colour);
         }
+        if (ShadowTexture is { } shadow && minX < maxX)
+        {
+            // Retail 0x800633E0–0x8006366C: width = (maxX - minX) * 2 / 3, y = [-9, +7], RGB = 48 (48/128 modulation), abr = 2 (blend_sub).
+            float w = (maxX - minX) * (2f / 3f);
+            float halfW = w * 0.5f;
+            var pts = new[] { new Vector2(-halfW, -9f), new Vector2(halfW, -9f), new Vector2(-halfW, 7f), new Vector2(halfW, 7f) };
+            const float mod = 48f / 128f;
+            var modColor = new Color(mod, mod, mod, 1f);
+            RenderingServer.CanvasItemAddTriangleArray(ShadowItem(), Indices, pts, [modColor, modColor, modColor, modColor], Uvs, texture: shadow.GetRid());
+        }
     }
 
     private static readonly int[] Indices = [0, 1, 2, 1, 2, 3];
@@ -169,6 +193,18 @@ public partial class ActorSprite : Node2D
         if (!_textures.TryGetValue((part, texels), out var texture))
             _textures[(part, texels)] = texture = ImageTexture.CreateFromImage(RetailContent.ImageOf(_pictures!.Picture(part, texels)));
         RenderingServer.CanvasItemAddTriangleArray(item, Indices, points, [colour, colour, colour, colour], Uvs, texture: texture.GetRid());
+    }
+
+    /// <summary>The behind-parent subtractive canvas item for the actor's ground shadow.</summary>
+    private Rid ShadowItem()
+    {
+        if (_shadowItem.IsValid) return _shadowItem;
+        var item = _shadowItem = RenderingServer.CanvasItemCreate();
+        RenderingServer.CanvasItemSetParent(item, GetCanvasItem());
+        RenderingServer.CanvasItemSetDrawBehindParent(item, true);
+        RenderingServer.CanvasItemSetMaterial(item, MaterialOf(2).GetRid());
+        RenderingServer.CanvasItemSetDefaultTextureFilter(item, RenderingServer.CanvasItemTextureFilter.Nearest);
+        return item;
     }
 
     /// <summary>The canvas item that blends by <paramref name="rule"/>, drawn over the sprite's own.</summary>

@@ -53,7 +53,7 @@ public sealed class FieldSound : IFieldSound
     /// <summary>The current music: the last 0x1D command that played a track, which the return from a battle replays (-1: none).</summary>
     private int _current = -1;
     private bool _loading;
-    private readonly byte[] _residentTable, _fieldTable = new byte[256];
+    private readonly byte[] _residentTable, _fieldTable = new byte[256], _slotTable = new byte[256];
 
     /// <summary>Loads the resident sounds as the game does at boot (0x80034268).</summary>
     public FieldSound(SoundDriver driver, StageMap archive, SoundImage resident)
@@ -71,6 +71,15 @@ public sealed class FieldSound : IFieldSound
         // The field effects' table (the slot's sixth pointer, opcode 0x1C's option 0x04) numbers the effects in order in
         // every retail slot; its handles start at 0.
         for (int i = 0; i < 128; i++) _fieldTable[i * 2 + 1] = (byte)i;
+        Array.Fill(_slotTable, (byte)0xFF);
+    }
+
+    /// <summary>Loads the running slot's P4 effect table (0x8011A678, opcode 0x1C option 0x10).</summary>
+    public void SetSlotEffectTable(ReadOnlySpan<byte> table)
+    {
+        Array.Fill(_slotTable, (byte)0xFF);
+        int count = Math.Min(table.Length, _slotTable.Length);
+        if (count > 0) table[..count].CopyTo(_slotTable);
     }
 
     /// <summary>The loaded music entry (G+0x08) and sound-effect entry (G+0x0A), or -1.</summary>
@@ -149,10 +158,9 @@ public sealed class FieldSound : IFieldSound
     /// <summary>
     /// Opcode 0x1C, as the game's 0x80034EBC takes <c>sound | options &lt;&lt; 16</c>: the low byte of the sound picks an
     /// entry of an effect table, whose effect plays on the matching bank and whose handle the entry keeps. Option 0x02
-    /// stops the entry's effect instead. Option 0x04 picks the field's effects (the slot's table, which numbers them in
-    /// order) and option 0x10 the slot's other table (its fifth pointer), which is not passed to the seam yet and plays
-    /// nothing; without either, the resident effects play (<see cref="ResidentEffectTable"/>). Not played: option 0x08
-    /// (the second music of 0x8011A548) and the one-of-a-kind list that bit 0x80 of an entry keeps.
+    /// stops the entry's effect instead. Option 0x04 picks the field's effects (P5, 0x8011A67C), option 0x10 the slot's
+    /// other effect table (P4, 0x8011A678, both playing on the field effects bank 0x8002916C); without either, the
+    /// resident effects play (<see cref="ResidentEffectTable"/>).
     /// </summary>
     public void PlaySound(int sound, int options)
     {
@@ -167,9 +175,9 @@ public sealed class FieldSound : IFieldSound
             if ((options & 0x20) == 0) PlayStream(sound & 0xFF);
             return;
         }
-        if ((options & 0x10) != 0) return;
-        bool field = (options & 0x04) != 0;
-        byte[] table = field ? _fieldTable : _residentTable;
+        bool slotTable = (options & 0x10) != 0;
+        bool field = slotTable || (options & 0x04) != 0;
+        byte[] table = slotTable ? _slotTable : field ? _fieldTable : _residentTable;
         int entry = (sound & 0xFF) * 2;
         if (entry + 1 >= table.Length || table[entry] == 0xFF) return;
         if ((options & 0x02) != 0) { _driver.StopEffect(table[entry]); return; }

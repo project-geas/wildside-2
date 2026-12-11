@@ -223,16 +223,20 @@ public partial class StartMenu : Node2D
         _status = "";
     }
 
+    /// <summary>Optional sound effect callback (resident SYSSND.BIN effect id: 0 move, 1 confirm, 2 cancel, 3 error; WILDARM2.EXE 0x8008B890–0x8008BE80).</summary>
+    public Action<int>? PlaySound { get; set; }
+
     /// <summary>Acts on a pad press; returns whether the menu used it.</summary>
     public bool Press(InputEvent input)
     {
         if (Confirming)
         {
-            if (input.IsActionPressed("ps_up") || input.IsActionPressed("ps_down")) ConfirmChoice ^= 1;
-            else if (input.IsActionPressed("ps_circle")) Confirming = false;
+            if (input.IsActionPressed("ps_up") || input.IsActionPressed("ps_down")) { ConfirmChoice ^= 1; PlaySound?.Invoke(0); }
+            else if (input.IsActionPressed("ps_circle")) { Confirming = false; PlaySound?.Invoke(2); }
             else if (input.IsActionPressed("ps_cross"))
             {
                 Confirming = false;
+                PlaySound?.Invoke(ConfirmChoice == 0 ? 1 : 2);
                 if (ConfirmChoice == 0 && At == Stage.Blocks)
                 {
                     _work = _managing ? WorkKind.Delete : Shown == Form.Save ? WorkKind.Save : WorkKind.Load;
@@ -262,15 +266,16 @@ public partial class StartMenu : Node2D
             {
                 ManageSelected = ManageSelected == ManageItem.Delete ? ManageItem.CancelDelete : ManageItem.Delete;
                 _status = "";
+                PlaySound?.Invoke(0);
             }
-            else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _managing = false; _status = ""; }
+            else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _managing = false; _status = ""; PlaySound?.Invoke(2); }
             else if (input.IsActionPressed("ps_cross") || input.IsActionPressed("ps_start"))
             {
-                if (ManageSelected == ManageItem.Delete && Card != null) Begin(Stage.Checking);
+                if (ManageSelected == ManageItem.Delete && Card != null) { PlaySound?.Invoke(1); Begin(Stage.Checking); }
                 else if (ManageSelected == ManageItem.CancelDelete)
                 {
-                    if (_lastDeleted != null && Card != null) { Confirming = true; ConfirmChoice = 0; _status = ""; }
-                    else _status = _text.NoGamesFound;
+                    if (_lastDeleted != null && Card != null) { PlaySound?.Invoke(1); Confirming = true; ConfirmChoice = 0; _status = ""; }
+                    else { PlaySound?.Invoke(3); _status = _text.NoGamesFound; }
                 }
             }
             else return false;
@@ -279,15 +284,16 @@ public partial class StartMenu : Node2D
         }
         if (At == Stage.Blocks)
         {
-            if (input.IsActionPressed("ps_left")) { Block = (Block + _blocks.Length - 1) % _blocks.Length; _status = ""; }
-            else if (input.IsActionPressed("ps_right")) { Block = (Block + 1) % _blocks.Length; _status = ""; }
-            else if (input.IsActionPressed("ps_circle") && _managing) { At = Stage.Manage; _status = ""; }
-            else if (input.IsActionPressed("ps_circle") && Shown == Form.Load) { Visible = false; Closed?.Invoke(); }
-            else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _status = ""; }
+            if (input.IsActionPressed("ps_left")) { Block = (Block + _blocks.Length - 1) % _blocks.Length; _status = ""; PlaySound?.Invoke(0); }
+            else if (input.IsActionPressed("ps_right")) { Block = (Block + 1) % _blocks.Length; _status = ""; PlaySound?.Invoke(0); }
+            else if (input.IsActionPressed("ps_circle") && _managing) { At = Stage.Manage; _status = ""; PlaySound?.Invoke(2); }
+            else if (input.IsActionPressed("ps_circle") && Shown == Form.Load) { Visible = false; PlaySound?.Invoke(2); Closed?.Invoke(); }
+            else if (input.IsActionPressed("ps_circle")) { At = Stage.Items; _status = ""; PlaySound?.Invoke(2); }
             else if (input.IsActionPressed("ps_cross"))
             {
                 // Save asks over any block; Load and Delete only over a saved game.
-                if ((!_managing && Shown == Form.Save) || _blocks[Block] != null) { Confirming = true; ConfirmChoice = 0; _status = ""; }
+                if ((!_managing && Shown == Form.Save) || _blocks[Block] != null) { PlaySound?.Invoke(1); Confirming = true; ConfirmChoice = 0; _status = ""; }
+                else PlaySound?.Invoke(3);
             }
             else return false;
             QueueRedraw();
@@ -296,23 +302,23 @@ public partial class StartMenu : Node2D
         if (Shown == Form.Save)
         {
             // Save and MEMORY CARD Management (held as Load and MemoryCard).
-            if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right")) Selected = Selected == Item.Load ? Item.MemoryCard : Item.Load;
-            else if (input.IsActionPressed("ps_cross") && Selected == Item.Load && Card != null && GameToSave != null) { _managing = false; Begin(Stage.Checking); }
-            else if (input.IsActionPressed("ps_cross") && Selected == Item.MemoryCard && Card != null) { _managing = true; ManageSelected = ManageItem.Delete; At = Stage.Manage; _status = ""; }
-            else if (input.IsActionPressed("ps_circle")) { Visible = false; Closed?.Invoke(); }
+            if (input.IsActionPressed("ps_left") || input.IsActionPressed("ps_right")) { Selected = Selected == Item.Load ? Item.MemoryCard : Item.Load; PlaySound?.Invoke(0); }
+            else if (input.IsActionPressed("ps_cross") && Selected == Item.Load && Card != null && GameToSave != null) { _managing = false; PlaySound?.Invoke(1); Begin(Stage.Checking); }
+            else if (input.IsActionPressed("ps_cross") && Selected == Item.MemoryCard && Card != null) { _managing = true; ManageSelected = ManageItem.Delete; At = Stage.Manage; _status = ""; PlaySound?.Invoke(1); }
+            else if (input.IsActionPressed("ps_circle")) { Visible = false; PlaySound?.Invoke(2); Closed?.Invoke(); }
             else return false;
             QueueRedraw();
             return true;
         }
-        if (input.IsActionPressed("ps_left")) Selected = (Item)(((int)Selected + 3) % 4);
-        else if (input.IsActionPressed("ps_right")) Selected = (Item)(((int)Selected + 1) % 4);
-        else if (input.IsActionPressed("ps_circle")) Closed?.Invoke();
+        if (input.IsActionPressed("ps_left")) { Selected = (Item)(((int)Selected + 3) % 4); PlaySound?.Invoke(0); }
+        else if (input.IsActionPressed("ps_right")) { Selected = (Item)(((int)Selected + 1) % 4); PlaySound?.Invoke(0); }
+        else if (input.IsActionPressed("ps_circle")) { PlaySound?.Invoke(2); Closed?.Invoke(); }
         else if (input.IsActionPressed("ps_cross") || input.IsActionPressed("ps_start"))
         {
-            if (Selected == Item.NewGame) { Confirming = true; ConfirmChoice = 0; }
-            else if (Selected == Item.Load && Card != null) { _managing = false; Begin(Stage.Checking); }
-            else if (Selected == Item.MemoryCard && Card != null) { _managing = true; ManageSelected = ManageItem.Delete; At = Stage.Manage; _status = ""; }
-            else if (Selected == Item.Settings) SettingsChosen?.Invoke();
+            if (Selected == Item.NewGame) { PlaySound?.Invoke(1); Confirming = true; ConfirmChoice = 0; }
+            else if (Selected == Item.Load && Card != null) { _managing = false; PlaySound?.Invoke(1); Begin(Stage.Checking); }
+            else if (Selected == Item.MemoryCard && Card != null) { _managing = true; ManageSelected = ManageItem.Delete; At = Stage.Manage; _status = ""; PlaySound?.Invoke(1); }
+            else if (Selected == Item.Settings) { PlaySound?.Invoke(1); SettingsChosen?.Invoke(); }
         }
         else return false;
         QueueRedraw();
