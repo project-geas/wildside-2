@@ -251,8 +251,9 @@ public sealed partial class BattleState
                 int amount = Math.Max(0, u.Stats[FieldCharacter.Sor].Current * action.Power * 10 / 10 - t.Stats[FieldCharacter.Mgr].Current);
                 amount = Math.Min(amount, from.Record.Hp);
                 amount = Math.Min(amount, to.Record.MaxHp - to.Record.Hp);
+                int fromHpBefore = from.Record.Hp;
                 from.Record.Hp -= amount; to.Record.Hp += amount;
-                StruckFp(from, amount);
+                StruckFp(from, amount, fromHpBefore);
                 events.Add(new BattleEvent(BattleEventKind.Ability, user, target, amount, (int)BattleAbilityResult.Drained, ability));
                 if (!from.Alive) Fall(from, events);
                 return;
@@ -396,8 +397,9 @@ public sealed partial class BattleState
         var t = target.Record;
         if (value >= 0) { t.Hp = Math.Min(t.MaxHp, t.Hp + value); events.Add(new BattleEvent(BattleEventKind.Ability, user, target, value, (int)(value > 0 ? BattleAbilityResult.Raised : BattleAbilityResult.Used), ability)); return; }
         int damage = -value;
-        t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
-        StruckFp(target, damage);
+        int hpBefore = t.Hp;
+        t.Hp = Math.Clamp(hpBefore - damage, 0, t.MaxHp);
+        StruckFp(target, damage, hpBefore);
         events.Add(new BattleEvent(BattleEventKind.Attack, user, target, damage, Ability: ability));
         if (!target.Alive) { Fall(target, events); return; }
         if (damage > 0 && (StatusOf(target) & BattleStatus.Asleep) != 0) Cure(target, BattleStatus.Asleep, events);

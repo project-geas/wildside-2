@@ -165,7 +165,7 @@ public sealed partial class BattleState
 {
     /// <summary>The escape odds' luck table at <see cref="EscapeLuckAddress"/>: percentages for the luck 0..4.</summary>
     public const uint EscapeLuckAddress = 0x800EC7FC;
-    public const int AttackFp = 160;
+    public const int AttackFp = 160, DodgeFp = 120;
 
     private readonly List<Combatant> _party = new();
     private readonly List<Combatant> _enemies = new();
@@ -394,8 +394,9 @@ public sealed partial class BattleState
                                 continue;
                             }
                             int dmg = Math.Max(0, -val);
-                            foe.Record.Hp = Math.Clamp(foe.Record.Hp - dmg, 0, foe.Record.MaxHp);
-                            StruckFp(foe, dmg);
+                            int foeHpBefore = foe.Record.Hp;
+                            foe.Record.Hp = Math.Clamp(foeHpBefore - dmg, 0, foe.Record.MaxHp);
+                            StruckFp(foe, dmg, foeHpBefore);
                             events.Add(new BattleEvent(BattleEventKind.Item, fighter, foe, dmg, command.Item));
                             if (!foe.Alive) Fall(foe, events);
                         }
@@ -418,8 +419,17 @@ public sealed partial class BattleState
                             continue;
                         }
                         int beforeStatus = member.Record.Status;
+                        int beforeFp = member.Record.Fp;
                         int healed = (StatusOf(member) & BattleStatus.Disease) != 0 && (cures & (int)BattleStatus.Disease) == 0
                             ? 0 : member.Record.UseItem(_items, command.Item);
+                        if (member.Record.Fp != beforeFp)
+                        {
+                            // Retail 0x800AAD70–0x800AAD98: route item FP changes through SetFp so force-level
+                            // Restore HP / Up Param. and the 100 FP status cure (0x7FE) trigger.
+                            int newFp = member.Record.Fp;
+                            member.Record.Fp = beforeFp;
+                            SetFp(member, newFp);
+                        }
                         if (healed == 0 && cures != 0) member.Record.Status &= ~cures;
                         int lifted = beforeStatus & ~member.Record.Status;
                         if (lifted != 0) events.Add(new BattleEvent(BattleEventKind.Recovered, fighter, member, lifted));
@@ -610,6 +620,9 @@ public sealed partial class BattleState
         int hitChance = ((int)StatusOf(target) & 0x1000) != 0 ? 0 : 100 - target.Record.Stats[FieldCharacter.Stat7].Current;
         if (!Held(target) && (random() >> 4) % 100 >= hitChance)
         {
+            // Retail 0x800B6A44 (0x800AB534 mode 3): a fighter that dodges a missed attack gains 120 tenths FP
+            // (doubled while Defending or wearing Force Unit, capped to 10 while Downhearted).
+            GainFp(target, target.Defending ? DodgeFp * 2 : DodgeFp);
             events.Add(new BattleEvent(BattleEventKind.Missed, attacker, target));
             return;
         }
@@ -628,8 +641,9 @@ public sealed partial class BattleState
         value = EffectiveElements(target).Apply(value, action.Elements);
         if (value > 0) value = 0;
         int damage = -value;
-        t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
-        StruckFp(target, damage);
+        int hpBefore = t.Hp;
+        t.Hp = Math.Clamp(hpBefore - damage, 0, t.MaxHp);
+        StruckFp(target, damage, hpBefore);
         events.Add(new BattleEvent(BattleEventKind.Attack, attacker, target, damage,
             Ability: critical ? BattleActions.CriticalSkill : ability is BattleActions.NormalAttackSkill ? -1 : ability));
         Afflict(target, action, random, events);
@@ -863,11 +877,12 @@ public sealed partial class BattleState
             return;
         }
         int damage = Math.Max(0, -value);
-        t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
+        int hpBefore = t.Hp;
+        t.Hp = Math.Clamp(hpBefore - damage, 0, t.MaxHp);
         if (action.Formula == LifeDrainDrainFormula && damage > 0 && (StatusOf(caster) & BattleStatus.Disease) == 0)
             a.Hp = Math.Min(a.MaxHp, a.Hp + damage);
         if (action.Formula == CancellerFormula) { target.Charge = 0; target.Command = null; }
-        StruckFp(target, damage);
+        StruckFp(target, damage, hpBefore);
         events.Add(new BattleEvent(BattleEventKind.Spell, caster, target, damage, spell.Number));
         if (!target.Alive) { Fall(target, events); return; }
         Afflict(target, action, random, events);
@@ -904,8 +919,9 @@ public sealed partial class BattleState
         if (value > 0) value = 0;
         value = EffectiveElements(target).Apply(value, action.Elements);
         int damage = Math.Max(0, -value) * shots;
-        t.Hp = Math.Clamp(t.Hp - damage, 0, t.MaxHp);
-        StruckFp(target, damage);
+        int hpBefore = t.Hp;
+        t.Hp = Math.Clamp(hpBefore - damage, 0, t.MaxHp);
+        StruckFp(target, damage, hpBefore);
         events.Add(new BattleEvent(BattleEventKind.Shot, shooter, target, damage, arm.Record));
         if (!target.Alive) { Fall(target, events); return; }
         Afflict(target, action, random, events);
@@ -1068,17 +1084,21 @@ public sealed partial class BattleState
     }
 
     /// <summary>
-    /// The FP a struck fighter gains (0x800AB534): damage × 40 / its max HP + 4, doubled while defending, in tenths;
-    /// FP Up (personal skill 10, 0x800AA06C) adds 250 × its level while the fighter is near death (HP at most a tenth of
-    /// its max).
+    /// The FP a struck fighter gains (0x800AB534 mode 1): damage × 40 / its max HP + 4, doubled while defending, in
+    /// tenths; FP Up (personal skill 10, 0x800AA020–0x800AA0AC) adds 250 × its level directly via <see cref="SetFp"/>
+    /// when a hit crosses the near-death threshold (hpBefore &gt; MaxHp / 10 and hpAfter &lt;= MaxHp / 10).
     /// </summary>
-    private static void StruckFp(Combatant target, int damage)
+    private static void StruckFp(Combatant target, int damage, int hpBefore)
     {
         var t = target.Record;
         int gain = t.MaxHp > 0 ? damage * 40 / t.MaxHp + 4 : 4;
         int tenths = (target.Defending ? gain * 2 : gain) * 10;
-        if (NearDeath(target)) tenths += 250 * t.SkillLevel(FpUpSkill);
         GainFp(target, tenths);
+        if (target.Side == BattleSide.Party && target.Alive && hpBefore > t.MaxHp / 10 && t.Hp <= t.MaxHp / 10)
+        {
+            int bonus = 250 * t.SkillLevel(FpUpSkill);
+            if (bonus > 0) SetFp(target, t.Fp + bonus);
+        }
     }
 
     /// <summary>The target's elemental affinities combined with any <see cref="Combatant.FieldElements"/> set by Field (formula 64).</summary>

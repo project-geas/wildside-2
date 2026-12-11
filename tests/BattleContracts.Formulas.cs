@@ -292,6 +292,38 @@ public partial class BattleContracts
             Expect(boostedHit > plainHit, $"Item 0x57 doubles power when (rand & 3) == 0 ({boostedHit} > {plainHit}, 0x800AB0D8)");
             casRec.Equip(1, -1, items);
 
+            // Retail DodgeFp (120 tenths, 0x800B6A44): dodging a missed enemy attack awards DodgeFp to the target.
+            casRec.Fp = 100; casRec.Status = 0;
+            int prevStat7 = casRec.Stats[FieldCharacter.Stat7].Bonus;
+            casRec.Stats[FieldCharacter.Stat7].Bonus += 100; casRec.Refresh();
+            revBattle.Attack(revBattle.Enemies[0], healer, () => 0, evs);
+            Expect(casRec.Fp == 100 + BattleState.DodgeFp, $"Dodging a missed attack awards DodgeFp ({casRec.Fp} == {100 + BattleState.DodgeFp}, 0x800B6A44)");
+            casRec.Stats[FieldCharacter.Stat7].Bonus = prevStat7; casRec.Refresh();
+
+            // Retail FP Up (0x800AA020–0x800AA0AC): triggers +250*level once when crossing MaxHp/10, not on subsequent hits while already near death.
+            uint prevSkills = casRec.Skills;
+            casRec.Skills |= 1u << (2 * BattleState.FpUpSkill);
+            casRec.MaxHp = 100; casRec.Hp = 15; casRec.Fp = 0;
+            revBattle.Enemies[0].Record.Stats[FieldCharacter.Atp].Base = 10; revBattle.Enemies[0].Record.Refresh();
+            casRec.Stats[FieldCharacter.Dfp].Base = 10; casRec.Stats[FieldCharacter.Dfp].Bonus = 0; casRec.Refresh();
+            revBattle.Attack(revBattle.Enemies[0], healer, () => 0, evs);
+            int fpAfterCross = casRec.Fp;
+            Expect(casRec.Hp <= 10 && fpAfterCross >= 250, $"FP Up triggers +250 when crossing MaxHp/10 (hp={casRec.Hp}, fp={fpAfterCross}, 0x800AA04C)");
+            casRec.Hp = 5; casRec.Fp = 0;
+            revBattle.Attack(revBattle.Enemies[0], healer, () => 0, evs);
+            Expect(casRec.Fp < 250, $"FP Up does not re-trigger when already near death (fp={casRec.Fp}, 0x800AA04C)");
+            casRec.Skills = prevSkills; casRec.Hp = casRec.MaxHp;
+
+            // Retail Item FP routed through SetFp (0x800AAD70–0x800AAD98): Mini Carrot (0x1D) reaching 100 FP lifts ailments (0x7FE).
+            var fpItemCounts = (int[])data.ItemCounts.Clone();
+            fpItemCounts[0x1D] = 1; // Mini Carrot (+250 tenths FP)
+            casRec.Fp = 800; casRec.Status = (int)BattleStatus.Poison;
+            var fpItemBattle = new BattleState([healer], [koboldUnit], content.BattleActions, content.Executable, canFlee: true, fpItemCounts, items);
+            fpItemBattle.Command(healer, new BattleCommand(BattleCommandKind.Item, healer, 0x1D));
+            fpItemBattle.PlayRound(Random);
+            Expect(casRec.Fp == FieldCharacter.MaxFp && (BattleState.StatusOf(healer) & BattleStatus.Poison) == 0,
+                $"Mini Carrot reaching 100 FP routes through SetFp and lifts Poison (fp={casRec.Fp}, status=0x{casRec.Status:X}, 0x800AAD94)");
+
             // Rise&Shine (spell 14) grants Sleep immunity (0x20000); Thanatos X (spell 53) grants DeathShield (0x8000); Defend grants action FP.
             int fpBeforeDefend = revRec.Fp;
             revBattle.Cast(healer, content.Spells[14], fallen, Random, evs);

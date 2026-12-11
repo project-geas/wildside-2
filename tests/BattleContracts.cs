@@ -213,7 +213,7 @@ public partial class BattleContracts : Node
             events.Clear();
             battle.Attack(battle.Enemies[0], party, Random, events);
             // Ashley evades 1 % of hits (her stat 7, RES / 10).
-            if (events[0].Kind == BattleEventKind.Missed) { misses++; Expect(party.Record.Fp == 170, "a miss gives no FP"); continue; }
+            if (events[0].Kind == BattleEventKind.Missed) { misses++; Expect(party.Record.Fp == 170 + BattleState.DodgeFp, "dodging a missed attack gives DodgeFp (120 tenths, 0x800B6A44)"); continue; }
             int taken = events[0].Damage;
             lowestTaken = Math.Min(lowestTaken, taken); highestTaken = Math.Max(highestTaken, taken);
             Expect(party.Record.Fp == 170 + (taken * 40 / 80 + 4) * 10, "a hit taken gives damage × 40 / max HP + 4 FP");
