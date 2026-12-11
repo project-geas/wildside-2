@@ -242,6 +242,11 @@ public sealed partial class BattleState
             if (_party.FirstOrDefault(p => p.Alive && p.Record.Hp < p.Record.MaxHp / 2) is { } wounded
                 && member.Spells.Where(s => s.Number is 7 or 23 or 50 or 55 && CanCast(member, s)).Select(s => (BattleSpell?)s).FirstOrDefault() is { } heal)
                 return new BattleCommand(BattleCommandKind.Cast, wounded, Spell: heal);
+            // Retail 0x800D17A4–0x800D17D8: if a plain physical attack defeats a living enemy (Hp < Atp * 2 - Dfp),
+            // conserve FP/bullets and attack.
+            int atp2 = member.Record.Stats[FieldCharacter.Atp].Current * 2;
+            if (_enemies.Any(e => e.Alive && e.Record.Hp < atp2 - e.Record.Stats[FieldCharacter.Dfp].Current))
+                return new BattleCommand(BattleCommandKind.Attack, Automatic: true);
             if (!member.Transformed && member.Arms.FirstOrDefault(arm => arm.Bullets > 0) is { } arm) return new BattleCommand(BattleCommandKind.Shoot, Arm: arm);
             if (member.Spells.Where(spell => spell.OnEnemy && CanCast(member, spell)).Select(spell => (BattleSpell?)spell).FirstOrDefault() is { } spell)
                 return new BattleCommand(BattleCommandKind.Cast, Spell: spell);
