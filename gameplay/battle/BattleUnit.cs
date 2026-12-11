@@ -233,7 +233,8 @@ public sealed class BattleUnit
             CounterRate = record[0x10D],
             Abilities = abilities,
             Rules = record.Slice(0xC4, AbilitySlots * RuleSize).ToArray(),
-            Kind = record[0x09],
+            // Retail 0x800ABC00–0x800ABC20: unit record +0x08 bit 0 (boss flag) sets bit 0x10 in Kind (+0x09) at battle init.
+            Kind = record[0x09] | ((record[0x08] & 1) != 0 ? 0x10 : 0),
             Parts = parts,
             Scale = BitConverter.ToUInt16(record[0x02..]), Radius = BitConverter.ToUInt16(record[0x60..]),
             Height = BitConverter.ToUInt16(record[0x76..]), Points = record.Slice(0x78, 8).ToArray(), CameraRow = record[0xB6],
