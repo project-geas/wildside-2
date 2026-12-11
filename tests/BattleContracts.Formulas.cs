@@ -502,6 +502,18 @@ public partial class BattleContracts
             spBattle.Cast(sp1, content.Spells[103], spBattle.Enemies[1], () => 0, evs);
             Expect(1000 - spBattle.Enemies[1].Record.Hp == 345 && spBattle.PartyGella == 10000,
                 $"GellaCrazy (formula 55) deals PartyGella % 10000 ({1000 - spBattle.Enemies[1].Record.Hp}) and spends remainder (Gella={spBattle.PartyGella}, 0x800A5448)");
+            // Enemy formula 55 (GellaCrazy, skill 119, 0x800A5488) & formula 58 (Gella Eater, skill 431, 0x800A5690).
+            spRec1.MaxHp = 500; spRec1.Hp = 500; spRec2.MaxHp = 500; spRec2.Hp = 500;
+            spBattle.Enemies[0].Record.Hp = 500; spBattle.Enemies[1].Record.Hp = 500;
+            spBattle.Perform(spBattle.Enemies[0], 119, 0, () => 0, evs); // enemy GellaCrazy: 2 Kobolds * 16 Gella = 32
+            Expect(500 - spRec1.Hp == 32 && 500 - spRec2.Hp == 32,
+                $"Enemy GellaCrazy (formula 55) deals living enemies' Gella sum % 10000 ({500 - spRec1.Hp}, {500 - spRec2.Hp}, 0x800A5488)");
+            spBattle.PartyGella = 500;
+            spBattle.Perform(spBattle.Enemies[0], 431, 0, () => 0, evs); // Gella Eater (power 10 -> 10% = 50)
+            Expect(spBattle.PartyGella == 450, $"Gella Eater (formula 58) steals 10% of PartyGella ({spBattle.PartyGella} == 450, 0x800A5690)");
+            spBattle.PartyGella = 5;
+            spBattle.Perform(spBattle.Enemies[0], 431, 0, () => 0, evs); // < 10 Gella -> steals all 5
+            Expect(spBattle.PartyGella == 0, $"Gella Eater (formula 58) steals all remaining Gella when < 10 ({spBattle.PartyGella} == 0, 0x800A572C)");
             // Live Elemental Gear (0x800A2EA8): equipping Fire Ring (0x4D) mid-battle halves incoming Flame damage.
             spRec2.Equip(1, -1, items); spRec2.MaxHp = 500; spRec2.Hp = 500; spRec1.Fp = FieldCharacter.MaxFp;
             spBattle.Cast(sp1, content.Spells[1], sp2, () => 0, evs); // Flame (fire 0x04)
