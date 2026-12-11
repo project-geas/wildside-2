@@ -403,10 +403,12 @@ public partial class BattleContracts
             Expect(itemBattle.LuckyCardUsed && itemBattle.Rewards.Exp == koboldUnit.Exp * remaining * 2 && itemBattle.Rewards.Gella == koboldUnit.Gella * remaining * 2,
                 $"Lucky Card doubles battle EXP ({itemBattle.Rewards.Exp}) and Gella ({itemBattle.Rewards.Gella})");
 
-            // Offensive thrown items (48 Stone) and elemental gems (58 Fire Rage) target and damage enemies.
+            // Offensive thrown items (48 Stone, skill 177 -> formula 59 fixed 100) and elemental gems (58 Fire Rage, skill 17 -> formula 36 Fire).
+            Expect(items.BattleSkill(48) == 177 && items.BattleSkill(58) == 17,
+                $"ItemStats.BattleSkill reads retail +0x16 (Stone={items.BattleSkill(48)}, Fire Rage={items.BattleSkill(58)}, 0x800B8AC0)");
             var atkCounts = (int[])data.ItemCounts.Clone();
             atkCounts[48] = 1; // Stone
-            atkCounts[58] = 1; // Fire Rage (Fire 0x04, AoE)
+            atkCounts[58] = 1; // Fire Rage (Fire 0x04)
             var atkBattle = new BattleState([p1, p2], [koboldUnit, koboldUnit], content.BattleActions, content.Executable, canFlee: true, atkCounts, items);
             atkBattle.Enemies[0].Record.MaxHp = atkBattle.Enemies[0].Record.Hp = 1000;
             atkBattle.Enemies[1].Record.MaxHp = atkBattle.Enemies[1].Record.Hp = 1000;
@@ -414,8 +416,10 @@ public partial class BattleContracts
             atkBattle.Command(p1, new BattleCommand(BattleCommandKind.Item, atkBattle.Enemies[0], 48));
             atkBattle.Command(p2, new BattleCommand(BattleCommandKind.Item, atkBattle.Enemies[1], 58));
             atkBattle.PlayRound(Random);
-            Expect(atkBattle.Enemies[0].Record.Hp < 1000 && atkBattle.Enemies[1].Record.Hp < 1000,
-                $"Stone & Fire Rage damage enemies ({atkBattle.Enemies[0].Record.Hp}, {atkBattle.Enemies[1].Record.Hp})");
+            int stoneDmg = 1000 - atkBattle.Enemies[0].Record.Hp;
+            int fireGemDmg = 1000 - atkBattle.Enemies[1].Record.Hp;
+            Expect(stoneDmg is >= 100 and <= 111 && fireGemDmg > 0,
+                $"Stone deals formula 59 fixed 100..111 ({stoneDmg}) and Fire Rage deals formula 36 Fire magic damage ({fireGemDmg})");
 
             // All 64 BattleSpells have clean retail names (including Tim's Medium spells 32..63) and accurate targeting.
             Expect(content.Spells[32].Name == "Rock Bolt" && content.Spells[51].Name == "TurnUndead"

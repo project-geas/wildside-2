@@ -381,29 +381,47 @@ public sealed partial class BattleState
                     }
                     if (ItemStats.IsAttackItem(command.Item))
                     {
-                        int elem = ItemStats.AttackItemElement(command.Item);
-                        bool gem = command.Item >= 56;
-                        int basePower = gem ? 120 : (command.Item - 47) * 40;
-                        var foes = gem || command.Force == MysticSkill
+                        // Retail 0x800B8AAC–0x800B8B00: item +0x16 gives the battle skill (thrown items 48..55 use
+                        // formula 59 fixed damage -(power10 * 10), 0x800A579C; elemental gems 56..63 use formula 36
+                        // magic damage, 0x800A4AF8).
+                        int skill = _items.BattleSkill(command.Item);
+                        int actId = _actions.SkillAction(skill);
+                        var action = _actions[actId];
+                        int skillFlags = _actions.SkillFlags(skill);
+                        var foes = command.Force == MysticSkill || action.TargetClass == 3
                             ? _enemies.Where(Pickable).ToList()
                             : (command.Target is { Alive: true } aimed ? [aimed] : RandomLiving(_enemies, random) is { } any ? [any] : []);
                         foreach (var foe in foes)
                         {
-                            int raw = -basePower - (gem ? fighter.Record.Stats[FieldCharacter.Sor].Current * 2 : fighter.Record.Stats[FieldCharacter.Atp].Current);
-                            int val = EffectiveElements(foe).Apply(raw, elem);
+                            var aim = ReflectTarget(fighter, foe, skillFlags);
+                            if (KindBlocked(fighter, aim, action))
+                            {
+                                events.Add(new BattleEvent(BattleEventKind.Missed, fighter, aim));
+                                continue;
+                            }
+                            bool isMagic = action.Formula == MagicDamageFormula;
+                            int power = SkilledPower(action.Power * 10, fighter, aim, magic: isMagic, random: random);
+                            int raw = action.Formula == FixedItemDamageFormula
+                                ? -power * 10
+                                : aim.Record.Stats[FieldCharacter.Mgr].Current - fighter.Record.Stats[FieldCharacter.Sor].Current * power / 10;
+                            raw = raw * (100 + (random() >> 4) % 11) / 100;
+                            raw -= (random() >> 4) % 2;
+                            if (raw > 0) raw = 0;
+                            int val = EffectiveElements(aim).Apply(raw, action.Elements);
                             if (val > 0)
                             {
-                                int absorbed = Math.Clamp(val, 0, foe.Record.MaxHp - foe.Record.Hp);
-                                foe.Record.Hp += absorbed;
-                                events.Add(new BattleEvent(BattleEventKind.Item, fighter, foe, -absorbed, command.Item));
+                                int absorbed = Math.Clamp(val, 0, aim.Record.MaxHp - aim.Record.Hp);
+                                aim.Record.Hp += absorbed;
+                                events.Add(new BattleEvent(BattleEventKind.Item, fighter, aim, -absorbed, command.Item));
                                 continue;
                             }
                             int dmg = Math.Max(0, -val);
-                            int foeHpBefore = foe.Record.Hp;
-                            foe.Record.Hp = Math.Clamp(foeHpBefore - dmg, 0, foe.Record.MaxHp);
-                            StruckFp(foe, dmg, foeHpBefore);
-                            events.Add(new BattleEvent(BattleEventKind.Item, fighter, foe, dmg, command.Item));
-                            if (!foe.Alive) Fall(foe, events);
+                            int aimHpBefore = aim.Record.Hp;
+                            aim.Record.Hp = Math.Clamp(aimHpBefore - dmg, 0, aim.Record.MaxHp);
+                            StruckFp(aim, dmg, aimHpBefore);
+                            events.Add(new BattleEvent(BattleEventKind.Item, fighter, aim, dmg, command.Item));
+                            if (!aim.Alive) Fall(aim, events);
+                            else Afflict(aim, action, random, events);
                         }
                         Settle();
                         continue;
@@ -934,8 +952,8 @@ public sealed partial class BattleState
         Afflict(target, action, random, events);
     }
 
-    /// <summary>The formulas the spells built here use: magic damage (Flame, Freeze) and healing (Heal).</summary>
-    public const int MagicDamageFormula = 36, HealFormula = 39, FieldFormula = 64;
+    /// <summary>The formulas the spells built here use: magic damage (Flame, Freeze), healing (Heal), fixed item damage (59, 0x800A579C), and Field (64).</summary>
+    public const int MagicDamageFormula = 36, HealFormula = 39, FixedItemDamageFormula = 59, FieldFormula = 64;
 
     /// <summary>Formula 64 (0x800A5914, Field): base count [1,1,1,2,3] + rand % [0,1,2,1,0] by caster Luck,
     /// shuffling elements 0..7 with 32 swaps and setting up to that many unset bits of target +0x2B.</summary>
