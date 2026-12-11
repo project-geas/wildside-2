@@ -63,6 +63,7 @@ public partial class FieldScene : Control
         AddChild(Driver);
         Driver.Boot(_content.Executable);
         Sound = new FieldSound(Driver, _content.StageMap, _content.ResidentSound) { StreamFile = _content.StreamFile };
+        NameEntry.Sound = Sound;
         Host.Attach(Room, Actors, Camera, Sound);
         SaveScreen = new Wol.Games.Wild2.Scenes.Title.StartMenu { Visible = false };
         SaveScreen.Setup(_content.Title, _content.MenuSkin, _content.MenuText, "");

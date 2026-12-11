@@ -49,6 +49,8 @@ public partial class NameEntryScreen : Node2D
     public bool Shown => Entry != null && _wait == 0;
     /// <summary>OK was chosen: the entry holds the name.</summary>
     public event Action<NameEntry>? Closed;
+    /// <summary>Resident SYSSND.BIN sound seam (0 move, 1 confirm, 2 cancel).</summary>
+    public IFieldSound? Sound { get; set; }
 
     public NameEntryScreen()
     {
@@ -72,13 +74,13 @@ public partial class NameEntryScreen : Node2D
     public bool Press(InputEvent input)
     {
         if (Entry is not { } entry || !Shown) return false;
-        if (input.IsActionPressed("ps_up")) entry.Move(0, -1);
-        else if (input.IsActionPressed("ps_down")) entry.Move(0, 1);
-        else if (input.IsActionPressed("ps_left")) entry.Move(-1, 0);
-        else if (input.IsActionPressed("ps_right")) entry.Move(1, 0);
-        else if (input.IsActionPressed("ps_start")) entry.ToOk();
-        else if (input.IsActionPressed("ps_circle")) entry.Erase();
-        else if (input.IsActionPressed("ps_cross")) entry.Choose();
+        if (input.IsActionPressed("ps_up")) { entry.Move(0, -1); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_down")) { entry.Move(0, 1); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_left")) { entry.Move(-1, 0); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_right")) { entry.Move(1, 0); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_start")) { entry.ToOk(); Sound?.PlaySound(0, 0); }
+        else if (input.IsActionPressed("ps_circle")) { entry.Erase(); Sound?.PlaySound(2, 0); }
+        else if (input.IsActionPressed("ps_cross")) { entry.Choose(); Sound?.PlaySound(1, 0); }
         else return false;
         QueueRedraw();
         if (entry.Done) { _closing = entry; Entry = null; _wait = CloseFrames; }
