@@ -683,6 +683,9 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
         leader.Set(Axis(entry.X, ref x, leader.X), Axis(entry.Y, ref y, leader.Y), Axis(entry.Z, ref z, leader.Z));
         _entered.Set(x, y, z);
         if (entry.Facing.Kind != ActorFacingKind.Keep) World.Leader.Facing = entry.Facing;
+        // A new field's camera looks at the script's entry point before the leader is settled on the ground under it
+        // (Brad's field 62 enters at y = -320 above a floor at -288; Lilka's house field 51 focuses the 0x0D entry).
+        if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
         if (entry.Field != null && _room.Room?.Collision is { } collision)
         {
             // The first frame in a room settles the leader on the ground under it (the executable's field code does so
@@ -692,10 +695,6 @@ public partial class FieldHost : Control, IFieldStage, IFlowPresentation<EventCo
             _roomFacing = World.Leader.Facing;
             World.LeaderState.ClearAir(); World.LeaderState.ClearOops();
         }
-        // A new field's camera looks at the entry point: the rig's fit to the footage of Lilka's house found its focus
-        // exactly at the point slot 1's 0x0D enters field 51 at, and slot 70's truck interior (field 249) only sets the
-        // angles after its entry.
-        if (entry.Field != null) World.Camera.Focus(leader.X, leader.Y, leader.Z, 0);
         FollowLeader();
         if (entry.Slot is int slot && slot != Slot.Index) _handOver = slot;
         else if (entry.Field != null)
