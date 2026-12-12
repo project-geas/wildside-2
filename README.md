@@ -125,7 +125,12 @@ main game's opening, the message window's own height and the message window's ow
 against the footage's picture as the whole frame, the menu font's space, the name entry screen's own place, the
 battle's action timing, the camera's focus at a field load, Brad's riverbank chase and the
 battle's effect at the flash's own frames)
-forty-one of the checkpoints are measured, their mean 0.5778 (0.5754 before the message window's rectangle was read
+forty-one of the checkpoints are measured, their mean 0.5910 (0.5778 before the menu font's space was measured on
+the footage and found to step on six columns and not seven, and the name entry screen was found to be drawn on a
+canvas 343 columns wide and squeezed into the field's 320, which put every letter of it a column or two out and made
+the skin's own dither run at seventeen columns where the footage's runs at sixteen: Lilka's name entry rose by 0.0295,
+the square's card by 0.0329, the orphans' thanks by 0.0274 and Brad's prologue by 0.0268; 0.5754 before the message
+window's rectangle was read
 against the footage's own picture and found to be the rectangle itself and not the rectangle widened by ten on each
 side, which moves the window's gold border to the footage's columns 20 and 298 and the words to the footage's own
 columns: the three checkpoints that show a window rose by 0.025 to 0.033, the camp by 0.033, the square's greeting
@@ -143,7 +148,7 @@ twenty-nine fail. The
 failures are of three kinds, and the three numbers tell them apart:
 
 - the video's own limit: the start menu (0.4631), its card check (0.4849) and its card screen (0.4632), the
-  name entry (0.5471) and the new game question (0.5139), all with a ceiling of 1.0: the residual is the video's low
+  name entry (0.5461) and the new game question (0.5139), all with a ceiling of 1.0: the residual is the video's low
   pass over the disc's four-bit dither, and with the blur over both pictures the scores rise to 0.69 to 0.78. What
   the recording does to a picture was measured (9 December 2026, this turn): the clips are 1028 by 720 yuv420p
   tagged BT.709 limited range, they carry a per-pixel noise of six to eight luma (the same in every frame of a
@@ -151,13 +156,15 @@ failures are of three kinds, and the three numbers tell them apart:
   disc's own dither, and the game's screens read 0.90 to 0.95 of ours in the footage (the title's art 0.98, the
   name entry's skin 0.90). The noise alone holds a flat area's contrast term near 0.62, so the scores of the
   screens are held down by the recording as much as by ours. The
-  menu's words now stand at the footage's own columns, for the menu font's space moves on one pixel less than its
-  letters: the footage's items are a pixel narrower after each of their spaces, and with that rule every ink run of
+  menu's words now stand at the footage's own columns, for the menu font's letters step on seven columns and its
+  space on six: the footage's items are a pixel narrower after each of their spaces, and with that rule every ink run of
   the start menu's text matches the footage's exactly (the prompt of the name entry, "Enter the name for Musketeer
   B.", has five spaces and stands at the footage's columns 8, 51, 76, 112, 137, 206 and 216 with it). The name
   entry's screen is drawn one to one on the 320 by 240 screen for the same reason: the skin's own dither runs at its
-  seventeen pixels in the footage and at sixteen in a squeezed canvas, and the keyboard's letters stand at the
-  footage's columns (37, 127 and 217, sixteen apart) and rows (84, 97 and on). The start menu's own `Settings` item, which the retail lacks and the
+  sixteen pixels in the footage and at seventeen in the squeezed canvas it was drawn on, and the keyboard's letters
+  stand at the footage's columns (34, 50, 66, 82, 98, 124 and 214 and on, sixteen apart) and rows (79, 92 and on,
+  twelve and nine tenths apart). The retail draws no box round the name, only the caret's frame, and its panel is a
+  quarter black over the marble with the buttons near black; ours was a box and a half-black panel. The start menu's own `Settings` item, which the retail lacks and the
   roadmap asks for, stands in the top window's right half as well. The frame round the chosen item is now the
   retail's own: the executable's selection routine (0x80084D20) and the start menu's caller (0x8008C190) give it
   the item's place less four columns, the item's advance (seven a letter and six a space) plus eight, and twelve rows, and it
@@ -1114,6 +1121,12 @@ the video's low pass over both pictures) and the name entry 0.5376 (0.7705 with 
 not the planner's way: the bed the player wakes in stands on the cell the leader gets up on, and the movement's side
 probes slide the leader west of it, so the planner's own way (a 16-unit step that has to end on the next cell) has
 none.
+
+The name entry's gold border is one row in the footage and two in ours, and that is the recording, not the game: the
+skin in SYS/WICON.BIN holds a single row of gold for its top edge, and the footage's own per-row profile at the middle
+of the window shows that one row at row 9 with row 8 at (74, 63, 33) and row 10 at (151, 124, 80) around it, which is
+the video's low pass spreading one row of gold over the three it lands on. The window's own edge is one row, as the
+skin has it, and it is not to be chased again.
 
 The square and the orphans score 0.4093 and 0.3651, and the cause of the rest of the gap there is measured.
 The message window's own place in them is measured too, and was wrong: the window was the rectangle widened by
