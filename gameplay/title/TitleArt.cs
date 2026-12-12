@@ -38,7 +38,7 @@ public sealed class TitleArt
     public static (int X, int Y) Glyph(char code) => ((code & 31) * GlyphWidth, GlyphTop + (code >> 5) * GlyphHeight);
 
     /// <summary>
-    /// How far the menu font moves on after a character: seven pixels, the advance the game gives this font. The
+    /// How far the menu font moves on after a letter: seven pixels, the advance the game gives this font. The
     /// executable's field text writer (0x8007F5C8) adds the advance it keeps at 0x800F5D14 after every character it
     /// draws, and the sixty-five places that write in this font set that advance to eight, which the writer turns into
     /// seven; the sheet holds no widths of its own, so the font steps by that much whatever the glyph. The manual's
@@ -46,8 +46,27 @@ public sealed class TitleArt
     /// </summary>
     public const int AdvanceWidth = 7;
 
+    /// <summary>
+    /// How far the menu font moves on after a space: six pixels, one less than a letter. The sheet's own space cell is
+    /// blank, so the space is the one character whose advance the footage can settle, and it does: written from column
+    /// 8, the name entry's prompt "Enter the name for Musketeer B." (five spaces) stands at the footage's columns 8,
+    /// 51, 76, 112, 137, 206 and 216 with a space of six and a letter of seven, and every one of its eighteen ink runs
+    /// lands within a column of the footage's own. A space of seven puts the words a column further on after each of
+    /// the five spaces and off the footage's by three columns by the end. The mysterious girl's prompt, whose letters
+    /// are narrow as well as many, agrees to a column.
+    /// </summary>
+    public const int SpaceAdvanceWidth = 6;
+
+    /// <summary>How far the menu font moves on after <paramref name="code"/>.</summary>
+    public static int Advance(char code) => code == ' ' ? SpaceAdvanceWidth : AdvanceWidth;
+
     /// <summary>The width <paramref name="text"/> takes in the menu font.</summary>
-    public int Measure(string text) => text.Length * AdvanceWidth;
+    public int Measure(string text)
+    {
+        int width = 0;
+        foreach (char code in text) width += Advance(code);
+        return width;
+    }
     private static readonly Rgba32 Transparent = new(0, 0, 0, 0);
 
     /// <summary>Decodes the pictures from the verified OPENING.EXE. Throws <see cref="InvalidDataException"/> when they do not decode.</summary>

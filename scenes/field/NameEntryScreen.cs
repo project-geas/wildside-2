@@ -11,31 +11,36 @@ namespace Wol.Games.Wild2.Scenes.Field;
 /// It cuts in and out with no fade, as in the footage (the scripts fade the field to black before and back after).
 /// </summary>
 /// <remarks>
-/// Layout, measured on the footage of Musketeer B's entry (longplay 238.5 s) in pixels of the 240-line screen: the
-/// screen is wider than the field's 320 (its windows reach both edges of the capture, 11 pixels left of where the
-/// field's picture starts), so the canvas is 343 wide and placed 11 pixels left of the field's. Windows: (0, 4) 343 by
-/// 26 with the prompt at (8, 11); (0, 30) 343 by 43 with the face at (99, 36) and the name box (138, 50) 105 by 15, the
-/// name at (142, 53) followed by a 12 by 13 cell; (0, 73) 343 by 158 with the grid's columns 17 apart in blocks at x 40,
-/// 137 and 234 (letter centres) and rows 13 apart from y 85 (centres) on a darker panel (27, 76) 287 by 131, the
-/// cursor a light 15 by 13 cell; the buttons
-/// ← (172, 209) 25 by 16, → (200, 209), RESET (228, 209) 54 by 16 and OK (285, 209) 29 by 16. An entry without a face
-/// (a person) shows the name box 9 pixels further left and 8 pixels higher (the hostage's entry, 1060.5 s, and
-/// Marina's in the main game's opening, longplay 5569 s: the name's ink sits at rows 96 to 111 of the 480-line
-/// screen there and at 112 to 125 in a character's entry).
+/// Layout, measured on the footage of Musketeer B's entry (longplay 238.5 s) in the columns of the 320 by 240
+/// screen: the screen is drawn one to one on that screen and its windows reach both of its edges. Windows: (0, 4)
+/// 320 by 26 with the prompt at (8, 11); (0, 30) 320 by 43 with the face at (93, 33) and
+/// the name at (133, 52) in cells ten columns apart and the caret's empty cell after them (the retail draws no box
+/// round the name, only the caret); (0, 73) 320 by 158 with the grid's letters sixteen columns
+/// apart in blocks at 34, 124 and 214 (letter origins) and rows 12.9 apart from 79 (cell tops) on a darker panel
+/// (26, 76) 268 by 124, the cursor a light 15 by 13 cell; the buttons at (160, 209) 24 by 16, (186, 209) 24 by 16,
+/// RESET (212, 209) 52 by 16 and OK (266, 209) 28 by 16. An entry without a face (a person) shows the name box 9
+/// pixels further left and 8 pixels higher (the hostage's entry, 1060.5 s, and Marina's in the main game's opening,
+/// longplay 5569 s: the name's ink sits at rows 96 to 111 of the 480-line screen there and at 112 to 125 in a
+/// character's entry).
 /// <para>Timing (the same footage): the screen appears <see cref="OpenFrames"/> after the field has faded to black
 /// (black from 236.65 s to 237.617 s) and the field resumes <see cref="CloseFrames"/> after OK (black from 239.383 s to
 /// the fade-in at 239.65 s); the blacks are the screen's and the field's loads in retail.</para>
 /// </remarks>
 public partial class NameEntryScreen : Node2D
 {
-    public const int Width = 343, Left = -11, OpenFrames = 58, CloseFrames = 16;
+    public const int Width = 320, OpenFrames = 58, CloseFrames = 16;
     private static readonly Rect2I PromptWindow = new(0, 4, Width, 26), NameWindow = new(0, 30, Width, 43), GridWindow = new(0, 73, Width, 158),
-        GridPanel = new(27, 76, 287, 131);
-    private static readonly int[] BlockX = [40, 137, 234];
-    private const int ColumnStep = 17, FirstRowCentre = 85, RowStep = 13;
-    private static readonly Rect2I[] ButtonBoxes = [new(172, 209, 25, 16), new(200, 209, 25, 16), new(228, 209, 54, 16), new(285, 209, 29, 16)];
+        GridPanel = new(26, 76, 268, 125);
+    private static readonly int[] BlockX = [34, 124, 214];
+    private const int ColumnStep = 16, FirstRowTop = 79;
+    /// <summary>The pitch of the name's cells: the footage's "Ashley" stands ten columns a letter.</summary>
+    private const int NameCellStep = 10;
+    /// <summary>The pitch of the grid's rows: the footage's rows are 12.9 apart (the first row's letters at 79 and the
+    /// last at 144), so the rows creep down a tenth of a row a letter.</summary>
+    private const double RowStep = 12.9;
+    private static readonly Rect2I[] ButtonBoxes = [new(160, 209, 24, 16), new(186, 209, 24, 16), new(212, 209, 52, 16), new(266, 209, 28, 16)];
     private static readonly string[] ButtonLabels = ["<", ">", "RESET", "OK"];
-    private static readonly Color Dark = new(0f, 0f, 0f, 0.45f), Light = new(0.55f, 0.62f, 0.66f, 0.55f), Dim = new(0.4f, 0.4f, 0.4f);
+    private static readonly Color Dark = new(0f, 0f, 0f, 0.25f), Light = new(0.55f, 0.62f, 0.66f, 0.55f), Dim = new(0.30f, 0.30f, 0.30f), Button = new(0.063f, 0.063f, 0.063f);
 
     private WindowArt _art = null!;
     private Texture2D? _face;
@@ -54,7 +59,7 @@ public partial class NameEntryScreen : Node2D
 
     public NameEntryScreen()
     {
-        Scale = new Vector2(640f / Width, 2);
+        Scale = new Vector2(2, 2);
         Position = Vector2.Zero;
         TextureFilter = TextureFilterEnum.Nearest;
         Visible = false;
@@ -103,24 +108,24 @@ public partial class NameEntryScreen : Node2D
 
     public override void _Draw()
     {
-        DrawRect(new Rect2(-Left - 40, 0, Width + 80, 240), Colors.Black);
+        DrawRect(new Rect2(-40, 0, Width + 80, 240), Colors.Black);
         if (Entry is not { } entry || !Shown) return;
         _art.DrawWindow(this, PromptWindow);
         _art.DrawWindow(this, NameWindow);
         _art.DrawWindow(this, GridWindow);
         DrawRect(GridPanel, Dark);
         _art.Write(this, _prompt, 8, 11, Colors.White);
-        int nameX = 142, boxX = 138, nameY = 53, boxY = 50;
-        if (_face != null) DrawTexture(_face, new Vector2(99, 36));
+        int nameX = 133, nameY = 52;
+        if (_face != null) DrawTexture(_face, new Vector2(93, 33));
         // An entry without a face (a person) shows the name further left and higher (see the remarks).
-        else { nameX -= 9; boxX -= 9; nameY -= 8; boxY -= 8; }
-        DrawRect(new Rect2(boxX, boxY, 105, 15), Dark);
-        // The name sits in cells of 11 pixels (the footage's "Ashley": letters 11 apart, then the caret's empty cell).
+        else { nameX -= 9; nameY -= 8; }
+        // The name sits in cells of ten columns (the footage's "Ashley": the letters' origins at 133, 143, 153, 163,
+        // 173 and 183, and the caret's empty cell after them).
         string name = entry.Name;
         for (int i = 0; i <= name.Length; i++)
         {
-            int x = nameX + 11 * i;
-            if (i == entry.Caret) DrawRect(new Rect2(x - 3, nameY - 1, 12, 13), Dim, filled: false);
+            int x = nameX + NameCellStep * i;
+            if (i == entry.Caret) DrawRect(new Rect2(x - 1, nameY + 1, 11, 12), Dim, filled: false);
             if (i < name.Length) _art.Write(this, name[i].ToString(), x, nameY, Colors.White);
         }
         for (int row = 0; row < NameEntry.Rows; row++)
@@ -128,17 +133,16 @@ public partial class NameEntryScreen : Node2D
             {
                 var (cx, cy) = Cell(row, column);
                 if (entry.Selected == NameEntryButton.Letter && entry.Row == row && entry.Column == column)
-                    DrawRect(new Rect2(cx - 7, cy - 6, 15, 13), Light);
+                    DrawRect(new Rect2(cx - 1, cy, 9, 12), Light);
                 char letter = NameEntry.Grid[row][column];
                 if (letter == ' ') continue;
-                int width = _art.Measure(letter.ToString());
-                _art.Write(this, letter.ToString(), cx - width / 2, cy - 6, Colors.White);
+                _art.Write(this, letter.ToString(), cx, cy, Colors.White);
             }
         for (int b = 0; b < ButtonBoxes.Length; b++)
         {
             var box = ButtonBoxes[b];
             bool chosen = entry.Row == NameEntry.Rows && entry.Column == b;
-            DrawRect(box, chosen ? Light : Dark);
+            DrawRect(box, chosen ? Light : Button);
             Color fg = chosen ? Colors.White : Dim;
             if (b < 2)
             {
@@ -155,7 +159,7 @@ public partial class NameEntryScreen : Node2D
         }
     }
 
-    /// <summary>The centre of grid cell (<paramref name="row"/>, <paramref name="column"/>).</summary>
+    /// <summary>The top-left of the glyph cell of grid cell (<paramref name="row"/>, <paramref name="column"/>).</summary>
     private static (int X, int Y) Cell(int row, int column) =>
-        (BlockX[column / 5] + column % 5 * ColumnStep, FirstRowCentre + row * RowStep);
+        (BlockX[column / 5] + column % 5 * ColumnStep, (int)(FirstRowTop + row * RowStep));
 }

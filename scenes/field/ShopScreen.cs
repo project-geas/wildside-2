@@ -270,7 +270,7 @@ public partial class ShopScreen : Node2D
         {
             int x = ChoiceArea.Position.X + places[i], top = ChoiceArea.Position.Y + 6;
             if (At == Stage.Choose && i == Choice)
-                DrawRect(new Rect2(x - FrameLeft, top - 1, choices[i].Length * 8 + 8, FrameHeight), Box);
+                DrawRect(new Rect2(x - FrameLeft, top - 1, _art.Measure(choices[i]) + 8, FrameHeight), Box);
             _art.Write(this, choices[i], x, top, White);
         }
         _art.DrawWindow(this, GellaArea);
@@ -289,7 +289,7 @@ public partial class ShopScreen : Node2D
                 string name = ItemName(item);
                 // The frame round the chosen row: four to the left of the name, as wide as the name's letters plus eight.
                 if (_scroll + line == ListAt)
-                    DrawRect(new Rect2(ListArea.Position.X + ListNameX - FrameLeft, top - 1, name.Length * 8 + 8, FrameHeight), Box);
+                    DrawRect(new Rect2(ListArea.Position.X + ListNameX - FrameLeft, top - 1, _art.Measure(name) + 8, FrameHeight), Box);
                 var icon = _icons(item);
                 if (icon != null) DrawTexture(icon, new Vector2(ListArea.Position.X + ListIconX, top));
                 string right = (buying ? _items.Price(item) : _world.ItemCounts[item]).ToString(CultureInfo.InvariantCulture);

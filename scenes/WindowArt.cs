@@ -11,7 +11,7 @@ namespace Wol.Games.Wild2.Scenes;
 /// The one owner of drawing the game's windows and their words on the PlayStation's 320 by 240 screen: a window is a
 /// <see cref="WindowSkin"/> (SYS/WICON.BIN) background tiled over its rectangle with the skin's border pieces round it,
 /// and words are the title's gothic font (<see cref="TitleArt"/>: the OPENING.EXE font's bit-2 plane, seven pixels a
-/// character, the advance the game's own writer gives it). The start menu (<c>StartMenu</c>) and the field's message window
+/// letter and six a space, the advances the game's own writer gives it). The start menu (<c>StartMenu</c>) and the field's message window
 /// (<c>MessageWindow</c>) both draw through it; each canvas that uses it is drawn at twice its size with nearest
 /// filtering.
 /// </summary>
@@ -79,7 +79,7 @@ public sealed class WindowArt
                 canvas.DrawTextureRectRegion(_font, new Rect2(x, top, TitleArt.GlyphWidth, TitleArt.GlyphHeight),
                     new Rect2(gx, gy, TitleArt.GlyphWidth, TitleArt.GlyphHeight), colour);
             }
-            x += TitleArt.AdvanceWidth;
+            x += TitleArt.Advance(code);
         }
         return x;
     }
