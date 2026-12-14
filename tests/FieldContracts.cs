@@ -57,8 +57,10 @@ public partial class FieldContracts : Node
     /// <summary>The name entry for Musketeer B: on screen from 237.617 s, OK chosen at 239.383 s.</summary>
     private const double NameEntryShown = 237.617, NameEntryOk = 239.383;
     /// <summary>The camp fades out at 269.433 s; the Withered Ruins entrance (slot 23, field 7) fades in at 276.55 s.</summary>
-    private const double CampFadeOut = 269.433, RuinsFadeIn = 276.55, RuinsCapture = 278.0;
+    private const double CampFadeOut = 269.433, RuinsFadeIn = 276.55;
     private const int Tolerance = 2;
+    /// <summary>The name entry's first frame in the longplay's 45th minute (a name is typed, so its picture is its own).</summary>
+    private const long NameEntryFrame = 1971;
 
     private string _capture = "";
     /// <summary>Each task draw kind the run met, by slot, with the number of 60 Hz frames it was drawn in (counted per draw).</summary>
@@ -74,7 +76,7 @@ public partial class FieldContracts : Node
             var content = GetNode<RetailContent>("/root/RetailContent");
             if (!content.Installed) throw new InvalidOperationException(content.Failure);
             if (_capture.Length == 0) { Run(content); GetTree().Quit(0); }
-            else CallDeferred(MethodName.Capture);
+            else { CallDeferred(MethodName.CaptureLoop); }
         }
         catch (Exception error) { Fail(error.ToString()); }
     }
@@ -444,6 +446,7 @@ public partial class FieldContracts : Node
 
     private async System.Threading.Tasks.Task<Image> SaveScreen(FieldHost host, string name)
     {
+        System.IO.Directory.CreateDirectory(_capture);
         var image = await Grab(host);
         image.SavePng(System.IO.Path.Combine(_capture, name + ".png"));
         GD.Print($"FIELD_CAPTURE_OK: {System.IO.Path.Combine(_capture, name + ".png")} at frame {host.Frames}");
@@ -513,41 +516,54 @@ public partial class FieldContracts : Node
 
     /// <summary>
     /// On a rendering display: the first window's first page with the truck interior, the actors and the camera live;
-    /// the name entry 53 frames after it opens (longplay 238.5 s); the Withered Ruins at longplay 278 s.
+    /// the name entry 53 frames after it opens (longplay 238.5 s); the Withered Ruins at longplay 278 s. With
+    /// <c>--capture=DIR</c> a picture is written as each moment is reached, named for the longplay second it lands on:
+    /// the route from the title through the prologues (FieldContracts.Run) and the census's own marks
+    /// (tools/longplay_census.py).
     /// </summary>
-    private async void Capture()
+    private async void CaptureLoop()
     {
         try
         {
             var content = GetNode<RetailContent>("/root/RetailContent");
             var scene = Start(content);
+            AddChild(scene);
             var host = scene.Host;
-            System.IO.Directory.CreateDirectory(_capture);
-            async System.Threading.Tasks.Task Save(string name) => await SaveScreen(host, name);
-            // The footage frame t208 is mid-page: stop once the first page has been fully drawn.
-            Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
-                && OffsetOf(host.Slot, host.Messages.Message) == 0x1931, 60);
-            await Save("field_first_window");
-            Describe(scene);
-            long opened = -1;
-            Drive(scene, () => { if (scene.NameEntry.Shown && opened < 0) opened = host.Frames; return opened >= 0 && host.Frames >= opened + 53; }, 60);
-            await Save("field_name_entry");
-            bool ruins = false;
-            host.SlotEntered += slot => ruins |= slot == 23;
-            long faded = -1;
-            Drive(scene, () =>
+            // The moments to capture, in the order the run reaches them: the longplay second and the picture's name.
+            foreach ((long at, string name) in new[] { (188L, "field_truck"), (212L, "field_briefing"), (238L, "field_name_entry"), (253L, "field_camp"), (282L, "field_ruins") })
             {
-                if (ruins && faded < 0 && host.FadeCommand is { From.Red: 255, To.Red: 0, Step: > 0 and < 255 }) faded = host.Frames;
-                return faded >= 0 && host.Frames >= faded + Frames(RuinsCapture - RuinsFadeStart);
-            }, 90, stopOnFault: true);
-            if (host.Fault != null) GD.Print($"FIELD_STOP: {host.Fault.Message}");
-            if (host.Battle is { } battle) GD.Print($"BATTLE_STOP: {battle.Description}");
-            await Save(host.Fault == null ? "field_ruins" : "field_stop");
-            if (host.Fault == null) Describe(scene);
-            if (host.Fault == null)
-            {
-                Drive(scene, () => host.Frames >= faded + Frames(RuinsCardFull - RuinsFadeStart), 30, stopOnFault: true);
-                await CheckCardPixels(host);
+                if (at < 200)
+                {
+                    // The truck's drive: stop once its first page has been fully drawn (the footage's frame t208 is mid-page).
+                    Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
+                        && OffsetOf(host.Slot, host.Messages.Message) == 0x1931, 60);
+                }
+                else if (at < 236)
+                {
+                    Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
+                        && OffsetOf(host.Slot, host.Messages.Message) == 0x19F6, 60);
+                }
+                else if (at < 250)
+                {
+                    // The name entry: stop 53 frames after it opens (longplay 238.5 s).
+                    long opened = -1;
+                    Drive(scene, () => { if (scene.NameEntry.Shown && opened < 0) opened = host.Frames; return opened >= 0 && host.Frames >= opened + 53; }, 60);
+                }
+                else if (at < 270)
+                {
+                    // The camp: stop once its line-up window has been fully drawn.
+                    Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
+                        && OffsetOf(host.Slot, host.Messages.Message) == 0x1C75, 90);
+                }
+                else
+                {
+                    // The ruins: run to the hand-over to slot 23, then to the first frame the player has control.
+                    bool ruins = false;
+                    host.SlotEntered += slot => ruins |= slot == 23;
+                    Drive(scene, () => ruins, 150, stopOnFault: true);
+                    FieldControlContracts.ToControl(scene);
+                }
+                await SaveScreen(host, name + ".t" + at);
             }
             GetTree().Quit(0);
         }

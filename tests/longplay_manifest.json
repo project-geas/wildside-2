@@ -71,7 +71,7 @@
     {
       "id": "ashley_truck_drive",
       "suite": "prologue",
-      "capture_file": "prologue/ashley_slot70_field252.png",
+      "capture_file": "field/field_truck.t188.png",
       "longplay_time_s": 188.0,
       "search_window_s": 6.0,
       "mode": "field",
@@ -80,7 +80,7 @@
     {
       "id": "ashley_briefing",
       "suite": "prologue",
-      "capture_file": "prologue/ashley_slot70_field249.png",
+      "capture_file": "field/field_briefing.t212.png",
       "longplay_time_s": 212.0,
       "search_window_s": 10.0,
       "mode": "field",
@@ -89,7 +89,7 @@
     {
       "id": "ashley_name_entry",
       "suite": "prologue",
-      "capture_file": "prologue/ashley_name_entry.png",
+      "capture_file": "field/field_name_entry.t238.png",
       "longplay_time_s": 238.5,
       "search_window_s": 3.0,
       "mode": "field",
@@ -98,7 +98,7 @@
     {
       "id": "ashley_camp",
       "suite": "prologue",
-      "capture_file": "prologue/ashley_slot70_field253_rest.png",
+      "capture_file": "field/field_camp.t253.png",
       "longplay_time_s": 253.5,
       "search_window_s": 1.5,
       "mode": "field",
@@ -107,7 +107,7 @@
     {
       "id": "route_00_field7",
       "suite": "route",
-      "capture_file": "route/route_00_field7.png",
+      "capture_file": "field/field_ruins.t282.png",
       "longplay_time_s": 282.0,
       "search_window_s": 5.0,
       "mode": "field",
