@@ -209,7 +209,7 @@ public partial class BossContracts : Node
     /// onto the roof again and chases the kitten a second time, when the touch area 117 catches it with the
     /// weapon, and the hole in the roof (the touch area 119) leads to the orphans' room, where the kitten is handed
     /// over.</summary>
-    private const string FavourRoute = "P80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560,C1727,P752:944,T85,P1232:880,P144:240,T113,P1488:688,P624:560,T85,P592:976,Z180,T86";
+    private const string FavourRoute = "W80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560,C1727,P752:944,T85,P1232:880,P144:240,T113,P1488:688,P624:560,T85,P592:976,Z180,T86";
 
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
     /// <summary>The conferment ceremony: the favour of the town of Meria, then the walk across the world map
@@ -1338,12 +1338,13 @@ public partial class BossContracts : Node
                     {
                         // The main game's opening is a route of its own: the player wakes in Baker's room (field 207),
                         // goes down to the common room (fields 206 and 204) and walks into the touch record that plays
-                        // the scene of the town of Meria (field 186).
-                        route = ParseRoute(MainGameOpeningRoute); routeAt = 0; battlesAtRouteEnd = -1;
+                        // the scene of the town of Meria (field 186). A favour, cathedral or crest route names the story
+                        // past that opening, so it takes the place of the plain opening here.
+                        route = ParseRoute(favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute); routeAt = 0; battlesAtRouteEnd = -1;
                         reachedAt = -1; struckAt = -1; waitFrom = -1; stepField = -1; hitsAtStep = host.ToolHits;
                         path = null; pathAt = 0; lining = false; lostAfterStrike = false; precise = false; stalled = 0;
                         mainRoute = true;
-                        GD.Print($"BOSS_CHAIN: frame {host.Frames}: the main game begins in slot {slot.Index}, field {scene.Room.Room?.Index}; its opening route is {MainGameOpeningRoute}");
+                        GD.Print($"BOSS_CHAIN: frame {host.Frames}: the main game begins in slot {slot.Index}, field {scene.Room.Room?.Index}; its opening route is {(favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute)}");
                     }
                 }
                 if (mainRoute && route != null && routeAt == route.Count && host.HasControl)
