@@ -827,7 +827,7 @@ public partial class BossContracts : Node
             // A stall detector for the through machinery: the last frame the run changed anything it reports (a slot,
             // a field, control, a message or a task), so a run that stops progressing dumps its flow state instead of
             // spinning to the frame limit.
-            long throughSeenAt = -1; int throughSeenSlot = -2, throughSeenField = -2; bool throughSeenControl = false; object? throughSeenMessage = null; int throughSeenTasks = -1; int throughSeenState = 0; int throughSeenCursor = -2; int throughSeenStatus = -2; int throughSeenPage = -2; int throughSeenEase = -2; uint throughSeenBits = 0; int throughSeenSeq = 0; int throughSeenPageFrame = -2; int throughSeenPath = -2; int throughSeenStepRun = 0;
+            long throughSeenAt = -1; int throughSeenSlot = -2, throughSeenField = -2; bool throughSeenControl = false; object? throughSeenMessage = null; int throughSeenTasks = -1; int throughSeenState = 0; int throughSeenCursor = -2; int throughSeenStatus = -2; int throughSeenPage = -2; int throughSeenEase = -2; uint throughSeenBits = 0; int throughSeenSeq = 0; int throughSeenPageFrame = -2; int throughSeenPath = -2; int throughSeenStepRun = 0; int throughSeenLeader = 0;
             // A main-game run plays its prologue and goes on into the story after it: the through machinery (the
             // message windows confirmed, each slot reported) is on from the start, as the prologue's own scripts
             // carry the story on.
@@ -2415,6 +2415,9 @@ public partial class BossContracts : Node
                     // A walking step list is progress too: its item and ticks grow every tick and the script waits on its
                     // completion, so a script awaiting a step list is not stalled while the list still walks.
                     int stepRunNow = host.StepRunProgress;
+                    // The leader under the pad is progress too: its position grows as it walks a route's walk, so a run
+                    // that is walking the leader is not stalled while the leader still moves.
+                    int leaderNow = (host.World.Leader.Position.X >> 8) * 4096 + (host.World.Leader.Position.Z >> 8);
                     // A message page still typing is progress too: its frame grows until the page is drawn, and the
                     // script waits on the window's receipt, so a script awaiting a presentation is not stalled while
                     // the page types.
@@ -2426,14 +2429,14 @@ public partial class BossContracts : Node
                     if (!pressDue && host.Slot?.Index == throughSeenSlot && (scene.Room.Room?.Index ?? -1) == throughSeenField && host.HasControl == throughSeenControl
                         && ReferenceEquals(host.Messages.Message, throughSeenMessage) && tasksNow == throughSeenTasks && taskState == throughSeenState
                         && cursorNow == throughSeenCursor && statusNow == throughSeenStatus && pageNow == throughSeenPage
-                        && easeNow == throughSeenEase && bitsNow == throughSeenBits && seqNow == throughSeenSeq && pageFrameNow == throughSeenPageFrame && pathNow == throughSeenPath && stepRunNow == throughSeenStepRun)
+                        && easeNow == throughSeenEase && bitsNow == throughSeenBits && seqNow == throughSeenSeq && pageFrameNow == throughSeenPageFrame && pathNow == throughSeenPath && stepRunNow == throughSeenStepRun && leaderNow == throughSeenLeader)
                     {
                         if (throughSeenAt < 0) throughSeenAt = host.Frames;
                         else if (host.Frames - throughSeenAt == 240) { GD.Print($"BOSS_THROUGH_STALL: frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {FlowDump(host)}"); GD.Print(FlowWideDump(host)); GD.Print(FlowConditions(host, host.Slot?.Index ?? 0)); GetTree().Quit(1); return; }
                         else if (host.Frames - throughSeenAt >= 100 && (host.Frames - throughSeenAt) % 20 == 0)
                             GD.Print($"BOSS_EASE_WATCH: frame {host.Frames} easePos {host.World.Overlay.EasePosition} easeStep {host.World.Overlay.EaseStep} bits {host.World.Overlay.Bits:X8} easeCalls {Wol.Games.Wild2.Events.FieldOverlay.EaseHandlerCalls} easeStarts {Wol.Games.Wild2.Events.FieldOverlay.EaseStartCalls} seqCalls {Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceHandlerCalls} tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}");
                     }
-                    else { throughSeenAt = host.Frames; throughSeenSlot = host.Slot?.Index ?? -2; throughSeenField = scene.Room.Room?.Index ?? -2; throughSeenControl = host.HasControl; throughSeenMessage = host.Messages.Message; throughSeenTasks = tasksNow; throughSeenState = taskState; throughSeenCursor = cursorNow; throughSeenStatus = statusNow; throughSeenPage = pageNow; throughSeenEase = easeNow; throughSeenBits = bitsNow; throughSeenSeq = seqNow; throughSeenPageFrame = pageFrameNow; throughSeenPath = pathNow; throughSeenStepRun = stepRunNow; }
+                    else { throughSeenAt = host.Frames; throughSeenSlot = host.Slot?.Index ?? -2; throughSeenField = scene.Room.Room?.Index ?? -2; throughSeenControl = host.HasControl; throughSeenMessage = host.Messages.Message; throughSeenTasks = tasksNow; throughSeenState = taskState; throughSeenCursor = cursorNow; throughSeenStatus = statusNow; throughSeenPage = pageNow; throughSeenEase = easeNow; throughSeenBits = bitsNow; throughSeenSeq = seqNow; throughSeenPageFrame = pageFrameNow; throughSeenPath = pathNow; throughSeenStepRun = stepRunNow; throughSeenLeader = leaderNow; }
                     // --choice=n: the first choice window takes option n. The window can open without a talk
                     // (the headquarters' lift asks for the floor), so the talk is not required.
                     if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
@@ -3322,6 +3325,7 @@ public partial class BossContracts : Node
         var vars = string.Join(" ", Enumerable.Range(0, 32).Select(v => $"v{v}={host.World.Variables[v]}"));
         var flags = string.Join(" ", Enumerable.Range(host.World.Flags.Lowest, host.World.Flags.Highest - host.World.Flags.Lowest + 1).Where(f => host.World.Flags[f] != 0).Select(f => $"f{f}={host.World.Flags[f]}"));
         lines.Add($"world {vars} | flags {flags}");
+        lines.Add($"leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) control {host.HasControl} blocked {host.Movement.Blocked} air {host.World.LeaderState.Air} speed {host.Movement.Speed} facing {host.Movement.Facing} step {host.LeaderStep ?? "none"}");
         var cam = host.World.Camera;
         lines.Add($"camera bits {host.World.Overlay.Bits:X8} moving {cam.Moving()} pitch {cam.PitchApplied}/{cam.PitchTarget} yaw {cam.YawApplied}/{cam.YawTarget} dist {cam.DistanceApplied}/{cam.DistanceTarget} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) result {host.World.Result} easePos {host.World.Overlay.EasePosition} easeMask {host.World.Overlay.EaseMask} easeStep {host.World.Overlay.EaseStep} easeCalls {Wol.Games.Wild2.Events.FieldOverlay.EaseHandlerCalls} easeStarts {Wol.Games.Wild2.Events.FieldOverlay.EaseStartCalls}");
         lines.Add($"sequences " + string.Join(" ; ", host.World.Overlay.Sequences.Select((s, i) => $"[{i}] actor {s.Actor} ch " + string.Join(",", s.Channels.Select(c => $"s{c.Start}/c{c.Cursor}/m{c.Mark}/n{c.Counter}")))) + $" calls {Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceHandlerCalls} last {Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceLast} r125 [{string.Join(" ", Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceRepeat125)}]");
