@@ -385,6 +385,11 @@ public partial class FieldHost
     /// <summary>The step of a list the leader is running now (code and heading), for the checks.</summary>
     public string? LeaderStep => _stepRuns.TryGetValue(World.Leader, out var run) && run.Ran is { } step ? $"code 0x{step.Code:X2} heading 0x{step.Heading:X2}" : null;
 
+    /// <summary>The leader's running step list's state, for a stalled wait's dump: null when it runs none.</summary>
+    public string? LeaderStepRun => _stepRuns.TryGetValue(World.Leader, out var run)
+        ? $"item {run.Item}/{run.List.Steps.Count} ticksLeft {run.TicksLeft} moving {(run.Moving is null ? "no" : $"0x{run.Moving.Code:X2}")} stopAtEnd {run.StopAtEnd}"
+        : null;
+
     /// <summary>
     /// The leader's input from its running step list (0x80056384): bit 0x10 turns the leader to the low nibble's
     /// facing (0x800EB848[code &amp; 0xF]) without walking; otherwise the pad bits are <c>code &amp; 0xCF</c> (low nibble

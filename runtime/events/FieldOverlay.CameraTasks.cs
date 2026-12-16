@@ -149,6 +149,10 @@ public sealed partial class FieldOverlay
 
     /// <summary>The completion bit cam_rotate_speed holds while it runs.</summary>
     public const int EaseBit = 0;
+    /// <summary>Diagnostic: how many times the camera ease handler has run (a stall dump reads it).</summary>
+    public static int EaseHandlerCalls;
+    /// <summary>Diagnostic: how many times cam_rotate_speed has been called (a stall dump reads it).</summary>
+    public static int EaseStartCalls;
 
     /// <summary>
     /// cam_rotate_speed(task, pitch, yaw, distance, step, mode), 166 reached sites: toggles the task; starting sets
@@ -161,6 +165,7 @@ public sealed partial class FieldOverlay
     /// yaw's start unset in retail and is rejected when a yaw is given.</remarks>
     public void EaseCamera(FieldCamera camera, int task, int pitch, int yaw, int distance, int step, int mode)
     {
+        EaseStartCalls++;
         if (FindTask(task) is var running and >= 0) { Tasks[running] = 0; return; }
         if (yaw != -1 && (short)mode is not (0 or 1 or 2)) throw new InvalidOperationException($"cam_rotate_speed mode {mode} leaves the yaw start unset");
         if (StartTask(task) < 0) return;
@@ -194,6 +199,7 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("camera.rotate_speed", 0x2e6ada9ef0846031ul)]
     internal bool CameraEaseHandler(FieldWorld world, int record)
     {
+        EaseHandlerCalls++;
         var camera = world.Camera;
         EasePosition = (short)Math.Clamp((int)EasePosition, 0, 4096);
         bool done = EasePosition == 4096;
@@ -343,6 +349,9 @@ public sealed partial class FieldOverlay
     public int CameraPathProgress;
     public short CameraPathSpeed, CameraPathEnd, CameraPathCount;
 
+    /// <summary>Diagnostic: how many times the camera path handler has run (a stall dump reads it).</summary>
+    public static int CameraPathHandlerCalls;
+
     /// <summary>
     /// camera_path(task, keys) (4 sites, one each in slots 2, 3, 66 and 70): unless the task runs, starts it in the first
     /// free record (none: nothing) and reads the path at the script address: a count n, then n keys of six halfwords
@@ -376,6 +385,7 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("camera.path", 0x5095d2188fa25769ul)]
     internal bool CameraPathHandler(FieldWorld world, int record)
     {
+        CameraPathHandlerCalls++;
         var camera = world.Camera;
         int x = CameraPathValue(0), y = CameraPathValue(1), z = CameraPathValue(2);
         camera.FocusApplied.X = camera.FocusTarget.X = x;

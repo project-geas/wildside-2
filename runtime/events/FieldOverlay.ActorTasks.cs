@@ -706,6 +706,15 @@ public sealed partial class FieldOverlay
 
     public readonly ActorSequence[] Sequences = [new(), new(), new(), new()];
 
+    /// <summary>Diagnostic: how many times the actor sequence handler has run (a stall dump reads it).</summary>
+    public static int ActorSequenceHandlerCalls;
+
+    /// <summary>Diagnostic: the last actor sequence channel state (a stall dump reads it).</summary>
+    public static string? ActorSequenceLast;
+
+    /// <summary>Diagnostic: the last few 125 (repeat) hits of the actor sequence (a stall dump reads it).</summary>
+    public static readonly List<string> ActorSequenceRepeat125 = [];
+
     /// <summary>
     /// actor_sequence(task, actor, a, b, c), 56 sites in 11 slots: starts the task unless it runs (freeing all four
     /// entries when it starts); then the entry of <paramref name="actor"/>, or else the first free entry (taking the
@@ -1165,6 +1174,7 @@ public sealed partial class FieldOverlay
     [FieldTaskHandler("actor.sequence", 0xbdf6350e425fd797ul)]
     internal bool ActorSequenceHandler(FieldWorld world, int record)
     {
+        ActorSequenceHandlerCalls++;
         var slot = RunningSlot ?? throw new InvalidOperationException("the actor sequence handler runs outside RunTasks");
         var bytes = slot.Image.Span[..slot.ValidLength];
         int active = 0;
@@ -1174,7 +1184,9 @@ public sealed partial class FieldOverlay
             {
                 active++;
                 var position = world.Actor(entry.Actor).Position;
-                if (Step(entry.Channels[0], bytes) is { } dx) position.X += dx << 8;
+                sbyte? dx0 = Step(entry.Channels[0], bytes);
+                ActorSequenceLast = $"actor {entry.Actor} ch0 s{entry.Channels[0].Start}/c{entry.Channels[0].Cursor}/m{entry.Channels[0].Mark}/n{entry.Channels[0].Counter} dx {dx0}";
+                if (dx0 is { } dx) position.X += dx << 8;
                 if (Step(entry.Channels[1], bytes) is { } dy) position.Y += dy << 8;
                 if (Step(entry.Channels[2], bytes) is { } dz) position.Z += dz << 8;
                 if (Array.TrueForAll(entry.Channels, channel => channel.Start == 0)) entry.Actor = 0;
@@ -1193,6 +1205,8 @@ public sealed partial class FieldOverlay
                 {
                     case 124: channel.Cursor = channel.Mark = channel.Start; continue;
                     case 125:
+                        ActorSequenceRepeat125.Add($"c{channel.Cursor} n{channel.Counter} next {(sbyte)data[Offset(channel.Cursor, data.Length) + 1]}");
+                        if (ActorSequenceRepeat125.Count > 12) ActorSequenceRepeat125.RemoveAt(0);
                         if ((sbyte)data[Offset(channel.Cursor, data.Length) + 1] == (sbyte)channel.Counter) { channel.Counter = 0; channel.Cursor += 2; channel.Mark = channel.Cursor; }
                         else { channel.Counter++; channel.Cursor = channel.Mark; }
                         continue;

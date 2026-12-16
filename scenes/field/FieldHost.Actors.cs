@@ -43,6 +43,22 @@ public partial class FieldHost
     public bool RunsSteps(FieldActor actor) => _stepRuns.ContainsKey(actor);
 
     /// <summary>
+    /// A fingerprint of every running step list's position (item, ticks left and the moving step), so a stall detector
+    /// can tell a list that is still walking from one that has stopped: a script waits on a step list's completion, so
+    /// a list that still moves is progress, not a stall.
+    /// </summary>
+    public int StepRunProgress
+    {
+        get
+        {
+            int hash = 0;
+            foreach (var (actor, run) in _stepRuns)
+                hash = unchecked(hash * 31 + run.Item * 257 + run.TicksLeft * 17 + (run.Moving is { } m ? m.Code : 0) + actor.Id);
+            return hash;
+        }
+    }
+
+    /// <summary>
     /// Opcode 0x17 (show) and 0x18 (hide) of an actor: the actor joins the table when it is not there (0x17) and is shown
     /// or hidden. An object actor (a record of kind bit 7) that joins this way is active (+0x1E), as the room's own
     /// objects are when it places them (FieldHost.Control.cs, PlaceRecordActors): the retail's objects' handler loop
