@@ -827,7 +827,7 @@ public partial class BossContracts : Node
             // A stall detector for the through machinery: the last frame the run changed anything it reports (a slot,
             // a field, control, a message or a task), so a run that stops progressing dumps its flow state instead of
             // spinning to the frame limit.
-            long throughSeenAt = -1; int throughSeenSlot = -2, throughSeenField = -2; bool throughSeenControl = false; object? throughSeenMessage = null; int throughSeenTasks = -1; int throughSeenState = 0; int throughSeenCursor = -2; int throughSeenStatus = -2; int throughSeenPage = -2; int throughSeenEase = -2; uint throughSeenBits = 0; int throughSeenSeq = 0; int throughSeenPageFrame = -2; int throughSeenPath = -2; int throughSeenStepRun = 0; int throughSeenLeader = 0;
+            long throughSeenAt = -1; int throughSeenSlot = -2, throughSeenField = -2; bool throughSeenControl = false; object? throughSeenMessage = null; int throughSeenTasks = -1; int throughSeenState = 0; int throughSeenCursor = -2; int throughSeenStatus = -2; int throughSeenPage = -2; int throughSeenEase = -2; uint throughSeenBits = 0; int throughSeenSeq = 0; int throughSeenPageFrame = -2; int throughSeenPath = -2; int throughSeenStepRun = 0; int throughSeenLeader = 0; long throughSeenTick = -1;
             // A main-game run plays its prologue and goes on into the story after it: the through machinery (the
             // message windows confirmed, each slot reported) is on from the start, as the prologue's own scripts
             // carry the story on.
@@ -2426,17 +2426,20 @@ public partial class BossContracts : Node
                     // the detector waits that out instead of firing while a press is due. CHARACTER SELECT runs on the
                     // engine's frames and is pressed below, so a visible select is not a stall either.
                     bool pressDue = host.Messages.AwaitingButton || host.Messages.Choice >= 0 || scene.Select.Visible;
+                    // A Delayed program counting a deadline is progress: the runtime tick advances toward it, so a
+                    // ceremony's long waits are not a stall while the clock runs. The tick is the field's own clock.
+                    long tickNow = host.Runtime.Tick;
                     if (!pressDue && host.Slot?.Index == throughSeenSlot && (scene.Room.Room?.Index ?? -1) == throughSeenField && host.HasControl == throughSeenControl
                         && ReferenceEquals(host.Messages.Message, throughSeenMessage) && tasksNow == throughSeenTasks && taskState == throughSeenState
                         && cursorNow == throughSeenCursor && statusNow == throughSeenStatus && pageNow == throughSeenPage
-                        && easeNow == throughSeenEase && bitsNow == throughSeenBits && seqNow == throughSeenSeq && pageFrameNow == throughSeenPageFrame && pathNow == throughSeenPath && stepRunNow == throughSeenStepRun && leaderNow == throughSeenLeader)
+                        && easeNow == throughSeenEase && bitsNow == throughSeenBits && seqNow == throughSeenSeq && pageFrameNow == throughSeenPageFrame && pathNow == throughSeenPath && stepRunNow == throughSeenStepRun && leaderNow == throughSeenLeader && tickNow == throughSeenTick)
                     {
                         if (throughSeenAt < 0) throughSeenAt = host.Frames;
                         else if (host.Frames - throughSeenAt == 240) { GD.Print($"BOSS_THROUGH_STALL: frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {FlowDump(host)}"); GD.Print(FlowWideDump(host)); GD.Print(FlowConditions(host, host.Slot?.Index ?? 0)); GetTree().Quit(1); return; }
                         else if (host.Frames - throughSeenAt >= 100 && (host.Frames - throughSeenAt) % 20 == 0)
                             GD.Print($"BOSS_EASE_WATCH: frame {host.Frames} easePos {host.World.Overlay.EasePosition} easeStep {host.World.Overlay.EaseStep} bits {host.World.Overlay.Bits:X8} easeCalls {Wol.Games.Wild2.Events.FieldOverlay.EaseHandlerCalls} easeStarts {Wol.Games.Wild2.Events.FieldOverlay.EaseStartCalls} seqCalls {Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceHandlerCalls} tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}");
                     }
-                    else { throughSeenAt = host.Frames; throughSeenSlot = host.Slot?.Index ?? -2; throughSeenField = scene.Room.Room?.Index ?? -2; throughSeenControl = host.HasControl; throughSeenMessage = host.Messages.Message; throughSeenTasks = tasksNow; throughSeenState = taskState; throughSeenCursor = cursorNow; throughSeenStatus = statusNow; throughSeenPage = pageNow; throughSeenEase = easeNow; throughSeenBits = bitsNow; throughSeenSeq = seqNow; throughSeenPageFrame = pageFrameNow; throughSeenPath = pathNow; throughSeenStepRun = stepRunNow; throughSeenLeader = leaderNow; }
+                    else { throughSeenAt = host.Frames; throughSeenSlot = host.Slot?.Index ?? -2; throughSeenField = scene.Room.Room?.Index ?? -2; throughSeenControl = host.HasControl; throughSeenMessage = host.Messages.Message; throughSeenTasks = tasksNow; throughSeenState = taskState; throughSeenCursor = cursorNow; throughSeenStatus = statusNow; throughSeenPage = pageNow; throughSeenEase = easeNow; throughSeenBits = bitsNow; throughSeenSeq = seqNow; throughSeenPageFrame = pageFrameNow; throughSeenPath = pathNow; throughSeenStepRun = stepRunNow; throughSeenLeader = leaderNow; throughSeenTick = tickNow; }
                     // --choice=n: the first choice window takes option n. The window can open without a talk
                     // (the headquarters' lift asks for the floor), so the talk is not required.
                     if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
@@ -3345,6 +3348,7 @@ public partial class BossContracts : Node
             var status = host.Runtime.Status(slot);
             if (status is FlowStatus.Idle or FlowStatus.Complete or FlowStatus.Cancelled) continue;
             int at = host.Runtime.Instruction(slot);
+            lines.Add($"program {slot} {status} at {at} tick {host.Runtime.Tick} suspended {host.Runtime.IsSuspended(slot)} {CursorDelay(host, slot)} fault {host.Fault?.GetType().Name ?? "none"} left {host.Left}");
             var program = host.Script.Programs[slot];
             int from = Math.Max(0, at - 12);
             for (int i = from; i < Math.Min(program.Length, at + 6); i++)
@@ -3356,6 +3360,26 @@ public partial class BossContracts : Node
             }
         }
         return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// A program's delay state read by reflection off the runtime's private cursor: the owner and independent delay
+    /// deadlines, the remaining delay and the sleeper-heap index. A stall dump reads it to tell a delay still counting
+    /// down, one that was never scheduled, and one scheduled but not firing. The engine is a vendored binary, so the
+    /// cursor's fields are not public.
+    /// </summary>
+    private static string CursorDelay(FieldHost host, int slot)
+    {
+        try
+        {
+            var cursors = host.Runtime.GetType().GetField("_cursors", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(host.Runtime) as Array;
+            if (cursors == null || slot >= cursors.Length) return "cursor?";
+            object cursor = cursors.GetValue(slot)!;
+            long Read(string name) => cursor.GetType().GetField(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } f ? Convert.ToInt64(f.GetValue(cursor) ?? -1L) : -2;
+            int Heap() => cursor.GetType().GetField("HeapIndex", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } h ? Convert.ToInt32(h.GetValue(cursor)) : -2;
+            return $"ownerDelay {Read("OwnerDelayDeadline")} indepDelay {Read("IndependentDelayDeadline")} remain {Read("RemainingDelay")} heap {Heap()}";
+        }
+        catch { return "cursor?"; }
     }
 
     /// <summary>
