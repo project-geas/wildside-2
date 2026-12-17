@@ -142,7 +142,12 @@ public partial class FieldRouteContracts : Node
             // is on it is only answerable from the room's own pages, so name them here rather than guess from the picture.
             var bands = scene.Room.Room!.Mesh!.Primitives.Where(p => p.Textured)
                 .GroupBy(p => (p.TexturePage, p.Clut))
-                .Select(g => $"page 0x{g.Key.TexturePage:x} clut 0x{g.Key.Clut:x} x{g.Count()}")
+                .Select(g =>
+                {
+                    var high = g.SelectMany(p => p.Indices.Select(i => scene.Room.Room!.Mesh.Vertices[i])).ToList();
+                    return $"page 0x{g.Key.TexturePage:x} clut 0x{g.Key.Clut:x} x{g.Count()} y {high.Min(v => v.Y)}..{high.Max(v => v.Y)} " +
+                        $"z {high.Min(v => v.Z)}..{high.Max(v => v.Z)}";
+                })
                 .ToArray();
             GD.Print($"ROUTE_BAND: field {scene.Room.Room.Index} has {scene.Room.Room.Mesh.Primitives.Count} primitives, " +
                 $"{scene.Room.Room.Mesh.Primitives.Count(p => p.Textured)} textured over {bands.Length} page/colour tables: {string.Join(", ", bands)}");
