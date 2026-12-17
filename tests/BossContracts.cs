@@ -1125,6 +1125,8 @@ public partial class BossContracts : Node
                             if (shown.ChoosingForce)
                             {
                                 if (member != null && shown.State.CanForce(member, shown.ForceCursor)) { forces++; shown.Confirm(); }
+                                // No ability the member can pay for: leave Force rather than circling the cursor.
+                                else if (member == null || !Enumerable.Range(0, BattleState.ForceAbilities).Any(slot => shown.State.CanForce(member, slot))) shown.Back();
                                 else shown.Move(1);
                             }
                             else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack)
