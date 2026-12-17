@@ -138,6 +138,13 @@ public partial class FieldRouteContracts : Node
             Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
             await Fall(scene, () => battle);
             await WakeUp(scene);
+            // The pillar's decorative band is a textured primitive of field 13 (footage 437.5 s, rows 68-70). Which tile
+            // is on it is only answerable from the room's own pages, so name them here rather than guess from the picture.
+            foreach (var primitive in scene.Room.Room!.Mesh!.Primitives)
+                GD.Print($"ROUTE_BAND: field {scene.Room.Room.Index} primitive code 0x{primitive.Code:x} textured {primitive.Textured} page 0x{primitive.TexturePage:x} " +
+                    $"(x {primitive.PageX} y {primitive.PageY}) clut 0x{primitive.Clut:x} blend {primitive.Blend} depth {primitive.Depth}");
+            GD.Print($"ROUTE_BAND: field {scene.Room.Room.Index} has {scene.Room.Room.Mesh.Primitives.Count} primitives, " +
+                $"{scene.Room.Room.Mesh.Primitives.Count(p => p.Textured)} of them textured");
             await LedgeAndGate(scene, () => battle);
             ChestAndOnward(scene, () => battle);
             await Save(host, "route_encounter_sign");
