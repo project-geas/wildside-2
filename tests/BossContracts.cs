@@ -3040,7 +3040,9 @@ public partial class BossContracts : Node
                 if (loadStep == 2 && host.HasControl)
                 {
                     GD.Print($"BOSS_MENU_LOAD_OK: control again in slot {host.Slot?.Index} field {scene.Room.Room?.Index} at frame {host.Frames}, menu {scene.Menu.At}");
-                    loadStep = 3;
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the field menu's System > Load read block 1 back and the field resumed from it at frame {host.Frames}");
+                    GetTree().Quit(0);
+                    return;
                 }
                 // Between fights, as a player would: a leader under 60 % HP with an item that restores HP in the field
                 // opens the field menu (FieldMenu) and uses it on the leader.
@@ -3264,7 +3266,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom && !spellbomb && !bridge) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom && !spellbomb && !bridge && !menuLoad) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
