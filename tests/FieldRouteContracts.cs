@@ -138,6 +138,19 @@ public partial class FieldRouteContracts : Node
             Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
             await Fall(scene, () => battle);
             await WakeUp(scene);
+            // The pillar's decorative band is a textured primitive of field 13 (footage 437.5 s, rows 68-70). Which tile
+            // is on it is only answerable from the room's own pages, so name them here rather than guess from the picture.
+            var bands = scene.Room.Room!.Mesh!.Primitives.Where(p => p.Textured)
+                .GroupBy(p => (p.TexturePage, p.Clut))
+                .Select(g =>
+                {
+                    var high = g.SelectMany(p => p.Indices.Select(i => scene.Room.Room!.Mesh.Vertices[i])).ToList();
+                    return $"page 0x{g.Key.TexturePage:x} clut 0x{g.Key.Clut:x} x{g.Count()} y {high.Min(v => v.Y)}..{high.Max(v => v.Y)} " +
+                        $"z {high.Min(v => v.Z)}..{high.Max(v => v.Z)}";
+                })
+                .ToArray();
+            GD.Print($"ROUTE_BAND: field {scene.Room.Room.Index} has {scene.Room.Room.Mesh.Primitives.Count} primitives, " +
+                $"{scene.Room.Room.Mesh.Primitives.Count(p => p.Textured)} textured over {bands.Length} page/colour tables: {string.Join(", ", bands)}");
             await LedgeAndGate(scene, () => battle);
             ChestAndOnward(scene, () => battle);
             await Save(host, "route_encounter_sign");
@@ -231,8 +244,8 @@ public partial class FieldRouteContracts : Node
                 Expect(share < 0.05, $"the battle's picture holds five-bit colours, as the PlayStation's framebuffer does ({share:P1} of its colours are off the grid)");
             }
             // The battle's opening ends with the command menu (the footage: 535.0 s).
-            for (int frame = 0; frame < 600 && shown.Opening; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            Expect(!shown.Opening, "the battle's opening ends with the command menu");
+            for (int frame = 0; shown.Opening && shown.OpeningTime < 7.0; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            Expect(!shown.Opening, $"the battle's opening ends with the command menu (opening {shown.OpeningTime:0.00} of {Wol.Games.Wild2.Scenes.Battle.BattleScreen.OpeningMenu:0.0} s)");
             Expect(shown.Window.MemberName == "Ashley" && shown.Window.MaxHp > 0, $"the command window shows Ashley ({shown.Window.MemberName}, {shown.Window.MaxHp} HP)");
             GD.Print($"ROUTE_BATTLE: stage {shown.StageIndex}, {shown.UnitCount} units at key {shown.Key}; the command window for {shown.Window.MemberName}");
             await Fight(scene, shown);
@@ -444,7 +457,7 @@ public partial class FieldRouteContracts : Node
             var at = world.Leader.Position;
             int dx = (musketeer.Position.X - at.X) >> 8, dz = (musketeer.Position.Z - at.Z) >> 8;
             int direction = ((int)Math.Round(Math.Atan2(dx, dz) * 8 / Math.Tau) * 2 + 16) & 15;
-            bool near = dx * dx + dz * dz <= 28 * 28;
+            bool near = dx * dx + dz * dz <= 20 * 20;
             FieldControlContracts.Walk(host, new FieldPad(direction, false, near && i % 2 == 1), 1);
         }
         Expect(host.LastTalk is (68, _), $"Cross by the fallen Musketeer starts his talk (record 68; {host.LastTalk})");

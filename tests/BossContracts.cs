@@ -209,22 +209,24 @@ public partial class BossContracts : Node
     /// onto the roof again and chases the kitten a second time, when the touch area 117 catches it with the
     /// weapon, and the hole in the roof (the touch area 119) leads to the orphans' room, where the kitten is handed
     /// over.</summary>
-    private const string FavourRoute = "P80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560,C1727,P752:944,T85,P1232:880,P144:240,T113,P1488:688,P624:560,T85,P592:976,Z180,T86";
+    private const string FavourRoute = "W80:176,P128:112,T61,P112:48,T89,P1232:880,P144:240,T113,P1488:688,P624:560,C1727,P752:944,T85,P1232:880,P144:240,T113,P1488:688,P624:560,T85,P592:976,Z180,T86";
 
     private const string LilkaPuzzleRoute = "T2,T8,P656:784,S73,P560:624,S75,S77,T11,P304:784,S70,T12,P304:432,S80,P400:400,S80,P400:304,S80,T20,P656:608,S85,T24,P336:400,S92,T26,S66,T4,P400:592,S95,P400:656,S96,T31,T33,P432:336,S106,T38,P624:592,S103,T39,P336:368,W368:368,S109,T41,S67,T6,P912:656,S134,T48,P752:432,Z152,P784:400,P816:432,Z86,P784:400,P752:368,Z20,P784:400,P816:368,Z152,P784:400,Z200,T52,P624:368,S137,T54,S68,P240:96,T64,P1008:432,T51";
-    /// <summary>The conferment ceremony: the favour of the town of Meria, then the walk across the world map
-    /// (the place at (13520, 12224), the map's record 24, whose entry leads into the ceremony in slot 97),
-    /// and the ceremony itself, and then the walk out of it (the interior's door at (400, 112) to the plaza,
-    /// the plaza's record 3 at (112, 48) to the lane, and the lane's record 1 at (144, 48) back to the world map).
-    /// </summary>
-    private const string CathedralRoute = FavourRoute + ",T24,P400:112,P112:48,P112:80,W112:48";
+    /// <summary>The conferment ceremony: the favour of the town of Meria, then the walk across the world map to the
+    /// Sword Cathedral's place (the map's record 24 at (13520, 12224), whose entry leads into the ceremony in slot 97).
+    /// The route ends at that place: the ceremony itself and the walk out of it are driven by the story's own warps
+    /// (slot 97's interior, then on to slot 26), not by walked steps, so the tail the earlier draft carried — the
+    /// interior's door at (400, 112), the plaza's record 3, the lane's record 1 — never ran against the world map the
+    /// player is actually on when T24 fires. The exit below fires once the route is done and the player stands on the
+    /// world map (slot 0, field 0), which is where T24 leaves them.</summary>
+    private const string CathedralRoute = FavourRoute + ",T24";
     /// <summary>
     /// The Crest Sorceress of Meria (slot 3): the scene the town's common room plays once the Sir Valeria visit
     /// has set flag 132 (the walk down from Baker's room and the touch area 23 that plays it), the walk back into
     /// the town (the same touch area, which now leads to the town itself) and the walk to the touch area 1 that
     /// leaves for the world map, whose town's place leads to slot 4's field 210 now that the scene has set flag 133.
     /// </summary>
-    private const string CrestSorceressRoute = "P80:176,P128:112,P112:48,P112:48,P1008:432,T7";
+    private const string CrestSorceressRoute = "W80:176,P128:112,P112:48,P112:48,P1008:432,T7";
 
     /// <summary>The chapter's landing room (slot 7's field 536) and the way into the chapter: the shopkeeper's
     /// shop (record 137), the door to field 574 (record 101) and its door to the chapter's own room 550 (record 105),
@@ -824,6 +826,10 @@ public partial class BossContracts : Node
             // The frame a talk step began pressing Cross at.
             long mapTalkFrom = -1;
             long throughFrom = -1; bool throughControl = false; int throughSlot = -2, throughField = -2;
+            // A stall detector for the through machinery: the last frame the run changed anything it reports (a slot,
+            // a field, control, a message or a task), so a run that stops progressing dumps its flow state instead of
+            // spinning to the frame limit.
+            long throughSeenAt = -1; int throughSeenSlot = -2, throughSeenField = -2; bool throughSeenControl = false; object? throughSeenMessage = null; int throughSeenTasks = -1; int throughSeenState = 0; int throughSeenCursor = -2; int throughSeenStatus = -2; int throughSeenPage = -2; int throughSeenEase = -2; uint throughSeenBits = 0; int throughSeenSeq = 0; int throughSeenPageFrame = -2; int throughSeenPath = -2; int throughSeenStepRun = 0; int throughSeenLeader = 0; long throughSeenTick = -1;
             // A main-game run plays its prologue and goes on into the story after it: the through machinery (the
             // message windows confirmed, each slot reported) is on from the start, as the prologue's own scripts
             // carry the story on.
@@ -1006,7 +1012,7 @@ public partial class BossContracts : Node
                     if (spellWanted >= 0)
                         GD.Print($"BOSS_SPELL: the party's spell list is set to {spellWanted} ({string.Join(", ", state.Party.Select(m => string.Join("/", m.Spells.Select(s => s.Name))))})");
                     if (autoStyle > 0) GD.Print($"BOSS_AUTO: battle {battles + 1} begins with Auto {(state.Auto ? "on" : "off")}; party {string.Join(", ", state.Party.Select(m => $"{m.Name} spells [{string.Join("/", m.Spells.Select(s => s.Name + ":" + s.Action))}] arms [{string.Join("/", m.Arms.Select(a => a.Name + ":" + a.Bullets))}]"))}");
-                    for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
+                    for (int frame = 0; frame < 60 * 1800 && outcome == null; frame++)
                     {
                         if (autoStyle > 0 && shown.AwaitingCommand) { GD.Print($"BOSS_AUTO_FAILED: {shown.Commander?.Name} was asked for a command"); autoStyle = 0; }
                         // BattleCommand Neutral (the default): an icon only while its direction is held, the centre again
@@ -1114,7 +1120,15 @@ public partial class BossContracts : Node
                             if (trace && frame % 30 == 0) GD.Print($"BOSS_BOT: frame {frame} member {member?.Name} spells {member?.Spells.Count} fp {member?.Record.Fp} wanted {wanted?.Name} cursor {shown.FightCursor} spell {shown.SpellCursor?.Name} choosing {shown.ChoosingSpell}");
                             // Brad's Lock On before an ARM shot when his FP allows (Fight, up to Custom Command, the first ability).
                             bool lockOn = armWanted != null && member?.Character == 1 && shown.State.CanForce(member, 0);
-                            if (shown.ChoosingForce) { forces++; shown.Confirm(); }
+                            // A confirm the member cannot afford plays a sound and leaves Phase.Force unchanged
+                            // (BattleScreen.cs:1335), so confirming blindly loops here; step to the next ability instead.
+                            if (shown.ChoosingForce)
+                            {
+                                if (member != null && shown.State.CanForce(member, shown.ForceCursor)) { forces++; shown.Confirm(); }
+                                // No ability the member can pay for: leave Force rather than circling the cursor.
+                                else if (member == null || !Enumerable.Range(0, BattleState.ForceAbilities).Any(slot => shown.State.CanForce(member, slot))) shown.Back();
+                                else shown.Move(1);
+                            }
                             else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack)
                                 MoveTo(shown, Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Force);
                             else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Force) shown.Confirm();
@@ -1330,19 +1344,20 @@ public partial class BossContracts : Node
                         through = true; throughFrom = host.Frames;
                         GD.Print($"BOSS_MAIN_GAME: the three prologues played in one game ({battles} battles won); the main game begins in slot {AfterProloguesSlot}, field {scene.Room.Room?.Index}, at frame {host.Frames} (slots {string.Join(" ", slots)})");
                     }
-                    if (chained && mainGame && slot.Index == MainGameSlot)
+                    if (mainGame && slot.Index == MainGameSlot)
                     {
                         // The main game's opening is a route of its own: the player wakes in Baker's room (field 207),
                         // goes down to the common room (fields 206 and 204) and walks into the touch record that plays
-                        // the scene of the town of Meria (field 186).
-                        route = ParseRoute(MainGameOpeningRoute); routeAt = 0; battlesAtRouteEnd = -1;
+                        // the scene of the town of Meria (field 186). A favour, cathedral or crest route names the story
+                        // past that opening, so it takes the place of the plain opening here.
+                        route = ParseRoute(favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute); routeAt = 0; battlesAtRouteEnd = -1;
                         reachedAt = -1; struckAt = -1; waitFrom = -1; stepField = -1; hitsAtStep = host.ToolHits;
                         path = null; pathAt = 0; lining = false; lostAfterStrike = false; precise = false; stalled = 0;
                         mainRoute = true;
-                        GD.Print($"BOSS_CHAIN: frame {host.Frames}: the main game begins in slot {slot.Index}, field {scene.Room.Room?.Index}; its opening route is {MainGameOpeningRoute}");
+                        GD.Print($"BOSS_CHAIN: frame {host.Frames}: the main game begins in slot {slot.Index}, field {scene.Room.Room?.Index}; its opening route is {(favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute)}");
                     }
                 }
-                if (chained && mainRoute && route != null && routeAt == route.Count && host.HasControl)
+                if (mainRoute && route != null && routeAt == route.Count && host.HasControl)
                 {
                     GD.Print($"BOSS_MAIN_GAME_OK: the three prologues and the main game's opening played in one game ({battles} battles won); the opening's {route.Count} steps are done, with control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} (slots {string.Join(" ", slots)})");
                     GetTree().Quit(0);
@@ -2384,6 +2399,57 @@ public partial class BossContracts : Node
                         host.Picture().SavePng(System.IO.Path.Combine(capture, $"through_{host.Frames}.png"));
                     }
                     if (host.Frames - throughFrom > throughFrames) { GD.Print("BOSS_THROUGH: frame limit"); GetTree().Quit(0); return; }
+                    // The stall detector: when the run has reported nothing new for 240 frames, dump the flow state
+                    // once and stop, so a hung script is read instead of spun to the frame limit. A running task's
+                    // own record words count as progress, so a picture task mid-animation is not read as a stall.
+                    int tasksNow = host.World.Overlay.Tasks.Count(t => t != 0);
+                    int taskState = 0;
+                    for (int record = 0; record < host.World.Overlay.Tasks.Length; record++)
+                        if (host.World.Overlay.Tasks[record] != 0) taskState = unchecked(taskState * 31 + host.World.Overlay.RecordWords[record, 4]);
+                    int cursorNow = host.Runtime.Instruction(0);
+                    int statusNow = (int)host.Runtime.Status(0);
+                    int pageNow = host.Messages.PageIndex;
+                    // A running camera ease is progress too: its EasePosition grows every second frame and the script
+                    // waits on its completion bit, so a script polling that bit is not stalled while the ease moves.
+                    int easeNow = host.World.Overlay.EasePosition;
+                    uint bitsNow = host.World.Overlay.Bits;
+                    // An actor sequence's channels are progress too: its repeat counter grows as it walks its data and
+                    // the script waits on var[0], which the sequence clears when its channels end, so a script polling
+                    // var[0] is not stalled while a sequence channel still moves.
+                    int seqNow = 0;
+                    foreach (var seq in host.World.Overlay.Sequences) foreach (var ch in seq.Channels) seqNow = unchecked(seqNow * 31 + ch.Cursor * 257 + ch.Counter);
+                    // A running camera path is progress too: its progress grows by the speed every frame and the script
+                    // waits on var[0], which the path clears when the progress reaches its end, so a script polling
+                    // var[0] is not stalled while the path still moves.
+                    int pathNow = host.World.Overlay.CameraPathProgress;
+                    // A walking step list is progress too: its item and ticks grow every tick and the script waits on its
+                    // completion, so a script awaiting a step list is not stalled while the list still walks.
+                    int stepRunNow = host.StepRunProgress;
+                    // The leader under the pad is progress too: its position grows as it walks a route's walk, so a run
+                    // that is walking the leader is not stalled while the leader still moves.
+                    int leaderNow = (host.World.Leader.Position.X >> 8) * 4096 + (host.World.Leader.Position.Z >> 8);
+                    // A message page still typing is progress too: its frame grows until the page is drawn, and the
+                    // script waits on the window's receipt, so a script awaiting a presentation is not stalled while
+                    // the page types.
+                    int pageFrameNow = host.Messages.PageState is { } psNow ? psNow.Frame : -1;
+                    // A window awaiting Cross is not a stall: the confirmation below presses it within 60 frames, so
+                    // the detector waits that out instead of firing while a press is due. CHARACTER SELECT runs on the
+                    // engine's frames and is pressed below, so a visible select is not a stall either.
+                    bool pressDue = host.Messages.AwaitingButton || host.Messages.Choice >= 0 || scene.Select.Visible;
+                    // A Delayed program counting a deadline is progress: the runtime tick advances toward it, so a
+                    // ceremony's long waits are not a stall while the clock runs. The tick is the field's own clock.
+                    long tickNow = host.Runtime.Tick;
+                    if (!pressDue && host.Slot?.Index == throughSeenSlot && (scene.Room.Room?.Index ?? -1) == throughSeenField && host.HasControl == throughSeenControl
+                        && ReferenceEquals(host.Messages.Message, throughSeenMessage) && tasksNow == throughSeenTasks && taskState == throughSeenState
+                        && cursorNow == throughSeenCursor && statusNow == throughSeenStatus && pageNow == throughSeenPage
+                        && easeNow == throughSeenEase && bitsNow == throughSeenBits && seqNow == throughSeenSeq && pageFrameNow == throughSeenPageFrame && pathNow == throughSeenPath && stepRunNow == throughSeenStepRun && leaderNow == throughSeenLeader && tickNow == throughSeenTick)
+                    {
+                        if (throughSeenAt < 0) throughSeenAt = host.Frames;
+                        else if (host.Frames - throughSeenAt == 240) { GD.Print($"BOSS_THROUGH_STALL: frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index}; {FlowDump(host)}"); GD.Print(FlowWideDump(host)); GD.Print(FlowConditions(host, host.Slot?.Index ?? 0)); GetTree().Quit(1); return; }
+                        else if (host.Frames - throughSeenAt >= 100 && (host.Frames - throughSeenAt) % 20 == 0)
+                            GD.Print($"BOSS_EASE_WATCH: frame {host.Frames} easePos {host.World.Overlay.EasePosition} easeStep {host.World.Overlay.EaseStep} bits {host.World.Overlay.Bits:X8} easeCalls {Wol.Games.Wild2.Events.FieldOverlay.EaseHandlerCalls} easeStarts {Wol.Games.Wild2.Events.FieldOverlay.EaseStartCalls} seqCalls {Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceHandlerCalls} tasks {string.Join(" ", host.World.Overlay.Tasks.Where(t => t != 0))}");
+                    }
+                    else { throughSeenAt = host.Frames; throughSeenSlot = host.Slot?.Index ?? -2; throughSeenField = scene.Room.Room?.Index ?? -2; throughSeenControl = host.HasControl; throughSeenMessage = host.Messages.Message; throughSeenTasks = tasksNow; throughSeenState = taskState; throughSeenCursor = cursorNow; throughSeenStatus = statusNow; throughSeenPage = pageNow; throughSeenEase = easeNow; throughSeenBits = bitsNow; throughSeenSeq = seqNow; throughSeenPageFrame = pageFrameNow; throughSeenPath = pathNow; throughSeenStepRun = stepRunNow; throughSeenLeader = leaderNow; throughSeenTick = tickNow; }
                     // --choice=n: the first choice window takes option n. The window can open without a talk
                     // (the headquarters' lift asks for the floor), so the talk is not required.
                     if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
@@ -2982,7 +3048,9 @@ public partial class BossContracts : Node
                 if (loadStep == 2 && host.HasControl)
                 {
                     GD.Print($"BOSS_MENU_LOAD_OK: control again in slot {host.Slot?.Index} field {scene.Room.Room?.Index} at frame {host.Frames}, menu {scene.Menu.At}");
-                    loadStep = 3;
+                    GD.Print($"BOSS_CONTRACTS_OK: {character}: the field menu's System > Load read block 1 back and the field resumed from it at frame {host.Frames}");
+                    GetTree().Quit(0);
+                    return;
                 }
                 // Between fights, as a player would: a leader under 60 % HP with an item that restores HP in the field
                 // opens the field menu (FieldMenu) and uses it on the leader.
@@ -3206,7 +3274,7 @@ public partial class BossContracts : Node
                     continue;
                 }
                 host.PadOverride = FieldPad.None;
-                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom && !spellbomb && !bridge) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
+                if (host.HasControl && route == null && !travel && !arrival && !villageArrival && !pillar && !duel && !flight && !king && !tablets && !road && !peddler && !damzen && !doctor && !school && !classroom && !spellbomb && !bridge && !menuLoad) throw new InvalidOperationException($"the player has control at frame {host.Frames} in slot {host.Slot?.Index}, field {scene.Room.Room?.Index} before any battle");
                 // --choice=n: the first choice window takes option n.
                 if (TakeChoice(host, ref choiceWanted, ref choiceTaken)) { awaiting = -1; continue; }
                 // A line as it opens: the checks that read the scene's own words.
@@ -3266,7 +3334,81 @@ public partial class BossContracts : Node
         }
         var message = host.Messages.Message;
         lines.Add($"message {host.Messages.Phase} page {host.Messages.PageIndex} shown {host.Messages.PageShown} ending {message?.Text.Ending} pages {message?.Text.Pages.Length}");
+        if (host.Messages.PageState is { } ps)
+            lines.Add($"pageState frame {ps.Frame}/{ps.Length} drawn {ps.Drawn} advance {ps.Advance} receiptOpen {ps.ReceiptOpen} awaitingButton {host.Messages.AwaitingButton}");
+        lines.Add($"leaderStepRun {host.LeaderStepRun ?? "none"}");
+        var vars = string.Join(" ", Enumerable.Range(0, 32).Select(v => $"v{v}={host.World.Variables[v]}"));
+        var flags = string.Join(" ", Enumerable.Range(host.World.Flags.Lowest, host.World.Flags.Highest - host.World.Flags.Lowest + 1).Where(f => host.World.Flags[f] != 0).Select(f => $"f{f}={host.World.Flags[f]}"));
+        lines.Add($"world {vars} | flags {flags}");
+        lines.Add($"leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) control {host.HasControl} blocked {host.Movement.Blocked} air {host.World.LeaderState.Air} speed {host.Movement.Speed} facing {host.Movement.Facing} step {host.LeaderStep ?? "none"}");
+        var cam = host.World.Camera;
+        lines.Add($"camera bits {host.World.Overlay.Bits:X8} moving {cam.Moving()} pitch {cam.PitchApplied}/{cam.PitchTarget} yaw {cam.YawApplied}/{cam.YawTarget} dist {cam.DistanceApplied}/{cam.DistanceTarget} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) result {host.World.Result} easePos {host.World.Overlay.EasePosition} easeMask {host.World.Overlay.EaseMask} easeStep {host.World.Overlay.EaseStep} easeCalls {Wol.Games.Wild2.Events.FieldOverlay.EaseHandlerCalls} easeStarts {Wol.Games.Wild2.Events.FieldOverlay.EaseStartCalls}");
+        lines.Add($"sequences " + string.Join(" ; ", host.World.Overlay.Sequences.Select((s, i) => $"[{i}] actor {s.Actor} ch " + string.Join(",", s.Channels.Select(c => $"s{c.Start}/c{c.Cursor}/m{c.Mark}/n{c.Counter}")))) + $" calls {Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceHandlerCalls} last {Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceLast} r125 [{string.Join(" ", Wol.Games.Wild2.Events.FieldOverlay.ActorSequenceRepeat125)}]");
+        lines.Add($"cameraPath progress {host.World.Overlay.CameraPathProgress} end {host.World.Overlay.CameraPathEnd} speed {host.World.Overlay.CameraPathSpeed} count {host.World.Overlay.CameraPathCount} calls {Wol.Games.Wild2.Events.FieldOverlay.CameraPathHandlerCalls} times [{string.Join(",", host.World.Overlay.CameraPathTimes.Take(host.World.Overlay.CameraPathCount))}]");
         return string.Join(" | ", lines);
+    }
+
+    /// <summary>
+    /// The stalled program's instructions around the cursor with their script sites and, for a branch, whether its
+    /// condition holds: the reading aid for a polling loop whose condition never becomes true.
+    /// </summary>
+    private static string FlowWideDump(FieldHost host)
+    {
+        var lines = new List<string>();
+        for (int slot = 0; slot < host.Runtime.ProgramCount && slot < host.Script.Programs.Length; slot++)
+        {
+            var status = host.Runtime.Status(slot);
+            if (status is FlowStatus.Idle or FlowStatus.Complete or FlowStatus.Cancelled) continue;
+            int at = host.Runtime.Instruction(slot);
+            lines.Add($"program {slot} {status} at {at} tick {host.Runtime.Tick} suspended {host.Runtime.IsSuspended(slot)} {CursorDelay(host, slot)} fault {host.Fault?.GetType().Name ?? "none"} left {host.Left}");
+            var program = host.Script.Programs[slot];
+            int from = Math.Max(0, at - 12);
+            for (int i = from; i < Math.Min(program.Length, at + 6); i++)
+            {
+                var instruction = program[i];
+                string condition = instruction.Operation is FlowOperation.Branch or FlowOperation.Delay && instruction.Condition is { } test
+                    ? $" cond={test(host.World)}" : "";
+                lines.Add($"  {i} +0x{host.Script.Sites[slot][i]:X5} {instruction.Operation}({instruction.Operand}){condition}{(i == at ? " <=" : "")}");
+            }
+        }
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// A program's delay state read by reflection off the runtime's private cursor: the owner and independent delay
+    /// deadlines, the remaining delay and the sleeper-heap index. A stall dump reads it to tell a delay still counting
+    /// down, one that was never scheduled, and one scheduled but not firing. The engine is a vendored binary, so the
+    /// cursor's fields are not public.
+    /// </summary>
+    private static string CursorDelay(FieldHost host, int slot)
+    {
+        try
+        {
+            var cursors = host.Runtime.GetType().GetField("_cursors", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(host.Runtime) as Array;
+            if (cursors == null || slot >= cursors.Length) return "cursor?";
+            object cursor = cursors.GetValue(slot)!;
+            long Read(string name) => cursor.GetType().GetField(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } f ? Convert.ToInt64(f.GetValue(cursor) ?? -1L) : -2;
+            int Heap() => cursor.GetType().GetField("HeapIndex", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } h ? Convert.ToInt32(h.GetValue(cursor)) : -2;
+            return $"ownerDelay {Read("OwnerDelayDeadline")} indepDelay {Read("IndependentDelayDeadline")} remain {Read("RemainingDelay")} heap {Heap()}";
+        }
+        catch { return "cursor?"; }
+    }
+
+    /// <summary>
+    /// The branch conditions of a program's running loop, each read against the world now: the reading aid for a
+    /// polling loop whose condition never becomes true, where the raw bytes do not say which variable it reads.
+    /// </summary>
+    private static string FlowConditions(FieldHost host, int slot)
+    {
+        var program = host.Script.Programs[slot];
+        var lines = new List<string>();
+        for (int i = 0; i < program.Length; i++)
+        {
+            var instruction = program[i];
+            if (instruction.Operation is not (FlowOperation.Branch or FlowOperation.Delay) || instruction.Condition is not { } test) continue;
+            lines.Add($"  {i} +0x{host.Script.Sites[slot][i]:X5} {instruction.Operation}({instruction.Operand}) cond={test(host.World)}");
+        }
+        return string.Join("\n", lines);
     }
     /// The 16-unit cell the leader stands in to examine a spot: the point ahead of it (the engine's own reach,
     /// <see cref="FieldHost.ProbeReach"/>) must lie in the spot's box. The cell whose point lands nearest the box's

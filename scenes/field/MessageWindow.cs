@@ -103,6 +103,12 @@ public partial class MessageWindow : Node2D
     /// part's after a wait, the frame its time is reached.</summary>
     public int PrintedThisFrame { get; private set; }
 
+    /// <summary>The shown page's typing state for a stall dump: the frame it is on, the frame it must reach, whether
+    /// it is drawn, and the page's advance marker. Null when no page is being typed.</summary>
+    public (int Frame, int Length, bool Drawn, MessagePageAdvance Advance, bool ReceiptOpen)? PageState =>
+        Phase == MessagePhase.Open && PageIndex >= 0 && Message != null && PageIndex < Message.Text.Pages.Length
+            ? (_pageFrame, _pageLength, _pageDrawn, Message.Text.Pages[PageIndex].Advance, _receiptOpen) : null;
+
     private PresentationReceipt _receipt;
     private bool _receiptOpen, _pageDrawn, _speaker, _instant;
     /// <summary>An <see cref="MessageWindowStyle.Instant"/> window: it appears with its first page (see <see cref="FieldMessage.InstantDelay"/>).</summary>
