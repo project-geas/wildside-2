@@ -226,7 +226,7 @@ public partial class BossContracts : Node
     /// the town (the same touch area, which now leads to the town itself) and the walk to the touch area 1 that
     /// leaves for the world map, whose town's place leads to slot 4's field 210 now that the scene has set flag 133.
     /// </summary>
-    private const string CrestSorceressRoute = "P80:176,P128:112,P112:48,P112:48,P1008:432,T7";
+    private const string CrestSorceressRoute = "W80:176,P128:112,P112:48,P112:48,T7";
 
     /// <summary>The chapter's landing room (slot 7's field 536) and the way into the chapter: the shopkeeper's
     /// shop (record 137), the door to field 574 (record 101) and its door to the chapter's own room 550 (record 105),
