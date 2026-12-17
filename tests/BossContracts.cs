@@ -1120,7 +1120,13 @@ public partial class BossContracts : Node
                             if (trace && frame % 30 == 0) GD.Print($"BOSS_BOT: frame {frame} member {member?.Name} spells {member?.Spells.Count} fp {member?.Record.Fp} wanted {wanted?.Name} cursor {shown.FightCursor} spell {shown.SpellCursor?.Name} choosing {shown.ChoosingSpell}");
                             // Brad's Lock On before an ARM shot when his FP allows (Fight, up to Custom Command, the first ability).
                             bool lockOn = armWanted != null && member?.Character == 1 && shown.State.CanForce(member, 0);
-                            if (shown.ChoosingForce) { forces++; shown.Confirm(); }
+                            // A confirm the member cannot afford plays a sound and leaves Phase.Force unchanged
+                            // (BattleScreen.cs:1335), so confirming blindly loops here; step to the next ability instead.
+                            if (shown.ChoosingForce)
+                            {
+                                if (member != null && shown.State.CanForce(member, shown.ForceCursor)) { forces++; shown.Confirm(); }
+                                else shown.Move(1);
+                            }
                             else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Attack)
                                 MoveTo(shown, Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Force);
                             else if (lockOn && !shown.ChoosingSpell && shown.FightCursor == Wol.Games.Wild2.Scenes.Battle.BattleScreen.FightChoice.Force) shown.Confirm();
