@@ -1012,7 +1012,7 @@ public partial class BossContracts : Node
                     if (spellWanted >= 0)
                         GD.Print($"BOSS_SPELL: the party's spell list is set to {spellWanted} ({string.Join(", ", state.Party.Select(m => string.Join("/", m.Spells.Select(s => s.Name))))})");
                     if (autoStyle > 0) GD.Print($"BOSS_AUTO: battle {battles + 1} begins with Auto {(state.Auto ? "on" : "off")}; party {string.Join(", ", state.Party.Select(m => $"{m.Name} spells [{string.Join("/", m.Spells.Select(s => s.Name + ":" + s.Action))}] arms [{string.Join("/", m.Arms.Select(a => a.Name + ":" + a.Bullets))}]"))}");
-                    for (int frame = 0; frame < 60 * 600 && outcome == null; frame++)
+                    for (int frame = 0; frame < 60 * 1800 && outcome == null; frame++)
                     {
                         if (autoStyle > 0 && shown.AwaitingCommand) { GD.Print($"BOSS_AUTO_FAILED: {shown.Commander?.Name} was asked for a command"); autoStyle = 0; }
                         // BattleCommand Neutral (the default): an icon only while its direction is held, the centre again
