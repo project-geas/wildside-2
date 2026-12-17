@@ -140,11 +140,12 @@ public partial class FieldRouteContracts : Node
             await WakeUp(scene);
             // The pillar's decorative band is a textured primitive of field 13 (footage 437.5 s, rows 68-70). Which tile
             // is on it is only answerable from the room's own pages, so name them here rather than guess from the picture.
-            foreach (var primitive in scene.Room.Room!.Mesh!.Primitives)
-                GD.Print($"ROUTE_BAND: field {scene.Room.Room.Index} primitive code 0x{primitive.Code:x} textured {primitive.Textured} page 0x{primitive.TexturePage:x} " +
-                    $"(x {primitive.PageX} y {primitive.PageY}) clut 0x{primitive.Clut:x} blend {primitive.Blend} depth {primitive.Depth}");
+            var bands = scene.Room.Room!.Mesh!.Primitives.Where(p => p.Textured)
+                .GroupBy(p => (p.TexturePage, p.Clut))
+                .Select(g => $"page 0x{g.Key.TexturePage:x} clut 0x{g.Key.Clut:x} x{g.Count()}")
+                .ToArray();
             GD.Print($"ROUTE_BAND: field {scene.Room.Room.Index} has {scene.Room.Room.Mesh.Primitives.Count} primitives, " +
-                $"{scene.Room.Room.Mesh.Primitives.Count(p => p.Textured)} of them textured");
+                $"{scene.Room.Room.Mesh.Primitives.Count(p => p.Textured)} textured over {bands.Length} page/colour tables: {string.Join(", ", bands)}");
             await LedgeAndGate(scene, () => battle);
             ChestAndOnward(scene, () => battle);
             await Save(host, "route_encounter_sign");
