@@ -63,6 +63,15 @@ workflow reads the latest release and takes the next `0.1.x` after it, so the ve
 the version it names. The release is checked before it is published: the archives' checksums must match and
 all five platform archives must be there.
 
+The version is computed **in the job that uses it** (`gh release list` and the same shell in each build job),
+not passed from one job to another. That is not a matter of taste: `needs` is a job's context, and the
+workflow-level `env` cannot read another job's output, so a file naming `needs` there is rejected whole and
+every run of it fails with no jobs at all (20 December 2026, this turn). The same shell is checked here against
+the runs it can meet: a pull request builds under `pr-<number>`, a merge to main under the next `0.1.x` after
+the latest release (`v0.1.0` when there is none), and a tag under the version it names.
+
+The first release of that rule is `v0.1.0`, published from the merge of pull request #27 (22 December 2026).
+
 ## Checks
 
 ```sh
