@@ -64,13 +64,20 @@ the version it names. The release is checked before it is published: the archive
 all five platform archives must be there.
 
 The version is computed **in the job that uses it** (`gh release list` and the same shell in each build job),
-not passed from one job to another. That is not a matter of taste: `needs` is a job's context, and the
+not passed from one job to another. The read keeps its own status, so a read that fails leaves the number to the
+run's own (and the version is unique), while a list with no `v0.1.<number>` in it means there is no release yet
+and the number is `v0.1.0`. That is not a matter of taste: `needs` is a job's context, and the
 workflow-level `env` cannot read another job's output, so a file naming `needs` there is rejected whole and
 every run of it fails with no jobs at all (20 December 2026, this turn). The same shell is checked here against
 the runs it can meet: a pull request builds under `pr-<number>`, a merge to main under the next `0.1.x` after
 the latest release (`v0.1.0` when there is none), and a tag under the version it names.
 
-The first release of that rule is `v0.1.0`, published from the merge of pull request #27 (22 December 2026).
+The releases of that rule are `v0.1.0` (from the merge of pull request #27), `v0.1.1` (pull request #28) and
+`v0.1.2` (pull request #29), each with the five platform archives (22 December 2026).
+
+From 23:16 on 21 December 2026 the runs failed in every job before any step ran -- which is what a runner that
+cannot be scheduled looks like -- and they failed the same way with the workflow file **unchanged** and with a
+manual dispatch, so the cause is on GitHub's side rather than in the workflow. The last green runs were at 23:06.
 
 ## Checks
 

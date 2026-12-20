@@ -56,12 +56,23 @@ jobs:
             echo "this run names its own version: ${{ env.VERSION_TAG }}"
             exit 0
           fi
-          latest=$(gh release list --limit 100 --json tagName \
-            --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-          patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-          if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+          # The read's own status is kept: the command runs in a subshell, so the status is read
+          # from the subshell and the list from it too. A read that fails leaves the number to the
+          # run's own, so the version is unique and the publish cannot collide with a release that
+          # is already there; a list with no v0.1.<number> in it means there is no release yet.
+          releases=$(gh release list --limit 100 --json tagName \
+            --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+          if [ -n "$read_failed" ]; then
+            patch=$((GITHUB_RUN_ID % 100000))
+            echo "the releases could not be read: $releases"
+            echo "this one is v0.1.$patch"
+          else
+            latest=$(echo "$releases" | tr -d '"')
+            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            echo "the latest release is ${latest:-none}; this one is v0.1.$patch"
+          fi
           echo "version=v0.1.$patch" >> "$GITHUB_OUTPUT"
-          echo "the latest release is ${latest:-none}; this one is v0.1.$patch"
   build_tools:
     strategy:
       fail-fast: false
@@ -124,10 +135,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -218,10 +238,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -293,10 +322,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -372,10 +410,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -398,3 +445,5 @@ jobs:
             release_args=(--title "Project Wild 2 ${BUILD_VERSION#v}" --notes-file distribution/RELEASE-NOTES.txt --target "$GITHUB_SHA")
           fi
           gh release create "$BUILD_VERSION" release-dist/*.zip release-dist/*.zip.sha256 "${release_args[@]}"
+          # The release is published under the commit the run built, and the tag names it.
+          gh release view "$BUILD_VERSION" --json tagName,targetCommitish
