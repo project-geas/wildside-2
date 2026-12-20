@@ -76,10 +76,13 @@ public partial class FieldRoomContracts : Node
                 var room = map.Room(int.Parse(markerField));
                 foreach (var marker in room.Markers)
                     GD.Print($"MARKER record {marker.Record} at ({marker.X},{marker.Y},{marker.Z}) gem {marker.GemFlag}");
+                // The retail's marker table (resource 203) holds twenty bytes a record and is read beside the
+                // room's own marker list (0x8005E240), so the room's list is printed with the record
+                // shapes that place the actors.
                 for (int i = 0; i < room.Shapes.Count; i++)
                 {
                     var shape = room.Shapes[i];
-                    GD.Print($"SHAPE record {i} size ({shape.SizeX},{shape.SizeY},{shape.SizeZ}) offset ({shape.BoxOffsetX},{shape.BoxOffsetY},{shape.BoxOffsetZ})");
+                    GD.Print($"SHAPE record {i} size ({shape.SizeX},{shape.SizeY},{shape.SizeZ}) offset ({shape.BoxOffsetX},{shape.BoxOffsetY},{shape.BoxOffsetZ}) place ({shape.OffsetX},{shape.OffsetY},{shape.OffsetZ})");
                 }
                 GetTree().Quit(0);
                 return;
@@ -159,6 +162,51 @@ public partial class FieldRoomContracts : Node
                 GD.Print($"BATTLE_LIGHT {stageIndex}: {Convert.ToHexString(section)}");
                 var light = BattleLighting.ForStage(section);
                 GD.Print($"BATTLE_LIGHT {stageIndex}: ambient ({light.Ambient.R},{light.Ambient.G},{light.Ambient.B}), far ({light.FarColour.R},{light.FarColour.G},{light.FarColour.B}), fog {light.FogNear}..{light.FogFar}");
+                GetTree().Quit(0);
+                return;
+            }
+            if (_arguments.TryGetValue("band", out string? bandField))
+            {
+                // --band=field: the room's textured primitives on one page, with their texture coordinates, and the
+                // tiles of the pages the room draws (a reading aid for the room's own pictures).
+                using var map = StageMap.Open(disc);
+                var room = map.Room(int.Parse(bandField));
+                var vram = room.Vram;
+                foreach (var primitive in room.Mesh!.Primitives.Where(p => p.Textured))
+                {
+                    var high = primitive.Indices.Select(i => room.Mesh!.Vertices[i]).ToList();
+                    GD.Print($"BAND primitive cell {primitive.Cell} page 0x{primitive.TexturePage:x} clut 0x{primitive.Clut:x} " +
+                        $"uv {string.Join(" ", primitive.TexCoords.Select(t => $"({t.U},{t.V})"))} " +
+                        $"y {high.Min(v => v.Y)}..{high.Max(v => v.Y)} z {high.Min(v => v.Z)}..{high.Max(v => v.Z)}");
+                }
+                foreach (var slot in room.VramSlots)
+                {
+                    if (!slot.Loaded || slot.Width == 0) continue;
+                    GD.Print($"BAND vram slot x {slot.X} y {slot.Y} {slot.Width}x{slot.Height} colour row {slot.ColourRow}");
+                }
+                // The page the band's primitives draw, as one picture per page and colour table.
+                var groups = room.Mesh!.Primitives.Where(p => p.Textured)
+                    .GroupBy(p => (p.PageX, p.PageY, p.Clut))
+                    .OrderBy(g => g.Key.Item1).ThenBy(g => g.Key.Item3)
+                    .ToList();
+                var directory = _arguments["band-out"];
+                if (directory.Length > 0) System.IO.Directory.CreateDirectory(directory);
+                foreach (var group in groups)
+                {
+                    int pageX = group.Key.Item1, pageY = group.Key.Item2;
+                    // The page word the primitives draw, with its own depth: the room's pages are
+                    // four-bit or eight-bit, and the texture fetch reads the width the depth gives.
+                    ushort page = group.First().TexturePage;
+                    ushort clut = group.Key.Item3;
+                    var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
+                    for (int v = 0; v < 256; v++)
+                        for (int u = 0; u < 256; u++)
+                        {
+                            ushort t = vram.Texel(page, clut, u, v);
+                            image.SetPixel(u, v, new Color((t & 31) / 31f, (t >> 5 & 31) / 31f, (t >> 10 & 31) / 31f, t == 0 ? 0 : 1));
+                        }
+                    if (directory.Length > 0) image.SavePng(System.IO.Path.Combine(directory, $"page_{pageX}_{pageY}_clut_{clut:x}.png"));
+                }
                 GetTree().Quit(0);
                 return;
             }

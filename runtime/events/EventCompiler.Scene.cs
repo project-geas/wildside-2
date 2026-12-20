@@ -135,6 +135,10 @@ public sealed partial class EventCompiler
     /// ground it stands on: field 13's wake-up (slot 23 entry 68) moves Ashley to (252, -16, 152) on a floor at
     /// y -32, and +0x0368C then runs a 0x1B step list (code 0x02, 2 ticks at speed 1024 = 4 units/tick) that walks her
     /// 8 units south to (252, -32, 144), the place the footage has her (the longplay at 493 s).</para>
+    /// <para><b>The step</b> (the same routine, 0x8004DA0C and 0x8004DA40): the frame's step for each axis is the
+    /// target block's words at -0x21E8 and -0x21E4, which opcode 0x19's speed sets. The arrival test is therefore
+    /// <c>step × (actor − target) ≤ 0</c> on each axis: the axis is settled when the step covers the rest of the
+    /// distance, and it is then written to the target exactly.</para>
     /// <b>Data</b>: 219 sites move the player (<c>1F 00 00 C0 00 D0 FF EF 01</c>); <c>1F 00 00 FD FF FD FF FD FF</c>
     /// takes the point from var[0..2].
     /// </remarks>

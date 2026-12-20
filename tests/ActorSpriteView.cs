@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Runtime;
@@ -41,6 +42,20 @@ public partial class ActorSpriteView : Node2D
         Add(banks.Resolve(ActorMotionBanks.CharacterBank * 1000 + 18), 440, 700);
         Add(banks.Resolve(1102), 760, 700);
         Add(banks.Resolve(1103), 1000, 700);
+        // The Musketeer's bank by itself, so a sequence can be read: --bank=FIELD --from=N --count=N
+        // draws that bank's sequences from N, so the fallen Musketeer's pose can be found among them.
+        if (int.TryParse(OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--bank="))?.Substring(7), out int bankField))
+        {
+            var bank = new ActorMotionBanks(content.Room(bankField), content.Character(CharacterRecord.Ashley));
+            int from = int.TryParse(OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--from="))?.Substring(7), out int f) ? f : 0;
+            int count = int.TryParse(OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--count="))?.Substring(8), out int c) ? c : 8;
+            for (int i = 0; i < count; i++)
+            {
+                var set = content.Room(bankField).MotionBanks[1];
+                if (set is null || from + i >= set.Sequences.Count) break;
+                Add(new ActorMotionSource(set, from + i, content.Room(bankField).Vram), 120 + (i % 6) * 180, 200 + (i / 6) * 220);
+            }
+        }
     }
 
     private void Add(ActorMotionSource motion, int x, int y)

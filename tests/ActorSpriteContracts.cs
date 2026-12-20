@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Field;
 using Wol.Games.Wild2.Runtime;
@@ -23,6 +24,34 @@ public partial class ActorSpriteContracts : Node
             ClockRules();
             var content = GetNode<RetailContent>("/root/RetailContent");
             if (!content.Installed) throw new InvalidOperationException(content.Failure);
+            // --sequence=field:bank:sequence:FILE draws one sequence of a room's motion bank, through the
+            // CPU rasterizer, so the pose can be read (a reading aid; the game's own pictures are the measure).
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--sequence=", StringComparison.Ordinal)) is { } sequence)
+            {
+                var parts = sequence["--sequence=".Length..].Split(':');
+                var room = content.Room(int.Parse(parts[0]));
+                var set = room.MotionBanks[int.Parse(parts[1])] ?? throw new InvalidOperationException("the bank is empty");
+                var clock = new SpriteMotionClock(set, int.Parse(parts[2]));
+                var frame = clock.Frame!.Value;
+                var part = set.Parts[frame.FirstPart];
+                var picture = room.Vram.Picture(part);
+                var image = Image.CreateEmpty(picture.Width, picture.Height, false, Image.Format.Rgba8);
+                for (int y = 0; y < picture.Height; y++)
+                    for (int x = 0; x < picture.Width; x++)
+                    {
+                        int at = (y * picture.Width + x) * 4;
+                        var colour = picture.Pixels[at];
+                        image.SetPixel(x, y, new Color(colour, colour, colour, colour == 0 ? 0 : 1));
+                    }
+                image.SavePng(parts[3]);
+                GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} is {picture.Width}x{picture.Height}, part {frame.FirstPart}");
+                foreach (var (u, v, clut, width, height, source, corners) in set.Parts.Skip(frame.FirstPart).Take(frame.PartCount)
+                             .Select(p => (p.U, p.V, p.Clut, p.Width, p.Height, p.Source, p.Corners)))
+                    GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} part {width}x{height} at ({u},{v}) clut 0x{clut:x} " +
+                        $"source 0x{source:x} corners {string.Join(" ", corners.Select((c, i) => i % 2 == 0 ? $"({c},{corners[i + 1]})" : "").Where(c => c.Length > 0))}");
+                GetTree().Quit(0);
+                return;
+            }
             Installed(content);
             GD.Print("ACTOR_SPRITE_CONTRACTS_PASSED");
             GetTree().Quit(0);
