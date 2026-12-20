@@ -179,6 +179,17 @@ public partial class FieldRoomContracts : Node
                 using var map = StageMap.Open(disc);
                 var room = map.Room(int.Parse(bandField));
                 var vram = room.Vram;
+                // The raw words of the first textured primitive of a cell: the texture block's own
+                // order (the uv, the colour table and the page) is read from them.
+                var first = room.Mesh!.Primitives.FirstOrDefault(p => p.Textured);
+                if (first is { } one)
+                {
+                    var own = room.Mesh!.Primitives.Where(p => p.Cell == one.Cell).ToList();
+                    GD.Print($"BAND PRIMITIVE: the cell {one.Cell}, the code 0x{one.Code:X2}, the corners {one.Corners}, " +
+                        $"the colours {string.Join(" ", one.Colours.Select(c => $"({c.R},{c.G},{c.B})"))}, " +
+                        $"the uv {string.Join(" ", one.TexCoords.Select(t => $"({t.U},{t.V})"))}, " +
+                        $"the clut 0x{one.Clut:X}, the page 0x{one.TexturePage:X}");
+                }
                 foreach (var primitive in room.Mesh!.Primitives.Where(p => p.Textured))
                 {
                     var high = primitive.Indices.Select(i => room.Mesh!.Vertices[i]).ToList();

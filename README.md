@@ -504,19 +504,18 @@ failures are of three kinds, and the three numbers tell them apart:
   thirty-two units above it, and run from z 24 to z 224, so the band goes round the pillars rather than
   standing on one face of it. The room's mesh is a grid of four by four cells of 128 units, and the band
   is on five pillars: the four near ones (x 64..128, 128..160, 256..288 and 384..448, z 32..96, y 0) and
-  the far row (y -32, z 128..224). With the camera on the leader at (252, -32, 144) those pillars stand
-  at the picture's rows 100 to 205, and none of them is at the rows 68 to 70 the footage's band is at.
-  The braid itself is drawn (22 December 2026, this turn): with only the band's colour table drawn
-  (--only-clut=7883) the group stands at the picture's rows 86 to 239 and its strands cross, so what is
-  left of the difference is where the band stands and not the tile it draws. The far pillars (z over
-  256, the room's cells 11 and 15) draw another tile of the same page, at (0, 200)-(47, 215), and they
-  draw no band at all: the band's colour table is on the cells 0 to 7 only, and the two far cells have
-  none. The colour table decides the tile's look: the same four-bit texels read through the wall's
-  table (0x7882) are a meander and through the band's own (0x7883) a braid, which is how the
-  PlayStation's colour table works -- the texel being an index into it. The faces that cover the
-  footage's rows 68 to 70 are the far pillars' upper band, at z 192 to 256, and they draw the wall's
-  tile. Not established: why the footage's band there is a braid when the room's own data gives that
-  face the wall's table.
+  the far row (y -32, z 128..224). The far pillars (z over 256, the room's cells 11 and 15) draw
+  another tile of the same page, at (0, 200)-(47, 215), and they draw no band at all: the band's colour
+  table is on the cells 0 to 7 only, and the two far cells have none. The colour table decides the
+  tile's look: the same four-bit texels read through the wall's table (0x7882) are a meander and
+  through the band's own (0x7883) a braid, which is how the PlayStation's colour table works -- the
+  texel being an index into it. Every colour table the room's primitives name is one the room has
+  (the rows 482 and 483, the two the room's textured pages use), which says the colour table is read
+  where it is. The braid is drawn: with only the band's colour table drawn (--only-clut=7883) the group
+  stands at the picture's rows 86 to 239 and its strands cross. So what is left of the difference is
+  where the band stands, and the faces that cover the rows 68 to 70 are the far pillars' upper band
+  (z 192 to 256), which the room's own data gives the wall's table. Not established: why the
+  footage's band there is a braid when the room's own data gives that face the wall's table.
 
   The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
   scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the
@@ -1368,6 +1367,10 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy
 # Reading aids (headless): --sections=FIELD lists the room's sections and their first bytes, --palette=FIELD its
 # colour rows and a sample of its primitives' colours, --battle-light=STAGE the battle stage's own lighting.
 godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --sections=30
+# --band=FIELD lists the room's textured primitives with their places, the mesh's cells and the tiles of the pages
+# the room draws; --hide-clut=CLUT leaves one colour table out of the picture and --only-clut=CLUT draws that
+# group alone, so a group can be found by what changes; --picture-lines=N draws the picture on N lines.
+godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --band=13
 ```
 
 ## Player control
