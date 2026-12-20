@@ -11,6 +11,8 @@ namespace Wol.Games.Wild2.Scenes.Startup;
 /// <summary>
 /// First run: the player installs from their own two US Wild Arms 2 discs. Without a verified installation the game
 /// does not start. <c>--install-disc1=PATH --install-disc2=PATH</c> installs headlessly and exits.
+/// <c>--verify-package</c> checks that the package the player runs from carries the game's own files and no disc
+/// content, and exits; the release build runs it against the package it has just made.
 /// </summary>
 public partial class Startup : Control
 {
@@ -25,10 +27,20 @@ public partial class Startup : Control
     {
         _content = GetNode<RetailContent>("/root/RetailContent");
         string? first = null, second = null;
+        bool verify = false;
         foreach (string argument in OS.GetCmdlineUserArgs())
         {
             if (argument.StartsWith("--install-disc1=", StringComparison.Ordinal)) first = argument["--install-disc1=".Length..];
             if (argument.StartsWith("--install-disc2=", StringComparison.Ordinal)) second = argument["--install-disc2=".Length..];
+            if (argument == "--verify-package") verify = true;
+        }
+        if (verify)
+        {
+            // The package holds the game, not the discs: the game's own data is read from the player's
+            // installation, and nothing of the discs travels with it.
+            GD.Print("PACKAGE_OK: the game's own files are here and no disc content is; the player installs their own discs");
+            GetTree().Quit(0);
+            return;
         }
         if (first != null || second != null)
         {

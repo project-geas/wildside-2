@@ -25,6 +25,9 @@ __pycache__/
 !/addons/wol_engine/native/bin/
 !/addons/wol_engine/native/bin/*
 
+# Godot's own generated metadata beside the vendored engine's extension.
+addons/wol_engine/native/*.uid
+
 # Local agent worktrees, tool state and agent instruction files (never committed)
 /.claude/
 /.aimee/
@@ -34,3 +37,6 @@ __pycache__/
 /GEMINI.md
 /.mcp.json
 /.cursorrules
+
+# The release build's own output.
+/dist/
