@@ -76,13 +76,20 @@ public partial class FieldRoomContracts : Node
                 var room = map.Room(int.Parse(markerField));
                 foreach (var marker in room.Markers)
                     GD.Print($"MARKER record {marker.Record} at ({marker.X},{marker.Y},{marker.Z}) gem {marker.GemFlag}");
-                // The retail's marker table (resource 203) holds twenty bytes a record and is read beside the
-                // room's own marker list (0x8005E240), so the room's list is printed with the record
-                // shapes that place the actors.
-                for (int i = 0; i < room.Shapes.Count; i++)
+                // The retail's actor builder (0x8005DF60) adds the record shape's first three bytes to
+                // the marker's place, so the shape's raw bytes are printed for the records to be read.
+                var shapes = room.Sections[Wol.Games.Wild2.Field.RecordShape.Section];
+                foreach (var record in new[] { 1, 13, 68, 105, 106 })
                 {
-                    var shape = room.Shapes[i];
-                    GD.Print($"SHAPE record {i} size ({shape.SizeX},{shape.SizeY},{shape.SizeZ}) offset ({shape.BoxOffsetX},{shape.BoxOffsetY},{shape.BoxOffsetZ}) place ({shape.OffsetX},{shape.OffsetY},{shape.OffsetZ})");
+                    if (record * Wol.Games.Wild2.Field.RecordShape.Size + 9 > shapes.Length) continue;
+                    GD.Print($"SHAPE record {record}: {Convert.ToHexString(shapes.AsSpan(record * Wol.Games.Wild2.Field.RecordShape.Size, 12))}");
+                }
+                // The retail's marker table (resource 203) holds twenty bytes a record and its entry is
+                // read by 0x8005E240, so the whole section is printed for it to be read against.
+                foreach (int section in new[] { 3, 16, 17, 18 })
+                {
+                    var bytes = room.Sections[section];
+                    GD.Print($"SECTION {section} ({bytes.Length} bytes): {Convert.ToHexString(bytes.AsSpan(0, Math.Min(200, bytes.Length)))}");
                 }
                 GetTree().Quit(0);
                 return;
