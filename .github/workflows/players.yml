@@ -22,14 +22,18 @@ permissions:
   contents: read
 
 env:
-  # A merge to main publishes the next 0.1.x after the latest release (the version job
-  # computes it), so every merge has its own release with the five platform archives. A
-  # tag publishes the version it names, and a pull request builds under its own number.
-  BUILD_VERSION: ${{ (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || inputs.version || (github.event_name == 'pull_request' && format('pr-{0}', github.event.number)) || (github.ref == 'refs/heads/main' && needs.version.outputs.version) || github.ref_name }}
+  # The version a tag or a pull request builds under. A merge to main publishes the next
+  # 0.1.x after the latest release, which each job computes for itself: `needs` is a job's
+  # context, so the workflow-level env cannot read another job's output, and the version
+  # job's number would have to reach the other jobs through it.
+  VERSION_TAG: ${{ (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || inputs.version || (github.event_name == 'pull_request' && format('pr-{0}', github.event.number)) || github.ref_name }}
 
 jobs:
   version:
     name: The release version
+    # The version job always runs: a job whose need is skipped is skipped too, and the jobs
+    # that build need it. It names the next 0.1.x for a merge to main, which is the one case
+    # that publishes a release; a tag and a pull request name their own version.
     runs-on: ubuntu-22.04
     permissions:
       # The version is read from the releases, so the counter reads them too.
@@ -47,6 +51,11 @@ jobs:
           # The release version is the next 0.1.x after the latest release: every merge to main
           # publishes one, and the number rises so each release has its own name. Only the
           # plain v0.1.<number> tags count, so a tag of another shape does not disturb it.
+          # A tag and a pull request name their own version, so nothing is computed for them.
+          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "this run names its own version: ${{ env.VERSION_TAG }}"
+            exit 0
+          fi
           latest=$(gh release list --limit 100 --json tagName \
             --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
           patch=$(echo "$latest" | sed 's/^v0\.1\.//')
@@ -77,7 +86,7 @@ jobs:
       - name: Check release preflight and provenance without exporting
         run: python -m unittest discover -s tests/release -v
   player:
-    needs: [build_tools, version]
+    needs: [build_tools]
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +113,27 @@ jobs:
       - name: Install Linux desktop runtime dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon0 libxcursor1 libxinerama1 libxi6 libgl1
+      - name: Name the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          # The version this build goes under: a tag or a pull request names its own, and a
+          # merge to main publishes the next 0.1.x after the latest release. The number is
+          # computed here rather than taken from another job, because `needs` is a job's
+          # context and the workflow-level env cannot read one.
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            latest=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
+            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            version="v0.1.$patch"
+          else
+            version="${{ env.VERSION_TAG }}"
+          fi
+          echo "BUILD_VERSION=$version" >> "$GITHUB_ENV"
+          echo "this build goes under $version"
       - name: Build, audit and verify the player using binary engine dependencies
         shell: bash
         run: |
@@ -124,7 +154,6 @@ jobs:
           retention-days: 14
   android:
     name: Android arm64
-    needs: [version]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
@@ -178,6 +207,27 @@ jobs:
           # owner's secrets and the throwaway key reach it the same way.
           echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "KEYSTORE_USER=$KEYSTORE_USER" >> "$GITHUB_ENV"
+      - name: Name the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          # The version this build goes under: a tag or a pull request names its own, and a
+          # merge to main publishes the next 0.1.x after the latest release. The number is
+          # computed here rather than taken from another job, because `needs` is a job's
+          # context and the workflow-level env cannot read one.
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            latest=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
+            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            version="v0.1.$patch"
+          else
+            version="${{ env.VERSION_TAG }}"
+          fi
+          echo "BUILD_VERSION=$version" >> "$GITHUB_ENV"
+          echo "this build goes under $version"
       - name: Build, audit and verify the Android player
         shell: bash
         run: |
@@ -200,7 +250,6 @@ jobs:
           retention-days: 14
   ios:
     name: iOS arm64
-    needs: [version]
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -233,6 +282,27 @@ jobs:
             -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security list-keychain -d user -s build.keychain
           security set-key-partition-list -S apple-tool:,apple: -s -k ci-signing build.keychain
+      - name: Name the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          # The version this build goes under: a tag or a pull request names its own, and a
+          # merge to main publishes the next 0.1.x after the latest release. The number is
+          # computed here rather than taken from another job, because `needs` is a job's
+          # context and the workflow-level env cannot read one.
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            latest=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
+            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            version="v0.1.$patch"
+          else
+            version="${{ env.VERSION_TAG }}"
+          fi
+          echo "BUILD_VERSION=$version" >> "$GITHUB_ENV"
+          echo "this build goes under $version"
       - name: Build, audit and verify the signed iOS player
         if: vars.IOS_TEAM_ID != ''
         shell: bash
@@ -268,7 +338,7 @@ jobs:
           retention-days: 14
   release:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')
-    needs: [player, android, ios, version]
+    needs: [player, android, ios]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -291,15 +361,36 @@ jobs:
               echo "::error::the release has no $target archive"; exit 1; }
           done
           echo "the release carries all five platform archives"
+      - name: Name the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          # The version this build goes under: a tag or a pull request names its own, and a
+          # merge to main publishes the next 0.1.x after the latest release. The number is
+          # computed here rather than taken from another job, because `needs` is a job's
+          # context and the workflow-level env cannot read one.
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            latest=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
+            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            version="v0.1.$patch"
+          else
+            version="${{ env.VERSION_TAG }}"
+          fi
+          echo "BUILD_VERSION=$version" >> "$GITHUB_ENV"
+          echo "this build goes under $version"
       - name: Publish the verified release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          # Every merge to main publishes a release: the version job names it after the
-          # 0.1.x that follows the latest release, so each merge has its own release with the
-          # five platform archives. A tag publishes the version it names, with the tag verified
+          # Every merge to main publishes a release: the version it goes under is the next
+          # 0.1.x after the latest release, so each merge has its own release with the five
+          # platform archives. A tag publishes the version it names, with the tag verified
           # against the commit it names.
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             release_args=(--title "Project Wild 2 ${BUILD_VERSION#v}" --notes-file distribution/RELEASE-NOTES.txt --verify-tag)
