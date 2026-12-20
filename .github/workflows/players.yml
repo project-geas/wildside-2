@@ -23,16 +23,17 @@ permissions:
 
 env:
   # The version a tag or a pull request builds under. A merge to main publishes the next
-  # 0.1.x after the latest release, which the version job computes: `needs` is a job's
-  # context, so the jobs that build take that number from the version job's output.
+  # 0.1.x after the latest release, which the version job computes; `needs` is a job's
+  # context, so the jobs that build take that number from the version job's output and
+  # fall back to this one.
   VERSION_TAG: ${{ (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || inputs.version || (github.event_name == 'pull_request' && format('pr-{0}', github.event.number)) || github.ref_name }}
 
 jobs:
   version:
     name: The release version
-    # The version is only wanted by a merge to main, which publishes a release. A tag and a
-    # pull request name their own version.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # The version job always runs: a job whose need is skipped is skipped too, and every job
+    # that builds needs this one. It names the next 0.1.x only for a merge to main, which is
+    # the one case that publishes a release; a tag and a pull request name their own.
     runs-on: ubuntu-22.04
     permissions:
       # The version is read from the releases, so the counter reads them too.
@@ -50,6 +51,11 @@ jobs:
           # The release version is the next 0.1.x after the latest release: every merge to main
           # publishes one, and the number rises so each release has its own name. Only the
           # plain v0.1.<number> tags count, so a tag of another shape does not disturb it.
+          # A tag and a pull request name their own version, so nothing is computed for them.
+          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "this run names its own version: ${{ env.VERSION_TAG }}"
+            exit 0
+          fi
           latest=$(gh release list --limit 100 --json tagName \
             --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
           patch=$(echo "$latest" | sed 's/^v0\.1\.//')
