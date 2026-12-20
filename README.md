@@ -42,6 +42,27 @@ godot-dotnet --path .
 To install headlessly: `godot-dotnet --headless --path . -- --install-disc1=/path/disc1.cue --install-disc2=/path/disc2.cue`.
 `--install-root=DIR` selects another installation directory (default `user://wild-arms-2`).
 
+## Release
+
+`tools/release.py` owns the player build: it checks the vendored engine against its own manifest, stages the
+project away from the checkout, builds it against the target's engine assemblies, exports it with the target's
+preset, and audits the package (no C# source, no debug symbols, no disc file, no retail digest, and the pinned
+Release libraries present). The package carries the licence, the notices, a `BUILD.json` naming the revision it
+came from, and the archive's checksum.
+
+```sh
+python3 tools/release.py linux-x64 --version v0.1.0
+```
+
+The five targets are Linux x86_64, Windows x86_64, universal macOS, Android arm64 and iOS arm64, each built on
+its own host (Android cross-compiles from Linux; iOS needs Xcode and so macOS).
+
+`.github/workflows/players.yml` builds them and publishes the release. **Every merge to main publishes one**: the
+workflow reads the latest release and takes the next `0.1.x` after it, so the versions rise in order
+(`v0.1.0`, `v0.1.1`, ...) and each merge has its own release with all five platform archives. A tag publishes
+the version it names. The release is checked before it is published: the archives' checksums must match and
+all five platform archives must be there.
+
 ## Checks
 
 ```sh
@@ -413,13 +434,30 @@ failures are of three kinds, and the three numbers tell them apart:
   therefore not the retail's rule and is not in the tree; its picture is kept beside the route's captures
   (route/route_wake_up_leader_short.png) as the record of the measurement.
 
-  One thing in the room's drawing still differs from the footage's (10 December 2026, this turn): the pillar's
-  decorative band is a different tile: ours is a meander (a square spiral), the footage's a braided band, on a band of
-  the same shape and place; the room's detail page (the video memory slot at 448, 0) holds the tiles, and the meander
-  is in it. Not established: which tile the pillar's band should draw. The earlier fit, a focus eight units above the
-  leader's feet scoring 0.5351 against the footage's frame at 493.0 s, does not survive the measure over the room's
-  own features: it was the verifier's SSIM over the whole frame against a room only render, so the leader's area,
-  which the footage holds still and the render cannot, carried the score.
+  The one thing left in the room's drawing that differs from the footage's is the fallen Musketeer
+  (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,
+  sequence 137, the lying pose) and the raster of that sequence is the shape in the footage -- but ours
+  stands 8 picture columns right and 8 picture rows above the footage's: sliding our sprite's block over
+  the footage's matches 26 of 26 of its pixels at a shift of (-8, +8). The place that would put him
+  there is (236, -32, 123), about four units west and five units south of his marker (240, -32, 128).
+  The marker is right -- the room's own table (section 3) and the retail's actor builder
+  (0x8005DF60, which adds the record shape's first three bytes to the marker's place) both give
+  (240, -32, 128) for record 68, and the scene never moves him (its two setups on him keep x, y and z).
+  The ground under the whole area is -32, so his height is not it either. Not established: the rule
+  that gives him the footage's place; the retail's marker table (resource 203, twenty bytes a record,
+  read by 0x8005E240) is a second table beside the room's own marker list, and how the two are related
+  is not read.
+
+  The pillar's decorative band is a different tile in ours than in the footage's (10 December 2026,
+  this turn): ours is a meander (a square spiral), the footage's a braided band, on a band of the same
+  shape and place; the room's detail page (the video memory slot at 448, 0) holds the tiles, and the
+  meander is in it. The room's own pages now answer which tile is on the band (ROUTE_BAND and the
+  --band diagnostic): the band is the seventeen-primitive group on page 0x7 clut 0x7883, which draws the
+  tile at (64, 0)-(94, 30) of that page, and that tile is a braided band. Not established: which tile
+  the pillar's band should draw. The earlier fit, a focus eight units above the leader's feet scoring
+  0.5351 against the footage's frame at 493.0 s, does not survive the measure over the room's own
+  features: it was the verifier's SSIM over the whole frame against a room only render, so the leader's
+  area, which the footage holds still and the render cannot, carried the score.
 
   The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
   scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the

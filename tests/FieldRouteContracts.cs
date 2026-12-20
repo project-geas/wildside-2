@@ -533,6 +533,27 @@ public partial class FieldRouteContracts : Node
             $"the wake-up leaves the leader at (252, -32, 144) ({leader.X >> 8},{leader.Y >> 8},{leader.Z >> 8})");
         Expect(wakeCamera.FocusTarget.X == leader.X && wakeCamera.FocusTarget.Y == leader.Y && wakeCamera.FocusTarget.Z == leader.Z,
             $"the camera rests on the leader ({wakeCamera.FocusTarget.X >> 8},{wakeCamera.FocusTarget.Y >> 8},{wakeCamera.FocusTarget.Z >> 8})");
+        // The leader's sprite stands where the camera projects her: at the focus she is at the
+        // picture's middle, so the sprite's place says whether the picture is the leader's own.
+        var projected = scene.Camera.Project(leader.X, leader.Y, leader.Z);
+        GD.Print($"ROUTE_WAKE_LEADER: the leader projects to ({projected?.X:0.0},{projected?.Y:0.0}) of the screen's grid " +
+            $"({host.World.Camera.FocusApplied.X >> 8},{host.World.Camera.FocusApplied.Y >> 8},{host.World.Camera.FocusApplied.Z >> 8})");
+        foreach (var actor in world.Actors)
+        {
+            if (ReferenceEquals(actor, world.Leader)) continue;
+            var at = scene.Camera.Project(actor.Position.X, actor.Position.Y, actor.Position.Z);
+            GD.Print($"ROUTE_WAKE_ACTOR: record {actor.Id} at ({actor.Position.X >> 8},{actor.Position.Y >> 8},{actor.Position.Z >> 8}) " +
+                $"projects to ({at?.X:0.0},{at?.Y:0.0}), shown {scene.Actors.Shown(actor)}, motion {actor.Motion} " +
+                $"showing {string.Join(",", scene.Actors.Showing(actor) is var (seq, mir) ? [seq.ToString()] : ["-"])}");
+        }        // The fallen Musketeer (record 68) is the room's own actor at his marker (240, -32, 128): the room's
+        // marker table and the retail's actor builder (0x8005DF60) both give that place, and the scene
+        // never moves him. His sprite is the lying pose the scene sets (motion 1137, bank 1 sequence 137).
+        var fallen = world.Actors.FirstOrDefault(actor => actor.Id == 68 && !ReferenceEquals(actor, world.Leader))
+            ?? throw new InvalidOperationException("field 13 has no fallen Musketeer of record 68");
+        Expect(fallen.Position.X == 240 << 8 && fallen.Position.Y == -32 << 8 && fallen.Position.Z == 128 << 8,
+            $"the fallen Musketeer stands at his marker (240, -32, 128) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
+        Expect(scene.Actors.Showing(fallen) is var (fallenSequence, _) && fallenSequence == 137,
+            $"the fallen Musketeer shows the lying pose (sequence {scene.Actors.Showing(fallen)?.Sequence})");
         await Save(host, "route_wake_up");
     }
 
