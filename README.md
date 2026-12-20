@@ -508,8 +508,12 @@ failures are of three kinds, and the three numbers tell them apart:
   at the picture's rows 100 to 205, and none of them is at the rows 68 to 70 the footage's band is at.
   The braid itself is drawn (22 December 2026, this turn): with only the band's colour table drawn
   (--only-clut=7883) the group stands at the picture's rows 86 to 239 and its strands cross, so what is
-  left of the difference is where the band stands and not the tile it draws. Not established: why the
-  footage's band is thirty rows higher than any of the room's own band places.
+  left of the difference is where the band stands and not the tile it draws. The far pillars (z over
+  256, the room's cells 11 and 15) draw another tile of the same page, at (0, 200)-(47, 215), and the
+  colour table decides the tile's look: the same texels read through the wall's table (0x7882) are a
+  meander and through the band's own (0x7883) a braid, which is how the PlayStation's colour table
+  works -- the four-bit texel is an index into the table. Not established: why the footage's band is
+  thirty rows higher than any of the room's own band places.
 
   The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
   scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the

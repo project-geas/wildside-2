@@ -198,6 +198,7 @@ public partial class FieldRoomContracts : Node
                 {
                     GD.Print($"BAND MESH: {mesh.Columns} columns x {mesh.Rows} rows, the size {mesh.Width}x{mesh.Depth}, " +
                         $"{mesh.Primitives.Count} primitives, {mesh.Vertices.Count} vertices");
+                    GD.Print($"BAND MESH: the empty cells {string.Join(", ", mesh.EmptyCells)}");
                     GD.Print($"BAND MESH: the vertices x {mesh.Vertices.Min(v => v.X)}..{mesh.Vertices.Max(v => v.X)}, " +
                         $"y {mesh.Vertices.Min(v => v.Y)}..{mesh.Vertices.Max(v => v.Y)}, " +
                         $"z {mesh.Vertices.Min(v => v.Z)}..{mesh.Vertices.Max(v => v.Z)}");
