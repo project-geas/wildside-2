@@ -260,7 +260,13 @@ class DesktopRelease:
         retail = json.loads((self.root / "gameplay/installation/retail_digests.json").read_text())
         retail_hashes = {digest for disc in retail.values() for digest in disc["files"].values()}
         retail_hashes |= {digest for disc in retail.values() for digest in disc["streams"].values()}
+        # The disc's own file names, and the formats only the disc uses. The retail's executables
+        # end in .exe, so the suffix alone cannot name them: the player is an executable too.
+        retail_names = {name.rsplit("/", 1)[-1] for disc in retail.values() for name in disc["files"]}
+        retail_names |= {name.rsplit("/", 1)[-1] for disc in retail.values() for name in disc["streams"]}
         retail_formats = {Path(name).suffix.lower() for disc in retail.values() for name in disc["files"]}
+        retail_formats |= {Path(name).suffix.lower() for disc in retail.values() for name in disc["streams"]}
+        retail_formats -= {".exe"}
         retail_formats |= {".ixa", ".str", ".cue", ".iso", ".chd", ".img"}
         forbidden = {".cs", ".cpp", ".hpp", ".h", ".pdb", ".mdb", ".csproj", ".sln", ".cue", ".iso", ".chd", ".xml"}
         contents = {}
@@ -302,6 +308,8 @@ class DesktopRelease:
                 raise RuntimeError("Source, symbols or disc image in player: " + name)
             if suffix in retail_formats:
                 raise RuntimeError("Retail disc file format in player: " + name)
+            if Path(name).name in retail_names:
+                raise RuntimeError("Retail disc file in player: " + name)
             if any(p in ("disc", "cache", "captures", "screenshots", "test-results", ".git", ".dependencies") for p in Path(name).parts):
                 raise RuntimeError("Private/development data in player: " + name)
         for name, data in members.items():
