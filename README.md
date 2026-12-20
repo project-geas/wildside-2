@@ -506,8 +506,10 @@ failures are of three kinds, and the three numbers tell them apart:
   is on five pillars: the four near ones (x 64..128, 128..160, 256..288 and 384..448, z 32..96, y 0) and
   the far row (y -32, z 128..224). With the camera on the leader at (252, -32, 144) those pillars stand
   at the picture's rows 100 to 205, and none of them is at the rows 68 to 70 the footage's band is at.
-  Not established: why our picture draws a meander there when the tile it draws is the braided band,
-  and why the footage's band is thirty rows higher than any of the room's own band places.
+  The braid itself is drawn (22 December 2026, this turn): with only the band's colour table drawn
+  (--only-clut=7883) the group stands at the picture's rows 86 to 239 and its strands cross, so what is
+  left of the difference is where the band stands and not the tile it draws. Not established: why the
+  footage's band is thirty rows higher than any of the room's own band places.
 
   The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
   scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the
