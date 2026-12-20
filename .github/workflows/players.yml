@@ -357,7 +357,7 @@ jobs:
           # The release carries one archive per platform: the three desktop players, the Android
           # package and the iOS archive. A release missing one is not a release of the game.
           for target in linux-x64 windows-x64 macos-universal android-arm64 ios-arm64; do
-            ls release-dist/ProjectWild2-*-$target.zip > /dev/null || {
+            ls ProjectWild2-*-$target.zip > /dev/null || {
               echo "::error::the release has no $target archive"; exit 1; }
           done
           echo "the release carries all five platform archives"
