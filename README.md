@@ -42,6 +42,27 @@ godot-dotnet --path .
 To install headlessly: `godot-dotnet --headless --path . -- --install-disc1=/path/disc1.cue --install-disc2=/path/disc2.cue`.
 `--install-root=DIR` selects another installation directory (default `user://wild-arms-2`).
 
+## Release
+
+`tools/release.py` owns the player build: it checks the vendored engine against its own manifest, stages the
+project away from the checkout, builds it against the target's engine assemblies, exports it with the target's
+preset, and audits the package (no C# source, no debug symbols, no disc file, no retail digest, and the pinned
+Release libraries present). The package carries the licence, the notices, a `BUILD.json` naming the revision it
+came from, and the archive's checksum.
+
+```sh
+python3 tools/release.py linux-x64 --version v0.1.0
+```
+
+The five targets are Linux x86_64, Windows x86_64, universal macOS, Android arm64 and iOS arm64, each built on
+its own host (Android cross-compiles from Linux; iOS needs Xcode and so macOS).
+
+`.github/workflows/players.yml` builds them and publishes the release. **Every merge to main publishes one**: the
+workflow reads the latest release and takes the next `0.1.x` after it, so the versions rise in order
+(`v0.1.0`, `v0.1.1`, ...) and each merge has its own release with all five platform archives. A tag publishes
+the version it names. The release is checked before it is published: the archives' checksums must match and
+all five platform archives must be there.
+
 ## Checks
 
 ```sh
