@@ -438,15 +438,44 @@ failures are of three kinds, and the three numbers tell them apart:
   (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,
   sequence 137, the lying pose) and the raster of that sequence is the shape in the footage -- but ours
   stands 8 picture columns right and 8 picture rows above the footage's: sliding our sprite's block over
-  the footage's matches 26 of 26 of its pixels at a shift of (-8, +8). The place that would put him
-  there is (236, -32, 123), about four units west and five units south of his marker (240, -32, 128).
-  The marker is right -- the room's own table (section 3) and the retail's actor builder
-  (0x8005DF60, which adds the record shape's first three bytes to the marker's place) both give
-  (240, -32, 128) for record 68, and the scene never moves him (its two setups on him keep x, y and z).
-  The ground under the whole area is -32, so his height is not it either. Not established: the rule
-  that gives him the footage's place; the retail's marker table (resource 203, twenty bytes a record,
-  read by 0x8005E240) is a second table beside the room's own marker list, and how the two are related
-  is not read.
+  the footage's matches 26 of 26 of its pixels at a shift of (-8, +8). The marker is right -- the room's
+  own table (section 3) and the retail's actor builder (0x8005DF60, which adds the record shape's first
+  three bytes to the marker's place) both give (240, -32, 128) for record 68, and the scene never moves him
+  (its two setups on him keep x, y and z). The ground under the whole area is -32, so his height is not it
+  either.
+
+  What the retail's code settles about the picture (22 December 2026, this turn): the difference is the
+  camera's, not the Musketeer's. The camera's own history through the scene is now printed frame by frame
+  (the route test's --trace-camera, ROUTE_WAKE_CAM): the scene's camera turns the yaw to 512 and focuses the
+  Musketeer at (240, -32, 128) at frame 7280, the script's move at frames 8226 to 8310 takes the pitch 512 to
+  256, the yaw 512 to 0 and the distance 512 to 384, the angles ease back to (512, 512, 512) at frames 8444
+  to 8468, and the yaw eases to 0 over the last 28 frames before the control returns. The focus then follows
+  the leader: it eases from (240, -32, 128) to (252, -32, 143) as she arrives at (252, -32, 144), and the
+  camera rests on her. So the picture is the leader's own place, and the room's features standing 11 to 15
+  rows lower in ours is the camera's own difference: with the pitch 512, the yaw 0 and the distance 512 the
+  camera is one unit nearer in z than the leader (143 against 144), which moves the room's rows about half a
+  row and cannot account for eleven. The retail's cam_set_focus (slot 23's copy, 0x8014D514) shifts the
+  coordinates left by eight, exactly as ours does, so the focus's rule is not it either; what is left is the
+  picture's own height (the room's rows are spread further apart in ours than in the footage's, and the
+  footage's row is 0.981 of ours), which is the field's projection and not the actor's place. Not
+  established: the field picture's height in the retail's own terms.
+
+  The retail's place rule is read, for the rest (22 December 2026, this turn). The retail's field actor
+  builder (0x8005DF60, called from 0x8005E240 with the record) computes the actor's place as the marker's
+  place plus the record's own place offsets, in 24.8 fixed point: the marker's x, y and z come from the
+  room's marker table (resource 203, eight bytes a record: x, y, z, the record byte and the gem flag byte,
+  which is what our RoomMarker reads) and the offsets come from the record's entry in the running actor
+  table (twenty bytes a record, its base a pointer the field keeps, its entry's byte +0x0A the record's own
+  number). The table is built when the field is loaded and is not a section of the room, so our
+  RecordShape (section 2, resource 202, twenty-four bytes a record) is the *shape* table and not the actor
+  table; for field 13's record 68 both give the same place (the shape's first three bytes are zero), so the
+  Musketeer stands at his marker either way, and the room's own marker table and the retail's builder agree
+  on that. The retail's marker loader (0x8005DC2C) walks resource 203 eight bytes at a time and stops at the
+  gem flag 0xFF, which confirms our marker table's layout byte for byte.
+
+  Not established: the rule that gives him the footage's place; the retail's marker table (resource 203,
+  twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how
+  the two are related is not read.
 
   The pillar's decorative band is a different tile in ours than in the footage's (10 December 2026,
   this turn): ours is a meander (a square spiral), the footage's a braided band, on a band of the same

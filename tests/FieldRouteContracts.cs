@@ -20,7 +20,8 @@ namespace Wol.Games.Wild2.Tests;
 /// into, the field and the point it enters at, the facing kept, the camera's angles, the slot, the actors the room
 /// places, the music playing on, and the transition's timing (8 game frames darkening, 21 black, 8 brightening). The
 /// player's talks on the way are not started; field 31's chest is opened, as the footage does (<see cref="OpenChest"/>). Arguments: <c>--install-root=</c>;
-/// <c>--capture=DIR</c> (on a rendering display) saves each room as it is entered, once it has brightened.
+/// <c>--capture=DIR</c> (on a rendering display) saves each room as it is entered, once it has brightened;
+/// <c>--trace-camera</c> prints the camera's own history through the wake-up scene, frame by frame (ROUTE_WAKE_CAM).
 /// </summary>
 public partial class FieldRouteContracts : Node
 {
@@ -49,6 +50,7 @@ public partial class FieldRouteContracts : Node
     };
 
     private string _capture = "";
+    private bool _traceCamera;
     private int _checks;
 
     /// <summary>
@@ -60,7 +62,10 @@ public partial class FieldRouteContracts : Node
     public override void _Ready()
     {
         foreach (string argument in OS.GetCmdlineUserArgs())
+        {
             if (argument.StartsWith("--capture=", StringComparison.Ordinal)) _capture = argument["--capture=".Length..];
+            if (argument == "--trace-camera") _traceCamera = true;
+        }
         CallDeferred(MethodName.Run);
     }
 
@@ -469,10 +474,23 @@ public partial class FieldRouteContracts : Node
         var windows = new List<(long Open, long Close, string Text)>();
         FieldMessage? last = null;
         host.PadOverride = FieldPad.None;
+        // The camera's own history through the scene: the scene moves it (the retail's cam_set_angles,
+        // cam_set_focus and cam_track_actor), so its path is the scene's, and the picture the footage shows
+        // is the camera's own. Every frame the camera changes is printed (--trace-camera), so the move can be read.
+        var camera = world.Camera;
+        long lastFocus = -1;
         for (int i = 0; i < 60 * 90 && (i < 4 || !host.HasControl); i++)
         {
             host.Frame();
             scene.Driver.Advance();
+            if (_traceCamera && camera.FocusApplied.X != lastFocus)
+            {
+                lastFocus = camera.FocusApplied.X;
+                GD.Print($"ROUTE_WAKE_CAM: frame {host.Frames}: focus ({camera.FocusApplied.X >> 8},{camera.FocusApplied.Y >> 8},{camera.FocusApplied.Z >> 8}) " +
+                    $"pitch {camera.PitchApplied} yaw {camera.YawApplied} distance {camera.DistanceApplied} " +
+                    $"leader ({world.Leader.Position.X >> 8},{world.Leader.Position.Y >> 8},{world.Leader.Position.Z >> 8}) " +
+                    $"musketeer ({musketeer.Position.X >> 8},{musketeer.Position.Y >> 8},{musketeer.Position.Z >> 8})");
+            }
             if (host.Fault != null) throw new InvalidOperationException($"the field faulted: {host.Fault.Message}");
             if (host.Battle is { } battle) throw new InvalidOperationException($"BATTLE_STOP: {battle.Description}");
             gateTop = Math.Min(gateTop, gate.Position.Y >> 8);
