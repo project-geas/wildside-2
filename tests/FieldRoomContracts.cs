@@ -390,12 +390,14 @@ public partial class FieldRoomContracts : Node
         // stage is that much shorter than the screen and the picture is stretched to the screen when it is
         // shown (FieldHost's layout and FieldCameraRig's remarks). The camera then sees the picture's own
         // 320 by 224 grid, which is what the footage's field pictures show.
-        _screen = new SubViewport { Size = new Vector2I(640, 448), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        float pictureLines = _arguments.TryGetValue("picture-lines", out string? lines)
+            ? float.Parse(lines, CultureInfo.InvariantCulture) : FieldCameraRig.FieldPictureLines;
+        _screen = new SubViewport { Size = new Vector2I(640, (int)(640 * pictureLines / FieldCameraRig.ScreenLines)), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(_screen);
         var view = new FieldRoomView();
         _screen.AddChild(view);
         _rig = new FieldCameraRig();
-        _rig.PictureLines = FieldCameraRig.FieldPictureLines;
+        _rig.PictureLines = pictureLines;
         _screen.AddChild(_rig);
         _rig.Current = true;
         return view;
