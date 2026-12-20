@@ -56,12 +56,20 @@ jobs:
             echo "this run names its own version: ${{ env.VERSION_TAG }}"
             exit 0
           fi
-          latest=$(gh release list --limit 100 --json tagName \
-            --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-          patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-          if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+          if ! releases=$(gh release list --limit 100 --json tagName \
+            --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1); then
+            # The releases could not be read: the number falls back to the run's own, so the version
+            # is unique and the publish cannot collide with a release that is already there.
+            patch=$((GITHUB_RUN_ID % 100000))
+            echo "the releases could not be read: $releases"
+            echo "this one is v0.1.$patch"
+          else
+            latest=$(echo "$releases" | tr -d '"')
+            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            echo "the latest release is ${latest:-none}; this one is v0.1.$patch"
+          fi
           echo "version=v0.1.$patch" >> "$GITHUB_OUTPUT"
-          echo "the latest release is ${latest:-none}; this one is v0.1.$patch"
   build_tools:
     strategy:
       fail-fast: false
@@ -124,10 +132,17 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            if ! releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1); then
+              # The releases could not be read: the number falls back to the run's own, so the
+              # version is unique and the publish cannot collide with a release already there.
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -218,10 +233,17 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            if ! releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1); then
+              # The releases could not be read: the number falls back to the run's own, so the
+              # version is unique and the publish cannot collide with a release already there.
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -293,10 +315,17 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            if ! releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1); then
+              # The releases could not be read: the number falls back to the run's own, so the
+              # version is unique and the publish cannot collide with a release already there.
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -372,10 +401,17 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            if ! releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1); then
+              # The releases could not be read: the number falls back to the run's own, so the
+              # version is unique and the publish cannot collide with a release already there.
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -397,4 +433,14 @@ jobs:
           else
             release_args=(--title "Project Wild 2 ${BUILD_VERSION#v}" --notes-file distribution/RELEASE-NOTES.txt --target "$GITHUB_SHA")
           fi
-          gh release create "$BUILD_VERSION" release-dist/*.zip release-dist/*.zip.sha256 "${release_args[@]}"
+          # The release may exist already (a run that was re-run after it published): the archives
+          # are added to it then, rather than the publish failing.
+          if gh release view "$BUILD_VERSION" > /dev/null 2>&1; then
+            echo "the release $BUILD_VERSION is already there; its archives are replaced"
+            gh release upload "$BUILD_VERSION" release-dist/*.zip release-dist/*.zip.sha256 --clobber
+          else
+            gh release create "$BUILD_VERSION" release-dist/*.zip release-dist/*.zip.sha256 "${release_args[@]}"
+          fi
+          # The release is published under the commit the run built, and the tag names it.
+          gh release view "$BUILD_VERSION" --json tagName,targetCommitish,isDraft,isPrerelease \
+            --jq '"the release " + .tagName + " is at " + .targetCommitish + " (a draft: " + (.isDraft|tostring) + ", a prerelease: " + (.isPrerelease|tostring) + ")"'
