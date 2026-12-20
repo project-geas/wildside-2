@@ -100,7 +100,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       TARGET: ${{ matrix.target }}
-      BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -116,6 +115,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxkbcommon0 libxcursor1 libxinerama1 libxi6 libgl1
       - name: Build, audit and verify the player using binary engine dependencies
         shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
         run: |
           set -o pipefail
           python tools/release.py "$TARGET" --version "$BUILD_VERSION" \
@@ -137,7 +138,6 @@ jobs:
     needs: [version]
     runs-on: ubuntu-22.04
     env:
-      BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -192,6 +192,8 @@ jobs:
           echo "KEYSTORE_USER=$KEYSTORE_USER" >> "$GITHUB_ENV"
       - name: Build, audit and verify the Android player
         shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
         run: |
           set -o pipefail
           python tools/release.py android-arm64 --version "$BUILD_VERSION" \
@@ -215,7 +217,6 @@ jobs:
     needs: [version]
     runs-on: macos-26
     env:
-      BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -253,6 +254,7 @@ jobs:
         env:
           SIGNING_IDENTITY: ${{ vars.IOS_SIGNING_IDENTITY || 'Apple Distribution' }}
           TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+          BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
         run: |
           set -o pipefail
           python tools/release.py ios-arm64 --version "$BUILD_VERSION" \
@@ -264,6 +266,8 @@ jobs:
       - name: Build and audit the iOS project without an Apple identity
         if: vars.IOS_TEAM_ID == ''
         shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
         run: |
           set -o pipefail
           python tools/release.py ios-arm64 --version "$BUILD_VERSION" --project-only \
@@ -285,7 +289,6 @@ jobs:
     needs: [player, android, ios, version]
     runs-on: ubuntu-22.04
     env:
-      BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
     permissions:
       contents: write
     steps:
@@ -311,6 +314,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          BUILD_VERSION: ${{ needs.version.outputs.version || env.VERSION_TAG }}
         shell: bash
         run: |
           # Every merge to main publishes a release: the version job names it after the
