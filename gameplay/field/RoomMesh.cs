@@ -30,6 +30,9 @@ public sealed class RoomMesh
 {
     public const int CellSize = 128;
 
+    /// <summary>The cells that hold no primitives: their start is the next cell's (a reading aid).</summary>
+    public IReadOnlyList<int> EmptyCells { get; }
+
     public int Columns { get; }
     public int Rows { get; }
     public int Width { get; }
@@ -43,10 +46,10 @@ public sealed class RoomMesh
     public int OriginRow { get; }
 
     private RoomMesh(int columns, int rows, int width, int depth, int lowest, RoomVertex[] vertices, List<RoomPrimitive> primitives,
-        int originColumn = 0, int originRow = 0)
+        List<int> emptyCells, int originColumn = 0, int originRow = 0)
     {
         Columns = columns; Rows = rows; Width = width; Depth = depth; LowestY = lowest;
-        Vertices = vertices; Primitives = primitives;
+        Vertices = vertices; Primitives = primitives; EmptyCells = emptyCells;
         OriginColumn = originColumn; OriginRow = originRow;
     }
 
@@ -74,7 +77,7 @@ public sealed class RoomMesh
             lowest = Math.Min(lowest, mesh.LowestY);
         }
         return new RoomMesh(columns, rows, columns * CellSize, rows * CellSize, lowest, vertices.ToArray(), primitives,
-            originColumn, originRow);
+            [], originColumn, originRow);
     }
 
     /// <summary>Decodes a decompressed mesh section. Throws <see cref="InvalidDataException"/> when it does not hold together.</summary>
@@ -102,6 +105,10 @@ public sealed class RoomMesh
             starts[cell] = start;
         }
         starts[cells] = vertexStart;
+        // The cells that are empty: their start is the next cell's, so they hold no primitives.
+        var empty = new List<int>();
+        for (int cell = 0; cell < cells; cell++)
+            if (starts[cell] == starts[cell + 1]) empty.Add(cell);
         var primitives = new List<RoomPrimitive>();
         for (int cell = 0; cell < cells; cell++)
         {
@@ -116,7 +123,7 @@ public sealed class RoomMesh
             }
             if (at != starts[cell + 1]) throw new InvalidDataException($"Mesh cell {cell} does not end where the next begins.");
         }
-        return new RoomMesh(columns, rows, U(2), U(4), BitConverter.ToInt16(mesh, 6), vertices, primitives);
+        return new RoomMesh(columns, rows, U(2), U(4), BitConverter.ToInt16(mesh, 6), vertices, primitives, empty);
     }
 }
 
