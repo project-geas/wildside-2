@@ -497,6 +497,18 @@ failures are of three kinds, and the three numbers tell them apart:
   features: it was the verifier's SSIM over the whole frame against a room only render, so the leader's
   area, which the footage holds still and the render cannot, carried the score.
 
+  That tile is confirmed by the page's own picture (22 December 2026, this turn): the tile at
+  (64, 0)-(94, 30) of the page the band draws, read through the colour table the band names, is a
+  braided band -- its bright texels cross in diagonals, in the 31 by 31 block. The band's own place is
+  read from the room's mesh: the sixteen primitives stand at y -32 and y 0, that is at the floor and
+  thirty-two units above it, and run from z 24 to z 224, so the band goes round the pillars rather than
+  standing on one face of it. The room's mesh is a grid of four by four cells of 128 units, and the band
+  is on five pillars: the four near ones (x 64..128, 128..160, 256..288 and 384..448, z 32..96, y 0) and
+  the far row (y -32, z 128..224). With the camera on the leader at (252, -32, 144) those pillars stand
+  at the picture's rows 100 to 205, and none of them is at the rows 68 to 70 the footage's band is at.
+  Not established: why our picture draws a meander there when the tile it draws is the braided band,
+  and why the footage's band is thirty rows higher than any of the room's own band places.
+
   The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
   scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the
   pitch 512 to 256, the yaw 512 to 0 and the distance 512 to 384, the angles ease back to (512, 512, 512) at frames

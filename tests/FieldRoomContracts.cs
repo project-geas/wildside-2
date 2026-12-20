@@ -184,12 +184,32 @@ public partial class FieldRoomContracts : Node
                     var high = primitive.Indices.Select(i => room.Mesh!.Vertices[i]).ToList();
                     GD.Print($"BAND primitive cell {primitive.Cell} page 0x{primitive.TexturePage:x} clut 0x{primitive.Clut:x} " +
                         $"uv {string.Join(" ", primitive.TexCoords.Select(t => $"({t.U},{t.V})"))} " +
+                        $"x {high.Min(v => v.X)}..{high.Max(v => v.X)} " +
                         $"y {high.Min(v => v.Y)}..{high.Max(v => v.Y)} z {high.Min(v => v.Z)}..{high.Max(v => v.Z)}");
                 }
                 foreach (var slot in room.VramSlots)
                 {
                     if (!slot.Loaded || slot.Width == 0) continue;
                     GD.Print($"BAND vram slot x {slot.X} y {slot.Y} {slot.Width}x{slot.Height} colour row {slot.ColourRow}");
+                }
+                // The mesh's grid: the columns and the rows of its cells, and each cell's place on it. A cell's
+                // geometry is in the shared vertex table, so the cell says where its part stands.
+                if (room.Mesh is { } mesh)
+                {
+                    GD.Print($"BAND MESH: {mesh.Columns} columns x {mesh.Rows} rows, the size {mesh.Width}x{mesh.Depth}, " +
+                        $"{mesh.Primitives.Count} primitives, {mesh.Vertices.Count} vertices");
+                    GD.Print($"BAND MESH: the vertices x {mesh.Vertices.Min(v => v.X)}..{mesh.Vertices.Max(v => v.X)}, " +
+                        $"y {mesh.Vertices.Min(v => v.Y)}..{mesh.Vertices.Max(v => v.Y)}, " +
+                        $"z {mesh.Vertices.Min(v => v.Z)}..{mesh.Vertices.Max(v => v.Z)}");
+                    var cells = mesh.Primitives.Select(p => p.Cell).Distinct().OrderBy(c => c).ToArray();
+                    foreach (int cell in cells)
+                    {
+                        var own = mesh.Primitives.Where(p => p.Cell == cell).SelectMany(p => p.Indices.Select(i => mesh.Vertices[i])).ToList();
+                        GD.Print($"BAND CELL {cell}: the column {cell % mesh.Columns}, the row {cell / mesh.Columns}, " +
+                            $"the place ({cell % mesh.Columns * RoomMesh.CellSize},{cell / mesh.Columns * RoomMesh.CellSize}), " +
+                            $"{mesh.Primitives.Count(p => p.Cell == cell)} primitives, its own vertices " +
+                            $"x {own.Min(v => v.X)}..{own.Max(v => v.X)}, z {own.Min(v => v.Z)}..{own.Max(v => v.Z)}");
+                    }
                 }
                 // The page the band's primitives draw, as one picture per page and colour table.
                 var groups = room.Mesh!.Primitives.Where(p => p.Textured)
@@ -352,6 +372,13 @@ public partial class FieldRoomContracts : Node
         var room = map.Room(field);
         var view = Stage();
         view.SetRoom(room);
+        // --hide-clut=CLUT: the primitives of that colour table are left out, so a group can be
+        // found in the picture by what changes when it is taken away; --only-clut=CLUT draws
+        // that group on its own.
+        int hideClut = _arguments.TryGetValue("hide-clut", out string? hc) ? Convert.ToInt32(hc, 16) : -1;
+        int onlyClut = _arguments.TryGetValue("only-clut", out string? oc) ? Convert.ToInt32(oc, 16) : -1;
+        if (hideClut >= 0) view.HideColourTable(hideClut);
+        if (onlyClut >= 0) view.OnlyColourTable(onlyClut);
         var start = room.Header.StartPoint;
         Shots(new float[] { start.X, start.Y, start.Z });
         GD.Print($"field {field}: {room.Mesh?.Primitives.Count ?? 0} primitives, start {start}");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Collections.Generic;
 using System;
+using System.Linq;
 using Godot;
 using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
@@ -280,6 +281,26 @@ public partial class FieldRoomView : Node3D, IFieldRoom
         Vram = VramTexture(_vram);
         LoadClutAnimations(room);
         if (room.Mesh is { } mesh) ShowMesh(mesh.Vertices, mesh.Primitives);
+    }
+
+    /// <summary>
+    /// Redraws the room's mesh with only the primitives of one colour table, so that group can be read in the picture
+    /// on its own (a reading aid).
+    /// </summary>
+    public void HideColourTable(int clut)
+    {
+        if (Room?.Mesh is not { } mesh) return;
+        Redraw(mesh.Vertices, mesh.Primitives.Where(p => p.Clut != clut));
+    }
+
+    /// <summary>
+    /// Redraws the room's mesh with only the primitives of one colour table, so that group can be read in the picture
+    /// on its own (a reading aid).
+    /// </summary>
+    public void OnlyColourTable(int clut)
+    {
+        if (Room?.Mesh is not { } mesh) return;
+        Redraw(mesh.Vertices, mesh.Primitives.Where(p => p.Clut == clut));
     }
 
     /// <summary>
