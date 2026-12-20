@@ -42,6 +42,9 @@ jobs:
           sparse-checkout: |
             /tools/release.py
             /tests/release/
+            /distribution/
+            /export_presets.cfg
+            /scenes/startup/Startup.cs
             /.github/workflows/players.yml
       - uses: actions/setup-python@v6
         with:

@@ -168,8 +168,31 @@ class ReleasePreflightTests(unittest.TestCase):
         output.mkdir()
         # The disc's own file name is enough: the package may not carry it at all.
         (output / 'WILDARM2.EXE').write_bytes(b'not the retail bytes, but the name')
-        with self.assertRaisesRegex(RuntimeError, 'Retail disc file format'):
+        with self.assertRaisesRegex(RuntimeError, 'Retail disc file'):
             self.release.audit(output)
+
+    def test_the_players_own_executable_is_not_the_discs(self):
+        # The retail disc carries executables, so the audit cannot forbid the suffix: the player's
+        # own executable is one, and it must pass.
+        catalog = {'1': {'files': {'EXE/WILDARM2.EXE': 'f' * 64}, 'streams': {}}}
+        (self.root / 'gameplay/installation').mkdir(parents=True)
+        (self.root / 'gameplay/installation/retail_digests.json').write_text(json.dumps(catalog))
+        self.release.engine = self.root / 'addons/wol_engine'
+        self.release.sdk = self.release.engine / 'platforms/windows-x64'
+        self.release.native_platform, self.release.arch = 'windows', 'x86_64'
+        for name in ('managed/Release', 'portable/Release', '.dependencies/godot-api/api/Release'):
+            (self.release.sdk / name).mkdir(parents=True)
+        (self.release.sdk / 'managed/Release/WolEngine.dll').write_bytes(b'engine')
+        (self.release.sdk / 'portable/Release/WolEngine.Core.dll').write_bytes(b'core')
+        (self.release.sdk / '.dependencies/godot-api/api/Release/GodotSharp.dll').write_bytes(b'sharp')
+        output = self.root / 'player'
+        output.mkdir()
+        (output / 'ProjectWild2.exe').write_bytes(b'the player')
+        (output / 'Wild2.pck').write_bytes(b'pack')
+        (output / 'GodotSharp.dll').write_bytes((self.release.sdk / '.dependencies/godot-api/api/Release/GodotSharp.dll').read_bytes())
+        (output / 'WolEngine.dll').write_bytes((self.release.sdk / 'managed/Release/WolEngine.dll').read_bytes())
+        (output / 'WolEngine.Core.dll').write_bytes((self.release.sdk / 'portable/Release/WolEngine.Core.dll').read_bytes())
+        self.release.audit(output)
 
     def test_the_audit_refuses_a_package_that_carries_the_sources(self):
         catalog = {'1': {'files': {}, 'streams': {}}}
