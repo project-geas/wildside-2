@@ -522,6 +522,17 @@ public partial class FieldRouteContracts : Node
             $"distance {wakeCamera.DistanceApplied}/{wakeCamera.DistanceTarget} focus ({wakeCamera.FocusApplied.X >> 8},{wakeCamera.FocusApplied.Y >> 8},{wakeCamera.FocusApplied.Z >> 8})/" +
             $"({wakeCamera.FocusTarget.X >> 8},{wakeCamera.FocusTarget.Y >> 8},{wakeCamera.FocusTarget.Z >> 8}) leader " +
             $"({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8}) ease {wakeCamera.PositionEase}/{wakeCamera.AngleEase}");
+        // The scene's movement (opcode 0x1F) puts the leader exactly on its point: the retail's arrival check
+        // (0x8004EEC4, 0x8004EF28) writes the point's X and Z into the actor's position and never writes Y, so
+        // the leader keeps the height of the ground she stands on (the floor at -32). The scene's own step list
+        // (slot 23 entry 68, +0x0368C) then walks her eight units south, so she ends at (252, -32, 144) -- the
+        // place the footage has her (the longplay at 493 s) and the place the camera rests on when the control
+        // comes back.
+        var leader = host.World.Leader.Position;
+        Expect(leader.X == 252 << 8 && leader.Z == 144 << 8 && (leader.Y >> 8) == -32,
+            $"the wake-up leaves the leader at (252, -32, 144) ({leader.X >> 8},{leader.Y >> 8},{leader.Z >> 8})");
+        Expect(wakeCamera.FocusTarget.X == leader.X && wakeCamera.FocusTarget.Y == leader.Y && wakeCamera.FocusTarget.Z == leader.Z,
+            $"the camera rests on the leader ({wakeCamera.FocusTarget.X >> 8},{wakeCamera.FocusTarget.Y >> 8},{wakeCamera.FocusTarget.Z >> 8})");
         await Save(host, "route_wake_up");
     }
 

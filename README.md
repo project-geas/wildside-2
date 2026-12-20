@@ -376,7 +376,7 @@ failures are of three kinds, and the three numbers tell them apart:
   drawn through the harness (pitch 416 to 576, distance 480 to 544, the focus's height -32, -40 and -48) put the
   room's rows where the footage's only at pitch 416, but it was measured against a cropped reference and is
   superseded below. Our
-  camera rests on the leader (pitch 512, yaw 0, distance 512, the focus on her at (252, -32, 152); the harness's
+  camera rests on the leader (pitch 512, yaw 0, distance 512, the focus on her at (252, -32, 144); the harness's
   ROUTE_WAKE_CAMERA print), and the floor is flat at -32 for sixteen units around her in the disc's collision.
   The leader's sprite matching while the room does not means the difference is not in the camera's angles alone.
 
@@ -395,19 +395,23 @@ failures are of three kinds, and the three numbers tell them apart:
   was. A sweep of the room drawn through the harness (pitch 512, yaw 0, distance 512; the focus x 248 to 256, z 138
   to 152, y -36 to -28, 120 renders) puts the room's rows where the footage's only at the focus (253, -32, 144): the
   best render (x 254, z 144, y -32) matches the footage's rows to 0.79 on the mean and 0.56 on the spread (ncc 0.904),
-  z 146 is 2.4 rows off and z 152 eleven. The scene's script says why: slot 23's record 68 (the fallen Musketeer's
-  talk) moves the leader with opcode 0x1F to the point (252, -16, 152), and our walk put her exactly on it, so the
-  camera focused eight units further from the footage's. The footage's leader stands short of the point, so the walk
-  should end within reach of it and not on it: with her stopping at (253, -32, 144) and the camera focusing her there,
-  the room's features matched the footage's to a row (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1)
-  and the verifier's SSIM over the whole frame rose from 0.4355 to 0.7206.
+  z 146 is 2.4 rows off and z 152 eleven. The camera is therefore eight units nearer in z than ours was.
+  The scene's script says why, and the retail's own code settles it (this turn): slot 23's record 68 (the fallen
+  Musketeer's talk) moves the leader with opcode 0x1F to the point (252, -16, 152), and the retail's arrival check
+  (0x8004EEC4, 0x8004EF28) writes the point's X and Z into the actor's position and never writes Y -- the move ends
+  exactly on the point, not short of it, and the leader keeps the height of the ground she stands on (the floor at
+  -32). The scene's own step list then walks her eight units south (+0x0368C: two ticks at four units a tick), so
+  she ends at (252, -32, 144) -- the place the footage has her and the place the camera rests on when the control
+  comes back. The route suite now holds that place (ROUTE_WAKE_CAMERA).
 
-  That change is not in the tree: it was measured in a working state that was not committed and is lost, and its
-  picture is kept beside the route's captures (route/route_wake_up_leader_short.png) as the target to reproduce.
-
-  The reach of eight units is the one the field's own ground query uses for the slot routines' settling; the exact
-  value is not established, and the leader's place before the scene (the player's own walk, which the footage does
-  not show) sets where within the reach she stops, so the room matches to a row rather than exactly.
+  That the walk ends on the point rather than within reach of it was measured twice: the picture with her stopping
+  short of it (an uncommitted working state of 10 December 2026, lost) matched the footage's rows to a row
+  (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1) and read 0.7206 over the whole frame; the
+  tree's picture, with her on the point and then walked eight units south by the scene's own list, reads 0.5921
+  (0.7712 blurred, PSNR 24.80 dB). The difference between the two is the room's own rows, which the leader's own
+  place does not move; the leader's sprite matches the footage's to a row in both. The eight-unit short stop is
+  therefore not the retail's rule and is not in the tree; its picture is kept beside the route's captures
+  (route/route_wake_up_leader_short.png) as the record of the measurement.
 
   One thing in the room's drawing still differs from the footage's (10 December 2026, this turn): the pillar's
   decorative band is a different tile: ours is a meander (a square spiral), the footage's a braided band, on a band of

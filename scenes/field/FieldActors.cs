@@ -488,8 +488,11 @@ public partial class FieldActors : Node2D, IFieldActors
         long dx = tx - actor.Position.X, dz = tz - actor.Position.Z;
         double length = Math.Sqrt(dx * dx + dz * dz);
         int speed = Math.Max(256, actor.Speed);
-        // The retail's 0x1F arrival check (0x8004EEC4, 0x8004EF28) snaps the leader's X and Z and never writes Y,
-        // so the leader stays on the ground for subsequent scripted walks (e.g. slot 23 entry 68 +0x0368C).
+        // The retail's 0x1F arrival check (0x8004EEC4, 0x8004EF28) settles the two axes on their own: each is
+        // checked against the target's own value and, when the frame's step reaches it, written into the actor's
+        // position; the actor's y is never written. So the move ends exactly on the point and the actor keeps the
+        // height of the ground it stands on, which lets a scripted walk follow it (slot 23 entry 68's +0x0368C
+        // walks Ashley 8 units south from the point (252, -16, 152) to (252, -32, 144)).
         if (length <= speed) { actor.Position.Set(tx, ReferenceEquals(actor, world.Leader) ? actor.Position.Y : ty, tz); _guided = null; return; }
         actor.Position.X += (int)Math.Round(dx * speed / length);
         actor.Position.Z += (int)Math.Round(dz * speed / length);

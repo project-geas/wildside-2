@@ -129,9 +129,12 @@ public sealed partial class EventCompiler
     /// reads the target's x and z each frame, and the difference between the actor's place and the target's is
     /// multiplied by the frame's step; when that product is not positive the actor is put exactly on the point
     /// (0x8004EEC0 and 0x8004EF28 write the target's coordinates into the actor's position) and the target's flag is
-    /// cleared, which is what the 0x0E wait -16 waits for. So the move ends on the point, not short of it: the
-    /// footage of field 13's wake-up (the longplay at 493 s) shows the leader standing at the point her scene names
-    /// (252, -16, 152), and the room drawn around her matches the footage's only at that place.</para>
+    /// cleared, which is what the 0x0E wait -16 waits for. The two axes are settled on their own: the x is checked
+    /// and written first (0x8004EEC4), then the z (0x8004EF28), each against the target's own value, and neither
+    /// writes the actor's y. So the move ends on the point, not short of it, and the actor keeps the height of the
+    /// ground it stands on: field 13's wake-up (slot 23 entry 68) moves Ashley to (252, -16, 152) on a floor at
+    /// y -32, and +0x0368C then runs a 0x1B step list (code 0x02, 2 ticks at speed 1024 = 4 units/tick) that walks her
+    /// 8 units south to (252, -32, 144), the place the footage has her (the longplay at 493 s).</para>
     /// <b>Data</b>: 219 sites move the player (<c>1F 00 00 C0 00 D0 FF EF 01</c>); <c>1F 00 00 FD FF FD FF FD FF</c>
     /// takes the point from var[0..2].
     /// </remarks>
