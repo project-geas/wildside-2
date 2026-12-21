@@ -292,6 +292,12 @@ jobs:
     # runner to take it (the API's own record of it names no runner and lists no step) until
     # GitHub cancelled it after a quarter of an hour. `macos-15` is offered and takes the desktop
     # builds, and the iOS toolchain it installs is the same one the `macos-26` label carries.
+    #
+    # The macOS runners are scarce and a job that waits for one for a quarter of an hour is cancelled,
+    # so this job waits for the desktop builds (the `player` job, which holds a macOS runner of its
+    # own) before it asks for one: the two no longer compete for the same pool, and the iOS build
+    # starts as soon as the desktop ones are done.
+    needs: [player]
     runs-on: macos-15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
