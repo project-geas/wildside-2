@@ -591,13 +591,11 @@ public partial class FieldHost
             // footage settles and the retail's own tables do not: the footage has him at (238, -32, 122),
             // the marker plus the offsets (-2, 0, -6), and drawn there his sprite lands on the footage's
             // own pixels (the best match of his ink over the footage's frame is at a shift of (0, -1),
-            // against (-4, +8) at the marker). The executable's rule reads the offsets from the record's
-            // own data -- the running actor table's bytes 0, 1 and 2, which the marker loader fills from
-            // the marker's own words at +0x34 and +0x36 (0x8005D7A8 and 0x8005D7B8) -- and the marker's
-            // words for this record are 7 and 1, which give (247, -32, 129) and not the footage's place.
-            // The step that gives them their value is not yet read (the README says where), so the place
-            // the footage has is held here, and the aid (the route test's --musketeer=X;Y;Z:...) measures
-            // a candidate against the footage's frame.
+            // against (-4, +8) at the marker). The executable's rule reads the offsets from the record
+            // shape's first three bytes (0x8005DF60), and the shape's entry for this record gives
+            // (0, 0, 0) -- so the step that gives them their value is not yet read (the README says
+            // where), and the place the footage has is held here. The aid (the route test's
+            // --musketeer=X;Y;Z[:sequence][:mode]:...) measures a candidate against the footage's frame.
             if (marker.Record == 68 && room.Index == 13) { placeX = 238; placeZ = 122; }
             // An actor stands on the ground at its place; an object stays at its place's height (its base): slot 25's
             // blocks stand on each other and on the pillars (block 55 at -272, 32 high, carries Lilka at -304).

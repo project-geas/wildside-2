@@ -545,13 +545,18 @@ failures are of three kinds, and the three numbers tell them apart:
   twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
   records -- and the rooms that share the slot share the table byte for byte (the fields 7, 10, 12,
   13, 20 and 30). The record 68's entry has the offsets (0, 0, 0), so the rule gives the marker's
-  place, (240, -32, 128), and the footage's place is two units west and six north of that. Where the
-  rule's offsets come from is not yet read: the running actor table's bytes 0, 1 and 2 are written by
-  the marker's own words at +0x34 and +0x36 (0x8005D7A8 and 0x8005D7B8) -- for the fallen man 7 and
-  1, which would give (247, -32, 129) -- but those words are the actor's *scales* on the other path
-  (0x8005D83C divides the +0x34 by 0x4dd3), and the step that gives the offsets their value is not
-  established. So the place the footage has is held in the field host's PlaceRecordActors with that
-  said, and the route test's aid measures a candidate against the footage's frame.
+  place, (240, -32, 128), and the footage's place is two units west and six north of that. The rule
+  is read with the calling convention in hand: the marker loader puts the marker's record number and
+  its gem flag in the fifth and sixth argument slots, the caller (0x8005E240) reads them as the
+  record and puts the shape's entry and the running actor table's entry in the same slots for the
+  builder, and the builder reads the place offsets from the shape's entry. So the offsets are the
+  shape's first three bytes and nothing else -- the marker's own words at +0x34 and +0x36 are the
+  actor's scales on the path that reads them (0x8005D83C divides the +0x34 by 0x4dd3), not the
+  offsets. Where the offsets for the record 68 come from is therefore one step further on than this:
+  the shape's entry gives (0, 0, 0) where the footage wants (-2, 0, -6), and the disc holds no
+  (-2, 0, -6) for that record anywhere. So the place the footage has is held in the field host's
+  PlaceRecordActors with that said, and the route test's aid measures a candidate against the
+  footage's frame.
 
   The retail's own sixty-four-byte marker table is in the disc at field 13's span offset 0xED8, and
   it is the same table our section 4 holds the tail of: the sixty-four-byte entry's words from +0x20
