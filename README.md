@@ -539,7 +539,13 @@ failures are of three kinds, and the three numbers tell them apart:
   number times twenty-four, the shape table's stride; the marker loader (0x8005DDA0) passes the
   marker's x, y and z in the order our reader takes them -- "lh $a1, ($s3)" the x, "lh $a2, -5($s0)"
   the entry's bytes 2-3 and "lh $a3, -3($s0)" the bytes 4-5, with $s0 pointing at the entry's last
-  byte, so the table it walks is the eight-byte one our reader reads.
+  byte. And the table it walks is the one this reader reads: the loader asks the resource loader for
+  the number 0xCB (203, the room's section 3, the marker table) and steps through it eight bytes at a
+  time ("addiu $s3, $s3, 8"), reading the record from +6 and the gem flag from +7.
+
+  So the retail's place for the record 68 is the marker's, (240, -32, 128): the shape's offsets are
+  (0, 0, 0) and the marker gives the rest. The footage has (238, -32, 122) -- two units west and
+  six north of that -- and the difference is therefore **not** in the place the retail computes.
 
   **The resource table is found, and it confirms the reader** (22 December 2026, this turn). The
   executable's resource loader (0x8002ECF8) gives a resource's address from a pointer table, and
