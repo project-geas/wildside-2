@@ -442,6 +442,21 @@ public partial class FieldRoomContracts : Node
             && ruins.Collision.Ground(288, 0, 200, RoomCollision.MoveReach) == -8, "the ruins' ground: the entrance corridor at -16, the dais at -8, none outside the walls");
         Expect(map.Room(72).Header.StartPoint == (784, 0, 368), "T'Bok's start point is where slot 2 enters it");
 
+        // The shape table (the section 2) is the room's own, not the slot's: the rooms that share a slot have
+        // different tables, and the record 68's place offsets differ with them (22 December 2026). This check
+        // holds the reading, so the place a record stands at is never taken from another room's table.
+        (int Length, int OffsetX, int OffsetY, int OffsetZ) ShapeOf(int field)
+        {
+            var room = map.Room(field);
+            var shape = room.Shape(68);
+            return (room.Shapes.Count * Wol.Games.Wild2.Field.RecordShape.Size, shape.OffsetX, shape.OffsetY, shape.OffsetZ);
+        }
+        Expect(ShapeOf(13) == (3432, 0, 0, 0), $"the field 13's shape table has 143 entries and the record 68's offsets are (0, 0, 0): {ShapeOf(13)}");
+        Expect(ShapeOf(107) == (2568, -4, 0, -4), $"the field 107's table is its own and the record 68's offsets are (-4, 0, -4): {ShapeOf(107)}");
+        Expect(ShapeOf(0) == (2952, 0, -4, 0), $"the field 0's table is its own and the record 68's offsets are (0, -4, 0): {ShapeOf(0)}");
+        Expect(ShapeOf(13).Length != ShapeOf(7).Length || ShapeOf(13).Length != ShapeOf(107).Length,
+            "the rooms that share a slot do not share their shape table");
+
         // The depth cueing's start, from the retail's own state block (the field's common data at 0xB2A0 plus
         // 0x1878, the entry at forty-eight bytes a field): field 13's is 34. The far colour the field's setup
         // zeroes, so the cueing mixes toward black.

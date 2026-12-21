@@ -590,11 +590,14 @@ failures are of three kinds, and the three numbers tell them apart:
   models, the textures). So the shape table the builder reads is the room's own section 2, which is
   what this reader reads, and the marker table is the section 3, which is what it reads too.
 
-  **The shape table is the slot's** (22 December 2026, this turn): our section 2 holds one
+  **The shape table is the room's own** (22 December 2026, this turn): our section 2 holds one
   twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
-  records -- and the rooms that share the slot share the table byte for byte (the fields 7, 10, 12,
-  13, 20 and 30). The record 68's entry has the offsets (0, 0, 0), so the rule gives the marker's
-  place, (240, -32, 128), and the footage's place is two units west and six north of that. The rule
+  records -- and the rooms that share the slot do **not** share the table byte for byte (the fields 7,
+  10, 12, 13, 20 and 30 have tables of 2952, 2952, 3432, 3432, 3192 and 3984 bytes, and their
+  hashes differ). The table is the room's own, and the record 68's entry differs with it: the field
+  13's entry has the offsets (0, 0, 0), the field 107's (-4, 0, -4) and the field 0's (0, -4, 0).
+  So the rule gives the field 13 marker (240, -32, 128) and the footage's place is two units west
+  and six north of that. The rule
   is read with the calling convention in hand: the marker loader puts the marker's record number and
   its gem flag in the fifth and sixth argument slots, the caller (0x8005E240) reads them as the
   record and puts the shape's entry and the running actor table's entry in the same slots for the
@@ -618,6 +621,16 @@ failures are of three kinds, and the three numbers tell them apart:
   are the marker's plus the shape's offsets and nothing else. So the retail's place for the record 68
   is the marker's, (240, -32, 128), and the footage's (238, -32, 122) is not the retail's rule. The
   place the footage has is held in the field host's PlaceRecordActors, where the comment says so.
+
+  **The footage's place is measured, and it is not the rule** (22 December 2026, this turn). The
+  route test's aid draws the man at a candidate place and the picture is measured against the
+  footage's own frame at 493.5 s. At the marker's place (240, -32, 128) the fallen man's region
+  correlates 0.6871 with the footage's, and at (238, -32, 122) it correlates 0.7836, both at the
+  same one-row shift; the whole frame reads 0.8774 and 0.8809. The footage unambiguously has the man
+  two units west and six north of the retail's rule, and the disc holds no (-2, 0, -6) for that
+  record anywhere: the triple does not occur in field 13's span, in slot 23's image, or in any
+  game data file on either disc. So the difference is in the retail's *drawing* of the man, not in
+  his place -- the footage shows him a little left and nearer than the place the rule gives.
 
   The retail's own sixty-four-byte marker table is in the disc at field 13's span offset 0xED8, and
   it is the same table our section 4 holds the tail of: the sixty-four-byte entry's words from +0x20
