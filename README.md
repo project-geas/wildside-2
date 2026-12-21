@@ -417,11 +417,20 @@ failures are of three kinds, and the three numbers tell them apart:
 
   Ours draws the effect's **own pictures** now (22 December 2026, this turn): the two sprite sets the record
   holds, the burst and the shock ring, drawn as the retail draws them -- semi-transparently, at the target's
-  point 1. The picture is the disc's art and not our geometry: the ring's soft edge and the starburst inside it
-  are the effect's own texture. Measured against the footage's own figures (the longplay at 1453.5 s: a pale core
-  of about 43 pixels' radius and a falloff reaching about 150 pixels, in its 512-wide frame), ours stands a core
-  of about 62 pixels' radius and a falloff of about 147 pixels in our 640-wide frame -- the same measures, ours
-  a little larger.
+  point 1 -- and the sixteen sparks beside them (0x801CC474, sixteen of them with three numbers each from the
+  game's own generator for their angles, 80 wide and 64 high). The picture is the disc's art and not our
+  geometry: the ring's soft edge and the starburst inside it are the effect's own texture. Measured against the
+  footage's own figures (the longplay at 1453.5 s: a pale core of about 43 pixels' radius and a falloff
+  reaching about 150 pixels, in its 512-wide frame), ours stands a core of about 62 pixels' radius and a falloff
+  of about 147 pixels in our 640-wide frame -- the same measures, ours a little larger -- and the sparks scatter
+  over about 246 pixels against the footage's 230.
+
+  What is left of the difference is the **whole-arena wash**: the footage's frame has a mean red of 120 where the
+  arena's own brown stands at about 110, so the flash lights the whole room, and ours does not (our mean red is
+  about 68, the arena's own). That is the battle's **lighting**, not the effect's art: the claw's program calls no
+  light routine (the effect 0's own handler does ease light 1 to black over ten frames, 0x800C94EC), so the wash
+  comes from elsewhere and is not yet read. It is the next thing to read: what the claw's strike does to the
+  arena's light.
 
   The flash is a **sprite**, and the effect's own data says which (22 December 2026, this turn). Group 59's
   record holds two sprite sets and a motion, and no model: the section table at the record's +0x00 gives section 0

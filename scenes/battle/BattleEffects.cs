@@ -115,6 +115,14 @@ public partial class BattleEffects : Node2D
             Point = target, Data = data, Frames = ring, Left = ring.Count > 0 ? ring[0].Duration : 1,
             At = target(), Scale = Scale, Once = true, Blended = true,
         });
+        // And the sixteen sparks (0x801CC474: sixteen of them, each with three numbers from the game's own
+        // generator for its angles, 80 wide and 64 high).
+        for (int i = 0; i < 16; i++)
+            _tasks.Add(new Spark
+            {
+                Point = target, Width = 80, Height = 64, Change = 4,
+                A = _random() & 0xFFF, B = _random() & 0xFFF, C = _random() & 0xFFF,
+            });
     }
 
     /// <summary>

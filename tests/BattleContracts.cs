@@ -422,12 +422,13 @@ public partial class BattleContracts : Node
                 int centre = Index(part.U + 32, part.V + 32), corner = Index(part.U + 2, part.V + 2);
                 Expect(centre > corner, $"the claw effect group {group}'s flash has a bright core ({centre} against {corner} at the corner)");
                 // And the effect runs: it draws the two sets' frames as the retail's semi-transparent sprites
-                // (0x800B9334), so the flash is the effect's own pictures and not a ring of primitives.
+                // (0x800B9334) and the sixteen sparks (0x801CC474), so the flash is the effect's own pictures and
+                // not a ring of primitives.
                 var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
                 effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
                 effects.Claw(clawData, () => (0, 0, 0));
-                Expect(effects.Running == 2, $"the claw effect group {group} draws its two pictures ({effects.Running} tasks)");
-                for (int frame = 0; frame < 20; frame++) effects.Frame();
+                Expect(effects.Running == 18, $"the claw effect group {group} draws its two pictures and sixteen sparks ({effects.Running} tasks)");
+                for (int frame = 0; frame < 40; frame++) effects.Frame();
                 Expect(effects.Running == 0, $"the claw effect group {group}'s pictures end with their frames ({effects.Running} tasks left)");
             }
             // Party support/buff/debuff effect groups (9 Dispel, 11 Revive, 12 Buffs, 16 Rise&Shine, 18 Restore,
