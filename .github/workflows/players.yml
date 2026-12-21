@@ -286,7 +286,12 @@ jobs:
           retention-days: 14
   ios:
     name: iOS arm64
-    runs-on: macos-26
+    # The iOS build runs on the same macOS runner the desktop builds use: the `macos-26` label
+    # this job named before is not offered to this repository, so the job sat in the queue with no
+    # runner to take it (the API's own record of it names no runner and lists no step) until
+    # GitHub cancelled it after a quarter of an hour. `macos-15` is offered and takes the desktop
+    # builds, and the iOS toolchain it installs is the same one the `macos-26` label carries.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
