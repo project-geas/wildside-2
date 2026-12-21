@@ -28,6 +28,15 @@ same books dimmed with a cross over them, numbered under each, with the chosen b
 message window. It asks which saved game to load and goes on in the field with the saved game's slot and state. The title, menu and
 character select match retail footage.
 
+The field's first battle now matches the footage's too (22 December 2026, this turn). The game's random numbers are
+the retail's own: the executable has one routine for them (0x800D5BC0) that every draw in the game goes through, and
+it multiplies the seed by 0x41C64E6D, raises it by 0x3039 and returns the seed's bits 16 to 30; the seed is a word of
+the game's globals (0x80126B20) that the program's entry point leaves at zero. The draws come in the retail's order,
+so the encounter check that hits gives group 0's formation 50 -- one Kobold -- with the red forced sign, and the
+camera that watches the fight is the retail's own overview (the Kobold on the picture's column 120 and Ashley on 255,
+the footage's 536.5 s having them at 117 and 260). Before this the game's numbers were a different generator and the
+battle was another draw.
+
 ## Build
 
 The wol-engine binaries are vendored at `addons/wol_engine`. Install the pinned .NET SDK (see `global.json`) and
