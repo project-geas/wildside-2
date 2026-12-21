@@ -67,9 +67,10 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>A hit's sizes: the shock ring's growth a frame, the burst's size, segments and shrinking a frame, the
-    /// sparks' width and height and their change a frame, and the shock ring's initial size and segment count.</summary>
+    /// sparks' width and height and their change a frame, and how many sparks there are. The shock ring itself has
+    /// sixteen segments and starts at nothing (0x800C9344).</summary>
     public readonly record struct HitStyle(int RingGrowth, int BurstSize, int BurstSegments, int BurstShrink,
-        int SparkWidth, int SparkHeight, int SparkChange, int Sparks = 12, int RingSize = 0, int RingSegments = 16);
+        int SparkWidth, int SparkHeight, int SparkChange, int Sparks = 12);
 
     /// <summary>Effect 0's (0x800C9344, 0x800C942C, 0x800C9234).</summary>
     public static readonly HitStyle Strike = new(3, 32, 32, 2, 80, 64, 4);
@@ -82,13 +83,39 @@ public partial class BattleEffects : Node2D
     /// <summary>Barghest's 3300 (group 33, BATLOVR record 88: 0x801CB2DC/0x801CB348, 0x801CB3F0/0x801CB458, 0x801CB500/0x801CB59C).</summary>
     public static readonly HitStyle Maul = new(6, 64, 100, 4, 160, 128, 8);
 
-    /// <summary>Kalivos's 3700 and 5900 (groups 37 and 59: one program, its act key 14 or 19; at the target's point 1
-    /// 0x801CBB7C/0x801CBBB0 shock ring from size 0 with 32 segments, 0x801CBC64/0x801CBC90 burst from size 64 with
-    /// 16 segments, and sixteen sparks from 0x801CC3D4).</summary>
-    /// <remarks>The ring's size starts at 0 (the retail clears it, "sw $zero, 0x2c($v0)" at 0x801CBBE4) and grows by 6 a
-    /// frame until the counter at +0x34, which starts at 255 and falls by 15 a frame, reaches 0 after seventeen frames: the
-    /// size is then 102. The burst starts at 64 and shrinks by 4 a frame over the same seventeen frames.</remarks>
-    public static readonly HitStyle Claw = new(6, 64, 16, 4, 80, 64, 4, 16, RingSize: 0, RingSegments: 32);
+    /// <summary>
+    /// Kalivos's claws (groups 37 and 59, the same program with the act key 14 or 19): the **flash** is the effect's own
+    /// pictures, not a ring of primitives. The record holds two sprite sets of 64 by 64 squares on the effect's own
+    /// texture page (0x2D, at x 832) -- the burst in the first set and the shock ring in the second, each eight frames
+    /// (a small bright starburst, then the ring widening and brightening) -- and no model at all (the sections 16 and
+    /// 17 are empty stubs). The retail draws them as sprite tasks (0x801CC530): three from the pool (0x8009E5BC) with
+    /// the effect's texture and colour table, each given the target's model point 1 (0x800A2358 with the node 1) and
+    /// the caster's own scale (the caster's record at +0xAE plus the cast table's index, 0x801CC8A8; the cast table
+    /// stands at 0x801CCB1C: the unit 331, the index 0 and the key 19 or 14).
+    /// </summary>
+    /// <remarks>The sprite's scale on the screen is the corner times the scale times 256 over the depth (0x800B9474),
+    /// which is our own sprite task's rule (the scale in 4096ths). The scale the retail gives its claw's flash comes
+    /// from the caster's record's runtime copy, which the disc does not carry, so the size here is the one the
+    /// footage's own picture shows: the flash's falloff reaches about 150 pixels of the screen (the longplay at
+    /// 1453.5 s).</remarks>
+    public void Claw(BattleEffectData data, Func<(int X, int Y, int Z)> target)
+    {
+        var burst = data.Sequence(0, 0);
+        var ring = data.Sequence(1, 0);
+        // The burst's own square is 64 by 64 texture pixels; at the scale below the flash's falloff reaches about
+        // 150 pixels of the screen (the longplay at 1453.5 s), which is the picture the footage holds.
+        const int Scale = 0x0E00;
+        _tasks.Add(new Sprite
+        {
+            Point = target, Data = data, Frames = burst, Left = burst.Count > 0 ? burst[0].Duration : 1,
+            At = target(), Scale = Scale, Once = true, Blended = true,
+        });
+        _tasks.Add(new Sprite
+        {
+            Point = target, Data = data, Frames = ring, Left = ring.Count > 0 ? ring[0].Duration : 1,
+            At = target(), Scale = Scale, Once = true, Blended = true,
+        });
+    }
 
     /// <summary>
     /// An effect object showing an animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8): the object's
@@ -109,6 +136,8 @@ public partial class BattleEffects : Node2D
         /// animation steps only three frames in four (a draw of <c>rand &amp; 3</c> not 0), and whether it is hidden.</summary>
         public Func<Sprite, bool>? Path;
         public bool Fitful, Hidden;
+        /// <summary>The sprite is drawn semi-transparently (the retail's semi-transparent primitive, 0x800B9334).</summary>
+        public bool Blended;
         public Func<int>? Dice;
         public (double X, double Y, double Z) At;
         public (int X, int Y, int Z) Velocity, Acceleration;
@@ -315,7 +344,7 @@ public partial class BattleEffects : Node2D
     }
 
     private readonly List<Task> _tasks = new();
-    private readonly List<(BattleEffectData Data, int Clut, ImageTexture Texture)> _pages = new();
+    private readonly List<(BattleEffectData Data, int Clut, bool Blended, ImageTexture Texture)> _pages = new();
     /// <summary>
     /// The effects' own numbers. The game's one generator serves every draw in the game, so the effects draw from
     /// it too and not from a generator of their own: the retail's effects and the retail's rules share the one seed.
@@ -327,7 +356,30 @@ public partial class BattleEffects : Node2D
     /// <summary>Effects running.</summary>
     public int Running => _tasks.Count;
 
-    public override void _Ready() => Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+    public override void _Ready()
+    {
+        Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
+        // The semi-transparent pass: a separate node over the same place, with the blend the PlayStation's
+        // semi-transparent primitive uses (the half-and-half blend of the two colours).
+        var blended = new Blended { Name = "Blended", Effects = this };
+        blended.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix };
+        AddChild(blended);
+    }
+
+    /// <summary>
+    /// The effects' semi-transparent pass: the retail draws a sprite whose part carries the semi-transparent mark
+    /// (the colour table's top bit) as a **semi-transparent primitive** (the drawer 0x800B91C8 takes the other path
+    /// at 0x800B9334), which the PlayStation blends rather than adds. The claw's flash is such a sprite: its cool
+    /// violet-white over the brown arena reads warm, which is the footage's red-orange wash.
+    /// </summary>
+    private partial class Blended : Node2D
+    {
+        public BattleEffects Effects = null!;
+        public override void _Draw()
+        {
+            Effects.DrawBlended(this);
+        }
+    }
 
     private Action<BattleEffectData> _upload = _ => { };
     private readonly List<BattleEffectData> _uploaded = new();
@@ -397,7 +449,7 @@ public partial class BattleEffects : Node2D
     public void Hit(Func<(int X, int Y, int Z)> point, HitStyle style)
     {
         var black = new Color(0, 0, 0);
-        _tasks.Add(new Ring { Point = point, Segments = style.RingSegments, Size = style.RingSize, Grow = style.RingGrowth, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
+        _tasks.Add(new Ring { Point = point, Segments = 16, Size = 0, Grow = style.RingGrowth, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
         _tasks.Add(new Ring { Point = point, Segments = style.BurstSegments, Size = style.BurstSize, Grow = -style.BurstShrink, Inner = Byte(255, 255, 0), Middle = Byte(255, 0, 0), Outer = Byte(255, 0, 0), Rim = black });
         for (int i = 0; i < style.Sparks; i++)
             _tasks.Add(new Spark { Point = point, Width = style.SparkWidth, Height = style.SparkHeight, Change = style.SparkChange, A = _random() & 0xFFF, B = _random() & 0xFFF, C = _random() & 0xFFF });
@@ -1939,23 +1991,27 @@ public partial class BattleEffects : Node2D
     }
 
     /// <summary>The effect's texture page in palette <paramref name="clut"/>, colour 0 clear.</summary>
-    private ImageTexture PageOf(BattleEffectData data, int clut)
+    private ImageTexture PageOf(BattleEffectData data, int clut, bool blended = false)
     {
-        foreach (var (d, c, t) in _pages) if (ReferenceEquals(d, data) && c == clut) return t;
-        var texture = ImageTexture.CreateFromImage(PageImage(data.Texture, data.Palette(clut)));
-        _pages.Add((data, clut, texture));
+        foreach (var (d, c, b, t) in _pages) if (ReferenceEquals(d, data) && c == clut && b == blended) return t;
+        var texture = ImageTexture.CreateFromImage(PageImage(data.Texture, data.Palette(clut), blended));
+        _pages.Add((data, clut, blended, texture));
         return texture;
     }
 
     /// <summary>A 4-bit page of 256 by 256 (low nibble first) in 16 colours, colour 0x0000 clear.</summary>
-    private static Image PageImage(byte[] pixels, ReadOnlySpan<ushort> colours)
+    /// <remarks>The retail's semi-transparent primitive (0x800B9334) is drawn with the colour table's semi-transparent
+    /// mark (its top bit), which on the PlayStation leaves the colour 0 clear and blends the other fifteen at half
+    /// strength. The page is the same either way: the colour 0 is clear.</remarks>
+    private static Image PageImage(byte[] pixels, ReadOnlySpan<ushort> colours, bool blended = false)
     {
         var image = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
         for (int y = 0; y < 256; y++)
             for (int x = 0; x < 256; x++)
             {
                 ushort c = colours[(pixels[(y * 256 + x) / 2] >> (x % 2 * 4)) & 0xF];
-                image.SetPixel(x, y, c == 0 ? new Color(0, 0, 0, 0) : new Color((c & 31) / 31f, (c >> 5 & 31) / 31f, (c >> 10 & 31) / 31f));
+                image.SetPixel(x, y, c == 0 ? new Color(0, 0, 0, 0)
+                    : new Color((c & 31) / 31f, (c >> 5 & 31) / 31f, (c >> 10 & 31) / 31f));
             }
         return image;
     }
@@ -1967,13 +2023,14 @@ public partial class BattleEffects : Node2D
         for (int i = _tasks.Count - 1; i >= 0; i--)
             if (!_tasks[i].Step()) _tasks.RemoveAt(i);
         QueueRedraw();
+        if (GetNodeOrNull<Blended>("Blended") is { } blended) blended.QueueRedraw();
     }
 
     public override void _Draw()
     {
         foreach (var task in _tasks)
         {
-            if (task is Sprite sprite) { DrawSprite(sprite); continue; }
+            if (task is Sprite sprite) { if (!sprite.Blended) DrawSprite(sprite); continue; }
             if (task is Disc disc) { DrawDisc(disc); continue; }
             if (task is Whirlwind whirl) { DrawWhirl(whirl); continue; }
             if (task is Arc arc) { DrawArc(arc); continue; }
@@ -1993,7 +2050,17 @@ public partial class BattleEffects : Node2D
         }
     }
 
-    private void DrawSprite(Sprite sprite)
+    /// <summary>The semi-transparent pass: the sprites the retail draws as semi-transparent primitives, drawn on
+    /// <paramref name="item"/> (the node that carries the blend mode).</summary>
+    public void DrawBlended(CanvasItem item)
+    {
+        foreach (var task in _tasks)
+            if (task is Sprite sprite && sprite.Blended) DrawSprite(item, sprite);
+    }
+
+    private void DrawSprite(Sprite sprite) => DrawSprite(this, sprite);
+
+    private void DrawSprite(CanvasItem item, Sprite sprite)
     {
         if (sprite.Frames.Count == 0 || sprite.Hidden) return;
         int x = (int)sprite.At.X, y = (int)sprite.At.Y, z = (int)sprite.At.Z;
@@ -2003,6 +2070,9 @@ public partial class BattleEffects : Node2D
         float turn = sprite.Turn * MathF.Tau / 4096, cos = MathF.Cos(turn), sin = MathF.Sin(turn);
         float shade = Math.Clamp(sprite.Colour, 0, 255) / 128f;
         var colour = sprite.Tint is { } tint ? new Color(tint.R / 128f, tint.G / 128f, tint.B / 128f) : new Color(shade, shade, shade);
+        // The PlayStation's semi-transparent mode is the half-and-half blend of the two colours, which a standard
+        // alpha blend at half the colour's alpha is.
+        if (sprite.Blended) colour = new Color(colour.R, colour.G, colour.B, colour.A / 2f);
         foreach (var part in sprite.Frames[sprite.Frame].Parts)
         {
             var c = part.Corners;
@@ -2012,8 +2082,8 @@ public partial class BattleEffects : Node2D
                 return anchor + new Vector2(cx * cos - cy * sin, cx * sin + cy * cos) * size;
             }
             float u0 = part.U / 256f, v0 = part.V / 256f, u1 = (part.U + part.Width) / 256f, v1 = (part.V + part.Height) / 256f;
-            DrawPrimitive([Corner(0), Corner(1), Corner(3), Corner(2)], [colour, colour, colour, colour],
-                [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], PageOf(sprite.Data, part.Clut));
+            item.DrawPrimitive([Corner(0), Corner(1), Corner(3), Corner(2)], [colour, colour, colour, colour],
+                [new(u0, v0), new(u1, v0), new(u1, v1), new(u0, v1)], PageOf(sprite.Data, part.Clut, sprite.Blended));
         }
     }
 

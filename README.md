@@ -412,29 +412,62 @@ failures are of three kinds, and the three numbers tell them apart:
   this turn). Its program for group 59 draws a **model** -- a textured primitive from the effect's own model
   section, 0x801CBE40 (0x800DD180), with the model's own scale and turn -- and the ring and the burst beside it.
   The flash the footage holds at 1453.5 s is a smooth disc of red-orange light over the wall and the floor
-  behind Ashley with a radial falloff reaching about 150 pixels, and our picture draws the burst's rings instead,
-  whose additive primitives pile up into a hot core. The picture's own mean red is now close to the footage's
-  (our capture 106, the footage's 120), but the shape is the rings' and not the flash's.
+  behind Ashley with a radial falloff reaching about 150 pixels, and our picture drew the burst's rings instead,
+  whose additive primitives piled up into a hot core.
+
+  Ours draws the effect's **own pictures** now (22 December 2026, this turn): the two sprite sets the record
+  holds, the burst and the shock ring, drawn as the retail draws them -- semi-transparently, at the target's
+  point 1. The picture is the disc's art and not our geometry: the ring's soft edge and the starburst inside it
+  are the effect's own texture. Measured against the footage's own figures (the longplay at 1453.5 s: a pale core
+  of about 43 pixels' radius and a falloff reaching about 150 pixels, in its 512-wide frame), ours stands a core
+  of about 62 pixels' radius and a falloff of about 147 pixels in our 640-wide frame -- the same measures, ours
+  a little larger.
 
   The flash is a **sprite**, and the effect's own data says which (22 December 2026, this turn). Group 59's
   record holds two sprite sets and a motion, and no model: the section table at the record's +0x00 gives section 0
   and section 1 at 0x100 and 0x1D4 (212 bytes each), section 2 the motion at 0x2A8 (8144), and sections 16 and 17
-  -- the models -- are empty stubs of four bytes. Both sprite sets are **64 by 64 squares** of the effect's own
-  texture page 45 (0x2D, the one at x 832), the first set at the page's top left and the second at its third row,
-  and every part is **semi-transparent** (the colour table's top bit set: 0xFA80, whose palette is 0x280). Eight
-  frames, in two rows of four, are the flash's own growth.
+  -- the models -- are empty stubs of four bytes, as are sections 3 to 29 but for the two colour tables (section
+  30, 1024 bytes) and the texture (section 31, 13084 bytes, LZSS).
 
-  The retail draws them as **sprite tasks**, not as rings (0x801CC530): three tasks are taken from the pool
-  (0x8009E5BC) with the effect's texture and its colour table, and each is given the target's model point 1
-  (0x800A2358 with the node 1) and the effect's own size (the struct's +0x80 to +0x94, read by the placement
-  routine 0x800B705C). The frame that draws them is chosen by the target's own flag 0x1000 (the unit record's
-  +0x7D4), and the routine that places them on the target runs when the flag 0x400 is set. The effect's own
-  program reaches the sprite draw through the key the caster's motion gives it (the frame handler 0x801CC76C,
-  which waits for the target's key at +0x7E before it draws).
+  Decoded with the game's own LZSS reader, the effect's texture is one 4-bit page of 256 by 256, and the two
+  sprite sets are **64 by 64 squares** of it: the first set at the page's top left and the second at its third
+  row, and each holds **eight frames** -- a small bright starburst, then the hollow ring widening and brightening,
+  the burst's own growth. The first set's palette (0x7A00) runs from black through blue and cyan to white, and the
+  second's (0x7A40) from black through violet to white. So the retail's shock ring and burst are **pictures**
+  -- a soft radial falloff with a sharp outer edge -- and not the ring of hard-edged primitives we draw. That is
+  the whole difference in the picture: our rings pile their additive primitives into a hot core where the
+  retail's texture falls off smoothly.
 
-  So the claw's picture is the flash's sprite over the model's own arm, and ours is the rings. Reading the
-  sprite's size out of the effect's struct (the group's own record bytes, through 0x800B705C) is the next thing,
-  and then the sprite task itself: the effect's texture page, its colour table and its size.
+  The retail draws them as **sprite tasks** (0x801CC530): three tasks are taken from the pool (0x8009E5BC)
+  with the effect's texture and its colour table, and each is given the target's model point 1 (0x800A2358 with
+  the node 1) and the effect's own size (the struct's +0x80 to +0x94, read by the placement routine
+  0x800B705C). The frame that draws them is chosen by the target's own flag 0x1000 (the unit record's +0x7D4),
+  and the routine that places them on the target runs when the flag 0x400 is set. The effect's own program
+  reaches the sprite draw through the key the caster's motion gives it (the frame handler 0x801CC76C, which
+  waits for the target's key at +0x7E before it draws).
+
+  And it draws them **semi-transparently**: the drawer's other path (0x800B9334, the primitive of kind 9) is
+  the one the colour table's semi-transparent mark asks for, and on the PlayStation that mode blends the sprite's
+  colours with what is behind at half strength while the colour 0 stays clear. So the retail's flash is a cool
+  violet-white ring *blended* over the arena, not a bright one added to it -- which is why the footage's wash
+  reads warm over the brown stone. Our effects node draws everything with the additive mode, so the flash now
+  goes on a second node over the same place with the blend mode, and the sprite's colour carries the half
+  strength.
+
+  The **sprite's scale** is a signed halfword in the task (0x800B9238: `lhu $s0, 0x32($t0)`, sign-extended at
+  0x800B9264), and the sprite drawer sizes it against the depth (0x800B9474: the corner times the scale, times
+  256, over the depth, then >> 12). So the picture's size on the screen is the corner times the scale times 256
+  over the depth -- and our own sprite task (the one the shot's smoke puffs use) is the same rule with the scale
+  as its 4096ths.
+
+  The scale itself is **the caster's own**: the effect reads it from the caster's unit record at +0xAE plus the
+  cast table's index (0x801CC8A8: the record's +0x24 is a pointer, the byte at +0x02 the index, and the byte at
+  +0xAE of that pointer the scale). The cast table stands in the effect's own code at 0x801CCB1C, four bytes an
+  entry: the unit 331 (0x14B, the Kalivos), the index 0 and the key 19 (0x13) for group 59 -- the key 14 for
+  group 37, the same program with the other claw. The Kalivos's own record holds **0** at +0xAE, so the scale
+  the retail gives its claw's flash comes from that record's runtime copy, which the game fills in when the
+  unit is built and which the disc does not carry. That is the one number still to be read, and it is read at
+  run time from the unit's own setup.
 
   What is left of the difference is the camera (10 December 2026, this turn). The claw's action is filmed by the
   pair shot, routine 2, and the claws carry that camera row in their own unit records (row 0; Kalivos's body

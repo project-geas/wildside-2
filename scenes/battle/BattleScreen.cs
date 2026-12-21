@@ -768,7 +768,12 @@ public partial class BattleScreen : Control
                 break;
             }
             case 11400: Hurt(t); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
-            case 3700 or 5900: Hurt(t); PlaySound(0x40002); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Claw); break;
+            case 3700 or 5900:
+                Hurt(t); PlaySound(0x40002);
+                // The claw's flash is the effect's own pictures (the burst and the shock ring as sprites), not the
+                // ring of primitives (BattleEffects.Claw).
+                Effects.Claw(_content.EffectData(effect / 100), () => t < _units.Count ? PointOf(t, 1) : (0, 0, 0));
+                break;
             case 4000:
             {
                 int a = _units.FindIndex(u => ReferenceEquals(u.Fighter, actor.Body ?? actor));
