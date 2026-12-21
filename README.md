@@ -546,7 +546,9 @@ failures are of three kinds, and the three numbers tell them apart:
   shows the six empty cells (8, 9, 10 and 12, 13, 14), whose offsets repeat the next cell's and
   whose sizes are zero, so the far geometry comes from cells 11 and 15; those two hold no band at
   all, and the band faces they would hold are the ones at rows 86 to 108 (the far pillar at
-  x 192..224) and 89 to 109 (the one at x 480..512), against the footage's rows 68 to 70.
+  x 192..224) and 89 to 109 (the one at x 480..512) -- the picture's rows, the screen's half as many
+  lines as the frame has, so the footage's braid at the screen's rows 68 to 70 is the frame's
+  133 to 141 and ours is the frame's 131 to 142: the same rows.
 
   And the room's own video memory says how the pages are put in place (22 December 2026, this turn).
   The room loads seven pages -- at 448 and 512 and 960 across, and at 320, 384, 448 and 576 down a

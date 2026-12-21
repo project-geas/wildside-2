@@ -143,8 +143,9 @@ public partial class FieldRouteContracts : Node
             Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
             await Fall(scene, () => battle);
             await WakeUp(scene);
-            // The pillar's decorative band is a textured primitive of field 13 (footage 437.5 s, rows 68-70). Which tile
-            // is on it is only answerable from the room's own pages, so name them here rather than guess from the picture.
+            // The pillar's decorative band is a textured primitive of field 13 (the footage's braid at the screen's
+            // rows 68-70). Which tile is on it is only answerable from the room's own pages, so name them here
+            // rather than guess from the picture.
             var bands = scene.Room.Room!.Mesh!.Primitives.Where(p => p.Textured)
                 .GroupBy(p => (p.TexturePage, p.Clut))
                 .Select(g =>
