@@ -36,6 +36,19 @@ public partial class ActorSpriteContracts : Node
                 var frame = clock.Frame!.Value;
                 // --part=N: which part of the frame to draw (the first by default).
                 int partIndex = parts.Length > 3 && int.TryParse(parts[3], out int wanted) ? wanted : 0;
+                if (partIndex < 0)
+                {
+                    // Every frame of the sequence, with its parts' corners (a reading aid).
+                    var keys = set.Sequences[clock.Sequence];
+                    for (int k = keys.FirstKey; k < keys.FirstKey + keys.KeyCount; k++)
+                    {
+                        var f = set.Frames[set.Keys[k].Frame];
+                        GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} key {k} frame {set.Keys[k].Frame}: " +
+                            $"{f.PartCount} parts " + string.Join(" ", set.Parts.Skip(f.FirstPart).Take(f.PartCount)
+                                .Select(pp => $"{pp.Width}x{pp.Height} c{string.Join(",", pp.Corners)}")));
+                    }
+                    return;
+                }
                 var part = set.Parts[frame.FirstPart + partIndex];
                 var picture = room.Vram.Picture(part);
                 var image = Image.CreateEmpty(picture.Width, picture.Height, false, Image.Format.Rgba8);

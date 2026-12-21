@@ -533,13 +533,20 @@ failures are of three kinds, and the three numbers tell them apart:
   footage shows nothing at all. So our reading (x at 0-1, y at 2-3, z at 4-5) stands, and the
   builder's registers are the actor's x, z and y in that order.
 
-  Not established: the rule that gives the fallen Musketeer the place the footage has (his sprite
-  stands eight picture rows below and four or five columns left of ours, the best match of our
-  sprite's block over the footage's frame being at (-4, +8), 0.8395). Our place (240, -32, 128) is the
-  marker's; the footage's man is at about (239, -32, 126) -- one unit west and two north of the marker
-  -- and his sprite's ink is five picture rows tall against our seven, so the footage's sprite is
-  smaller as well as lower. The leader's sprite matches the footage exactly (0.9783 at a shift of
-  (+1, 0)), so the rule is not the sprite's scale in general.
+  Not established: the rule that gives the fallen Musketeer the place the footage has. His sprite
+  stands eight picture rows below and four or five columns left of ours (the best match of our
+  sprite's block over the footage's frame being at (-4, +8), 0.8251), and the best place for the
+  footage's picture is (238, -32, 123) -- two units west and five north of the marker. His sprite is
+  the *same size* in both pictures (the dark blob 30 by 40 in each) and the pose is a single frame
+  (the sequence's one key, 394), so it is neither the sprite's scale nor the frame. The leader's
+  sprite matches the footage exactly (0.9783 at a shift of (+1, 0)), so the rule is not the
+  sprite's placement in general either -- the difference is between a *standing* and a *lying*
+  sprite. The retail draws the sprite with the GTE's MVM (the command word 0x4B58002D) and then
+  takes twelve off the x and thirteen off the y (0x8003F294 and 0x8003F298); our renderer draws the
+  parts at their own corners about the projected place and applies no such adjustment. The part's
+  corners are the sprite's own data (the lying pose's head at (-8, -24) to (8, -8), its body at
+  (-12, -14) to (12, 10)), so the sprite's anchor is the part's, and the seven rows that are left
+  over are in how the anchor is placed.
 
   Not established: the rule that gives him the footage's place; the retail's marker table (resource 203,
   twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how
