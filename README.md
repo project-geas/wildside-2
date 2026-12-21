@@ -82,7 +82,8 @@ the runs it can meet: a pull request builds under `pr-<number>`, a merge to main
 the latest release (`v0.1.0` when there is none), and a tag under the version it names.
 
 The releases of that rule are `v0.1.0` (from the merge of pull request #27), `v0.1.1` (pull request #28) and
-`v0.1.2` (pull request #29), each with the five platform archives (22 December 2026).
+`v0.1.2` (pull request #29), each with the five platform archives (22 December 2026). The repository's own `v0.1.0`
+follows the move, published from the merge of pull request #1 there (22 December 2026, this turn).
 
 From 23:16 on 21 December 2026 the runs failed in every job before any step ran, and they failed the same way with
 the workflow file **unchanged**, with a manual dispatch, and with the last green run (23:06) rerun as it stands.
@@ -123,7 +124,9 @@ asking for it is never taken (the API's record of the job shows it queued with n
 a shell, which GitHub's runners have.
 
 So the rule of this section changes: the work is merged to the branch, the pull request is opened against
-`project-geas/wildside-2`, and the release follows the merge to its `main`.
+`project-geas/wildside-2`, and the release follows the merge to its `main`. That release is `v0.1.0`, not a
+prerelease, and it carries the five archives: `ProjectWild2-v0.1.0-linux-x64.zip`, the windows-x64, the
+macos-universal, the android-arm64 and the ios-arm64, each with its checksum.
 
 ## Checks
 
@@ -408,8 +411,27 @@ failures are of three kinds, and the three numbers tell them apart:
   The flash the footage holds at 1453.5 s is a smooth disc of red-orange light over the wall and the floor
   behind Ashley with a radial falloff reaching about 150 pixels, and our picture draws the burst's rings instead,
   whose additive primitives pile up into a hot core. The picture's own mean red is now close to the footage's
-  (our capture 106, the footage's 120), but the shape is the rings' and not the flash's. This is the next thing
-  to read: the model's own section and the screen's flash.
+  (our capture 106, the footage's 120), but the shape is the rings' and not the flash's.
+
+  The flash is a **sprite**, and the effect's own data says which (22 December 2026, this turn). Group 59's
+  record holds two sprite sets and a motion, and no model: the section table at the record's +0x00 gives section 0
+  and section 1 at 0x100 and 0x1D4 (212 bytes each), section 2 the motion at 0x2A8 (8144), and sections 16 and 17
+  -- the models -- are empty stubs of four bytes. Both sprite sets are **64 by 64 squares** of the effect's own
+  texture page 45 (0x2D, the one at x 832), the first set at the page's top left and the second at its third row,
+  and every part is **semi-transparent** (the colour table's top bit set: 0xFA80, whose palette is 0x280). Eight
+  frames, in two rows of four, are the flash's own growth.
+
+  The retail draws them as **sprite tasks**, not as rings (0x801CC530): three tasks are taken from the pool
+  (0x8009E5BC) with the effect's texture and its colour table, and each is given the target's model point 1
+  (0x800A2358 with the node 1) and the effect's own size (the struct's +0x80 to +0x94, read by the placement
+  routine 0x800B705C). The frame that draws them is chosen by the target's own flag 0x1000 (the unit record's
+  +0x7D4), and the routine that places them on the target runs when the flag 0x400 is set. The effect's own
+  program reaches the sprite draw through the key the caster's motion gives it (the frame handler 0x801CC76C,
+  which waits for the target's key at +0x7E before it draws).
+
+  So the claw's picture is the flash's sprite over the model's own arm, and ours is the rings. Reading the
+  sprite's size out of the effect's struct (the group's own record bytes, through 0x800B705C) is the next thing,
+  and then the sprite task itself: the effect's texture page, its colour table and its size.
 
   What is left of the difference is the camera (10 December 2026, this turn). The claw's action is filmed by the
   pair shot, routine 2, and the claws carry that camera row in their own unit records (row 0; Kalivos's body
