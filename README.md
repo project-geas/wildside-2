@@ -514,20 +514,17 @@ failures are of three kinds, and the three numbers tell them apart:
   the two are related is not read.
 
   The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
-  this turn, correcting the reading of 10 December 2026, which had it the other way round). The band is
-  the seventeen-primitive group on page 0x7 clut 0x7883, which draws the tile at (64, 0)-(94, 30) of
-  that page; read through the band's own colour table that tile is a braided band, and the braid **is**
-  in our picture where the footage has it. Measured on the footage's own frame at 493.5 s and our own
-  capture of the same moment, the braid's bright strands stand on the frame's rows 133 to 141 in the
-  footage and on the frame's rows 131 to 142 in ours, and the strands' columns match to one or two
-  (the footage's on the row 137 at 341, 350, 375, 383, 407, 415; ours at 340, 347, 368, 378, 401, 411,
-  413). So the band is not a wrong tile and not a missing face: it is at the footage's own rows and its
-  own columns. What the earlier reading took for a difference -- the band's rows in the footage at 68 to
-  70 against our own band's faces at 86 to 108 -- was the band's *place* in the room's mesh, which is
-  read off the primitives themselves: the seventeen band faces stand at y -32 and y 0 (the floor and
-  thirty-two units above it) and run from z 24 to z 224, so the band goes round the pillars rather
-  than standing on one face of one. Not established: which of the band's faces the footage's stripe is,
-  the footage's stripe being three rows deep against a face of thirty-two units.
+  this turn, correcting the reading of 10 December 2026, which had it the other way round), and **which
+  face draws it is now read from the room's own data**. The braid in the footage is on the screen's rows
+  68 to 70 (the frame's 133 to 141) and our own braid is on the frame's 131 to 142: the same rows, with
+  the strands' columns matching to one or two (the footage's on the row 137 at 341, 350, 375, 383, 407,
+  415; ours at 340, 347, 368, 378, 401, 411, 413). The seventeen band faces (the colour table 0x7883,
+  the tile at (64, 0) of the page at 448) stand on the screen's rows 88 to 234 -- the near pillars, whose
+  band goes round them at the floor and thirty-two units above it (y -32 and y 0, z 24 to z 224) -- so
+  they are **not** the braid's face. The braid is the far pillars' upper faces: the two faces at the z
+  192 to 224 row (x 224 to 248 and x 328 to 352, the wall's own colour table 0x7882 and the tile at
+  (136, 208)-(166, 238)), whose tops stand on the screen's rows 69 to 88, and the footage's braid is on
+  their tops. The route suite holds the reading (ROUTE_WAKE_BAND).
 
   That tile is confirmed by the page's own picture (22 December 2026, this turn). The tile at
   (64, 0)-(94, 30) of the page the band draws is **a braid**, read through the band's own colour

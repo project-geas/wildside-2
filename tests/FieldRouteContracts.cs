@@ -573,6 +573,36 @@ public partial class FieldRouteContracts : Node
             $"the fallen Musketeer stands at his marker (240, -32, 128) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
         Expect(scene.Actors.Showing(fallen) is var (fallenSequence, _) && fallenSequence == 137,
             $"the fallen Musketeer shows the lying pose (sequence {scene.Actors.Showing(fallen)?.Sequence})");
+
+        // Where the footage's braid stands, and which face draws it. The footage's braid is on the screen's rows
+        // 68 to 70 (the frame's 133 to 141) and our own braid is on the frame's 131 to 142: the same rows. The
+        // room's own data says which face: the seventeen band faces (the colour table 0x7883) stand on the screen's
+        // rows 88 to 234, so they are not the braid's, and the far pillars' upper faces (the z 192 to 224 row, the
+        // wall's own table) stand on the screen's rows 69 to 88 -- their top is where the footage's braid is. The
+        // check holds the reading.
+        var mesh = scene.Room.Room!.Mesh!;
+        float[] RowsOf(RoomVertex[] face) => face
+            .Select(v => scene.Camera.Project(v.X << 8, v.Y << 8, v.Z << 8))
+            .Where(at => at is not null).Select(at => at!.Value.Y).ToArray();
+        var bandFaces = mesh.Primitives.Where(p => p.Clut == 0x7883)
+            .Select(p => p.Indices.Select(i => mesh.Vertices[i]).ToArray()).ToArray();
+        var bandRows = bandFaces.SelectMany(RowsOf).ToArray();
+        GD.Print($"ROUTE_WAKE_BAND: the band's {bandFaces.Length} faces stand on the screen's rows {bandRows.Min():0.0}..{bandRows.Max():0.0}");
+        Expect(bandRows.Min() > 80,
+            $"the band is not the braid's face (its rows {bandRows.Min():0.0}..{bandRows.Max():0.0})");
+        var upper = mesh.Primitives.Where(p => p.Clut == 0x7882)
+            .Select(p => p.Indices.Select(i => mesh.Vertices[i]).ToArray())
+            .Where(f => f.All(v => v.Y == -32) && f.Min(v => v.Z) == 192 && f.Max(v => v.Z) == 224).ToArray();
+        Expect(upper.Length == 2, $"the far pillars have two upper faces (the z 192 to 224 row), not {upper.Length}");
+        foreach (var face in upper)
+        {
+            var rows = RowsOf(face);
+            GD.Print($"ROUTE_WAKE_BAND: a far upper face at x {face.Min(v => v.X)}..{face.Max(v => v.X)} " +
+                $"stands on the screen's rows {rows.Min():0.0}..{rows.Max():0.0}");
+        }
+        var upperRows = upper.SelectMany(RowsOf).ToArray();
+        Expect(upperRows.Min() >= 66 && upperRows.Min() <= 72,
+            $"the far pillars' upper faces stand on the screen's rows 66 to 72, where the footage's braid is (their rows {upperRows.Min():0.0}..{upperRows.Max():0.0})");
         await Save(host, "route_wake_up");
     }
 

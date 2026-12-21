@@ -459,7 +459,9 @@ public partial class FieldRoomContracts : Node
         // table (0x7883) and the *same* braid, only dimmer, through the wall's (0x7882) -- the two
         // pictures correlate at 0.9858. The braid is what the footage shows on the pillar, so the
         // check holds the tile's own reading: its strands cross, which a ramp cannot do, and the two
-        // tables give it the same shape.
+        // tables give it the same shape. The far pillars draw their own tile of the same page, at
+        // (136, 208)-(166, 238), and it is a braid through the band's table too -- the check holds
+        // that reading as well, since the footage's braid is on the far pillars' upper faces.
         int steps = 0, texels = 0;
         var bandTile = new List<int>();
         var wallTile = new List<int>();
@@ -486,6 +488,21 @@ public partial class FieldRoomContracts : Node
         double correlation = together / (Math.Sqrt(bandSpread * wallSpread) + 1e-9);
         Expect(correlation > 0.95,
             $"the tile reads the same shape through the wall's table and the band's own (the correlation {correlation:F4})");
+        // The far pillars draw their own tile of the same page, at (136, 208)-(166, 238), and the footage's
+        // braid is on their upper faces, so that tile must be a braid too. Its strands cross through the
+        // band's table: the count of the texels that step from their neighbour says it.
+        int farSteps = 0, farTexels = 0;
+        for (int v = 209; v < 238; v++)
+            for (int u = 137; u < 166; u++)
+            {
+                ushort here = pitfallVram.Texel(0x07, 0x7883, u, v);
+                if (here == 0) continue;
+                farTexels++;
+                ushort right = pitfallVram.Texel(0x07, 0x7883, u + 1, v);
+                if (Math.Abs(here - right) > 0x0800) farSteps++;
+            }
+        Expect(farTexels > 700 && farSteps > 40,
+            $"the far pillars' tile is a braid too ({farSteps} of {farTexels} texels step from their neighbour)");
         GD.Print("FIELD_ROOM_CONTRACTS_PASSED");
     }
 
