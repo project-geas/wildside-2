@@ -413,9 +413,10 @@ failures are of three kinds, and the three numbers tell them apart:
   game's own (0x8009D900) keeps its seed at 0x8010B288 and returns the seed's upper half and 0xEFFF, so its
   numbers are 0..0xDFFF; the executable's rand() (0x800D5BC0) keeps its seed at 0x80126B20, returns the seed's
   upper half and 0x7FFF, and is the one every draw of the game goes through -- the field's encounter rules, the
-  dust trail behind the prologue's truck and the rest. The camera draws its shot with the other one
-  (0x800B3914: the choice is 0x800ECA48[row x 10 + rand() % 10]), so the shot a fight shows is the retail's own
-  draw, and it cannot be matched without the whole session's calls before it.
+  dust trail behind the prologue's truck and the rest. The camera draws its shot with that one as well
+  (0x800B3914: "jal 0x800d5bc0", and the choice is 0x800ECA48[row x 10 + rand() % 10]), so the shot a fight
+  shows is the retail's own draw, and it is matched now that the numbers are the retail's and the draws come in
+  the retail's order.
 
   The two fights are on the same stage (11 December 2026, this turn). Stage 60 is the Kalivos's arena: its wall (the
   small blocks with the dark square holes) and its ledge are the footage's Kalivos arena's, while the footage's first
