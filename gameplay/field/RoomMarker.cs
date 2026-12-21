@@ -18,7 +18,10 @@ namespace Wol.Games.Wild2.Field;
 /// <para>The placement itself is the executable's too (22 December 2026): the field actor builder (0x8005DF60, called
 /// from 0x8005E240 with the record) takes the marker's x, y and z as the actor's place and adds the record's own
 /// place offsets to them, in 24.8 fixed point: the actor stands at (the marker's place + the record's offsets). The
-/// marker loader (0x8005DC2C) walks this table eight bytes at a time, which is the layout read here.</para>
+/// marker loader (0x8005DC2C) walks its table sixty-four bytes at a time (the stride at 0x8005DC68, with the
+/// gem flag at the base + 0x31C4), so the table read here is this table's compact form, eight bytes a record: the
+/// place at the bytes 0-1, 2-3 and 4-5, the record's number at +6 and the gem flag at +7. The retail's own
+/// entries carry more -- the place offsets at +0x34 and +0x36 -- and how the two are related is not read.</para>
 /// <para>The entry's own low bytes are <b>not</b> the offsets (22 December 2026, this turn, checked against the
 /// footage): reading them that way would move the ruins' first Musketeer (record 60, the marker at (240, 0, 192))
 /// to (224, 0, 192), and the footage has him where the marker says. The offsets are the record's own shape's

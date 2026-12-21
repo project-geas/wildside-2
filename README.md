@@ -571,18 +571,18 @@ failures are of three kinds, and the three numbers tell them apart:
   (0x8005E240) takes the marker's x from its bytes 0-1, its **z** from its bytes 2-3 and its **y** from
   its bytes 4-5, and indexes a table at 0x8011A670 with the record's number times twenty.
 
-  Where the offsets come from is the room's own marker table, which is **not** the eight-bytes-a-record
-  table we read: the retail's marker loader (0x8005DC2C) walks its entries **sixty-four bytes** apart
-  (the stride at 0x8005DC68, with the gem flag at the base + 0x31C4) and the record's setup (the
-  routine at 0x8005D6BC) reads the marker's place offsets from the entry's **+0x34 and +0x36** -- the x
-  offset from +0x34 and the z from +0x36, the x divided by three on the path taken when the record's
-  +0x50 has bit 0x8000 clear (0x8005D83C). The table is in the disc: field 13's is at its span's
-  offset 0xED8, and its fourth entry is the record 68 at the place (240, -32, 128) -- the same place
-  our eight-byte table gives -- with the words 7 at +0x34 and 1 at +0x36. So the offsets on that path
-  would be (2, 0, 0) and the place (242, -32, 128), which is not the place the footage has.
+  Where the offsets come from is the record's own data: the record's setup (the routine at 0x8005D6BC)
+  writes them into the record's +0, +1 and +2, and on the path taken when the record's +0x50 has bit
+  0x8000 clear (0x8005D83C) the x offset is the marker's entry word at +0x34 divided by three. The
+  marker entry is the retail's own, and it is **not** the eight-bytes-a-record table we read: the
+  retail's marker loader (0x8005DC2C) walks its entries sixty-four bytes apart (the stride at
+  0x8005DC68, with the gem flag at the base + 0x31C4), and the entry's place offsets live at +0x34 and
+  +0x36. A sixty-four-byte table with our fourth entry's bytes (f0 00 e0 ff 80 00 44 00) is in field 13's
+  span at the offset 0xED8, but its other entries hold nothing like our table's, so it is not our
+  table's larger form and the two are not yet related.
 
-  Not established: which path the record's offsets take for a record whose place the footage shows
-  elsewhere, and so the rule that gives the fallen Musketeer the place the footage has.
+  Not established: the retail's marker table's own layout, and so the rule that gives the fallen
+  Musketeer the place the footage has.
 
   The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
   this turn, correcting the reading of 10 December 2026, which had it the other way round), and **which
