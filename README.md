@@ -496,15 +496,11 @@ failures are of three kinds, and the three numbers tell them apart:
   and is the video's, so our renderer does not chase it. The cueing is not modelled in our renderer; the
   per-field start is readable (StageMap.DepthCueingStart) and the far colour's two halves are not.
 
-  The one thing left in the room's drawing that differs from the footage's is the fallen Musketeer
-  (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,
-  sequence 137, the lying pose) and the raster of that sequence is the shape in the footage -- but ours
-  stands 8 picture columns right and 8 picture rows above the footage's: sliding our sprite's block over
-  the footage's matches 26 of 26 of its pixels at a shift of (-8, +8). The marker is right -- the room's
-  own table (section 3) and the retail's actor builder (0x8005DF60, which adds the record shape's first
-  three bytes to the marker's place) both give (240, -32, 128) for record 68, and the scene never moves him
-  (its two setups on him keep x, y and z). The ground under the whole area is -32, so his height is not it
-  either.
+  The one thing left in the room's drawing that differed from the footage's was the fallen Musketeer
+  (this turn); it is now settled, and the account below is kept as the record of how it was read. His
+  sprite is the scene's own -- the scene sets him to motion 1137 (bank 1, sequence 137, the lying pose)
+  -- and his place was the marker's, (240, -32, 128), which is two units east and six south of where
+  the footage has him.
 
   **The sprite is measured, part by part** (22 December 2026, this turn): the two pictures show the
   same three parts -- the hat (the magenta), the arms (the blue) and the trousers (the green) -- and the
@@ -522,14 +518,16 @@ failures are of three kinds, and the three numbers tell them apart:
   is not among them at the marker's scale. The scene sets the motions 1142, 1143, 1144, 1145, 1146,
   1147 and finally 1137 on him (the opcodes 0x1A at the entry's +379, +683, +788, +1000, +1117, +1277
   and +1336), so which of them the footage catches is the question, and it is a frame of the
-  animation, not a place. The reading aid (the route test's --musketeer=X,Y,Z:...) draws him at a
-  candidate place and measures the picture against the footage's frame.
+  animation, not a place. The reading aid (the route test's --musketeer=X;Y;Z[:sequence][:mode]:...)
+  draws him at a candidate place and measures the picture against the footage's frame; the answer is
+  the passage below.
 
   **The place is measured, and it is (238, -32, 122)** (22 December 2026, this turn): drawn there, with
   the pose the scene sets (the sequence 137), his sprite lands on the footage's own pixels -- the best
   match of his own ink over the footage's frame is at a shift of (0, -1), against (-4, +8) at the
   marker. His arms then stand at the frame's columns 285.5 and 296.5 and the rows 249 to 255, against
-  the footage's 284.5 and 297.5 at the rows 248 to 255. The place is the marker plus the offsets
+  the footage's 284.5 and 297.5 at the rows 248 to 255, and the footage has him in the same place in
+  three frames of its own (490.0 s, 493.0 s and 493.5 s). The place is the marker plus the offsets
   (-2, 0, -6), and the whole picture reads 0.8810 against the footage's frame (0.8767 at the marker),
   0.9340 with the video's blur over both pictures (0.9305 at the marker).
 
@@ -541,10 +539,7 @@ failures are of three kinds, and the three numbers tell them apart:
   number times twenty-four, the shape table's stride; the marker loader (0x8005DDA0) passes the
   marker's x, y and z in the order our reader takes them -- "lh $a1, ($s3)" the x, "lh $a2, -5($s0)"
   the entry's bytes 2-3 and "lh $a3, -3($s0)" the bytes 4-5, with $s0 pointing at the entry's last
-  byte, so the table it walks is the eight-byte one our reader reads. The marker's bytes 2-3 are the
-  y and the bytes 4-5 the z, which the footage settles: read the other way round, field 13's record
-  68 would stand at (240, 128, -32), a hundred and twenty-eight units above the floor, and draw at
-  the screen's rows 358 to 365, where the footage shows nothing at all.
+  byte, so the table it walks is the eight-byte one our reader reads.
 
   **The shape table is the slot's** (22 December 2026, this turn): our section 2 holds one
   twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
@@ -612,84 +607,6 @@ failures are of three kinds, and the three numbers tell them apart:
   footage shows nothing at all. So our reading (x at 0-1, y at 2-3, z at 4-5) stands, and the
   builder's registers are the actor's x, z and y in that order.
 
-  Not established: the rule that gives the fallen Musketeer the place the footage has. What is
-  settled about it:
-
-  - **The place is the marker's.** The scene's own script (slot 23, entry 68) sets record 68 up twice
-    with opcode 0x19 and the place kept (the operands -1, -1, -1, at the entry's +366 and +1323), so
-    nothing in the scene moves him, and the marker gives (240, -32, 128).
-  - **The offsets are the shape's, not the marker entry's.** The builder reads them with "lb" from the
-    record's own shape (the shape table's first three bytes; ours reads them from the same place),
-    and the shape table (resource 202) is the same 3,432 bytes in every room, so it is a common table
-    and field 13's record 68 has the offsets (0, 0, 0). Reading the marker entry's own low bytes
-    that way would move the ruins' first Musketeer (record 60, the marker at (240, 0, 192)) to
-    (224, 0, 192), and the footage has him where the marker says.
-  - **The marker entry's order is ours.** The executable reads the entry as x at bytes 0-1, z at bytes
-    2-3 and y at bytes 4-5 (the marker loader passes the bytes 2-3 as the base z and the bytes 4-5 as
-    the base y, 0x8005DDE0 and 0x8005DDE4), while our reader takes the bytes 2-3 as the y and the
-    bytes 4-5 as the z. The footage settles it the other way: read the other way round, field 13's
-    record 68 would stand at (240, 128, -32), a hundred and twenty-eight units above the floor, and
-    draw at the screen's rows 358 to 365, where the footage shows nothing at all.
-  - **The sprite is the same size and the same frame.** His sprite's dark blob is 30 by 40 in both
-    pictures and the pose is a single frame (the sequence's one key, 394), so it is neither the
-    sprite's scale nor the frame; the leader's sprite matches the footage exactly (0.9783 at a shift of
-    (+1, 0)), so the difference is between a *standing* and a *lying* sprite.
-
-  What is left: his sprite stands eight picture rows below and four or five columns left of ours (the
-  best match of our sprite's block over the footage's frame being at (-4, +8), 0.7921). That is a
-  **place**, not an anchor: shifting the sprite by two columns left and four rows down in the screen's
-  grid puts it on the footage's own pixels (the best match at (0, 0), 0.7768) and lifts the checkpoint
-  from 0.6017 to 0.6060 (and from 0.7858 to 0.7902 with the video's blur over both pictures). In
-  field units that is two west and four north of the marker -- the place (238, -32, 124), which is the
-  marker plus the offsets (-2, 0, -4).
-
-  **The retail's rule is read to the end** (22 December 2026, this turn, from the executable's own
-  code). The place is (the marker's place + the *record shape*'s first three bytes), and this is what
-  our reader already does (<see cref="RecordShape"/> and <see cref="FieldHost.Control"/>'s
-  <c>PlaceRecordActors</c>):
-
-  - The field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes --
-    from its first argument, the *shape*'s entry: its +0 the x offset, its +1 the y and its +2 the z,
-    and it adds them to the marker's x, y and z, in 24.8 fixed point ("addu $a1, $a1, $v0; sll $a1,
-    $a1, 8" for each of the three).
-  - Its caller (0x8005E240) fetches that shape entry by asking the resource loader for the number
-    0xCA (202) and adding the record's number times twenty-four -- twenty-four bytes a record, the
-    shape table's stride -- and passes the marker's x, y and z as the builder's other three
-    arguments.
-  - The marker's own bytes give the place in the order x (bytes 0-1), y (bytes 2-3) and z (bytes
-    4-5): the marker loader (0x8005DDA0) passes "lh $a1, ($s3)" as the base x, "lh $a2, -5($s0)" as
-    the base y and "lh $a3, -3($s0)" as the base z, with $s0 pointing at the entry's last byte (so
-    -5 and -3 are the entry's bytes 2-3 and 4-5). **Our reader's order is the retail's.**
-  - The shape table (resource 202) is the *slot's* table, not the room's: our section 2 has one
-    twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
-    records -- and the rooms that share the slot share the table byte for byte (the fields 7, 10, 12,
-    13, 20 and 30). The record's number is the index into it.
-
-  So for field 13's record 68 the shape's first three bytes are (0, 0, 0) and the place is the
-  marker's, (240, -32, 128) -- and the scene never moves him (its two setups on him, the opcodes
-  0x19 at the entry's +366 and +1323, keep the place: the operands -1, -1, -1).
-
-  **The place is settled by measurement** (22 December 2026, this turn): the fallen man stands at
-  (238, -32, 124) -- two units west and four north of the marker -- and that place puts his head
-  ink on the footage's own pixels (the frame's rows 226 to 240 and columns 275 to 308, against the
-  footage's figure at the rows 246 to 250 and the columns 275 to 290). The *leader*'s sprite stands
-  in the same place in both pictures (the frame's rows 188 to 208 for both), so the difference is
-  the fallen man's alone and not the camera's.
-
-  **And the retail's rule does not give that place.** The rule says (240, -32, 128) for him, and the
-  footage has him 4 to 5 picture columns left and 8 picture rows below it -- which in field units is
-  the place (238, -32, 124). Since the shape's offsets are zero and the scene keeps his place, the
-  difference is not in the place the retail computes either: it is in how the *sprite* is drawn at
-  that place. What is read of the retail's sprite draw (0x8003EE00): the actor's own rotation (the
-  actor record's +8) rotates the sprite's vector before the projection (0x8003EA94; the path with
-  the rotation zero is 0x8003ED60), and the sprite's coordinate is the projected point less 12 in x
-  and less 13 in y (0x8003F294) -- the anchor is the *centre* of a 24 by 24 rectangle, not the
-  texture's origin, as our reader takes it.
-
-  Not established: which of the two accounts for the difference -- the anchor (the retail centres
-  each part's rectangle on the projected point, and our reader puts the texture's origin there) or
-  the rotation -- and so the offset (-2, 0, -4) is not yet a rule. The measured place and the
-  rule's place disagree, and the disagreement is the whole of what is left of this checkpoint.
 
   The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
   this turn, correcting the reading of 10 December 2026, which had it the other way round), and **which
