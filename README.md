@@ -427,10 +427,14 @@ failures are of three kinds, and the three numbers tell them apart:
 
   What is left of the difference is the **whole-arena wash**: the footage's frame has a mean red of 120 where the
   arena's own brown stands at about 110, so the flash lights the whole room, and ours does not (our mean red is
-  about 68, the arena's own). That is the battle's **lighting**, not the effect's art: the claw's program calls no
-  light routine (the effect 0's own handler does ease light 1 to black over ten frames, 0x800C94EC), so the wash
-  comes from elsewhere and is not yet read. It is the next thing to read: what the claw's strike does to the
-  arena's light.
+  about 72). Half of that is the **light**: the effect's own frame handler (0x800C9840 through 0x800C9880) sets
+  light 1's direction to the target's own model point 1 and eases the light to four times red and once green over
+  one frame, each frame the effect runs -- so the fighters stand in a red light at the strike (the Kalivos's own
+  red-orange body goes to the full red, 107 to 254 on the red channel in our capture). Ours does that now. The
+  rest is the room: the arena's own wall and floor are drawn unlit, as the retail draws them, so the wash over
+  them is not the light but the **flash's own picture** standing much larger over them than ours does. The
+  flash's size is the one number still to read: the retail takes it from the caster's record's runtime copy
+  (0x801CC8A8), which the disc does not carry.
 
   The flash is a **sprite**, and the effect's own data says which (22 December 2026, this turn). Group 59's
   record holds two sprite sets and a motion, and no model: the section table at the record's +0x00 gives section 0

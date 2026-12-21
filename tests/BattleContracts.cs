@@ -430,6 +430,16 @@ public partial class BattleContracts : Node
                 Expect(effects.Running == 18, $"the claw effect group {group} draws its two pictures and sixteen sparks ({effects.Running} tasks)");
                 for (int frame = 0; frame < 40; frame++) effects.Frame();
                 Expect(effects.Running == 0, $"the claw effect group {group}'s pictures end with their frames ({effects.Running} tasks left)");
+                // And the strike lights the room red: the effect's own handler sets light 1 to the target's point
+                // and eases it to four times red and once green (0x800C9840 through 0x800C9880).
+                var light = Wol.Games.Wild2.Battle.BattleLighting.ForStage([]);
+                var lit = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                lit.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
+                lit.Claw(clawData, () => (100, -60, 457), light);
+                lit.Frame();
+                light.Step();
+                Expect(light.Colour(1) == (0x4000, 0x1000, 0) && light.Direction(1) == (100, -60, 457),
+                    $"the claw effect group {group} lights the room red ({light.Colour(1).R}, {light.Colour(1).G}, {light.Colour(1).B})");
             }
             // Party support/buff/debuff effect groups (9 Dispel, 11 Revive, 12 Buffs, 16 Rise&Shine, 18 Restore,
             // 178 Debuffs/Field, 179 Reflect/HypeWeapon): each decodes its sprite set 0 sequence 0 and runs SupportAura.

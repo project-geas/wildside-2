@@ -771,17 +771,9 @@ public partial class BattleScreen : Control
             case 3700 or 5900:
                 Hurt(t); PlaySound(0x40002);
                 // The claw's flash is the effect's own pictures (the burst and the shock ring as sprites), not the
-                // ring of primitives (BattleEffects.Claw).
-                Effects.Claw(_content.EffectData(effect / 100), () => t < _units.Count ? PointOf(t, 1) : (0, 0, 0));
-                // And the arena washes red: the effect's frame handler sets light 1's direction to the target's own
-                // model point 1 and eases the light to four times red and once green over one frame (0x800C9840
-                // through 0x800C9880: the direction's three halfwords, then the ease to 0x4000, 0x1000 and no blue).
-                if (_light != null && t < _units.Count)
-                {
-                    var (px, py, pz) = PointOf(t, 1);
-                    _light.Direct(1, px, py, pz);
-                    _light.Ease(1, 1, 0x4000, 0x1000, 0);
-                }
+                // ring of primitives (BattleEffects.Claw), and the arena washes red under the strike (the effect's
+                // own handler sets light 1 to the target's point and eases it to four times red).
+                Effects.Claw(_content.EffectData(effect / 100), () => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), _light);
                 break;
             case 4000:
             {

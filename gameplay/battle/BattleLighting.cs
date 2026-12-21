@@ -54,6 +54,12 @@ public sealed class BattleLighting
     /// <summary>Light <paramref name="light"/>'s direction (0x8009CE20's vector, world units).</summary>
     public void Direct(int light, double x, double y, double z) => _directions[light] = (x, y, z);
 
+    /// <summary>Light <paramref name="light"/>'s colour now (4096 = 1) and its direction, as the draw reads them.</summary>
+    public (int R, int G, int B) Colour(int light) => ((int)_colours[light].R, (int)_colours[light].G, (int)_colours[light].B);
+
+    /// <summary>Light <paramref name="light"/>'s direction now (world units).</summary>
+    public (double X, double Y, double Z) Direction(int light) => _directions[light];
+
     /// <summary>0x8009CCEC: light <paramref name="light"/>'s colour eases to (r, g, b) (4096 = 1) over <paramref name="frames"/> frames (at least 1).</summary>
     public void Ease(int light, int frames, int r, int g, int b)
     {

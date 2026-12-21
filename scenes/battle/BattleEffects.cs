@@ -98,7 +98,7 @@ public partial class BattleEffects : Node2D
     /// from the caster's record's runtime copy, which the disc does not carry, so the size here is the one the
     /// footage's own picture shows: the flash's falloff reaches about 150 pixels of the screen (the longplay at
     /// 1453.5 s).</remarks>
-    public void Claw(BattleEffectData data, Func<(int X, int Y, int Z)> target)
+    public void Claw(BattleEffectData data, Func<(int X, int Y, int Z)> target, BattleLighting? light = null)
     {
         var burst = data.Sequence(0, 0);
         var ring = data.Sequence(1, 0);
@@ -123,6 +123,10 @@ public partial class BattleEffects : Node2D
                 Point = target, Width = 80, Height = 64, Change = 4,
                 A = _random() & 0xFFF, B = _random() & 0xFFF, C = _random() & 0xFFF,
             });
+        // And the arena washes red: the effect's own handler sets light 1 to the target's point and eases it to
+        // four times red over one frame, each frame the effect runs.
+        if (light != null)
+            _tasks.Add(new Light { Point = target, Lit = light });
     }
 
     /// <summary>
@@ -313,6 +317,24 @@ public partial class BattleEffects : Node2D
         public (int X, int Z) At;
         public int BaseRadius, Clock;
         public override bool Step() => ++Clock < 80;
+    }
+
+    /// <summary>
+    /// The battle's light as an effect's own doing (0x800C9840 through 0x800C9880): each frame the effect's handler
+    /// runs, light 1's direction is set to the target's own model point 1 and the light eases to four times red and
+    /// once green over one frame -- the wash the footage holds over the whole arena at the claw's strike.
+    /// </summary>
+    private sealed class Light : Task
+    {
+        public BattleLighting Lit = null!;
+        public int Frames;
+        public override bool Step()
+        {
+            var (x, y, z) = Point();
+            Lit.Direct(1, x, y, z);
+            Lit.Ease(1, 1, 0x4000, 0x1000, 0);
+            return ++Frames < 17;
+        }
     }
 
     /// <summary>Starts something over several frames: <see cref="Each"/> runs once a frame while <see cref="Frames"/> last.</summary>
