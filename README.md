@@ -454,12 +454,21 @@ failures are of three kinds, and the three numbers tell them apart:
   footage's own frame at 493.5 s and our own capture of the same moment). The picture's colours agree: the whole
   frame's mean red, green and blue are the footage's (58.5, 37.4, 11.8) against our (61.6, 41.3, 16.2), and the
   room's own area (the columns 0 to 100, the rows 330 to 400) is the footage's (51.4, 31.3, 8.8) against our
-  (53.6, 35.9, 13.7). Our picture is about five per cent brighter the whole way up (the ratio of the footage's to
+  (53.6, 35.9, 13.7). Our picture is about eight per cent brighter the whole way up (the ratio of the footage's to
   our red runs 0.94 at the top, 0.98 in the middle and 0.94 at the floor), which is the video's own gain over the
-  disc's colours and not the room's drawing. The video's low pass over the disc's four-bit dither is the rest: with
-  the blur over both pictures the score rises from 0.6022 to 0.7858, and the footage's own frames a quarter of a
-  second apart agree at 0.9290, so the ceiling this recording allows of the checkpoint is about that. The retail's
-  depth cueing (the rooms darken with depth) is not modelled here and is not read.
+  disc's colours and not the room's drawing: a uniform 0.92 over the whole picture explains the difference as well as
+  any ramp does (the mean absolute error 7.249, against 7.257 for the uniform 0.92 and 8.128 unscaled). The video's
+  low pass over the disc's four-bit dither is the rest: with the blur over both pictures the score rises from
+  0.6022 to 0.7858, and the footage's own frames a quarter of a second apart agree at 0.9290, so the ceiling this
+  recording allows of the checkpoint is about that.
+
+  The retail's depth cueing is read at last (22 December 2026, this turn), and it is not what is left of the
+  difference here. The room mesh's polygon draw (0x8003A00C, called from 0x8003B888) transforms each vertex with the
+  GTE's RTPS (the command word 0x4A180001) and then runs the GTE's depth cueing (the command word 0x4A280030: the
+  function 0x30 with the depth cueing flag, bit 19, set), which mixes the vertex's colour toward the far colour by the
+  depth. The far colour lives at 0x8011DA10 (its two halves at +0x50 and +0x52, the cueing's start at +0x02); the
+  field's setup zeroes the two halves (0x80037FD4 and 0x80037FD8) and the start comes from the field's own state
+  (0x8003AD58). It is not modelled in our renderer.
 
   The one thing left in the room's drawing that differs from the footage's is the fallen Musketeer
   (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,

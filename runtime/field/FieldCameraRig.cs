@@ -88,10 +88,19 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// same three ratios in all three of them, which the floor brings to 0.94, 0.95 and 0.75 (the video's chroma is
 /// attenuated most where it is smallest). The tint was not a depth effect: the far end of the corridor and the ground
 /// at the camera's feet wanted the same ratios.</para>
-/// Retail pictures darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The
-/// footage's rooms are also dimmer and much less blue than ours, which is the framebuffer's five-bit floor (see the
-/// remarks on the field's colours) rather than a depth effect. The per-frame easing of the applied values toward their
-/// targets is this rig's (<see cref="Frame"/>).
+/// Retail pictures darken toward the edges and with depth; that is the GTE's depth cueing, and the retail's own code
+/// settles where it is: the room mesh's polygon draw (0x8003a00c, called from 0x8003b888) transforms each vertex with
+/// the GTE's RTPS (the command word 0x4a180001) and then runs the GTE's depth cueing (the command word 0x4a280030 --
+/// the function 0x30 with the depth cueing flag, bit 19, set), which mixes the vertex's colour toward the far colour
+/// by the depth. The far colour lives at 0x8011da10 (+0x50 and +0x52 the two halves, +0x02 the cueing's start); the
+/// field's setup zeroes the two halves (0x80037FD4, 0x80037FD8) and the value at +0x02 comes from the field's own state
+/// (0x8003AD58). It is not modelled here, and in field 13 it is not what the picture's difference is: measured on the
+/// footage's own frame at 493.5 s and our capture of the same moment, a uniform gain of 0.92 over the whole picture
+/// explains the difference as well as any depth ramp does (the mean absolute error 7.249 against 7.257 for the uniform
+/// 0.92 and 8.128 unscaled), so the ~8 per cent is the video's own gain and not a depth cueing. The footage's rooms
+/// are also dimmer and much less blue than ours, which is the framebuffer's five-bit floor (see the remarks on the
+/// field's colours) rather than a depth effect. The per-frame easing of the applied values toward their targets is this
+/// rig's (<see cref="Frame"/>).
 /// </remarks>
 public partial class FieldCameraRig : Camera3D, IFieldCamera
 {
