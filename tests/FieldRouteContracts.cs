@@ -603,6 +603,16 @@ public partial class FieldRouteContracts : Node
         var upperRows = upper.SelectMany(RowsOf).ToArray();
         Expect(upperRows.Min() >= 66 && upperRows.Min() <= 72,
             $"the far pillars' upper faces stand on the screen's rows 66 to 72, where the footage's braid is (their rows {upperRows.Min():0.0}..{upperRows.Max():0.0})");
+
+        // The fallen Musketeer's sprite against the footage's (22 December 2026, this turn): the footage has him
+        // eight picture rows below and four or five columns left of ours (the best match of our sprite's block
+        // over the footage is at (-4, +8), 0.8647). The room's features stand where the footage has them, within
+        // a row, and the leader's sprite stands in the same place (at (-3, +1)), so the difference is the
+        // fallen man's own placement. The aid measures it: the sprite's own block in our picture, and the best
+        // match of that block over the footage's frame.
+        var musketeerAt = scene.Camera.Project(fallen.Position.X, fallen.Position.Y, fallen.Position.Z);
+        GD.Print($"ROUTE_WAKE_MUSKETEER: the fallen Musketeer at ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8}) " +
+            $"projects to ({musketeerAt?.X:0.0},{musketeerAt?.Y:0.0}) of the screen's grid");
         await Save(host, "route_wake_up");
     }
 

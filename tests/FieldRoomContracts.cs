@@ -79,6 +79,7 @@ public partial class FieldRoomContracts : Node
                 // The retail's actor builder (0x8005DF60) adds the record shape's first three bytes to
                 // the marker's place, so the shape's raw bytes are printed for the records to be read.
                 var shapes = room.Sections[Wol.Games.Wild2.Field.RecordShape.Section];
+                GD.Print($"SHAPE TABLE: field {room.Index}, {shapes.Length} bytes, {shapes.Length / Wol.Games.Wild2.Field.RecordShape.Size} records");
                 foreach (var record in new[] { 1, 13, 68, 105, 106 })
                 {
                     if (record * Wol.Games.Wild2.Field.RecordShape.Size + 9 > shapes.Length) continue;

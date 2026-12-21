@@ -19,6 +19,17 @@ namespace Wol.Games.Wild2.Field;
 /// from 0x8005E240 with the record) takes the marker's x, y and z as the actor's place and adds the record's own
 /// place offsets to them, in 24.8 fixed point: the actor stands at (the marker's place + the record's offsets). The
 /// marker loader (0x8005DC2C) walks this table eight bytes at a time, which is the layout read here.</para>
+/// <para>The entry's own low bytes are <b>not</b> the offsets (22 December 2026, this turn, checked against the
+/// footage): reading them that way would move the ruins' first Musketeer (record 60, the marker at (240, 0, 192))
+/// to (224, 0, 192), and the footage has him where the marker says. The offsets are the record's own shape's
+/// first three bytes (<see cref="RecordShape"/>), read with "lb" as signed bytes, and the shape table (resource
+/// 202) is the same table in every room, so it is a common one.</para>
+/// <para>The executable reads the entry as x at bytes 0-1, <b>z at bytes 2-3 and y at bytes 4-5</b> (the marker
+/// loader passes the bytes 2-3 as the base z and the bytes 4-5 as the base y, 0x8005DDE0 and 0x8005DDE4), while
+/// this reader takes the bytes 2-3 as the y and the bytes 4-5 as the z. The footage settles it the other way:
+/// read the other way round, field 13's record 68 would stand at (240, 128, -32), a hundred and twenty-eight units
+/// above the floor, and draw at the screen's rows 358 to 365, where the footage shows nothing at all. So this
+/// reader's order stands and the executable's registers are the actor's x, z and y in that order.</para>
 /// </summary>
 /// <param name="GemFlag">+7: a gem's bit among the taken gems (FieldWorld.GemsTaken); 0 in the other markers.</param>
 public readonly record struct RoomMarker(short X, short Y, short Z, short Record, byte GemFlag = 0)

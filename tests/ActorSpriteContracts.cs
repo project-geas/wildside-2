@@ -24,8 +24,9 @@ public partial class ActorSpriteContracts : Node
             ClockRules();
             var content = GetNode<RetailContent>("/root/RetailContent");
             if (!content.Installed) throw new InvalidOperationException(content.Failure);
-            // --sequence=field:bank:sequence:FILE draws one sequence of a room's motion bank, through the
-            // CPU rasterizer, so the pose can be read (a reading aid; the game's own pictures are the measure).
+            // --sequence=field:bank:sequence:FILE[:PART] draws one sequence of a room's motion bank, through
+            // the CPU rasterizer, so the pose can be read (a reading aid; the game's own pictures are the
+            // measure). PART picks which part of the frame to draw (the first by default).
             if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--sequence=", StringComparison.Ordinal)) is { } sequence)
             {
                 var parts = sequence["--sequence=".Length..].Split(':');
@@ -33,7 +34,9 @@ public partial class ActorSpriteContracts : Node
                 var set = room.MotionBanks[int.Parse(parts[1])] ?? throw new InvalidOperationException("the bank is empty");
                 var clock = new SpriteMotionClock(set, int.Parse(parts[2]));
                 var frame = clock.Frame!.Value;
-                var part = set.Parts[frame.FirstPart];
+                // --part=N: which part of the frame to draw (the first by default).
+                int partIndex = parts.Length > 3 && int.TryParse(parts[3], out int wanted) ? wanted : 0;
+                var part = set.Parts[frame.FirstPart + partIndex];
                 var picture = room.Vram.Picture(part);
                 var image = Image.CreateEmpty(picture.Width, picture.Height, false, Image.Format.Rgba8);
                 for (int y = 0; y < picture.Height; y++)
@@ -44,7 +47,7 @@ public partial class ActorSpriteContracts : Node
                         image.SetPixel(x, y, new Color(colour, colour, colour, colour == 0 ? 0 : 1));
                     }
                 image.SavePng(parts[3]);
-                GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} is {picture.Width}x{picture.Height}, part {frame.FirstPart}");
+                GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} is {picture.Width}x{picture.Height}, part {frame.FirstPart + partIndex}");
                 foreach (var (u, v, clut, width, height, source, corners) in set.Parts.Skip(frame.FirstPart).Take(frame.PartCount)
                              .Select(p => (p.U, p.V, p.Clut, p.Width, p.Height, p.Source, p.Corners)))
                     GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} part {width}x{height} at ({u},{v}) clut 0x{clut:x} " +

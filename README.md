@@ -515,6 +515,32 @@ failures are of three kinds, and the three numbers tell them apart:
   on that. The retail's marker loader (0x8005DC2C) walks resource 203 eight bytes at a time and stops at the
   gem flag 0xFF, which confirms our marker table's layout byte for byte.
 
+  **The offsets come from the record's own shape, and the shape table is shared** (22 December 2026, this
+  turn, checked against the footage): the builder reads its three offsets with "lb" -- signed bytes -- and
+  they are the *shape* table's first three bytes (our RecordShape reads them from bytes 0, 1 and 2, the
+  same place). The shape table (resource 202) is the same 3,432 bytes in every room -- fields 7 and 13
+  share it byte for byte -- so it is a common table, not the room's own, and field 13's record 68 has
+  the offsets (0, 0, 0). The marker table's own low bytes are **not** the offsets: reading them that
+  way would move the ruins' first Musketeer (record 60, the marker at (240, 0, 192)) to (224, 0, 192),
+  and the footage has him where the marker says.
+
+  The retail's marker entry is x at bytes 0-1, **z at bytes 2-3 and y at bytes 4-5** -- the marker
+  loader (0x8005DC2C) passes the entry's bytes 2-3 as the base z and the bytes 4-5 as the base y
+  (0x8005DDE0 and 0x8005DDE4). Our reader takes the bytes 2-3 as the y and the bytes 4-5 as the z.
+  The swap is refuted by the footage: read the other way round, field 13's record 68 would stand at
+  (240, 128, -32) -- a hundred and twenty-eight units *above* the floor -- and his sprite would draw
+  at the screen's rows 358 to 365, three hundred and fifty rows below the picture's floor, where the
+  footage shows nothing at all. So our reading (x at 0-1, y at 2-3, z at 4-5) stands, and the
+  builder's registers are the actor's x, z and y in that order.
+
+  Not established: the rule that gives the fallen Musketeer the place the footage has (his sprite
+  stands eight picture rows below and four or five columns left of ours, the best match of our
+  sprite's block over the footage's frame being at (-4, +8), 0.8395). Our place (240, -32, 128) is the
+  marker's; the footage's man is at about (239, -32, 126) -- one unit west and two north of the marker
+  -- and his sprite's ink is five picture rows tall against our seven, so the footage's sprite is
+  smaller as well as lower. The leader's sprite matches the footage exactly (0.9783 at a shift of
+  (+1, 0)), so the rule is not the sprite's scale in general.
+
   Not established: the rule that gives him the footage's place; the retail's marker table (resource 203,
   twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how
   the two are related is not read.
