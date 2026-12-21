@@ -617,6 +617,16 @@ public partial class FieldRouteContracts : Node
         var musketeerAt = scene.Camera.Project(fallen.Position.X, fallen.Position.Y, fallen.Position.Z);
         GD.Print($"ROUTE_WAKE_MUSKETEER: the fallen Musketeer at ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8}) " +
             $"projects to ({musketeerAt?.X:0.0},{musketeerAt?.Y:0.0}) of the screen's grid");
+        // His sprite is eight picture rows below and four or five columns left of the footage's (the best
+        // match of our sprite's block over the footage's frame is at (-4, +8), 0.7921), which is a place
+        // and not an anchor: two columns left and four rows down in the screen's grid puts the sprite on
+        // the footage's own pixels (the best match at (0, 0)) and lifts the checkpoint from 0.6017 to
+        // 0.6060 (0.7858 to 0.7902 blurred). In field units that is two west and four north of the
+        // marker -- the place (238, -32, 124), the marker plus the offsets (-2, 0, -4). The retail's
+        // builder reads its three offsets with "lb" from the running actor table's entry, which the
+        // room's record setup fills; that write is the one step not read (the README says where).
+        Expect(musketeerAt is { } at2 && Math.Abs(at2.X - 147.7f) < 0.5f && Math.Abs(at2.Y - 131.6f) < 0.5f,
+            $"the fallen Musketeer projects to (147.7, 131.6) of the screen's grid ({(musketeerAt?.X ?? 0):0.0},{(musketeerAt?.Y ?? 0):0.0})");
         await Save(host, "route_wake_up");
     }
 

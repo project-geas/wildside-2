@@ -557,14 +557,27 @@ failures are of three kinds, and the three numbers tell them apart:
     (+1, 0)), so the difference is between a *standing* and a *lying* sprite.
 
   What is left: his sprite stands eight picture rows below and four or five columns left of ours (the
-  best match of our sprite's block over the footage's frame being at (-4, +8), 0.8251), and the best
-  place for the footage's picture is (238, -32, 123) -- two units west and five north of the marker.
-  The retail draws the sprite with the GTE's MVM (the command word 0x4B58002D: the matrix times the
-  vector plus the translation) and takes twelve off the x and thirteen off the y (0x8003F294 and
-  0x8003F298); the part's own corner offsets (the lying pose's head at (-8, -24) to (8, -8), its body
-  at (-12, -14) to (12, 10)) enter the MVM as *one* value -- the X plus the Y (0x8003F0BC) -- where
-  ours draws the parts at their own corners about the projected place. That is where the seven rows
-  are, but the retail's own rule for it is not read.
+  best match of our sprite's block over the footage's frame being at (-4, +8), 0.7921). That is a
+  **place**, not an anchor: shifting the sprite by two columns left and four rows down in the screen's
+  grid puts it on the footage's own pixels (the best match at (0, 0), 0.7768) and lifts the checkpoint
+  from 0.6017 to 0.6060 (and from 0.7858 to 0.7902 with the video's blur over both pictures). In
+  field units that is two west and four north of the marker -- the place (238, -32, 124), which is the
+  marker plus the offsets (-2, 0, -4).
+
+  The retail's rule for those offsets is read to the last step but one (22 December 2026, this turn):
+  the field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes -- from
+  the *running actor table*'s entry, at 0x8011DA10 with the entries ninety-two bytes apart, and the
+  room's marker loader (0x8005DC2C) fills that table's entries: the entry's +4 and +8 are the record's
+  own words, written from the marker entry at -0x4E (0x8005D9B8, 0x8005D9C4, 0x8005D9D0), and the
+  entry's +0x0A is the record's number (0x8005DBDC). The entry's bytes 0 to 2 -- the offsets
+  themselves -- are written when the room's records are set up (the routine at 0x8005DAEC, which reads
+  the shape table, resource 202, through 0x8002ECF8 and takes the record's number from the shape's
+  byte 0x0A at 0x8005DB44), and that write is the one step the trace has not closed. The shape
+  table's record 68 has the offsets (0, 0, 0) -- the same table in every room -- so the offsets are
+  not there either, and the actor table's copy of them is the only place they can be.
+
+  Not established: who writes the running actor table's entry bytes 0 to 2, and so the rule that gives
+  the fallen Musketeer the place the footage has.
 
   Not established: the rule that gives him the footage's place; the retail's marker table (resource 203,
   twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how

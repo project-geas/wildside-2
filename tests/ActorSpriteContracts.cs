@@ -35,7 +35,11 @@ public partial class ActorSpriteContracts : Node
                 var clock = new SpriteMotionClock(set, int.Parse(parts[2]));
                 var frame = clock.Frame!.Value;
                 // --part=N: which part of the frame to draw (the first by default).
-                int partIndex = parts.Length > 3 && int.TryParse(parts[3], out int wanted) ? wanted : 0;
+                // --sequence=field:bank:sequence:FILE[:PART] -- the PART picks which part of the frame to
+                // draw; PART -1 lists the sequence's frame and PART -2 lists a range of sequences
+                // (--sequence=field:bank:FIRST:LAST:FILE).
+                int partIndex = parts.Length > 4 && int.TryParse(parts[4], out int wanted) ? wanted
+                    : parts.Length > 3 && int.TryParse(parts[3], out int plain) && plain >= 0 ? plain : 0;
                 if (partIndex < 0)
                 {
                     // Every frame of the sequence, with its parts' corners (a reading aid).
@@ -47,6 +51,20 @@ public partial class ActorSpriteContracts : Node
                             $"{f.PartCount} parts " + string.Join(" ", set.Parts.Skip(f.FirstPart).Take(f.PartCount)
                                 .Select(pp => $"{pp.Width}x{pp.Height} c{string.Join(",", pp.Corners)}")));
                     }
+                    return;
+                }
+                if (partIndex < -1)
+                {
+                    // A range of sequences: --sequence=field:bank:FIRST:LAST:FILE lists each sequence's frame.
+                    int first = int.Parse(parts[2]), last = int.Parse(parts[3]);
+                    for (int s = first; s <= last; s++)
+                    {
+                        var cl = new SpriteMotionClock(set, s);
+                        var fr = cl.Frame!.Value;
+                        GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{s}: {fr.PartCount} parts " + string.Join(" ", set.Parts.Skip(fr.FirstPart)
+                            .Take(fr.PartCount).Select(pp => $"{pp.Width}x{pp.Height} c{string.Join(",", pp.Corners)}")));
+                    }
+                    GetTree().Quit(0);
                     return;
                 }
                 var part = set.Parts[frame.FirstPart + partIndex];
