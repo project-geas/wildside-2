@@ -34,6 +34,13 @@ jobs:
     # The version job always runs: a job whose need is skipped is skipped too, and the jobs
     # that build need it. It names the next 0.1.x for a merge to main, which is the one case
     # that publishes a release; a tag and a pull request name their own version.
+    #
+    # It runs on the self-hosted Linux runner (the group `self-hosted-private`, which the other
+    # private repositories use) and not on GitHub's own: this repository's budget for GitHub's
+    # runners is spent, and a job on them is refused before it starts ("The job was not started
+    # because an Actions budget is preventing further use."). Self-hosted runners are not drawn
+    # from that budget, so this job runs and names the release. The builds proper need each
+    # platform's own toolchain and stay on GitHub's runners, so they wait for the budget.
     runs-on: [self-hosted, linux, x64]
     permissions:
       # The version is read from the releases, so the counter reads them too.
