@@ -564,24 +564,25 @@ failures are of three kinds, and the three numbers tell them apart:
   field units that is two west and four north of the marker -- the place (238, -32, 124), which is the
   marker plus the offsets (-2, 0, -4).
 
-  The retail's rule for those offsets is read to the last step but one (22 December 2026, this turn):
-  the field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes -- from
-  the *running actor table*'s entry, at 0x8011DA10 with the entries ninety-two bytes apart, and the
-  room's marker loader (0x8005DC2C) fills that table's entries: the entry's +4 and +8 are the record's
-  own words, written from the marker entry at -0x4E (0x8005D9B8, 0x8005D9C4, 0x8005D9D0), and the
-  entry's +0x0A is the record's number (0x8005DBDC). The entry's bytes 0 to 2 -- the offsets
-  themselves -- are written when the room's records are set up (the routine at 0x8005DAEC, which reads
-  the shape table, resource 202, through 0x8002ECF8 and takes the record's number from the shape's
-  byte 0x0A at 0x8005DB44), and that write is the one step the trace has not closed. The shape
-  table's record 68 has the offsets (0, 0, 0) -- the same table in every room -- so the offsets are
-  not there either, and the actor table's copy of them is the only place they can be.
+  The retail's rule for those offsets is read to the last step but one (22 December 2026, this turn).
+  The field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes -- from
+  the record's own data: its +0 is the x offset, its +1 the y and its +2 the z, and the place is (the
+  marker's x + the offset, the marker's y + the offset, the marker's z + the offset). The caller
+  (0x8005E240) takes the marker's x from its bytes 0-1, its **z** from its bytes 2-3 and its **y** from
+  its bytes 4-5, and indexes a table at 0x8011A670 with the record's number times twenty.
 
-  Not established: who writes the running actor table's entry bytes 0 to 2, and so the rule that gives
-  the fallen Musketeer the place the footage has.
+  Where the offsets come from is the room's own marker table, which is **not** the eight-bytes-a-record
+  table we read: the retail's marker loader (0x8005DC2C) walks its entries **sixty-four bytes** apart
+  (the stride at 0x8005DC68, with the gem flag at the base + 0x31C4) and the record's setup (the
+  routine at 0x8005D6BC) reads the marker's place offsets from the entry's **+0x34 and +0x36** -- the x
+  offset from +0x34 and the z from +0x36, the x divided by three on the path taken when the record's
+  +0x50 has bit 0x8000 clear (0x8005D83C). The table is in the disc: field 13's is at its span's
+  offset 0xED8, and its fourth entry is the record 68 at the place (240, -32, 128) -- the same place
+  our eight-byte table gives -- with the words 7 at +0x34 and 1 at +0x36. So the offsets on that path
+  would be (2, 0, 0) and the place (242, -32, 128), which is not the place the footage has.
 
-  Not established: the rule that gives him the footage's place; the retail's marker table (resource 203,
-  twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how
-  the two are related is not read.
+  Not established: which path the record's offsets take for a record whose place the footage shows
+  elsewhere, and so the rule that gives the fallen Musketeer the place the footage has.
 
   The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
   this turn, correcting the reading of 10 December 2026, which had it the other way round), and **which
