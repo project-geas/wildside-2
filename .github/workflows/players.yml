@@ -34,19 +34,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-22.04
-          - ubuntu-latest
-          - windows-2022
-          - windows-latest
-          - macos-15
-          - macos-26
-          - macos-latest
-          - macos-15-intel
-          - "[self-hosted, linux, x64]"
-          - "[self-hosted, windows, x64]"
-          - "[self-hosted, macOS, x64]"
-          - "[self-hosted, macOS, arm64]"
+        include:
+          - os: ubuntu-22.04
+            kind: hosted
+          - os: windows-2022
+            kind: hosted
+          - os: macos-15
+            kind: hosted
+          - os: "[self-hosted, linux, x64]"
+            kind: self-hosted-linux
+          - os: "[self-hosted, windows, x64]"
+            kind: self-hosted-windows
+          - os: "[self-hosted, macOS, x64]"
+            kind: self-hosted-macos-x64
+          - os: "[self-hosted, macOS, arm64]"
+            kind: self-hosted-macos-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
