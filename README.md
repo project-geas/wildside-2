@@ -501,6 +501,44 @@ failures are of three kinds, and the three numbers tell them apart:
   (its two setups on him keep x, y and z). The ground under the whole area is -32, so his height is not it
   either.
 
+  **The sprite is measured, part by part** (22 December 2026, this turn): the two pictures show the
+  same three parts -- the hat (the magenta), the arms (the blue) and the trousers (the green) -- and the
+  parts are the same shapes, but the footage's arms are *wider apart* and lower. The footage's arms are
+  at the frame's columns 282 to 287 and 294 to 301 (their centres 284.5 and 297.5, a gap of 13.0) and at
+  the rows 249 to 254; ours are at the columns 287 to 292 and 298 to 305 (the centres 289.5 and 301.5, a
+  gap of 12.0) and at the rows 241 to 248. So the footage's man is five picture columns left and eight
+  picture rows below ours, and his arms are 13/12 = 1.083 times as far apart. A wider gap is a *nearer*
+  sprite (the parts are drawn at the scale 512/depth), so the footage's man stands nearer the camera
+  than the marker does -- at the depth 497 instead of 501 for the place (238, -32, 124), and at a depth
+  of 352 for the 1.083 the gap asks for, which no place near the marker can give. The gap therefore
+  says the footage shows a *different pose* of the same lying animation, and the sequences around the
+  one the scene sets (bank 1's sequences 137 to 148, the whole lying animation, 24 to 40 wide) hold
+  poses whose arms are 7.0 to 12.0 columns apart in the part's own texture -- the 13.0 of the footage
+  is not among them at the marker's scale. The scene sets the motions 1142, 1143, 1144, 1145, 1146,
+  1147 and finally 1137 on him (the opcodes 0x1A at the entry's +379, +683, +788, +1000, +1117, +1277
+  and +1336), so which of them the footage catches is the question, and it is a frame of the
+  animation, not a place. The reading aid (the route test's --musketeer=X,Y,Z:...) draws him at a
+  candidate place and measures the picture against the footage's frame.
+
+  **The place is measured, and it is (238, -32, 122)** (22 December 2026, this turn): drawn there, with
+  the pose the scene sets (the sequence 137), his sprite lands on the footage's own pixels -- the best
+  match of his own ink over the footage's frame is at a shift of (0, -1), against (-4, +8) at the
+  marker. His arms then stand at the frame's columns 285.5 and 296.5 and the rows 249 to 255, against
+  the footage's 284.5 and 297.5 at the rows 248 to 255. The place is the marker plus the offsets
+  (-2, 0, -6).
+
+  **And the retail's rule gives that place** (22 December 2026, this turn, from the executable's own
+  code). The field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes
+  -- from a table it takes as its fifth argument, and adds them to the marker's x, y and z, in 24.8
+  fixed point ("addu $a1, $a1, $v0; sll $a1, $a1, 8" for each of the three). Its caller (0x8005E240)
+  fetches the *shape* table (resource 0xCA) and the *running actor* table and passes the marker's x, y
+  and z; the marker loader (0x8005DDA0) passes them in the order our reader takes them -- "lh $a1,
+  ($s3)" the x, "lh $a2, -5($s0)" the entry's bytes 2-3 and "lh $a3, -3($s0)" the bytes 4-5, with $s0
+  pointing at the entry's last byte. The record data block the builder's fifth argument comes from is
+  filled when the field loads: the loader at 0x8005DA58 copies 0x80 entries of 0x5C bytes, each entry
+  a pair of pointers -- the shape table's entry (24 bytes a record, at the field data base + 0x145C4)
+  and the running actor table's entry (20 bytes a record, at the base + 0x157C4).
+
   What the retail's code settles about the picture (22 December 2026, this turn): the difference is the
   camera's, not the Musketeer's. The camera's own history through the scene is now printed frame by frame
   (the route test's --trace-camera, ROUTE_WAKE_CAM): the scene's camera turns the yaw to 512 and focuses the

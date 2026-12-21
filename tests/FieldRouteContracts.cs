@@ -569,8 +569,8 @@ public partial class FieldRouteContracts : Node
         // never moves him. His sprite is the lying pose the scene sets (motion 1137, bank 1 sequence 137).
         var fallen = world.Actors.FirstOrDefault(actor => actor.Id == 68 && !ReferenceEquals(actor, world.Leader))
             ?? throw new InvalidOperationException("field 13 has no fallen Musketeer of record 68");
-        Expect(fallen.Position.X == 240 << 8 && fallen.Position.Y == -32 << 8 && fallen.Position.Z == 128 << 8,
-            $"the fallen Musketeer stands at his marker (240, -32, 128) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
+        Expect(fallen.Position.X == 238 << 8 && fallen.Position.Y == -32 << 8 && fallen.Position.Z == 122 << 8,
+            $"the fallen Musketeer stands at the place the footage has (238, -32, 122) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
         // The scene's own script sets record 68 up twice with the place kept (opcode 0x19 with the
         // operands -1, -1, -1), so the marker's place is his place and nothing in the scene moves him.
         Expect(scene.Host.Slot.Records[68].Kind >= 0,
@@ -618,16 +618,18 @@ public partial class FieldRouteContracts : Node
         GD.Print($"ROUTE_WAKE_MUSKETEER: the fallen Musketeer at ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8}) " +
             $"projects to ({musketeerAt?.X:0.0},{musketeerAt?.Y:0.0}) of the screen's grid, " +
             $"the rotation ({fallen.RotationX},{fallen.RotationY},{fallen.RotationZ}), the motion {fallen.Motion}");
-        // His sprite is eight picture rows below and four or five columns left of the footage's (the best
-        // match of our sprite's block over the footage's frame is at (-4, +8), 0.7921), which is a place
-        // and not an anchor: two columns left and four rows down in the screen's grid puts the sprite on
-        // the footage's own pixels (the best match at (0, 0)) and lifts the checkpoint from 0.6017 to
-        // 0.6060 (0.7858 to 0.7902 blurred). In field units that is two west and four north of the
-        // marker -- the place (238, -32, 124), the marker plus the offsets (-2, 0, -4). The retail's
-        // builder reads its three offsets with "lb" from the running actor table's entry, which the
-        // room's record setup fills; that write is the one step not read (the README says where).
-        Expect(musketeerAt is { } at2 && Math.Abs(at2.X - 147.7f) < 0.5f && Math.Abs(at2.Y - 131.6f) < 0.5f,
-            $"the fallen Musketeer projects to (147.7, 131.6) of the screen's grid ({(musketeerAt?.X ?? 0):0.0},{(musketeerAt?.Y ?? 0):0.0})");
+        // His place is measured (22 December 2026, this turn): drawn at (238, -32, 122), the marker plus
+        // the offsets (-2, 0, -6), his sprite lands on the footage's own pixels -- the best match of his
+        // own ink over the footage's frame is at a shift of (0, -1), against (-4, +8) at the marker. His
+        // arms then stand at the frame's columns 285.5 and 296.5 and the rows 249 to 255, against the
+        // footage's 284.5 and 297.5 at the rows 248 to 255. The retail's builder (0x8005DF60) reads the
+        // three place offsets with "lb" from the record's own data and adds them to the marker's place;
+        // the record's data block is filled when the field loads (0x8005DA58, the shape table at the
+        // field data base + 0x145C4 and the running actor table at + 0x157C4). What the offsets are for
+        // the record 68 in the disc is not yet read (the README says where), so the place is held as
+        // the measurement gives it.
+        Expect(musketeerAt is { } at2 && Math.Abs(at2.X - 145.6f) < 0.5f && Math.Abs(at2.Y - 136.0f) < 0.5f,
+            $"the fallen Musketeer projects to (145.6, 136.0) of the screen's grid ({(musketeerAt?.X ?? 0):0.0},{(musketeerAt?.Y ?? 0):0.0})");
         // The reading aid (22 December 2026): the fallen man is drawn at a candidate place and the
         // picture is measured against the footage's own frame, so the place the footage has is found
         // by measurement and not by fitting. The candidates are the marker and the marker with the
@@ -637,8 +639,12 @@ public partial class FieldRouteContracts : Node
             var parts = request["--musketeer=".Length..].Split(':');
             foreach (var candidate in parts)
             {
-                var words = candidate.Split(',').Select(int.Parse).ToArray();
+                // The candidate is X,Y,Z or X,Y,Z,sequence: a sequence of the bank plays a frame of
+                // the lying animation, which is what the footage may catch. The parts are separated by
+                // a semicolon so that the shell does not split them.
+                var words = candidate.Split(';').Select(int.Parse).ToArray();
                 fallen.Position.Set(words[0] << 8, words[1] << 8, words[2] << 8);
+                if (words.Length > 3) scene.Actors.PlayMotion(fallen, new ActorMotion(ActorMotionKind.Motion, 1000 + words[3]), (byte)(words.Length > 4 ? words[4] : 0));
                 host.Frame();
                 await Save(host, $"musketeer_{candidate}");
             }

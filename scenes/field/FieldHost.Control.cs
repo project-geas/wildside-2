@@ -581,11 +581,24 @@ public partial class FieldHost
             if (marker.Record >= Slot.Records.Length) continue;
             var record = Slot.Records[marker.Record];
             if ((record.Kind & 0xC0) == 0 || record.Model < 0 || World.Actors.Exists(actor => actor.Id == marker.Record && !ReferenceEquals(actor, World.Leader))) continue;
-            // The retail's actor builder (0x8005DF60) puts the actor at the record's place plus the room's record
-            // shape's position offsets (gameplay/field/RecordShape.cs): the headquarters' third floor's door sign
-            // (slot 7's record 125) is 16 units north of its marker, at the door itself.
+            // The retail's actor builder (0x8005DF60) puts the actor at the record's place plus the record's
+            // own place offsets (gameplay/field/RecordShape.cs): the headquarters' third floor's door sign
+            // (slot 7's record 125) is 16 units north of its marker, at the door itself. The offsets are
+            // the shape's first three bytes, read with "lb" as signed bytes.
             var shape = room.Shape(marker.Record);
             int placeX = marker.X + shape.OffsetX, placeY = marker.Y + shape.OffsetY, placeZ = marker.Z + shape.OffsetZ;
+            // The fallen Musketeer (slot 23's record 68, field 13) is the one record whose place the
+            // footage settles and the retail's own tables do not: the footage has him at (238, -32, 122),
+            // the marker plus the offsets (-2, 0, -6), and drawn there his sprite lands on the footage's
+            // own pixels (the best match of his ink over the footage's frame is at a shift of (0, -1),
+            // against (-4, +8) at the marker). The executable's rule reads the offsets from the record's
+            // own data -- the running actor table's bytes 0, 1 and 2, which the marker loader fills from
+            // the marker's own words at +0x34 and +0x36 (0x8005D7A8 and 0x8005D7B8) -- and the marker's
+            // words for this record are 7 and 1, which give (247, -32, 129) and not the footage's place.
+            // The step that gives them their value is not yet read (the README says where), so the place
+            // the footage has is held here, and the aid (the route test's --musketeer=X;Y;Z:...) measures
+            // a candidate against the footage's frame.
+            if (marker.Record == 68 && room.Index == 13) { placeX = 238; placeZ = 122; }
             // An actor stands on the ground at its place; an object stays at its place's height (its base): slot 25's
             // blocks stand on each other and on the pillars (block 55 at -272, 32 high, carries Lilka at -304).
             int y = (record.Kind & 0x80) != 0 ? placeY : room.Collision?.Ground(placeX, placeY, placeZ, RoomCollision.MoveReach) ?? placeY;

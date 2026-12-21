@@ -36,10 +36,10 @@ namespace Wol.Games.Wild2.Field;
 /// <para>The place this marker gives is the actor's: the scene's own script (slot 23, entry 68) sets record 68 up
 /// twice with opcode 0x19 and the place kept (the operands -1, -1, -1), so nothing in the scene moves him, and
 /// the offsets the executable's builder adds are the record's own shape's first three bytes, which for record 68
-/// are zero. The footage has the fallen man two units west and four north of his marker, which the executable's
-/// own rule does not give; see the README for what is read of the retail's sprite draw, which anchors each
-/// part's rectangle on the projected point (the coordinate is the projected point less 12 in x and less 13 in y)
-/// where this reader puts the texture's origin.</para>
+/// are zero. The footage has the fallen man at (238, -32, 122) -- the marker plus the offsets (-2, 0, -6) --
+/// which the executable's own rule does not give; see the README for what is read of the retail's sprite draw,
+/// which anchors each part's rectangle on the projected point (the coordinate is the projected point less 12 in x
+/// and less 13 in y) where this reader puts the texture's origin.</para>
 /// </summary>
 /// <param name="GemFlag">+7: a gem's bit among the taken gems (FieldWorld.GemsTaken); 0 in the other markers.</param>
 public readonly record struct RoomMarker(short X, short Y, short Z, short Record, byte GemFlag = 0)
