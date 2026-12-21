@@ -36,12 +36,11 @@ jobs:
     # that publishes a release; a tag and a pull request name their own version.
     #
     # It ran on the self-hosted Linux runner (the group `self-hosted-private`) because the
-    # repository it was written for had its budget for GitHub's runners spent, and a job on
-    # them was refused before it started ("The job was not started because an Actions budget
-    # is preventing further use."). That budget was this repository's own and it went with the
-    # repository: here GitHub's runners are reached again, and the self-hosted runner is
-    # registered to the old repository, so a job asking for it is never taken. The version job
-    # needs only a shell, so it runs on GitHub's own Linux runner with the others.
+    # repository it was written for was private and had its budget for GitHub's runners spent,
+    # and a job on them was refused before it started ("The job was not started because an
+    # Actions budget is preventing further use."). This repository is public, where GitHub's
+    # runners are free and unlimited, so the version job runs on GitHub's own Linux runner with
+    # the others, as every job in this workflow does: no job here asks for a self-hosted runner.
     runs-on: ubuntu-22.04
     permissions:
       # The version is read from the releases, so the counter reads them too.
