@@ -331,7 +331,8 @@ public partial class BattleScreen : Control
         Pose();
         _hud.AddChild(Effects);
         Effects.Setup((x, y, z) => _camera.Project(x, y, z), (x, y, z) => _camera.ScaleAt(x, y, z),
-            data => { foreach (var (ux, uy, w, h, pixels) in data.Uploads()) _view.Upload(ux, uy, w, h, pixels); });
+            data => { foreach (var (ux, uy, w, h, pixels) in data.Uploads()) _view.Upload(ux, uy, w, h, pixels); },
+            () => _random());
         Window = new BattleWindow { Name = "Window" };
         _hud.AddChild(Window);
         var first = state.Party[0];
@@ -1079,9 +1080,9 @@ public partial class BattleScreen : Control
         return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party, screenX);
     }
 
-    /// <summary>Draws for what is only shown or heard (an effect's sound or camera): the game's own generator stays with
-    /// the battle's rules, whose order of draws the game's single <c>rand</c> is not modelled to follow.</summary>
-    private readonly Random _presentation = new();
+    /// <summary>Draws for what is only shown or heard (an effect's sound or camera): they come from the game's one
+    /// generator, like every other draw, so the battle's whole sequence is the retail's.</summary>
+    private int _presentation() => _random();
 
     /// <summary>The field's sound, which holds the battle's banks while it lasts (the field scene loads them).</summary>
     public Wol.Games.Wild2.Runtime.FieldSound? Sound { get; set; }
@@ -1103,7 +1104,7 @@ public partial class BattleScreen : Control
     /// 0x40000 + rand % 3.</summary>
     private int HitSound(Combatant actor)
     {
-        if (actor.Side != BattleSide.Party) return 0x40000 + _presentation.Next() % 3;
+        if (actor.Side != BattleSide.Party) return 0x40000 + _presentation() % 3;
         int character = Math.Clamp(actor.Character, 0, 7);
         return BitConverter.ToInt32(Wol.Games.Wild2.Installation.GameExecutable.At(_content.Executable, 0x800ED39C + 4u * (uint)character, 4));
     }
@@ -2425,7 +2426,7 @@ void fragment() {
     /// </summary>
     private Action<(double X, double Y, double Z)>? BazookaCamera(int a, int t)
     {
-        int epoch = ++_cameraEpoch, record = _presentation.Next() % 3;
+        int epoch = ++_cameraEpoch, record = _presentation() % 3;
         (int Radius, int Height) Size(int i) { var u = _units[i].Unit; int s = u.Scale == 0 ? 4096 : u.Scale; return (u.Radius * s / 4096, u.Height * s / 4096); }
         (double, double, double) Beside(int i, int turn, int reach, double y)
         {
@@ -2463,10 +2464,10 @@ void fragment() {
         int epoch = ++_cameraEpoch;
         var unit = _units[a].Unit;
         int scale = unit.Scale == 0 ? 4096 : unit.Scale, radius = unit.Radius * scale / 4096, height = unit.Height * scale / 4096;
-        if (_presentation.Next() % 2 == 0)
+        if (_presentation() % 2 == 0)
         {
             int[] angles = [1536, 1536, 1536, -1536, -1536, -1536, -1536, 1024, -1024, -1024];
-            double r = (_facingGoal[a] + angles[_presentation.Next() % 10]) * Math.Tau / 4096;
+            double r = (_facingGoal[a] + angles[_presentation() % 10]) * Math.Tau / 4096;
             var (x, z) = (_at[a].X, _at[a].Z);
             _shots.Steer((x + Math.Sin(r) * (radius + 0x80), -height / 2.0, z + Math.Cos(r) * (radius + 0x80)), (x, -height / 2.0, z), 15, 30);
             return 4;

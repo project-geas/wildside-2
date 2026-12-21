@@ -81,6 +81,14 @@ public readonly record struct EnemyFormation(int Number, int Level, int First, i
     /// radius) and the eye (focus.x + sin yaw × distance, height, focus.z + cos yaw × distance), sines in 4096ths
     /// (0x800DBE70 sine, 0x800DBF40 cosine).
     /// </summary>
+    /// <remarks>
+    /// Established from the executable's routine 5 (the user's allowed last resort): the camera's own record holds the
+    /// distance, the angle, the radius and the focus height, and the routine takes the angle plus 2048 as a modulo of
+    /// 4096 ("addiu $v1, $s1, 0x800" and the division at 0x800C2D64) for the focus (the sine at 0x800C2DB0 and the
+    /// cosine at 0x800C2DD4) and the angle itself for the eye (the sine at 0x800C2DFC and the cosine at 0x800C2E28).
+    /// The preset's words are the distance at +0, the eye's height at +2, the angle at +4, the radius at +6 and the
+    /// focus height at +8.
+    /// </remarks>
     public static ((int X, int Y, int Z) Eye, (int X, int Y, int Z) Focus) CameraOf(System.ReadOnlySpan<byte> executable, int preset, int layout)
     {
         var bytes = Wol.Games.Wild2.Installation.GameExecutable.At(executable, CameraPresets + 10u * (uint)preset, 10).ToArray();

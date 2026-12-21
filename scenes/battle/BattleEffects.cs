@@ -106,7 +106,7 @@ public partial class BattleEffects : Node2D
         /// animation steps only three frames in four (a draw of <c>rand &amp; 3</c> not 0), and whether it is hidden.</summary>
         public Func<Sprite, bool>? Path;
         public bool Fitful, Hidden;
-        public Random? Dice;
+        public Func<int>? Dice;
         public (double X, double Y, double Z) At;
         public (int X, int Y, int Z) Velocity, Acceleration;
         public override bool Step()
@@ -114,7 +114,7 @@ public partial class BattleEffects : Node2D
             if (Path != null)
             {
                 if (!Path(this)) return false;
-                if (!Hidden && (!Fitful || (Dice!.Next() & 3) != 0) && --Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
+                if (!Hidden && (!Fitful || (Dice!() & 3) != 0) && --Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
                 return true;
             }
             Move(ref At, ref Velocity, Acceleration);
@@ -313,7 +313,11 @@ public partial class BattleEffects : Node2D
 
     private readonly List<Task> _tasks = new();
     private readonly List<(BattleEffectData Data, int Clut, ImageTexture Texture)> _pages = new();
-    private readonly Random _random = new();
+    /// <summary>
+    /// The effects' own numbers. The game's one generator serves every draw in the game, so the effects draw from
+    /// it too and not from a generator of their own: the retail's effects and the retail's rules share the one seed.
+    /// </summary>
+    private Func<int> _random = () => 0;
     private Func<int, int, int, Vector2?> _project = null!;
     private Func<int, int, int, float> _scale = null!;
 
@@ -327,9 +331,10 @@ public partial class BattleEffects : Node2D
 
     /// <summary>The stage's projection to the 320 by 240 screen, its pixels per unit at a point (24.8 fixed point), and
     /// where an effect's video memory goes when one of its models is first shown.</summary>
-    public void Setup(Func<int, int, int, Vector2?> project, Func<int, int, int, float> scale, Action<BattleEffectData> upload)
+    public void Setup(Func<int, int, int, Vector2?> project, Func<int, int, int, float> scale, Action<BattleEffectData> upload,
+        Func<int> random)
     {
-        _project = project; _scale = scale; _upload = upload;
+        _project = project; _scale = scale; _upload = upload; _random = random;
     }
 
     /// <summary>The effects' models as the stage draws them, added to its vertices and primitives (with the battle's
@@ -392,7 +397,7 @@ public partial class BattleEffects : Node2D
         _tasks.Add(new Ring { Point = point, Segments = style.RingSegments, Size = style.RingSize, Grow = style.RingGrowth, Inner = black, Middle = black, Outer = black, Rim = Byte(64, 64, 128) });
         _tasks.Add(new Ring { Point = point, Segments = style.BurstSegments, Size = style.BurstSize, Grow = -style.BurstShrink, Inner = Byte(255, 255, 0), Middle = Byte(255, 0, 0), Outer = Byte(255, 0, 0), Rim = black });
         for (int i = 0; i < style.Sparks; i++)
-            _tasks.Add(new Spark { Point = point, Width = style.SparkWidth, Height = style.SparkHeight, Change = style.SparkChange, A = _random.Next() & 0xFFF, B = _random.Next() & 0xFFF, C = _random.Next() & 0xFFF });
+            _tasks.Add(new Spark { Point = point, Width = style.SparkWidth, Height = style.SparkHeight, Change = style.SparkChange, A = _random() & 0xFFF, B = _random() & 0xFFF, C = _random() & 0xFFF });
     }
 
     /// <summary>Barghest's 3300 (group 33, 0x801CB740 at the act's key): a bite (sprite set 1, sequence 0, played once at
@@ -466,7 +471,7 @@ public partial class BattleEffects : Node2D
                     {
                         Point = () => point, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Floor = true,
                         At = (point.X + offset.X, point.Y + offset.Y, point.Z + offset.Z), Velocity = (0, 0x30, 0), Acceleration = (0, -0x10, 0),
-                        Scale = 0x1000 + (_random.Next() & 0xFFF), ScaleStep = -0x100,
+                        Scale = 0x1000 + (_random() & 0xFFF), ScaleStep = -0x100,
                     });
                 }
             },
@@ -476,7 +481,7 @@ public partial class BattleEffects : Node2D
             {
                 Point = () => point, Segments = 16, Radius = 25, Grow = 12, FadeStep = 16, Bands = [127 / 255f, 175 / 255f, 1f],
                 Colours = [Byte(0, 0, 0), Byte(127, 127, 0), Byte(0, 0, 255)],
-                Turn = Basis.FromEuler(new Vector3(_random.Next() & 0xFFF, _random.Next() & 0xFFF, _random.Next() & 0xFFF) * (MathF.Tau / 4096)),
+                Turn = Basis.FromEuler(new Vector3(_random() & 0xFFF, _random() & 0xFFF, _random() & 0xFFF) * (MathF.Tau / 4096)),
             });
     }
 
@@ -573,7 +578,7 @@ public partial class BattleEffects : Node2D
         {
             Point = () => target(), Pieces = rock, At = (fromX, fromY, fromZ),
             // The rock's own turn: three angles at random (the game's random, 0x801CB728-0x801CB74C).
-            Turn = (_random.Next(0x10000), _random.Next(0x10000), _random.Next(0x10000)),
+            Turn = (_random() % 0x10000, _random() % 0x10000, _random() % 0x10000),
             Scale = 0,
             Steps = m =>
             {
@@ -611,7 +616,7 @@ public partial class BattleEffects : Node2D
         (double X, double Y, double Z) at, int turnY, bool hurts, Action? hurt)
     {
         // The puff of dust.
-        var frames = dust[_random.Next(3)];
+        var frames = dust[_random() % 3];
         _tasks.Add(new Sprite
         {
             Point = () => ((int)at.X, (int)at.Y, (int)at.Z), Data = data, Frames = frames,
@@ -621,7 +626,7 @@ public partial class BattleEffects : Node2D
         // The six pieces: each thrown out at its own speed, a step of 0x2AA round the circle and the rock's own turn.
         for (int k = 0; k < 6; k++)
         {
-            int r1 = _random.Next(), r2 = _random.Next(), r3 = _random.Next();
+            int r1 = _random(), r2 = _random(), r3 = _random();
             int angle = turnY + 0x2AA * k + r1 % 32;
             int vx = Cos(angle - 16) / 32 + Sin(turnY) / 16;
             int vz = Sin(angle - 16) / 32 + Cos(turnY) / 16;
@@ -670,8 +675,8 @@ public partial class BattleEffects : Node2D
         });
         for (int i = 0; i < 80; i++)
         {
-            int wait = -(_random.Next() % 32), step = 0;
-            var at = (X: place.X + _random.Next() % (2 * reach) - reach, Y: -(_random.Next() % tall), Z: place.Z + _random.Next() % (2 * reach) - reach);
+            int wait = -(_random() % 32), step = 0;
+            var at = (X: place.X + _random() % (2 * reach) - reach, Y: -(_random() % tall), Z: place.Z + _random() % (2 * reach) - reach);
             _tasks.Add(new Sprite
             {
                 Point = () => (place.X, 0, place.Z), Data = data, Frames = spray,
@@ -683,7 +688,7 @@ public partial class BattleEffects : Node2D
                     s.Hidden = false;
                     step++;
                     double y = s.At.Y - step;
-                    if (y < -300) { step = 0; y = -(_random.Next() % 100); }
+                    if (y < -300) { step = 0; y = -(_random() % 100); }
                     s.At = (s.At.X, y, s.At.Z);
                     return clock < Frames;
                 },
@@ -727,14 +732,14 @@ public partial class BattleEffects : Node2D
                 {
                     var origin = clock < 8 ? from : to;
                     var o = RandomOffset(80, 50);
-                    var frames = sparks[_random.Next() & 1];
+                    var frames = sparks[_random() & 1];
                     var tint = SparkColours[(clock >> 3) & 7];
                     _tasks.Add(new Sprite
                     {
                         Point = () => origin, Data = data, Frames = frames,
                         Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true,
                         At = (origin.X + o.X, origin.Y + o.Y, origin.Z + o.Z),
-                        Scale = 0x1000 + (_random.Next() & 0xFFF), Tint = tint,
+                        Scale = 0x1000 + (_random() & 0xFFF), Tint = tint,
                     });
                 }
                 clock++;
@@ -763,7 +768,7 @@ public partial class BattleEffects : Node2D
                     int a = angle + k * 0x555;
                     int x = place.X + (Sin(a) * Math.Max(32, radius) >> 12);
                     int z = place.Z + (Cos(a) * Math.Max(32, radius) >> 12);
-                    int y = rising ? -(_random.Next() % Math.Max(16, height / 2)) : -Math.Max(48, height);
+                    int y = rising ? -(_random() % Math.Max(16, height / 2)) : -Math.Max(48, height);
                     int step = 0;
                     _tasks.Add(new Sprite
                     {
@@ -829,7 +834,7 @@ public partial class BattleEffects : Node2D
                         Point = () => target, Data = data, Frames = frames,
                         Left = frames[0].Duration, Once = true,
                         At = (target.X + o.X, target.Y + o.Y, target.Z + o.Z),
-                        Scale = 0x1000 + (_random.Next() & 0x7FF), Tint = tint,
+                        Scale = 0x1000 + (_random() & 0x7FF), Tint = tint,
                     });
                 }
                 clock++;
@@ -859,7 +864,7 @@ public partial class BattleEffects : Node2D
                 {
                     Point = () => target, Data = data, Frames = burst, Left = burst[0].Duration, Once = true,
                     At = (target.X + o.X, target.Y + o.Y, target.Z + o.Z),
-                    Scale = 0x1000 + (_random.Next() & 0x7FF),
+                    Scale = 0x1000 + (_random() & 0x7FF),
                 });
             }
         }
@@ -880,7 +885,7 @@ public partial class BattleEffects : Node2D
                         _tasks.Add(new Sprite
                         {
                             Point = () => target, Data = data, Frames = trail, Left = trail[0].Duration, Once = true,
-                            At = (shot.At.X + _random.Next() % 20 - 10, shot.At.Y + _random.Next() % 20 - 10, shot.At.Z + _random.Next() % 20 - 10),
+                            At = (shot.At.X + _random() % 20 - 10, shot.At.Y + _random() % 20 - 10, shot.At.Z + _random() % 20 - 10),
                         });
                     if (away >= step) return true;
                     BurstAtTarget();
@@ -977,11 +982,11 @@ public partial class BattleEffects : Node2D
                 // Two puffs of smoke: at the rocket and half way back, each within 15.
                 foreach (var at in new[] { rocket.At, ((before.Item1 + rocket.At.X) / 2, (before.Item2 + rocket.At.Y) / 2, (before.Item3 + rocket.At.Z) / 2) })
                 {
-                    var frames = smoke[_random.Next() % 2];
+                    var frames = smoke[_random() % 2];
                     _tasks.Add(new Sprite
                     {
                         Point = () => target, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true,
-                        At = (at.Item1 + _random.Next() % 30 - 15, at.Item2 + _random.Next() % 30 - 15, at.Item3 + _random.Next() % 30 - 15),
+                        At = (at.Item1 + _random() % 30 - 15, at.Item2 + _random() % 30 - 15, at.Item3 + _random() % 30 - 15),
                         Acceleration = (0, -2, 0),
                     });
                 }
@@ -993,8 +998,8 @@ public partial class BattleEffects : Node2D
                     _tasks.Add(new Sprite
                     {
                         Point = () => target, Data = data, Frames = fire, Left = fire.Count > 0 ? fire[0].Duration : 1,
-                        At = (rocket.At.X + o.X, rocket.At.Y + o.Y, rocket.At.Z + o.Z), Velocity = o, Acceleration = (0, _random.Next() % 6 - 6, 0),
-                        Scale = 0x1000 + (_random.Next() & 0xFFF), ScaleStep = 0x40, Colour = 0xFF, ColourStep = -8,
+                        At = (rocket.At.X + o.X, rocket.At.Y + o.Y, rocket.At.Z + o.Z), Velocity = o, Acceleration = (0, _random() % 6 - 6, 0),
+                        Scale = 0x1000 + (_random() & 0xFFF), ScaleStep = 0x40, Colour = 0xFF, ColourStep = -8,
                     });
                 }
                 return false;
@@ -1043,28 +1048,28 @@ public partial class BattleEffects : Node2D
         {
             // The target is hurt as a particle lands whose count is 1 in 5 (0x801CB5DC: count % 5 == 1).
             bool hurts = i % 5 == 1;
-            int Spread(int r) => r > 0 ? _random.Next() % r - r / 2 : 0;
+            int Spread(int r) => r > 0 ? _random() % r - r / 2 : 0;
             var start = style.StartSpread
                 ? (X: from.X + Spread(user.Radius) / 2, Y: from.Y + Spread(Math.Max(1, user.Height / 2)) / 2, Z: from.Z + Spread(user.Radius) / 2)
                 : from;
             var end = (X: to.X + Spread(toRadius) * style.EndSpread, Y: to.Y + Spread(toRadius) * style.EndSpread, Z: to.Z + Spread(toRadius) * style.EndSpread);
             double dx = end.X - start.X, dz = end.Z - start.Z;
             double distance = Math.Sqrt(dx * dx + Math.Pow(end.Y - start.Y, 2) + dz * dz);
-            int duration = Math.Max(1, (int)(distance / style.Pace)), t = -(_random.Next() % style.Delay) - 1;
+            int duration = Math.Max(1, (int)(distance / style.Pace)), t = -(_random() % style.Delay) - 1;
             (double X, double Y, double Z) bow = (0, 0, 0);
             if (style.Bow)
             {
-                int Reach() => distance / 2 > 200 ? _random.Next() % 100 : _random.Next() % Math.Max(1, (int)(distance / 2));
+                int Reach() => distance / 2 > 200 ? _random() % 100 : _random() % Math.Max(1, (int)(distance / 2));
                 double up = Reach(), side = Reach(), across = Math.Abs(dx) + Math.Abs(dz);
                 if (across > 0) bow = (side * dz / across, up, side * Math.Abs(dx) / across);
-                if ((_random.Next() & 1) != 0) bow = (-bow.X, bow.Y, -bow.Z);
+                if ((_random() & 1) != 0) bow = (-bow.X, bow.Y, -bow.Z);
             }
             var tint = style.Tint;
             _tasks.Add(new Sprite
             {
                 Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Hidden = true,
                 At = start, Tint = tint, Fitful = style.Fitful, Dice = _random,
-                Scale = style.Grows ? style.BaseScale : 0x800 + (_random.Next() & 0x7FF),
+                Scale = style.Grows ? style.BaseScale : 0x800 + (_random() & 0x7FF),
                 Path = s =>
                 {
                     t++;
@@ -1100,9 +1105,9 @@ public partial class BattleEffects : Node2D
         _tasks.Add(new Spawner { Point = () => (place.X, 0, place.Z), Frames = Frames, Each = () => { if (clock % 10 == 0) hurt?.Invoke(); clock++; } });
         for (int i = 0; i < 80; i++)
         {
-            int wait = -(_random.Next() % 32), rise = 0;
-            var at = (X: place.X + (reach > 0 ? _random.Next() % (2 * reach) - reach : 0), Y: tall > 0 ? -(_random.Next() % tall) : 0,
-                Z: place.Z + (reach > 0 ? _random.Next() % (2 * reach) - reach : 0));
+            int wait = -(_random() % 32), rise = 0;
+            var at = (X: place.X + (reach > 0 ? _random() % (2 * reach) - reach : 0), Y: tall > 0 ? -(_random() % tall) : 0,
+                Z: place.Z + (reach > 0 ? _random() % (2 * reach) - reach : 0));
             _tasks.Add(new Sprite
             {
                 Point = () => (place.X, 0, place.Z), Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1,
@@ -1113,7 +1118,7 @@ public partial class BattleEffects : Node2D
                     s.Hidden = false;
                     rise++;
                     double y = s.At.Y - rise;
-                    if (y < -300) { rise = 0; y = -(_random.Next() % 100); }
+                    if (y < -300) { rise = 0; y = -(_random() % 100); }
                     s.At = (s.At.X, y, s.At.Z);
                     return clock < Frames;
                 },
@@ -1193,9 +1198,9 @@ public partial class BattleEffects : Node2D
         var puff = data.Sequence(1, 0);
         for (int i = 0; i < 8; i++)
         {
-            int t = -(_random.Next() % 32), duration = 32 - _random.Next() % 16, passes = 3;
+            int t = -(_random() % 32), duration = 32 - _random() % 16, passes = 3;
             bool hurts = i % 3 == 0;
-            var bend = (X: to.X + _random.Next() % 601 - 300, Y: to.Y - _random.Next() % 300, Z: to.Z + _random.Next() % 601 - 300);
+            var bend = (X: to.X + _random() % 601 - 300, Y: to.Y - _random() % 300, Z: to.Z + _random() % 601 - 300);
             (double X, double Y, double Z) Along(int s)
             {
                 double u = (double)s / duration, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
@@ -1265,11 +1270,11 @@ public partial class BattleEffects : Node2D
                 if (clock >= 44 && clock < 60)
                 {
                     var o = RandomOffset(80, 50);
-                    var frames = puffs[_random.Next() % 2];
+                    var frames = puffs[_random() % 2];
                     _tasks.Add(new Sprite
                     {
                         Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true,
-                        At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random.Next() & 0xFFF),
+                        At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random() & 0xFFF),
                     });
                 }
                 clock++;
@@ -1277,9 +1282,9 @@ public partial class BattleEffects : Node2D
         });
         for (int i = 0; i < 100; i++)
         {
-            int Within(int r) => r > 0 ? _random.Next() % (2 * r + 1) - r : 0;
-            int age = -(_random.Next() % 15) - 1;
-            var at = ((double)user.X + Within(radius), (double)baseY - (height > 0 ? _random.Next() % height : 0), (double)user.Z + Within(radius));
+            int Within(int r) => r > 0 ? _random() % (2 * r + 1) - r : 0;
+            int age = -(_random() % 15) - 1;
+            var at = ((double)user.X + Within(radius), (double)baseY - (height > 0 ? _random() % height : 0), (double)user.Z + Within(radius));
             _tasks.Add(new Sprite
             {
                 Point = () => to, Data = data, Frames = rise, Left = rise.Count > 0 ? rise[0].Duration : 1, Hidden = true, At = at,
@@ -1292,7 +1297,7 @@ public partial class BattleEffects : Node2D
                     if (s.Frame == s.Frames.Count - 1 && s.Left <= 1)
                     {
                         if (clock >= 44) return false;
-                        if (age >= 20) { age = 0; s.Frame = 0; s.At = (s.At.X, baseY - (height > 1 ? _random.Next() % (height / 2) : 0), s.At.Z); }
+                        if (age >= 20) { age = 0; s.Frame = 0; s.At = (s.At.X, baseY - (height > 1 ? _random() % (height / 2) : 0), s.At.Z); }
                     }
                     return true;
                 },
@@ -1349,8 +1354,8 @@ public partial class BattleEffects : Node2D
                     // The burst's object (0x801CC2C4) hurts the target as it starts.
                     if (clock == 42) hurt?.Invoke();
                     var o = RandomOffset(80, 50);
-                    var frames = puffs[_random.Next() % 2];
-                    _tasks.Add(new Sprite { Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true, At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random.Next() & 0xFFF) });
+                    var frames = puffs[_random() % 2];
+                    _tasks.Add(new Sprite { Point = () => to, Data = data, Frames = frames, Left = frames.Count > 0 ? frames[0].Duration : 1, Once = true, At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random() & 0xFFF) });
                 }
                 clock++;
             },
@@ -1382,7 +1387,7 @@ public partial class BattleEffects : Node2D
             int dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
             p0 = (dx + arc.End.X, dy + arc.End.Y, dz + arc.End.Z);
             int across = Math.Max(1, (Math.Abs(dx) + Math.Abs(dz)) / 4);
-            p1 = (dx / 2 + _random.Next() % across, dy / 2 - 300, dz / 2 + _random.Next() % across);
+            p1 = (dx / 2 + _random() % across, dy / 2 - 300, dz / 2 + _random() % across);
             p2 = (0, 0, 0);
             base_ = b;
         }
@@ -1473,21 +1478,21 @@ public partial class BattleEffects : Node2D
                 turnTarget(k);
                 var centre = f.At;
                 var foot = ((int)f.At.X, 0, (int)f.At.Z);
-                if ((_random.Next() & 7) == 0)
+                if ((_random() & 7) == 0)
                     _tasks.Add(new Disc
                     {
                         Point = () => foot, Segments = 10, Radius = 50, Grow = 5, FadeStep = 5, Bands = [127 / 255f, 175 / 255f, 1f],
                         Colours = [Byte(0, 0, 0), Byte(127, 127, 0), Byte(0, 0, 255)], Turn = Basis.Identity,
                     });
-                if ((_random.Next() & 1) == 0)
+                if ((_random() & 1) == 0)
                 {
                     int life = 0xFF;
                     (int X, int Y, int Z) velocity = (0, 0, 0);
                     _tasks.Add(new Sprite
                     {
                         Point = () => foot, Data = data, Frames = scrap, Left = scrap.Count > 0 ? scrap[0].Duration : 1,
-                        At = (f.At.X + _random.Next() % 128 - 64, -(_random.Next() % 200), f.At.Z + _random.Next() % 128 - 64),
-                        Scale = 0x800 + (_random.Next() & 0xFFF), Tint = (0xFF / 3, 0xFF / 2, 0xFF),
+                        At = (f.At.X + _random() % 128 - 64, -(_random() % 200), f.At.Z + _random() % 128 - 64),
+                        Scale = 0x800 + (_random() & 0xFFF), Tint = (0xFF / 3, 0xFF / 2, 0xFF),
                         Path = sp =>
                         {
                             double dx = centre.X - sp.At.X, dz = centre.Z - sp.At.Z;
@@ -1533,9 +1538,9 @@ public partial class BattleEffects : Node2D
             {
                 if (left > 0)
                 {
-                    if (_random.Next() % 3 == 0)
+                    if (_random() % 3 == 0)
                     {
-                        double a = (_random.Next() & 0xFFF) * Math.Tau / 4096;
+                        double a = (_random() & 0xFFF) * Math.Tau / 4096;
                         int r = 32 + 2 * left;
                         foreach (int side in new[] { 1, -1 })
                             _tasks.Add(new Sprite
@@ -1698,12 +1703,12 @@ public partial class BattleEffects : Node2D
         var counts = new int[Count];
         var sprites = new Sprite[Count];
         int clock = 0;
-        int Height() => height / 2 > 0 ? -(_random.Next() % (height / 2)) : 0;
+        int Height() => height / 2 > 0 ? -(_random() % (height / 2)) : 0;
         for (int i = 0; i < Count; i++)
         {
-            counts[i] = -(_random.Next() % 30);
-            double a = (_random.Next() & 0xFFF) * Math.Tau / 4096;
-            int r = radius > 0 ? _random.Next() % radius : 0;
+            counts[i] = -(_random() % 30);
+            double a = (_random() & 0xFFF) * Math.Tau / 4096;
+            int r = radius > 0 ? _random() % radius : 0;
             int k = i;
             var s = sprites[i] = new Sprite
             {
@@ -1779,12 +1784,12 @@ public partial class BattleEffects : Node2D
             Burst = frame =>
             {
                 if (frame < 13 || frame > 28) return;
-                var burst = sets[_random.Next() % 2];
+                var burst = sets[_random() % 2];
                 var o = RandomOffset(0x50, 0x32);
                 _tasks.Add(new Sprite
                 {
                     Point = () => to, Data = data, Frames = burst, Left = burst.Count > 0 ? burst[0].Duration : 1, Once = true,
-                    At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random.Next() & 0xFFF),
+                    At = (to.X + o.X, to.Y + o.Y, to.Z + o.Z), Scale = 0x1000 + (_random() & 0xFFF),
                 });
             },
         });
@@ -1925,8 +1930,8 @@ public partial class BattleEffects : Node2D
     /// <summary>A point a random distance under <paramref name="reach"/> away in a random direction (0x800C7C94).</summary>
     private (int X, int Y, int Z) RandomOffset(int reach, int least = 0)
     {
-        float length = reach * (least + _random.Next() % (100 - least)) / 100f;
-        var v = Basis.FromEuler(new Vector3(_random.Next() & 0xFFF, _random.Next() & 0xFFF, _random.Next() & 0xFFF) * (MathF.Tau / 4096)) * new Vector3(0, 0, length);
+        float length = reach * (least + _random() % (100 - least)) / 100f;
+        var v = Basis.FromEuler(new Vector3(_random() & 0xFFF, _random() & 0xFFF, _random() & 0xFFF) * (MathF.Tau / 4096)) * new Vector3(0, 0, length);
         return ((int)v.X, (int)v.Y, (int)v.Z);
     }
 

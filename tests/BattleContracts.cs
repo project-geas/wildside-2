@@ -351,7 +351,7 @@ public partial class BattleContracts : Node
                     && rock.Count == 1 && rock[0].Primitives.Count == 16 && rock[0].Vertices.Count == 10,
                     $"effect group 3's dust and rock decode ({dust[0].Count}, {dust[1].Count} and {dust[2].Count} frames, {rock[0].Primitives.Count} primitives)");
                 var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
-                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
                 int hurt = 0, hurtAt = 0, frame = 0;
                 effects.Break(breakData, (0, 0, 0), () => (1000, 0, 0), () => { hurt++; if (hurtAt == 0) hurtAt = frame; });
                 for (frame = 1; frame <= 60; frame++) effects.Frame();
@@ -367,7 +367,7 @@ public partial class BattleContracts : Node
                 Expect(spray.Count == 4 && aquaData.Texture.Length == 0x8000,
                     $"effect group 6 (Aqua) decodes ({spray.Count} spray frames)");
                 var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
-                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
                 int turns = 0, hurt = 0, hurtAt = 0, frame = 0;
                 effects.Aqua(aquaData, (0, 0), 60, 80, () => turns++, () => { hurt++; if (hurtAt == 0) hurtAt = frame; });
                 for (frame = 1; frame <= 90; frame++) effects.Frame();
@@ -381,7 +381,7 @@ public partial class BattleContracts : Node
                 Expect(s0.Count == 8 && s1.Count == 8 && sparkData.Texture.Length == 0x8000,
                     $"effect group 7 (Spark) decodes ({s0.Count} and {s1.Count} frames)");
                 var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
-                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
                 int hurt = 0, hurtAt = 0, frame = 0;
                 effects.SparkSpell(sparkData, (0, 0, 0), (500, 0, 0), () => { hurt++; if (hurtAt == 0) hurtAt = frame; });
                 for (frame = 1; frame <= 70; frame++) effects.Frame();
@@ -394,7 +394,7 @@ public partial class BattleContracts : Node
                 var groupData = content.EffectData(group);
                 Expect(groupData.Sequence(0, 0).Count > 0 && groupData.Texture.Length == 0x8000, $"support effect group {group} decodes");
                 var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
-                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
                 effects.SupportAura(groupData, (0, 0), 80, 50, (96, 128, 96));
                 for (int f = 0; f < 30; f++) effects.Frame();
             }
@@ -410,7 +410,7 @@ public partial class BattleContracts : Node
                 Expect(groupData.Texture.Length == 0x8000 && (set < 0 || groupData.Sequence(set, 0).Count > 0) && (!hasModel || groupData.Model(16).Count > 0),
                     $"high-tier spell effect group {group} decodes");
                 var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
-                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
                 int hit = 0;
                 effects.SpellImpact(groupData, (0, 0, 0), set, hasModel, (128, 128, 128), () => hit++);
                 for (int f = 0; f < 50; f++) effects.Frame();
@@ -427,7 +427,7 @@ public partial class BattleContracts : Node
                     && (burstSet < 0 || groupData.Sequence(burstSet, 0).Count > 0) && (!hasModel || groupData.Model(16).Count > 0),
                     $"ARM effect group {group} decodes");
                 var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
-                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { });
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
                 int hit = 0;
                 effects.ArmShot(groupData, (0, -40, 0), (0, -40, 200), hasModel, trailSet, burstSet, () => hit++);
                 for (int f = 0; f < 30; f++) effects.Frame();
