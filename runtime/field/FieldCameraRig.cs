@@ -94,7 +94,8 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// the function 0x30 with the depth cueing flag, bit 19, set), which mixes the vertex's colour toward the far colour
 /// by the depth. The far colour lives at 0x8011da10 (+0x50 and +0x52 the two halves, +0x02 the cueing's start); the
 /// field's setup zeroes the two halves (0x80037FD4, 0x80037FD8) and the value at +0x02 comes from the field's own state
-/// (0x8003AD58). It is not modelled here, and in field 13 it is not what the picture's difference is: measured on the
+/// (0x8003AD58), and the two halves are then eased toward their own targets a step of one a frame (0x8003AF30 and
+/// 0x8003AFA4). It is not modelled here, and in field 13 it is not what the picture's difference is: measured on the
 /// footage's own frame at 493.5 s and our capture of the same moment, a uniform gain of 0.92 over the whole picture
 /// explains the difference as well as any depth ramp does (the mean absolute error 7.249 against 7.257 for the uniform
 /// 0.92 and 8.128 unscaled), so the ~8 per cent is the video's own gain and not a depth cueing. The footage's rooms

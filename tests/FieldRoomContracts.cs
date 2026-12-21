@@ -441,6 +441,12 @@ public partial class FieldRoomContracts : Node
             && ruins.Collision.Ground(288, 0, 200, RoomCollision.MoveReach) == -8, "the ruins' ground: the entrance corridor at -16, the dais at -8, none outside the walls");
         Expect(map.Room(72).Header.StartPoint == (784, 0, 368), "T'Bok's start point is where slot 2 enters it");
 
+        // The depth cueing's start, from the retail's own state block (the field's common data at 0xB2A0 plus
+        // 0x1878, the entry at forty-eight bytes a field): field 13's is 34. The far colour the field's setup
+        // zeroes, so the cueing mixes toward black.
+        Expect(map.DepthCueingStart(13) == 34, $"field 13's depth cueing starts at 34, not {map.DepthCueingStart(13)}");
+        Expect(map.DepthCueingStart(7) == 49, $"field 7's depth cueing starts at 49, not {map.DepthCueingStart(7)}");
+
         // Field 13's own pictures: the band is the seventeen-primitive group on the page at 448 with the
         // colour table 0x7883, and it draws the tile at (64, 0)-(94, 30), which is a braid -- the tile the
         // footage shows on the pillar. The check holds the reading, so a change in the room's own data is

@@ -468,9 +468,13 @@ failures are of three kinds, and the three numbers tell them apart:
   function 0x30 with the depth cueing flag, bit 19, set), which mixes the vertex's colour toward the far colour by the
   depth. The far colour lives at 0x8011DA10 (its two halves at +0x50 and +0x52, the cueing's start at +0x02); the
   field's setup zeroes the two halves (0x80037FD4 and 0x80037FD8) and the start comes from the field's own state
-  (0x8003AD58, the state block being per field and held in memory rather than in the disc's data). It is not modelled
-  in our renderer. Not established: the cueing's start for any field, and the far colour's two halves when a field
-  sets them.
+  (0x8003AD58), and the two halves are then eased toward their own targets a step of one a frame (0x8003AF30 and
+  0x8003AFA4). The state block is per field: the field's data base (0x8010B2A0, the disc's data loaded at
+  0x80100000) plus 0x1878, and the field's entry in it at forty-eight bytes a field (the field's number times
+  forty-eight, 0x800555FC). **The cueing's start for field 13 is 34** and its far colour is 0x00028 -- but the
+  field's setup zeroes the far colour, so the cueing mixes toward black. It is not modelled in our renderer. Not
+  established: what the cueing's start means in the picture (its value is small beside the room's depths, which run
+  to some hundreds), and the far colour's two halves when a field sets them.
 
   The one thing left in the room's drawing that differs from the footage's is the fallen Musketeer
   (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,
