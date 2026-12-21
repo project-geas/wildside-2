@@ -974,7 +974,21 @@ public partial class FieldRouteContracts : Node
                     // opens on it (longplay 535.5 s, Ashley 80/80 and FP 1), so the capture is taken at the first
                     // one: the same game moment, not the target's cross a second later.
                     rounds++;
-                    if (rounds == 1 && !targetSaved) { targetSaved = true; await Capture("target"); }
+                    if (rounds == 1 && !targetSaved)
+                    {
+                        targetSaved = true;
+                        // The footage's battle has the Kobold on the screen's column 117 and Ashley on 260
+                        // (the longplay's 536.5 s), and the camera's own column for each is printed so the
+                        // picture's own columns can be read beside them.
+                        var kobold = state.Enemies[0];
+                        int koboldColumn = shown.ScreenColumnOf(kobold), ashleyColumn = shown.ScreenColumnOf(state.Party[0]);
+                        GD.Print($"ROUTE_BATTLE_COLUMNS: the Kobold at the column {koboldColumn}, " +
+                            $"Ashley at {ashleyColumn} (the picture's 320 by 224 grid; the footage's 536.5 s has them at 117 and 260)");
+                        Expect(Math.Abs(koboldColumn - 120) <= 4 && Math.Abs(ashleyColumn - 255) <= 4,
+                            $"the battle's overview puts the Kobold and Ashley where the retail's own camera does " +
+                            $"({koboldColumn}, {ashleyColumn}; the retail's 120 and 255, the footage's 117 and 260)");
+                        await Capture("target");
+                    }
                 }
                 shown.Confirm();
             }

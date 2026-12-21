@@ -1066,6 +1066,12 @@ public partial class BattleScreen : Control
         }
     }
 
+    /// <summary>
+    /// A fighter's place on the screen, in the battle picture's own 320 by 224 grid: where its model point 6 stands,
+    /// as the camera sees it. The footage's first battle has the Kobold at the column 117 and Ashley at 260.
+    /// </summary>
+    public int ScreenColumnOf(Combatant fighter) => Subject(fighter).ScreenX;
+
     private CameraSubject Subject(Combatant fighter)
     {
         var shown = fighter.Body ?? fighter;
