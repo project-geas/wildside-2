@@ -12,6 +12,12 @@ namespace Wol.Games.Wild2.Field;
 /// </summary>
 /// <remarks>Established from the executable's code (the user's allowed last resort): the routine that builds an actor
 /// entry from a record (0x8005DF60, called with resource 202's entry for the record, 0x8005E240) copies these bytes so.
+/// The three offsets are the actor's *place* offsets: the builder reads them with "lb" -- signed bytes -- from its
+/// first argument, the shape's entry, and adds them to the marker's x, y and z (the actor stands at the marker's place
+/// plus the offsets, in 24.8 fixed point). The caller fetches the entry by asking the resource loader for the number
+/// 0xCA (202) and adding the record's number times twenty-four, the shape table's stride, so the table is the
+/// *slot's* table: our section 2 holds one entry for each of the running slot's records (143 entries for slot 23's
+/// 143 records), and the rooms that share the slot share the table byte for byte.
 /// What the remaining fifteen bytes hold is not established. Data: slot 25's switchblocks hold boxes of 24, its blocks
 /// 32 and the big Switchblock 64; slot 1's villager behind field 40's counter (record 51) has a 16-unit box set 24
 /// units toward the counter, where the leader reaches it.</remarks>

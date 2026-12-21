@@ -579,28 +579,53 @@ failures are of three kinds, and the three numbers tell them apart:
   field units that is two west and four north of the marker -- the place (238, -32, 124), which is the
   marker plus the offsets (-2, 0, -4).
 
-  The retail's rule for those offsets is read to the last step but one (22 December 2026, this turn).
-  The field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes -- from
-  the record's own data: its +0 is the x offset, its +1 the y and its +2 the z, and the place is (the
-  marker's x + the offset, the marker's y + the offset, the marker's z + the offset). The caller
-  (0x8005E240) takes the marker's x from its bytes 0-1, its **z** from its bytes 2-3 and its **y** from
-  its bytes 4-5, and indexes a table at 0x8011A670 with the record's number times twenty.
+  **The retail's rule is read to the end** (22 December 2026, this turn, from the executable's own
+  code). The place is (the marker's place + the *record shape*'s first three bytes), and this is what
+  our reader already does (<see cref="RecordShape"/> and <see cref="FieldHost.Control"/>'s
+  <c>PlaceRecordActors</c>):
 
-  Where the offsets come from is the record's own data: the record's setup (the routine at 0x8005D6BC)
-  writes them into the record's +0, +1 and +2, and on the path taken when the record's +0x50 has bit
-  0x8000 clear (0x8005D83C) the x offset is the marker's entry word at +0x34 divided by three.
+  - The field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes --
+    from its first argument, the *shape*'s entry: its +0 the x offset, its +1 the y and its +2 the z,
+    and it adds them to the marker's x, y and z, in 24.8 fixed point ("addu $a1, $a1, $v0; sll $a1,
+    $a1, 8" for each of the three).
+  - Its caller (0x8005E240) fetches that shape entry by asking the resource loader for the number
+    0xCA (202) and adding the record's number times twenty-four -- twenty-four bytes a record, the
+    shape table's stride -- and passes the marker's x, y and z as the builder's other three
+    arguments.
+  - The marker's own bytes give the place in the order x (bytes 0-1), y (bytes 2-3) and z (bytes
+    4-5): the marker loader (0x8005DDA0) passes "lh $a1, ($s3)" as the base x, "lh $a2, -5($s0)" as
+    the base y and "lh $a3, -3($s0)" as the base z, with $s0 pointing at the entry's last byte (so
+    -5 and -3 are the entry's bytes 2-3 and 4-5). **Our reader's order is the retail's.**
+  - The shape table (resource 202) is the *slot's* table, not the room's: our section 2 has one
+    twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
+    records -- and the rooms that share the slot share the table byte for byte (the fields 7, 10, 12,
+    13, 20 and 30). The record's number is the index into it.
 
-  The retail's marker table is **sixty-four bytes a record** (the stride at 0x8005DC68, the gem flag at
-  the base + 0x31C4) and the offsets live at the entry's +0x34 and +0x36, and the retail's own entries
-  are in the disc: a search of the whole of STGMAP.BIN finds exactly one table with the record 68 at
-  the place (240, -32, 128) -- the same place our eight-byte table gives -- at field 13's span offset
-  0xED8, and its entry 4 carries the words 7 at +0x34 and 1 at +0x36. The two tables are not yet
-  related: our eight-byte table is a compact form, and the retail's entries are a different structure
-  whose other entries hold nothing like ours.
+  So for field 13's record 68 the shape's first three bytes are (0, 0, 0) and the place is the
+  marker's, (240, -32, 128) -- and the scene never moves him (its two setups on him, the opcodes
+  0x19 at the entry's +366 and +1323, keep the place: the operands -1, -1, -1).
 
-  Not established: how the retail's marker table's entries relate to our compact table, and so the
-  rule that gives the fallen Musketeer the place the footage has (238, -32, 124). The offset rule is
-  the one thing left in the place, and the data for it is in the disc.
+  **The place is settled by measurement** (22 December 2026, this turn): the fallen man stands at
+  (238, -32, 124) -- two units west and four north of the marker -- and that place puts his head
+  ink on the footage's own pixels (the frame's rows 226 to 240 and columns 275 to 308, against the
+  footage's figure at the rows 246 to 250 and the columns 275 to 290). The *leader*'s sprite stands
+  in the same place in both pictures (the frame's rows 188 to 208 for both), so the difference is
+  the fallen man's alone and not the camera's.
+
+  **And the retail's rule does not give that place.** The rule says (240, -32, 128) for him, and the
+  footage has him 4 to 5 picture columns left and 8 picture rows below it -- which in field units is
+  the place (238, -32, 124). Since the shape's offsets are zero and the scene keeps his place, the
+  difference is not in the place the retail computes either: it is in how the *sprite* is drawn at
+  that place. What is read of the retail's sprite draw (0x8003EE00): the actor's own rotation (the
+  actor record's +8) rotates the sprite's vector before the projection (0x8003EA94; the path with
+  the rotation zero is 0x8003ED60), and the sprite's coordinate is the projected point less 12 in x
+  and less 13 in y (0x8003F294) -- the anchor is the *centre* of a 24 by 24 rectangle, not the
+  texture's origin, as our reader takes it.
+
+  Not established: which of the two accounts for the difference -- the anchor (the retail centres
+  each part's rectangle on the projected point, and our reader puts the texture's origin there) or
+  the rotation -- and so the offset (-2, 0, -4) is not yet a rule. The measured place and the
+  rule's place disagree, and the disagreement is the whole of what is left of this checkpoint.
 
   The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
   this turn, correcting the reading of 10 December 2026, which had it the other way round), and **which

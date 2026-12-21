@@ -616,7 +616,8 @@ public partial class FieldRouteContracts : Node
         // match of that block over the footage's frame.
         var musketeerAt = scene.Camera.Project(fallen.Position.X, fallen.Position.Y, fallen.Position.Z);
         GD.Print($"ROUTE_WAKE_MUSKETEER: the fallen Musketeer at ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8}) " +
-            $"projects to ({musketeerAt?.X:0.0},{musketeerAt?.Y:0.0}) of the screen's grid");
+            $"projects to ({musketeerAt?.X:0.0},{musketeerAt?.Y:0.0}) of the screen's grid, " +
+            $"the rotation ({fallen.RotationX},{fallen.RotationY},{fallen.RotationZ}), the motion {fallen.Motion}");
         // His sprite is eight picture rows below and four or five columns left of the footage's (the best
         // match of our sprite's block over the footage's frame is at (-4, +8), 0.7921), which is a place
         // and not an anchor: two columns left and four rows down in the screen's grid puts the sprite on
@@ -627,6 +628,21 @@ public partial class FieldRouteContracts : Node
         // room's record setup fills; that write is the one step not read (the README says where).
         Expect(musketeerAt is { } at2 && Math.Abs(at2.X - 147.7f) < 0.5f && Math.Abs(at2.Y - 131.6f) < 0.5f,
             $"the fallen Musketeer projects to (147.7, 131.6) of the screen's grid ({(musketeerAt?.X ?? 0):0.0},{(musketeerAt?.Y ?? 0):0.0})");
+        // The reading aid (22 December 2026): the fallen man is drawn at a candidate place and the
+        // picture is measured against the footage's own frame, so the place the footage has is found
+        // by measurement and not by fitting. The candidates are the marker and the marker with the
+        // offsets (-2, 0, -4) that the footage's sprite implies.
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--musketeer=", StringComparison.Ordinal)) is { } request)
+        {
+            var parts = request["--musketeer=".Length..].Split(':');
+            foreach (var candidate in parts)
+            {
+                var words = candidate.Split(',').Select(int.Parse).ToArray();
+                fallen.Position.Set(words[0] << 8, words[1] << 8, words[2] << 8);
+                host.Frame();
+                await Save(host, $"musketeer_{candidate}");
+            }
+        }
         await Save(host, "route_wake_up");
     }
 
