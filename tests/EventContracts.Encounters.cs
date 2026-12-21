@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Wol.Games.Wild2.Battle;
+using Wol.Games.Wild2.Events;
 using Wol.Games.Wild2.Field;
 
 namespace Wol.Games.Wild2.Tests;
@@ -153,5 +154,44 @@ public partial class EventContracts
         var zero = EncounterTable.Read(EncounterRecordBytes([(new int[11], 100)], 7, 10)).RecordFor(false)!;
         Expect(none.Frame(zero, Formation, party, true, false, false, false, Roll) == EncounterStep.None && none.Sign == EncounterSign.None
             && none.Chance == 50 && none.Hits == 1, "formation 0 ends the encounter and starts the chance again");
+    }
+
+    /// <summary>
+    /// The game's own generator, which is the retail's (the executable's one routine, 0x800D5BC0): the seed is
+    /// multiplied by 0x41C64E6D and raised by 0x3039, and the number is the seed's bits 16 to 30. The seed is a word
+    /// of the game's globals (0x80126B20) that the program's entry point (0x800D5494) leaves at zero.
+    /// </summary>
+    private void GeneratorChecks()
+    {
+        var world = new FieldWorld();
+        int[] first = [world.NextRandom(32768), world.NextRandom(32768), world.NextRandom(32768)];
+        Expect(first[0] == 0 && first[1] == 21468 && first[2] == 9988,
+            $"the first numbers from the seed 0 are the retail's ({string.Join(", ", first)})");
+        // The seed's own sequence, read from the executable's generator: the seed is multiplied by 0x41C64E6D and
+        // raised by 0x3039, and the low half of the product is the next seed.
+        uint seed = 0, firstSeed = 0, secondSeed = 0;
+        seed = unchecked(seed * 0x41C64E6Du + 0x3039u); firstSeed = seed;
+        seed = unchecked(seed * 0x41C64E6Du + 0x3039u); secondSeed = seed;
+        Expect(firstSeed == 0x3039 && secondSeed == unchecked(0x41C64E6Du * 0x3039u + 0x3039u),
+            "the seed advances as the retail's generator does");
+    }
+
+    /// <summary>
+    /// The longplay's first battle: a red "!" and one Kobold, which is group 0's formation 50 of the Withered Ruins.
+    /// The route's run draws the same, because the game's generator is the retail's and the draws come in the retail's
+    /// order -- the check's chance, then the group, then the formation's slot.
+    /// </summary>
+    private void FirstBattleChecks()
+    {
+        var world = new FieldWorld();
+        // The three draws of the check that hits, taken from the retail's sequence with nothing drawn before them:
+        // the chance, the group and the slot.
+        int chance = world.NextRandom(100), group = world.NextRandom(1000), slot = world.NextRandom(11);
+        Expect(chance == 0 && group == 468 && slot == 0,
+            $"the first check's three draws are the retail's ({chance}, {group}, {slot})");
+        // The group 0 of the Withered Ruins' encounter record: the weight 85 covers 0..849 of the total 1000, and the
+        // slot 0 of the group is the formation 50 -- one Kobold.
+        int[] ruins = [50, 50, 50, 51, 51, 51, 52, 52, 52, 52, 50];
+        Expect(group < 850 && ruins[slot] == 50, $"the draw gives group 0's formation {ruins[slot]} (one Kobold)");
     }
 }

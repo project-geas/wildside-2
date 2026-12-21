@@ -287,10 +287,21 @@ failures are of three kinds, and the three numbers tell them apart:
   camera has come to where it heads (the retail's flag 0x23), for the footage holds the cross with the arena
   in the overview from 1457.0 s on, and only then.
 
-  Our route's battle is another draw of the random encounter (formation 51 with
-  two Kobolds against the footage's one), so its fighters stand elsewhere: the two battles are not the same
-  fight, and the footage's command window at 535.5 s is still the field's dark strip, the battle's panel
-  standing later.
+  **The route's battle is now the footage's own battle** (22 December 2026, this turn). The game's random
+  numbers are the retail's: the executable has one routine for them (0x800D5BC0) that every draw in the game
+  calls, and it multiplies the seed by 0x41C64E6D, raises it by 0x3039 and returns the seed's bits 16 to 30.
+  The seed is a word of the game's globals (0x80126B20) that the program's entry point (0x800D5494) leaves at
+  zero, so a game starts from the seed 0 and the first numbers are the retail's (0, 21468, 9988). The draws come
+  in the retail's order -- the encounter check's chance, then the group, then the formation's slot -- and the
+  check that hits gives group 0's formation 50, one Kobold, with the red forced sign: the footage's battle.
+  Before this the route's own numbers were a different generator, and the battle was another draw.
+  The one thing the retail's own handler gave that ours had not was the dust trail behind the prologue's
+  truck: the executable's handler (0x8014A894, in slot 70's image) draws a number for each of the six
+  emitters and starts that emitter's puff unless the number's modulo 31 is 30, where ours drew one number for
+  the whole frame and compared it with 100. That difference moved every number the game drew afterwards, and
+  with it the battle.
+
+  The footage's command window at 535.5 s is still the field's dark strip, the battle's panel standing later.
 
   The boss battle's own windows are in that list too, and they moved twice: the command cross (the five
   commands as the five icons of the sheet's second five cells) took the cross from 0.2553 to 0.5312 against the
@@ -397,19 +408,21 @@ failures are of three kinds, and the three numbers tell them apart:
   +0x75 is read by the action's handler (0x800B6530) and is 2 for the Kalivos and 0 for Ashley and the Kobold;
   what it selects there is not established.
 
-  The camera's shot is drawn at random, and the retail's generator is now known (11 December 2026, turn 12): the
-  executable's rand() (0x800D5BC0) is the ANSI C one (the seed times 1103515245 plus 12345, the seed's upper half
-  and 0x7FFF), and the game's own rand() (0x8009D900, seeded at the boot from the C one) is the seed times
-  0x41C64E6D plus 0x3039, the upper half and 0xEFFF. The camera draws its shot with the C one (0x800B3914: the
-  choice is 0x800ECA48[row x 10 + rand() % 10]), so the shot a fight shows is the retail's own draw, and it cannot
-  be matched without the whole session's calls before it.
+  The camera's shot is drawn at random, and the retail's generators are now known (11 December 2026, turn 12;
+  22 December 2026, this turn, corrected): there are two, both the seed times 0x41C64E6D plus 0x3039. The
+  game's own (0x8009D900) keeps its seed at 0x8010B288 and returns the seed's upper half and 0xEFFF, so its
+  numbers are 0..0xDFFF; the executable's rand() (0x800D5BC0) keeps its seed at 0x80126B20, returns the seed's
+  upper half and 0x7FFF, and is the one every draw of the game goes through -- the field's encounter rules, the
+  dust trail behind the prologue's truck and the rest. The camera draws its shot with the other one
+  (0x800B3914: the choice is 0x800ECA48[row x 10 + rand() % 10]), so the shot a fight shows is the retail's own
+  draw, and it cannot be matched without the whole session's calls before it.
 
   The two fights are on the same stage (11 December 2026, this turn). Stage 60 is the Kalivos's arena: its wall (the
   small blocks with the dark square holes) and its ledge are the footage's Kalivos arena's, while the footage's first
   battle (the Kobold at 535.5 s) shows the larger blocks of a nearer wall - the same wall, seen from the closer
-  camera the footage's own formation's preset gives, since our capture is another draw of the random encounter
-  (formation 51, two Kobolds, arrangement 1) with its own preset. So the route battle's rows are held by the random
-  encounter's draw and not by the stage. Not established: the depth
+  camera the footage's own formation's preset gives, since our capture is the footage's own draw now (formation 50,
+  one Kobold, arrangement 0) with its own preset. So the route battle's rows are held by the camera's preset and
+  not by the stage. Not established: the depth
   our camera has at Ashley when the effect starts, and the act key the retail's program waits for (14 or 19), for
   our effect starts with the action rather than at the strike, which is where the footage's flash is. The act key is
   known now (19 for Blade Claw L, 14 for Blade Claw R), so our claw falls at the strike, nineteen frames after the

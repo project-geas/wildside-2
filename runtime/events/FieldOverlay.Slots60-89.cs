@@ -495,23 +495,30 @@ public sealed partial class FieldOverlay
     }
 
     /// <summary>
-    /// The trail's handler, every frame: one random number a frame, and if its modulo 100 is 31 or more all six
-    /// emitters start a puff at once, each in the first free entry at its own offset with life 0 and its side (the
-    /// retail draws one random for the whole frame, not one per emitter). Then every puff in use is drawn
-    /// (<see cref="TaskDustPuff"/>) at the actor's position (whole units, rounded toward zero) plus its offset, and is
-    /// freed once its life has reached 4096 (life clamped to 0..4096 first); its life then grows by 128, its x falls by
-    /// 8 and its z moves by -3 plus a random 0..6. The retail random generator is not reproduced
-    /// (<see cref="FieldWorld.NextRandom"/>).
+    /// The trail's handler, every frame: each of the six emitters draws a number of its own, and if that number's
+    /// modulo 31 is not 30 the emitter starts a puff in the first free entry at its own offset with life 0 and its
+    /// side. Then every puff in use is drawn (<see cref="TaskDustPuff"/>) at the actor's position (whole units,
+    /// rounded toward zero) plus its offset, and is freed once its life has reached 4096 (life clamped to 0..4096
+    /// first); its life then grows by 128, its x falls by 8 and its z moves by -3 plus a random 0..6.
     /// </summary>
+    /// <remarks>
+    /// Established from the executable's handler (the user's allowed last resort): the spawn loop runs six times, once
+    /// per emitter, and each of its turns calls the game's random generator for itself ("jalr $v0" at 0x8014A91C)
+    /// and tests the number's modulo 31 -- the constant 0x51EB851F with the high half of the product is the division
+    /// by 31, and "slti $v0, $v0, 0x1f" is the test against 31 -- so the emitter starts a puff unless its number's
+    /// modulo 31 is exactly 30. The puff's own entry is twelve bytes: the side at +0 (0 when the entry is free), the
+    /// x at +2, the y at +4, the life at +6 and the z at +8; the loop skips an entry whose side is 0 and frees one
+    /// whose life has reached 0x1000, and the life grows by 0x80.
+    /// </remarks>
     [FieldTaskHandler("slot70.dust_trail", 0x2fccfbb00c87c213ul)]
     internal bool DustTrailHandler(FieldWorld world, int record)
     {
         var slot = RunningSlot ?? throw new InvalidOperationException("the dust trail runs outside RunTasks");
         var actor = world.Actor(DustActor);
         var table = slot.Image.Span[DustEmitterTable..];
-        bool spawn = world.NextRandom(100) >= 31;
-        for (int emitter = 0; spawn && emitter < DustEmitters; emitter++)
+        for (int emitter = 0; emitter < DustEmitters; emitter++)
         {
+            if (world.NextRandom(31) % 31 == 30) continue;
             int free = Array.IndexOf(DustSide, (short)0);
             if (free < 0) continue;
             var entry = table[(emitter * 8)..];
@@ -808,7 +815,7 @@ public sealed partial class FieldOverlay
     /// counts up. Drawn at its projected point with size s = (1024 − camera distance) / 128: falling, one s × s sprite;
     /// splashing, two halves s/2 wide moved apart and up by the state; their texels (8 × 8, or two 4 × 8 halves) cycle
     /// through six cells of the slot's table at 0x80147C28 by the age, on texture page 0x2D with colour table 0x7A00,
-    /// grey 128 (<see cref="TaskAnchoredSprites"/>). The task runs on. The game's random generator is not reproduced
+    /// grey 128 (<see cref="TaskAnchoredSprites"/>). The task runs on. The game's random generator is the retail's own
     /// (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
     /// </summary>
     [FieldTaskHandler("slot72.drips", 0xddd256f887f773c1ul)]

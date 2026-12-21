@@ -162,7 +162,7 @@ public sealed partial class FieldOverlay
     /// <see cref="Slot124B"/>) (<see cref="PictureCopy"/>). Every frame it then clamps the strength
     /// (<see cref="Slot124Word2"/>) to 0..4096, takes a width <c>w = (15 × strength + 4096) &gt;&gt; 12</c> (1..16) and
     /// draws the captured picture back with each of its 224 lines shifted by <c>rand % w - w / 2</c> pixels (the game's
-    /// generator, which is not reproduced: <see cref="FieldWorld.NextRandom"/> stands in) over a black backdrop
+    /// generator, whose sequence this game now reproduces) over a black backdrop
     /// (<see cref="ShiftedPicture"/>); then the strength grows by 96. The task runs until it is stopped.
     /// </summary>
     [FieldTaskHandler("display.waver", 0x5c933211b357f921ul)]

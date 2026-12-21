@@ -67,7 +67,7 @@ public sealed partial class FieldOverlay
     /// <item>Up to ten free particles start falling (state 1) at x and z within -256..255 of a centre and y 256 above
     /// it: the camera's focus target in map units (rounded toward zero) when <see cref="FieldWorld.FieldMode"/> has bit
     /// 2, otherwise the camera's <see cref="FieldCamera.Point14"/> (low halfwords), as slot 17's flakes take theirs.
-    /// Each offset is r % 512 of a fresh draw of the game's random generator (not reproduced:
+    /// Each offset is r % 512 of a fresh draw of the game's random generator (whose sequence is the retail's own:
     /// <see cref="FieldWorld.NextRandom"/>), x first.</item>
     /// <item>A falling particle is a gouraud semi-transparent line (GP0 0x52) from its point in (0x3F, 0x64, 0x7F) to 32
     /// above it in (0x1F, 0x32, 0x3F), then falls 20; once its y passes <see cref="ParticleGround"/> it splashes
@@ -505,7 +505,7 @@ public sealed partial class FieldOverlay
     /// and no more puffs start. While the id is positive, up to two free entries start a puff each frame at the centre
     /// with x and z moved by r % 32 - 16. Each puff in use is a <see cref="TaskDustPuff"/> in grey 128 - 4 × age, then
     /// drifts by ±1 in x and z (by the parity of a random draw) and rises by 2 (3 when the draw is 0); at age 24 it is
-    /// free. With no puff left the task ends and every entry is freed. The game's random generator is not reproduced
+    /// free. With no puff left the task ends and every entry is freed. The game's random generator is the retail's own
     /// (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
     /// </summary>
     [FieldTaskHandler("slot23.burst", 0x6b979c78029dbfc2ul)]
@@ -619,7 +619,7 @@ public sealed partial class FieldOverlay
     /// Slot 23's task 4 (0x15237f7ba945bed5), over <see cref="Slot23Drifters"/>: each one in use is drawn (<see cref="TaskObject"/>),
     /// ages by 1, moves by r % 3 - 1 in x and z (a third random draw is made between them and not used) and loses 1 of
     /// each non-zero colour byte. Then every entry whose age is above r % 32 + 60 is freed. With none in use the task
-    /// ends. The game's random generator is not reproduced (<see cref="FieldWorld.NextRandom"/>). Established from the
+    /// ends. The game's random generator is the retail's own (<see cref="FieldWorld.NextRandom"/>). Established from the
     /// handler's code (the user's allowed last resort).
     /// </summary>
     [FieldTaskHandler("slot23.drifters", 0x15237f7ba945bed5ul)]
@@ -1125,7 +1125,7 @@ public sealed partial class FieldOverlay
     /// free spark starts at (560 + r % 128, -464 + r % 64, 704 - r % 64) map units; every spark in use, by its progress
     /// t, is a <see cref="TaskScreenDisc"/> of radius t / 1024 white at the centre and black at the rim at the point
     /// ((x (4096 - t) + 624 t) / 4096, -408, (z (4096 - t) + 960 t) / 4096); t then grows by 128 and past 4096 the spark
-    /// is free. The game's random generator is not reproduced (<see cref="FieldWorld.NextRandom"/>). Established from
+    /// is free. The game's random generator is the retail's own (<see cref="FieldWorld.NextRandom"/>). Established from
     /// the handler's code (the user's allowed last resort).
     /// </summary>
     [FieldTaskHandler("slot70.sparks", 0x0ba8bfe5c50af2b1ul)]

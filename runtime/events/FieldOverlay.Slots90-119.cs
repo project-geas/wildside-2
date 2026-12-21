@@ -558,7 +558,7 @@ public sealed partial class FieldOverlay
     /// C0266(task, value) (slot 113, 5 sites): starts the task in the first free record (none: nothing; the routine does
     /// not look for a running one) with +0x0C = rand % 2 + 1, +0x0A = -180, +0x04 = value, +0x06 = (rand % 32) &lt;&lt; 7
     /// and +0x08 = 0, drawing the two random numbers in that order (<see cref="FieldWorld.NextRandom"/>; the retail
-    /// generator's sequence is not reproduced).
+    /// generator's sequence is the retail's own).
     /// </summary>
     public void StartSlot113Task(FieldWorld world, int task, int value)
     {

@@ -270,7 +270,7 @@ public sealed partial class FieldOverlay
     /// <see cref="FireballLaunched"/> and freeing the 24 entries); then the first free entry becomes a fireball from
     /// the first point to the second with a fall speed of -1536, gravity 73, a rise of 0, progress 0 and a life drawn
     /// as (rand % 10) * 2 + 10, which is also its first delay and wait. None free: nothing. The retail rand() sequence
-    /// is not reproduced; the draw is <see cref="FieldWorld.NextRandom"/>(10).
+    /// is the retail's own; the draw is <see cref="FieldWorld.NextRandom"/>(10).
     /// </summary>
     public void AddFireball(FieldWorld world, int task, int x0, int y0, int z0, int x1, int y1, int z1)
     {
@@ -384,7 +384,7 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// Lets one drip of an emitter in use go: its first free drip starts falling from the emitter's point with level
     /// 8064, velocity (r % 32, -(r % 16 + 96), r % 32) and gravity r % 4 + 8, each r a fresh draw of the game's random
-    /// generator (not reproduced: <see cref="FieldWorld.NextRandom"/> stands in). No free drip: nothing.
+    /// generator (the retail's own, <see cref="FieldWorld.NextRandom"/>). No free drip: nothing.
     /// </summary>
     private void ReleaseDrip(FieldWorld world, int emitter)
     {
@@ -639,7 +639,7 @@ public sealed partial class FieldOverlay
     /// of the circle: corner i is the source plus (cos · r / 4096, -32, sin · r / 4096) of <see cref="SparkCircle"/>
     /// entry i, with r the radius's high byte (signed).</item>
     /// </list>
-    /// The game's random generator is not reproduced: r is <see cref="FieldWorld.NextRandom"/>(32768). Coordinates are
+    /// The game's random generator is the retail's own: r is <see cref="FieldWorld.NextRandom"/>(32768). Coordinates are
     /// kept as halfwords, as the handler stores them.
     /// </summary>
     internal void RunSparks(FieldWorld world, EventSlot slot)
@@ -949,7 +949,7 @@ public sealed partial class FieldOverlay
     /// free, starts it, clears every flake's position and use, fills the sine and cosine tables and starts 16 flakes
     /// around a centre: the camera's focus target in map units (rounded toward zero) when <see cref="FieldWorld.FieldMode"/>
     /// has bit 2, otherwise the camera's <see cref="FieldCamera.Point14"/> (low halfwords). Each takes, from draws r of
-    /// the game's random generator in this order (not reproduced: <see cref="FieldWorld.NextRandom"/>): x = cx - 256 +
+    /// the game's random generator in this order (the retail's own, <see cref="FieldWorld.NextRandom"/>): x = cx - 256 +
     /// r % 512, z = cz - 256 + r % 512, y = cy - 64 - r % 128, +0x0A = r % 2 + 2, +8 = r % 4 + 2 and +0x0C = 0.
     /// </summary>
     public void ToggleFlakes(FieldWorld world, int task)
@@ -1298,8 +1298,8 @@ public sealed partial class FieldOverlay
     /// sparkle_effect(task, actor, r, g, b) (slots 7, 55 and 70, 10 sites; for example (3, 9, 255, 0, 0) and (16, 1, 128,
     /// 128, 128)): stops the task when it runs. Otherwise, when a record is free, starts it, stores the actor and colour,
     /// clears the ring's level and the clock, and gives each ray progress 0, an angle (r mod 4096), a direction (r mod 2)
-    /// and a turn (32 + r mod 4) in that order, then the 32 angles (r mod 4096), from <see cref="FieldWorld.NextRandom"/> (the retail generator's sequence is
-    /// not reproduced).
+    /// and a turn (32 + r mod 4) in that order, then the 32 angles (r mod 4096), from <see cref="FieldWorld.NextRandom"/>, which is
+    /// the retail's own generator and so gives the retail's sequence.
     /// </summary>
     public void StartSparkles(FieldWorld world, int task, int actor, int red, int green, int blue)
     {
@@ -1520,7 +1520,7 @@ public sealed partial class FieldOverlay
     /// 8), takes the model's vertical extent (the y of its first vertex compared with each later one: top = highest
     /// less 32, bottom = lowest, height = their difference; y negative is up, so "highest" is the least y), reads three
     /// halfwords at the script address, and gives each of the 352 grains <c>rand % 80 + 16</c>,
-    /// <c>rand % 32 + 12</c> and 0 (the game's generator, which is not reproduced: <see cref="FieldWorld.NextRandom"/>
+    /// <c>rand % 32 + 12</c> and 0 (the game's generator, the retail's own: <see cref="FieldWorld.NextRandom"/>
     /// stands in). The word at 0x80156AB0 is cleared last.
     /// </summary>
     public void StartModelEffect(FieldWorld world, int task, int actor, int model, short pointX, short pointY, short pointZ)
@@ -1576,7 +1576,7 @@ public sealed partial class FieldOverlay
     /// and marks it started, clearing the record's halfwords +0x04, +0x06 and +0x08 (no free record: nothing started).
     /// Then, whatever happened, the 24 particles restart at the actor's position (whole script units, in 1/64ths) with
     /// colour 128, radius 0, a radius step of <c>128 + rand % 256</c> and a climb of <c>-(64 + rand % 128)</c> (the
-    /// game's generator is not reproduced; <see cref="FieldWorld.NextRandom"/> stands in); each is an instance of object
+    /// game's generator is the retail's own (<see cref="FieldWorld.NextRandom"/>); each is an instance of object
     /// resource 501 (<see cref="Slot35BurstResource"/>, service-table entry 0x50). The shake halfwords become -2, 2, -2,
     /// 2. Slot 35's <see cref="StartBurst"/> differs: three groups, and its particles start 16 units higher. When the
     /// burst was already started the retail routine clears three halfwords through a stale register; that write is not
@@ -2033,7 +2033,7 @@ public sealed partial class FieldOverlay
     /// task when a record is free (marking it started and freeing the three groups). The first free group then takes
     /// 24 particles of object resource 501 at the actor's position (whole script units, 16 above it), colour 128, radius
     /// 0, a radius step of 128 + r % 256 and a climb of -(64 + r % 128) per frame (r two draws of the game's random
-    /// generator, which is not reproduced: <see cref="FieldWorld.NextRandom"/> stands in). Whatever happened, the shake
+    /// generator, the retail's own (<see cref="FieldWorld.NextRandom"/>). Whatever happened, the shake
     /// half-words become -2, 2, -2, 2.
     /// </summary>
     public void StartBurst(FieldWorld world, int task, int actor)

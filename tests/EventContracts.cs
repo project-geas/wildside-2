@@ -315,6 +315,8 @@ public partial class EventContracts : Node
         ActorChecks();
         ScreenSoundSceneChecks();
         EncounterChecks();
+        GeneratorChecks();
+        FirstBattleChecks();
         TaskChecks();
         TailP1Checks();
         TailP3Checks();
