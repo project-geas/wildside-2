@@ -454,27 +454,42 @@ failures are of three kinds, and the three numbers tell them apart:
   footage's own frame at 493.5 s and our own capture of the same moment). The picture's colours agree: the whole
   frame's mean red, green and blue are the footage's (58.5, 37.4, 11.8) against our (61.6, 41.3, 16.2), and the
   room's own area (the columns 0 to 100, the rows 330 to 400) is the footage's (51.4, 31.3, 8.8) against our
-  (53.6, 35.9, 13.7). Our picture is about eight per cent brighter the whole way up (the ratio of the footage's to
-  our red runs 0.94 at the top, 0.98 in the middle and 0.94 at the floor), which is the video's own gain over the
-  disc's colours and not the room's drawing: a uniform 0.92 over the whole picture explains the difference as well as
-  any ramp does (the mean absolute error 7.249, against 7.257 for the uniform 0.92 and 8.128 unscaled). The video's
-  low pass over the disc's four-bit dither is the rest: with the blur over both pictures the score rises from
-  0.6022 to 0.7858, and the footage's own frames a quarter of a second apart agree at 0.9290, so the ceiling this
-  recording allows of the checkpoint is about that.
+  (53.6, 35.9, 13.7). Our picture is about eight per cent brighter the whole way up, and that is the **video's
+  own gain** over the disc's colours and not the room's drawing. Measured row by row (22 December 2026, this turn),
+  the footage's brightness against ours runs 0.916 with a spread of 0.031 and no depth trend; a uniform gain of 0.84
+  over our picture reads 0.6568 against the footage where the uncued picture reads 0.6022, so the whole of the
+  difference is a single scale. The footage's own frames against each other agree at 0.9290 and carry the same
+  mean, so the gain is the video's throughout and not per frame; our picture's own colours are right and the
+  renderer does not chase the recording's gain. The video's low pass over the disc's four-bit dither is the rest:
+  with the blur over both pictures the score rises from 0.6022 to 0.7858, and the ceiling this recording allows
+  of the checkpoint is about the footage's own 0.9290.
 
-  The retail's depth cueing is read at last (22 December 2026, this turn), and it is not what is left of the
-  difference here. The room mesh's polygon draw (0x8003A00C, called from 0x8003B888) transforms each vertex with the
-  GTE's RTPS (the command word 0x4A180001) and then runs the GTE's depth cueing (the command word 0x4A280030: the
-  function 0x30 with the depth cueing flag, bit 19, set), which mixes the vertex's colour toward the far colour by the
-  depth. The far colour lives at 0x8011DA10 (its two halves at +0x50 and +0x52, the cueing's start at +0x02); the
-  field's setup zeroes the two halves (0x80037FD4 and 0x80037FD8) and the start comes from the field's own state
-  (0x8003AD58), and the two halves are then eased toward their own targets a step of one a frame (0x8003AF30 and
-  0x8003AFA4). The state block is per field: the field's data base (0x8010B2A0, the disc's data loaded at
-  0x80100000) plus 0x1878, and the field's entry in it at forty-eight bytes a field (the field's number times
-  forty-eight, 0x800555FC). **The cueing's start for field 13 is 34** and its far colour is 0x00028 -- but the
-  field's setup zeroes the far colour, so the cueing mixes toward black. It is not modelled in our renderer. Not
-  established: what the cueing's start means in the picture (its value is small beside the room's depths, which run
-  to some hundreds), and the far colour's two halves when a field sets them.
+  The retail's depth cueing is read at last (22 December 2026, this turn), and it is **not** what is left of the
+  difference here -- and the footage says the cueing is not even active in field 13. The room mesh's polygon draw
+  (0x8003A00C, called from 0x8003B888) transforms each vertex with the GTE's RTPS (the command word 0x4A180001)
+  and then runs the GTE's depth cueing (the command word 0x4A280030: the function 0x30 with the depth cueing flag,
+  bit 19, set), which mixes the vertex's colour toward the far colour by the depth. The far colour lives at
+  0x8011DA10 (its two halves at +0x50 and +0x52, the cueing's start at +0x02); the field's setup zeroes the two
+  halves (0x80037FD4 and 0x80037FD8) and the start comes from the field's own state (0x8003AD58), and the two
+  halves are then eased toward their own targets a step of one a frame (0x8003AF30 and 0x8003AFA4). The state
+  block is per field: the field's data base (0x8010B2A0, the disc's data loaded at 0x80100000) plus 0x1878,
+  and the field's entry in it at forty-eight bytes a field (the field's number times forty-eight, 0x800555FC).
+  **The cueing's start for field 13 is 34** and its far colour is 0x00028 -- but the field's setup zeroes the
+  far colour, so the cueing mixes toward black.
+
+  **The footage shows no cueing in field 13** (this turn, measured on the footage's own frame at 493.5 s
+  and our capture of the same moment): the footage's brightness against ours, row by row, runs 0.916 with a
+  spread of 0.031 and **no depth trend** -- a cueing would show a clear trend from the near floor to the far
+  ceiling. The cueing's start of 34 is in the GTE's own depth units, far past the room's depths (which run
+  to some hundreds), so it never begins there. A cueing was therefore modelled and measured against the
+  footage and then removed: with a cueing over the room's depths the score *fell* (0.4650 at a range of 400
+  from the near depth, 0.0995 at 600), and the best cued picture (0.6274 at a range of 2432) turned out to
+  be a **uniform** dimming of 0.765 -- the video's gain, not a depth cueing. The picture's own colours are
+  right; the footage is dimmer because the recording is (the footage's own frames against each other
+  agree at 0.9290 and carry the same mean, so the gain is the video's throughout and not per frame).
+  A uniform gain of 0.84 over our picture reads 0.6568 against the footage -- better than the cueing --
+  and is the video's, so our renderer does not chase it. The cueing is not modelled in our renderer; the
+  per-field start is readable (StageMap.DepthCueingStart) and the far colour's two halves are not.
 
   The one thing left in the room's drawing that differs from the footage's is the fallen Musketeer
   (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,
@@ -573,16 +588,19 @@ failures are of three kinds, and the three numbers tell them apart:
 
   Where the offsets come from is the record's own data: the record's setup (the routine at 0x8005D6BC)
   writes them into the record's +0, +1 and +2, and on the path taken when the record's +0x50 has bit
-  0x8000 clear (0x8005D83C) the x offset is the marker's entry word at +0x34 divided by three. The
-  marker entry is the retail's own, and it is **not** the eight-bytes-a-record table we read: the
-  retail's marker loader (0x8005DC2C) walks its entries sixty-four bytes apart (the stride at
-  0x8005DC68, with the gem flag at the base + 0x31C4), and the entry's place offsets live at +0x34 and
-  +0x36. A sixty-four-byte table with our fourth entry's bytes (f0 00 e0 ff 80 00 44 00) is in field 13's
-  span at the offset 0xED8, but its other entries hold nothing like our table's, so it is not our
-  table's larger form and the two are not yet related.
+  0x8000 clear (0x8005D83C) the x offset is the marker's entry word at +0x34 divided by three.
 
-  Not established: the retail's marker table's own layout, and so the rule that gives the fallen
-  Musketeer the place the footage has.
+  The retail's marker table is **sixty-four bytes a record** (the stride at 0x8005DC68, the gem flag at
+  the base + 0x31C4) and the offsets live at the entry's +0x34 and +0x36, and the retail's own entries
+  are in the disc: a search of the whole of STGMAP.BIN finds exactly one table with the record 68 at
+  the place (240, -32, 128) -- the same place our eight-byte table gives -- at field 13's span offset
+  0xED8, and its entry 4 carries the words 7 at +0x34 and 1 at +0x36. The two tables are not yet
+  related: our eight-byte table is a compact form, and the retail's entries are a different structure
+  whose other entries hold nothing like ours.
+
+  Not established: how the retail's marker table's entries relate to our compact table, and so the
+  rule that gives the fallen Musketeer the place the footage has (238, -32, 124). The offset rule is
+  the one thing left in the place, and the data for it is in the disc.
 
   The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
   this turn, correcting the reading of 10 December 2026, which had it the other way round), and **which

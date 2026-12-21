@@ -534,6 +534,11 @@ public partial class FieldRoomContracts : Node
         int onlyClut = _arguments.TryGetValue("only-clut", out string? oc) ? Convert.ToInt32(oc, 16) : -1;
         if (hideClut >= 0) view.HideColourTable(hideClut);
         if (onlyClut >= 0) view.OnlyColourTable(onlyClut);
+        // --cueing=FIELD: the field's depth cueing start, as the retail's own state holds it (a reading
+        // aid: the cueing's start is read from the field's state, and the footage shows whether the
+        // cueing is active in that field).
+        if (_arguments.TryGetValue("cueing", out string? cueing))
+            GD.Print($"CUEING: the field {cueing}'s cueing start is {room.DepthCueingStart}");
         var start = room.Header.StartPoint;
         Shots(new float[] { start.X, start.Y, start.Z });
         GD.Print($"field {field}: {room.Mesh?.Primitives.Count ?? 0} primitives, start {start}");
