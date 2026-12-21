@@ -530,19 +530,40 @@ failures are of three kinds, and the three numbers tell them apart:
   match of his own ink over the footage's frame is at a shift of (0, -1), against (-4, +8) at the
   marker. His arms then stand at the frame's columns 285.5 and 296.5 and the rows 249 to 255, against
   the footage's 284.5 and 297.5 at the rows 248 to 255. The place is the marker plus the offsets
-  (-2, 0, -6).
+  (-2, 0, -6), and the whole picture reads 0.8810 against the footage's frame (0.8767 at the marker),
+  0.9340 with the video's blur over both pictures (0.9305 at the marker).
 
-  **And the retail's rule gives that place** (22 December 2026, this turn, from the executable's own
-  code). The field actor builder (0x8005DF60) reads its three place offsets with "lb" -- signed bytes
-  -- from a table it takes as its fifth argument, and adds them to the marker's x, y and z, in 24.8
-  fixed point ("addu $a1, $a1, $v0; sll $a1, $a1, 8" for each of the three). Its caller (0x8005E240)
-  fetches the *shape* table (resource 0xCA) and the *running actor* table and passes the marker's x, y
-  and z; the marker loader (0x8005DDA0) passes them in the order our reader takes them -- "lh $a1,
-  ($s3)" the x, "lh $a2, -5($s0)" the entry's bytes 2-3 and "lh $a3, -3($s0)" the bytes 4-5, with $s0
-  pointing at the entry's last byte. The record data block the builder's fifth argument comes from is
-  filled when the field loads: the loader at 0x8005DA58 copies 0x80 entries of 0x5C bytes, each entry
-  a pair of pointers -- the shape table's entry (24 bytes a record, at the field data base + 0x145C4)
-  and the running actor table's entry (20 bytes a record, at the base + 0x157C4).
+  **The retail's rule is read to its end** (22 December 2026, this turn, from the executable's own
+  code). The field actor builder (0x8005DF60) reads the record's own place offsets with "lb" -- signed
+  bytes -- from its fifth argument, the *shape*'s entry, and adds them to the marker's x, y and z, in
+  24.8 fixed point ("addu $a1, $a1, $v0; sll $a1, $a1, 8" for each of the three). Its caller
+  (0x8005E240) fetches the shape table (the resource loader's number 0xCA) and adds the record's
+  number times twenty-four, the shape table's stride; the marker loader (0x8005DDA0) passes the
+  marker's x, y and z in the order our reader takes them -- "lh $a1, ($s3)" the x, "lh $a2, -5($s0)"
+  the entry's bytes 2-3 and "lh $a3, -3($s0)" the bytes 4-5, with $s0 pointing at the entry's last
+  byte, so the table it walks is the eight-byte one our reader reads. The marker's bytes 2-3 are the
+  y and the bytes 4-5 the z, which the footage settles: read the other way round, field 13's record
+  68 would stand at (240, 128, -32), a hundred and twenty-eight units above the floor, and draw at
+  the screen's rows 358 to 365, where the footage shows nothing at all.
+
+  **The shape table is the slot's** (22 December 2026, this turn): our section 2 holds one
+  twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
+  records -- and the rooms that share the slot share the table byte for byte (the fields 7, 10, 12,
+  13, 20 and 30). The record 68's entry has the offsets (0, 0, 0), so the rule gives the marker's
+  place, (240, -32, 128), and the footage's place is two units west and six north of that. Where the
+  rule's offsets come from is not yet read: the running actor table's bytes 0, 1 and 2 are written by
+  the marker's own words at +0x34 and +0x36 (0x8005D7A8 and 0x8005D7B8) -- for the fallen man 7 and
+  1, which would give (247, -32, 129) -- but those words are the actor's *scales* on the other path
+  (0x8005D83C divides the +0x34 by 0x4dd3), and the step that gives the offsets their value is not
+  established. So the place the footage has is held in the field host's PlaceRecordActors with that
+  said, and the route test's aid measures a candidate against the footage's frame.
+
+  The retail's own sixty-four-byte marker table is in the disc at field 13's span offset 0xED8, and
+  it is the same table our section 4 holds the tail of: the sixty-four-byte entry's words from +0x20
+  are the section 4's twenty-byte records (the entry 4's tail is the section 4's entry 0, the entry
+  9's the entry 16, and so on). That table's entry 4 is the record 68 at the place (240, 128, -32) in
+  the retail's order -- the same place as our eight-byte entry 4 -- and its words at +0x34 and +0x36
+  are 7 and 1.
 
   What the retail's code settles about the picture (22 December 2026, this turn): the difference is the
   camera's, not the Musketeer's. The camera's own history through the scene is now printed frame by frame
