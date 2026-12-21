@@ -571,6 +571,18 @@ public partial class FieldRouteContracts : Node
             ?? throw new InvalidOperationException("field 13 has no fallen Musketeer of record 68");
         Expect(fallen.Position.X == 238 << 8 && fallen.Position.Y == -32 << 8 && fallen.Position.Z == 122 << 8,
             $"the fallen Musketeer stands at the place the footage has (238, -32, 122) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
+        // The retail's own rule for the place, held apart from the footage's: the marker gives the place and
+        // the record's shape gives the offsets (the builder reads the shape's first three bytes with "lb",
+        // 0x8005DF60, and adds them to the marker's x, y and z). For the record 68 the shape's offsets are
+        // (0, 0, 0), so the rule gives the marker's place -- which is not the place the footage has, and the
+        // field host holds the footage's. This check holds the rule, so the difference is never mistaken
+        // for the rule itself.
+        var fallenMarker = scene.Room.Room!.Markers.FirstOrDefault(marker => marker.Record == 68);
+        var fallenShape = scene.Room.Room.Shape(68);
+        Expect(fallenMarker.X == 240 && fallenMarker.Y == -32 && fallenMarker.Z == 128
+            && fallenShape.OffsetX == 0 && fallenShape.OffsetY == 0 && fallenShape.OffsetZ == 0,
+            $"the retail's place for the record 68 is the marker's ({fallenMarker.X}, {fallenMarker.Y}, {fallenMarker.Z}) " +
+            $"plus the shape's offsets ({fallenShape.OffsetX}, {fallenShape.OffsetY}, {fallenShape.OffsetZ})");
         // The scene's own script sets record 68 up twice with the place kept (opcode 0x19 with the
         // operands -1, -1, -1), so the marker's place is his place and nothing in the scene moves him.
         Expect(scene.Host.Slot.Records[68].Kind >= 0,

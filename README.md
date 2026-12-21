@@ -583,6 +583,18 @@ failures are of three kinds, and the three numbers tell them apart:
   PlaceRecordActors with that said, and the route test's aid measures a candidate against the
   footage's frame.
 
+  **The rule is closed, and the difference is not in it** (22 December 2026, this turn, the last step
+  read). Two things could still have moved the fallen man off the marker's place, and neither does.
+  The scene does not: slot 23's whole program was read for it, and actor 68 appears in it only in the
+  two setups of the entry 68 -- both with the place kept (the operands -1, -1, -1) -- and in no
+  opcode 0x1F of him at all (the entry 68's five 0x1F move the leader, to (228, -16, 104),
+  (228, -16, 152) twice, (252, -16, 104) and (252, -16, 152)). And the placement does not: the ground
+  query the marker placement calls (0x80060CE0, at 0x8005D8C8) returns a *height* only, which the
+  placement writes to the actor's +0x12 (0x8005D8D8) and never to its position; the actor's x and z
+  are the marker's plus the shape's offsets and nothing else. So the retail's place for the record 68
+  is the marker's, (240, -32, 128), and the footage's (238, -32, 122) is not the retail's rule. The
+  place the footage has is held in the field host's PlaceRecordActors, where the comment says so.
+
   The retail's own sixty-four-byte marker table is in the disc at field 13's span offset 0xED8, and
   it is the same table our section 4 holds the tail of: the sixty-four-byte entry's words from +0x20
   are the section 4's twenty-byte records (the entry 4's tail is the section 4's entry 0, the entry

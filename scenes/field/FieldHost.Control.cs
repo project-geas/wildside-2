@@ -593,8 +593,11 @@ public partial class FieldHost
             // own pixels (the best match of his ink over the footage's frame is at a shift of (0, -1),
             // against (-4, +8) at the marker). The executable's rule reads the offsets from the record
             // shape's first three bytes (0x8005DF60), and the shape's entry for this record gives
-            // (0, 0, 0) -- so the step that gives them their value is not yet read (the README says
-            // where), and the place the footage has is held here. The aid (the route test's
+            // (0, 0, 0), so the retail's own place is the marker's, (240, -32, 128). The rule is read to
+            // its end and no other step in it moves an actor's x or z: the scene never moves him (no setup
+            // of actor 68 and no 0x1F of him anywhere in slot 23), and the ground query the placement
+            // calls (0x80060CE0) returns only a height. So the (-2, 0, -6) is not in the placement, and
+            // the place the footage has is held here. The aid (the route test's
             // --musketeer=X;Y;Z[:sequence][:mode]:...) measures a candidate against the footage's frame.
             if (marker.Record == 68 && room.Index == 13) { placeX = 238; placeZ = 122; }
             // An actor stands on the ground at its place; an object stays at its place's height (its base): slot 25's
