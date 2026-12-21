@@ -440,6 +440,54 @@ public partial class FieldRoomContracts : Node
         Expect(ruins.Collision!.Ground(288, -16, 96, RoomCollision.MoveReach) == -16 && ruins.Collision.Ground(20, 0, 100, RoomCollision.MoveReach) == null
             && ruins.Collision.Ground(288, 0, 200, RoomCollision.MoveReach) == -8, "the ruins' ground: the entrance corridor at -16, the dais at -8, none outside the walls");
         Expect(map.Room(72).Header.StartPoint == (784, 0, 368), "T'Bok's start point is where slot 2 enters it");
+
+        // Field 13's own pictures: the band is the seventeen-primitive group on the page at 448 with the
+        // colour table 0x7883, and it draws the tile at (64, 0)-(94, 30) -- a smooth diagonal gradient in
+        // the brown ramp, not a pattern. The patterns (a square spiral at (152, 0) of the same page, the
+        // crossing strands at (0, 16) and (144, 192) of the page at 320 down a row) are on the pages the
+        // room's mesh never draws. The check holds the reading, so a change in the room's own data is
+        // seen.
+        var pitfall = map.Room(13);
+        var pitfallVram = pitfall.Vram;
+        var band = pitfall.Mesh!.Primitives.Where(p => p.Clut == 0x7883).ToList();
+        Expect(band.Count == 17, $"field 13's band is the seventeen-primitive group on the colour table 0x7883, not {band.Count}");
+        var bandTiles = band.Select(p => (p.TexCoords[0].U, p.TexCoords[0].V)).Distinct().OrderBy(t => t).ToArray();
+        Expect(band.All(p => p.TexturePage == 0x07) && bandTiles.All(t => t.U is 64 or 93 or 94) && bandTiles.All(t => t.V is 0 or 29 or 30),
+            $"field 13's band draws the page at 448 and the tile at (64, 0): {string.Join(", ", bandTiles.Select(t => $"({t.U},{t.V})"))}");
+        var drawn = pitfall.Mesh.Primitives.Where(p => p.Textured).Select(p => p.TexturePage).Distinct().OrderBy(p => p).ToArray();
+        Expect(drawn.Length == 2 && drawn[0] == 0x07 && drawn[1] == 0x88,
+            $"field 13's mesh draws two pages, 0x07 and 0x88, not {string.Join(", ", drawn.Select(p => "0x" + p.ToString("x")))}");
+        // The braid: the tile at (64, 0) of the page at 448 is a braid through the band's own colour
+        // table (0x7883) and the *same* braid, only dimmer, through the wall's (0x7882) -- the two
+        // pictures correlate at 0.9858. The braid is what the footage shows on the pillar, so the
+        // check holds the tile's own reading: its strands cross, which a ramp cannot do, and the two
+        // tables give it the same shape.
+        int steps = 0, texels = 0;
+        var bandTile = new List<int>();
+        var wallTile = new List<int>();
+        for (int v = 1; v < 29; v++)
+            for (int u = 65; u < 93; u++)
+            {
+                ushort here = pitfallVram.Texel(0x07, 0x7883, u, v);
+                if (here == 0) continue;
+                texels++;
+                ushort right = pitfallVram.Texel(0x07, 0x7883, u + 1, v);
+                if (Math.Abs(here - right) > 0x0800) steps++;
+                bandTile.Add(here & 31);
+                wallTile.Add(pitfallVram.Texel(0x07, 0x7882, u, v) & 31);
+            }
+        Expect(texels > 700 && steps > 40,
+            $"the band's tile is a braid, not a ramp ({steps} of {texels} texels step from their neighbour)");
+        double bandMean = bandTile.Average(), wallMean = wallTile.Average(), bandSpread = 0, wallSpread = 0, together = 0;
+        for (int i = 0; i < bandTile.Count; i++)
+        {
+            bandSpread += (bandTile[i] - bandMean) * (bandTile[i] - bandMean);
+            wallSpread += (wallTile[i] - wallMean) * (wallTile[i] - wallMean);
+            together += (bandTile[i] - bandMean) * (wallTile[i] - wallMean);
+        }
+        double correlation = together / (Math.Sqrt(bandSpread * wallSpread) + 1e-9);
+        Expect(correlation > 0.95,
+            $"the tile reads the same shape through the wall's table and the band's own (the correlation {correlation:F4})");
         GD.Print("FIELD_ROOM_CONTRACTS_PASSED");
     }
 

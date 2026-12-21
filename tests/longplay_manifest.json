@@ -183,7 +183,7 @@
       "longplay_time_s": 490.0,
       "search_window_s": 10.0,
       "mode": "field",
-      "notes": "Field 13 pitfall wake-up beside Musketeer. Our picture is the footage's frame at 493.5 s: the footage's still picture (492.75-493.25 s) is the cutscene's camera, and the camera jumps to the leader at 493.4 s as the control starts. The camera rests on the leader when the control comes back, so the picture is the leader's own place: her sprite stands in the same place in both pictures (the best match of her hair and torso is 0 columns and 0 rows off) while the room's features stood 11 to 14 rows lower in ours. A sweep of the room drawn through the harness (pitch 512, yaw 0, distance 512; the focus x 248 to 256, z 138 to 152, y -36 to -28) puts the room's rows where the footage's only at the focus (253, -32, 144): the best render (x 254, z 144, y -32) matches the footage's rows to 0.79 on the mean and 0.56 on the spread (ncc 0.904), z 146 is 2.4 rows off and z 152 eleven. The camera is therefore eight units nearer in z than ours was. The scene's script says why, and the retail's own code settles it: slot 23's record 68 (the fallen Musketeer's talk) moves the leader with opcode 0x1F to the point (252, -16, 152), and the retail's arrival check (0x8004EEC4, 0x8004EF28) writes the point's X and Z into the actor's position and never writes Y, so the move ends exactly on the point and the leader keeps the height of the ground she stands on (the floor at -32). The scene's own step list then walks her eight units south (+0x0368C), so she ends at (252, -32, 144), the place the footage has her and the place the camera rests on: the route suite holds that place. The eight-unit short stop measured on 10 December 2026 (0.7206 over the whole frame) is not the retail's rule and is not in the tree; its picture (route/route_wake_up_leader_short.png) is kept as the record of that measurement. Not established: which tile the pillar's decorative band draws (ours a meander, the footage's a braided band; the band's place matches, and only the tile on it differs)."
+      "notes": "Field 13 pitfall wake-up beside Musketeer. Our picture is the footage's frame at 493.5 s: the footage's still picture (492.75-493.25 s) is the cutscene's camera, and the camera jumps to the leader at 493.4 s as the control starts. The camera rests on the leader when the control comes back, so the picture is the leader's own place. Measured on the footage's own frame and our own capture of the same moment (22 December 2026, this turn, correcting the reading of 10 December 2026): **the room's features stand where the footage has them, within a row**. The braid on the pillar's band is in the footage's rows 133 to 141 of the frame and in our own rows 131 to 142, its strands' columns to one or two; the band's own busy row is the frame's 138 in the footage and 135 in ours. The room's features match the footage's at a row shift of 0 over the left wall (0.9124), -1 over the middle (0.8616) and -1 over the right (0.9411), and the pit's rim's curve runs the same way (the footage's top row 453, 453, 455, 418, 439 by column from 150; ours 453, 451, 451, 451, 430, 436). The leader's sprite stands in the same place in both pictures (the best match of her hair and torso is 0 columns and 0 rows off). The earlier reading that the room's features stood 11 to 14 rows lower in ours was the band's *place* in the room's mesh read off the primitives (the seventeen band faces stand at y -32 and y 0 and run from z 24 to z 224, so the band goes round the pillars rather than standing on one face of one) and not a difference in the picture. The scene's script says why the leader ends where she does: slot 23's record 68 (the fallen Musketeer's talk) moves the leader with opcode 0x1F to the point (252, -16, 152), and the retail's arrival check (0x8004EEC4, 0x8004EF28) writes the point's X and Z into the actor's position and never writes Y -- the move ends exactly on the point, not short of it, and the leader keeps the height of the ground she stands on (the floor at -32). The scene's own step list then walks her eight units south (+0x0368C), so she ends at (252, -32, 144) -- the place the footage has her and the place the camera rests on when the control comes back. The route suite holds that place (ROUTE_WAKE_CAMERA). The eight-unit short stop measured on 10 December 2026 (0.7206 over the whole frame) is not the retail's rule and is not in the tree; its picture (route/route_wake_up_leader_short.png) is kept as the record of that measurement. What is left of the difference is the video's own low pass over the disc's four-bit dither (0.6022 raw, 0.7858 with the blur over both pictures; the footage's own frames a quarter of a second apart agree at 0.9290). Established: the pillar's decorative band draws the braid, not a meander -- the tile at (64, 0) of the page at 448 read through the band's own colour table (0x7883) is a braid, and through the wall's (0x7882) the same braid only dimmer (the two pictures correlate at 0.9858)."
     },
     {
       "id": "route_battle_opening",
@@ -193,7 +193,12 @@
       "search_window_s": 1.5,
       "mode": "field",
       "regions": {
-        "band": [0, 144, 640, 196]
+        "band": [
+          0,
+          144,
+          640,
+          196
+        ]
       },
       "notes": "The battle's opening: the field's picture shatters away (529.0-531.4 s; the picture erodes, a quarter of it is left at 529.7 s and a fiftieth at 530.5 s, and the last fragments drift on until the screen is black), the screen is black for 0.95 s more (531.4-532.35 s), the picture comes in as a horizontal band that grows to the whole screen in 0.6 s (532.35-532.95 s) while the camera looks down at the stage's floor, the camera moves to the arena's angle over 1.5 s (532.95-534.45 s) and the command menu stands half a second later (535.0 s). The band grows at a line: 41, 121, 200, 283, 364, 439 and 480 rows of the 480 at 532.4 to 533.0 s, 800 rows a second, its middle on row 240. Ours is 198 rows at the capture with its middle on row 239 - the footage's 532.6 s frame - and the checkpoint scores 0.7378 against it (the band's own region 0.44, against the black around it that the two pictures share). What the band shows is the stage's floor seen from the opening's camera, which is fitted on the footage's tiles and their slope alone: not established, where the retail's camera stands (the executable's battle-camera records lie outside the installed executable, 0x800FB37C being past its end at 0x800F6124)."
     },
@@ -205,8 +210,18 @@
       "search_window_s": 3.0,
       "mode": "field",
       "regions": {
-        "hud_bottom": [0, 340, 640, 140],
-        "arena_3d": [0, 0, 640, 340]
+        "hud_bottom": [
+          0,
+          340,
+          640,
+          140
+        ],
+        "arena_3d": [
+          0,
+          0,
+          640,
+          340
+        ]
       },
       "notes": "First random battle (Kobold) command HUD: the cross's five icons, Ashley 80/80 and FP 1. The arena and the camera are the footage's: the retail's overview (camera routine 5, 0x800C2C10, from the formation's preset: the eye (530, -200, 530) about the arena's middle, pitch 170, yaw 1536) puts the enemy on the screen's column 120 and Ashley on 255 when the formation is the one the footage's battle had (one Kobold, arrangement 0, the enemy at (0, -200) and Ashley at (0, 300)), and the footage's frame at 536.5 s has them at 117 and 260. Our battle is another draw of the random encounter (formation 51, two Kobolds, arrangement 1), so our fighters stand on the columns 95, 142 and 217: the two battles are not the same fight. The footage's command window at 535.5 s is still the field's dark strip, not the battle's panel, so the moment is the battle's opening in the footage and the command menu in ours.\n\nThe arena is the same stage in both (11 December 2026, this turn), so what is left is the camera and not the art: stage 60 is the Kalivos's arena (its wall's small blocks with the dark square holes and its ledge are the footage's Kalivos arena's), while the footage's first battle shows the larger blocks of a nearer wall - the same wall, seen from the closer camera the footage's own formation's preset gives. Our capture's preset is its own formation's, and the formation is the random encounter's draw (rand() % 11 of the group's eleven formations, 0x80074BA0), which we cannot match without the retail's own random sequence."
     },

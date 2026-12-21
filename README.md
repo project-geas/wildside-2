@@ -493,29 +493,31 @@ failures are of three kinds, and the three numbers tell them apart:
   twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how
   the two are related is not read.
 
-  The pillar's decorative band is a different tile in ours than in the footage's (10 December 2026,
-  this turn): ours is a meander (a square spiral), the footage's a braided band, on a band of the same
-  shape and place; the room's detail page (the video memory slot at 448, 0) holds the tiles, and the
-  meander is in it. The room's own pages now answer which tile is on the band (ROUTE_BAND and the
-  --band diagnostic): the band is the seventeen-primitive group on page 0x7 clut 0x7883, which draws the
-  tile at (64, 0)-(94, 30) of that page, and that tile is a braided band. Not established: which tile
-  the pillar's band should draw. The earlier fit, a focus eight units above the leader's feet scoring
-  0.5351 against the footage's frame at 493.0 s, does not survive the measure over the room's own
-  features: it was the verifier's SSIM over the whole frame against a room only render, so the leader's
-  area, which the footage holds still and the render cannot, carried the score.
+  The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
+  this turn, correcting the reading of 10 December 2026, which had it the other way round). The band is
+  the seventeen-primitive group on page 0x7 clut 0x7883, which draws the tile at (64, 0)-(94, 30) of
+  that page; read through the band's own colour table that tile is a braided band, and the braid **is**
+  in our picture where the footage has it. Measured on the footage's own frame at 493.5 s and our own
+  capture of the same moment, the braid's bright strands stand on the frame's rows 133 to 141 in the
+  footage and on the frame's rows 131 to 142 in ours, and the strands' columns match to one or two
+  (the footage's on the row 137 at 341, 350, 375, 383, 407, 415; ours at 340, 347, 368, 378, 401, 411,
+  413). So the band is not a wrong tile and not a missing face: it is at the footage's own rows and its
+  own columns. What the earlier reading took for a difference -- the band's rows in the footage at 68 to
+  70 against our own band's faces at 86 to 108 -- was the band's *place* in the room's mesh, which is
+  read off the primitives themselves: the seventeen band faces stand at y -32 and y 0 (the floor and
+  thirty-two units above it) and run from z 24 to z 224, so the band goes round the pillars rather
+  than standing on one face of one. Not established: which of the band's faces the footage's stripe is,
+  the footage's stripe being three rows deep against a face of thirty-two units.
 
-  That tile is confirmed by the page's own picture (22 December 2026, this turn), and the earlier
-  reading of it is corrected: the tile at (64, 0)-(94, 30) of the page the band draws is **a smooth
-  diagonal gradient** in the brown ramp (413118, 4a3920, 524129, 5a4a31, 625239, 6a5a41), not a
-  braid -- the crossing strands an earlier reading saw were the ramp itself. The two colour tables
-  are two halves of one shading ramp: the wall's (0x7882, the row 482's columns 32 to 47) runs from
-  (0, 3, 4) up to (8, 11, 13) and the band's (0x7883, the same row's columns 48 to 63) from
-  (9, 12, 13) up to (12, 16, 17), so the same texels through the other table are a different
-  brightness. The far pillars' tile, at (136, 208)-(166, 238), is a gradient too, and the tile the
-  page holds at (152, 0)-(182, 30) **is** a pattern -- its texels step between the dark 201800 and
-  the bright 837b5a along diagonals -- but no primitive of the room draws it. So the footage's braid
-  is a tile the room's own data holds and the room's mesh does not use: not a wrong tile, a missing
-  one. Not established: which face should draw it.
+  That tile is confirmed by the page's own picture (22 December 2026, this turn). The tile at
+  (64, 0)-(94, 30) of the page the band draws is **a braid**, read through the band's own colour
+  table (0x7883): its strands cross in diagonals. Read through the wall's table (0x7882) the *same*
+  tile is the *same* braid, only dimmer -- the two pictures correlate at 0.9858 -- so the two tables
+  do not change the shape, only the brightness, and an earlier reading that took the wall's table for
+  a square spiral took the tile at (152, 0) of the same page instead. The two tables are two halves
+  of one shading ramp: the wall's (0x7882, the row 482's columns 32 to 47) runs from (0, 3, 4) up to
+  (8, 11, 13) and the band's (0x7883, the same row's columns 48 to 63) from (9, 12, 13) up to
+  (12, 16, 17).
 
   The mesh's own bytes confirm the decode (22 December 2026, this turn): the texture block of a
   primitive is sixteen bytes -- the four uv pairs two bytes apart, with the colour table at +2, the
@@ -526,15 +528,12 @@ failures are of three kinds, and the three numbers tell them apart:
   all, and the band faces they would hold are the ones at rows 86 to 108 (the far pillar at
   x 192..224) and 89 to 109 (the one at x 480..512), against the footage's rows 68 to 70.
 
-  And the room's own video memory says where the braids are (22 December 2026, this turn). The room
-  loads seven pages -- at 448 and 512 and 960 across, and at 320, 384, 448 and 576 down a row --
-  and each page's own width matches the slot it goes into (the first two are 128 and 64 wide, the
-  rest 64), so the pages are put in video memory where they belong. **The braids are on the pages the
-  room's mesh never draws**: the tile at (152, 0) of the page at 448 is a square spiral, and the
-  tiles at (0, 16) and (144, 192) of the page at 320 down a row are crossing strands, but no
-  primitive of the mesh names those pages -- the mesh draws only the page at 448 (483 primitives) and
-  the page at 512 (404). So the footage's braid is a tile the room's own pictures hold and the
-  room's own mesh does not use. Not established: which face should draw it. The band's own place is
+  And the room's own video memory says how the pages are put in place (22 December 2026, this turn).
+  The room loads seven pages -- at 448 and 512 and 960 across, and at 320, 384, 448 and 576 down a
+  row -- and each page's own width matches the slot it goes into (the first two are 128 and 64 wide,
+  the rest 64), so the pages are put in video memory where they belong. The mesh draws two of the
+  seven, the page at 448 (483 primitives) and the page at 512 (404); the other five are loaded and
+  unused by this room, their tiles belonging to other rooms. The band's own place is
   read from the room's mesh: the sixteen primitives stand at y -32 and y 0, that is at the floor and
   thirty-two units above it, and run from z 24 to z 224, so the band goes round the pillars rather than
   standing on one face of it. The room's mesh is a grid of four by four cells of 128 units, and the band
@@ -542,15 +541,16 @@ failures are of three kinds, and the three numbers tell them apart:
   the far row (y -32, z 128..224). The far pillars (z over 256, the room's cells 11 and 15) draw
   another tile of the same page, at (0, 200)-(47, 215), and they draw no band at all: the band's colour
   table is on the cells 0 to 7 only, and the two far cells have none. The colour table decides the
-  tile's look: the same four-bit texels read through the wall's table (0x7882) are a meander and
-  through the band's own (0x7883) a braid, which is how the PlayStation's colour table works -- the
-  texel being an index into it. Every colour table the room's primitives name is one the room has
+  tile's look: the same four-bit texels read through the wall's table (0x7882) and through the band's
+  own (0x7883) are the same braid, the wall's only dimmer (the two pictures correlate at 0.9858),
+  which is how the PlayStation's colour table works -- the texel being an index into it, and two
+  tables here holding two halves of one ramp. Every colour table the room's primitives name is one the room has
   (the rows 482 and 483, the two the room's textured pages use), which says the colour table is read
   where it is. The braid is drawn: with only the band's colour table drawn (--only-clut=7883) the group
-  stands at the picture's rows 86 to 239 and its strands cross. So what is left of the difference is
-  where the band stands, and the faces that cover the rows 68 to 70 are the far pillars' upper band
-  (z 192 to 256), which the room's own data gives the wall's table. Not established: why the
-  footage's band there is a braid when the room's own data gives that face the wall's table.
+  stands at the picture's rows 86 to 239 and its strands cross, and in the whole picture they cross
+  where the footage has them (the frame's rows 133 to 141). Not established: which of the seventeen
+  band faces the footage's stripe is, the footage's stripe being three rows deep against a face of
+  thirty-two units.
 
   The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
   scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the
@@ -1397,8 +1397,10 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
 ```sh
 # Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).
 godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation
-# A room through the room view and camera rig, saved as a 640x480 picture.
-gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=7 --focus=288,-16,160 --capture=/tmp/wa2-field7.png
+# A room through the room view and camera rig, saved as a 640x480 picture. The rendering checks need a device, so
+# gamescope gives them one; godot-dotnet's own --headless would take the dummy renderer and the picture would be
+# empty, so it is left off here.
+gamescope --backend headless -w 640 -h 480 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=13 --focus=252,-32,144 --capture=/tmp/wa2-field13.png
 # Reading aids (headless): --sections=FIELD lists the room's sections and their first bytes, --palette=FIELD its
 # colour rows and a sample of its primitives' colours, --battle-light=STAGE the battle stage's own lighting.
 godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --sections=30
