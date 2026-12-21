@@ -444,11 +444,22 @@ failures are of three kinds, and the three numbers tell them apart:
   That the walk ends on the point rather than within reach of it was measured twice: the picture with her stopping
   short of it (an uncommitted working state of 10 December 2026, lost) matched the footage's rows to a row
   (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1) and read 0.7206 over the whole frame; the
-  tree's picture, with her on the point and then walked eight units south by the scene's own list, reads 0.5921
-  (0.7712 blurred, PSNR 24.80 dB). The difference between the two is the room's own rows, which the leader's own
+  tree's picture, with her on the point and then walked eight units south by the scene's own list, reads 0.6022
+  (0.7858 blurred, PSNR 25.05 dB). The difference between the two is the room's own rows, which the leader's own
   place does not move; the leader's sprite matches the footage's to a row in both. The eight-unit short stop is
   therefore not the retail's rule and is not in the tree; its picture is kept beside the route's captures
   (route/route_wake_up_leader_short.png) as the record of the measurement.
+
+  What is left of the difference is the recording, not the room (22 December 2026, this turn, measured on the
+  footage's own frame at 493.5 s and our own capture of the same moment). The picture's colours agree: the whole
+  frame's mean red, green and blue are the footage's (58.5, 37.4, 11.8) against our (61.6, 41.3, 16.2), and the
+  room's own area (the columns 0 to 100, the rows 330 to 400) is the footage's (51.4, 31.3, 8.8) against our
+  (53.6, 35.9, 13.7). Our picture is about five per cent brighter the whole way up (the ratio of the footage's to
+  our red runs 0.94 at the top, 0.98 in the middle and 0.94 at the floor), which is the video's own gain over the
+  disc's colours and not the room's drawing. The video's low pass over the disc's four-bit dither is the rest: with
+  the blur over both pictures the score rises from 0.6022 to 0.7858, and the footage's own frames a quarter of a
+  second apart agree at 0.9290, so the ceiling this recording allows of the checkpoint is about that. The retail's
+  depth cueing (the rooms darken with depth) is not modelled here and is not read.
 
   The one thing left in the room's drawing that differs from the footage's is the fallen Musketeer
   (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,

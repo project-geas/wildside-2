@@ -442,10 +442,8 @@ public partial class FieldRoomContracts : Node
         Expect(map.Room(72).Header.StartPoint == (784, 0, 368), "T'Bok's start point is where slot 2 enters it");
 
         // Field 13's own pictures: the band is the seventeen-primitive group on the page at 448 with the
-        // colour table 0x7883, and it draws the tile at (64, 0)-(94, 30) -- a smooth diagonal gradient in
-        // the brown ramp, not a pattern. The patterns (a square spiral at (152, 0) of the same page, the
-        // crossing strands at (0, 16) and (144, 192) of the page at 320 down a row) are on the pages the
-        // room's mesh never draws. The check holds the reading, so a change in the room's own data is
+        // colour table 0x7883, and it draws the tile at (64, 0)-(94, 30), which is a braid -- the tile the
+        // footage shows on the pillar. The check holds the reading, so a change in the room's own data is
         // seen.
         var pitfall = map.Room(13);
         var pitfallVram = pitfall.Vram;
