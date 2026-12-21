@@ -83,8 +83,8 @@ the latest release (`v0.1.0` when there is none), and a tag under the version it
 
 The releases of that rule are `v0.1.0` (from the merge of pull request #27), `v0.1.1` (pull request #28) and
 `v0.1.2` (pull request #29), each with the five platform archives (22 December 2026). The repository's own
-`v0.1.0` and `v0.1.1` follow the move, published from the merges of pull requests #1 and #2 there (22 December
-2026, this turn).
+`v0.1.0`, `v0.1.1` and `v0.1.2` follow the move, published from the merges of pull requests #1, #2 and #3 there
+(22 December 2026, this turn).
 
 From 23:16 on 21 December 2026 the runs failed in every job before any step ran, and they failed the same way with
 the workflow file **unchanged**, with a manual dispatch, and with the last green run (23:06) rerun as it stands.
@@ -124,11 +124,17 @@ the budget stopped the hosted jobs; the self-hosted runner is registered to the 
 asking for it is never taken (the API's record of the job shows it queued with no runner), and the job needs only
 a shell, which GitHub's runners have.
 
+The iOS build now runs on `macos-15`, the label the desktop builds take, and it **waits for them** (the `player`
+job). The macOS runners are scarce and a job that waits for one for a quarter of an hour is cancelled, which is
+what happened when the two competed for the same pool: the iOS job sat with no runner from the run's start
+while the desktop build took one, and was cancelled after fifteen minutes. Waiting for the desktop builds means
+the iOS build asks for a runner when the pool is free, and it has taken one every time since.
+
 So the rule of this section changes: the work is merged to the branch, the pull request is opened against
 `project-geas/wildside-2`, and the release follows the merge to its `main`. Those releases are `v0.1.0` (the merge
-of pull request #1 there) and `v0.1.1` (pull request #2), each not a prerelease and each carrying the five
-archives: `ProjectWild2-v0.1.<n>-linux-x64.zip`, the windows-x64, the macos-universal, the android-arm64 and the
-ios-arm64, each with its checksum.
+of pull request #1 there), `v0.1.1` (pull request #2) and `v0.1.2` (pull request #3), each not a prerelease and
+each carrying the five archives: `ProjectWild2-v0.1.<n>-linux-x64.zip`, the windows-x64, the macos-universal, the
+android-arm64 and the ios-arm64, each with its checksum.
 
 ## Checks
 
