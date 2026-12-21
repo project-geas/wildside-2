@@ -83,9 +83,12 @@ public partial class BattleEffects : Node2D
     public static readonly HitStyle Maul = new(6, 64, 100, 4, 160, 128, 8);
 
     /// <summary>Kalivos's 3700 and 5900 (groups 37 and 59: one program, its act key 14 or 19; at the target's point 1
-    /// 0x801CBB7C/0x801CBBB0 shock ring from size 32 with 32 segments, 0x801CBC64/0x801CBC90 burst with 16 segments, and
-    /// sixteen sparks from 0x801CC3D4).</summary>
-    public static readonly HitStyle Claw = new(6, 64, 16, 4, 80, 64, 4, 16, RingSize: 32, RingSegments: 32);
+    /// 0x801CBB7C/0x801CBBB0 shock ring from size 0 with 32 segments, 0x801CBC64/0x801CBC90 burst from size 64 with
+    /// 16 segments, and sixteen sparks from 0x801CC3D4).</summary>
+    /// <remarks>The ring's size starts at 0 (the retail clears it, "sw $zero, 0x2c($v0)" at 0x801CBBE4) and grows by 6 a
+    /// frame until the counter at +0x34, which starts at 255 and falls by 15 a frame, reaches 0 after seventeen frames: the
+    /// size is then 102. The burst starts at 64 and shrinks by 4 a frame over the same seventeen frames.</remarks>
+    public static readonly HitStyle Claw = new(6, 64, 16, 4, 80, 64, 4, 16, RingSize: 0, RingSegments: 32);
 
     /// <summary>
     /// An effect object showing an animated sprite (0x800B90E8, stepped by 0x800B8FD4, drawn by 0x800B91C8): the object's
