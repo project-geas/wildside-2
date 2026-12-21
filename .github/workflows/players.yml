@@ -34,6 +34,14 @@ jobs:
     # The version job always runs: a job whose need is skipped is skipped too, and the jobs
     # that build need it. It names the next 0.1.x for a merge to main, which is the one case
     # that publishes a release; a tag and a pull request name their own version.
+    #
+    # It ran on the self-hosted Linux runner (the group `self-hosted-private`) because the
+    # repository it was written for had its budget for GitHub's runners spent, and a job on
+    # them was refused before it started ("The job was not started because an Actions budget
+    # is preventing further use."). That budget was this repository's own and it went with the
+    # repository: here GitHub's runners are reached again, and the self-hosted runner is
+    # registered to the old repository, so a job asking for it is never taken. The version job
+    # needs only a shell, so it runs on GitHub's own Linux runner with the others.
     runs-on: ubuntu-22.04
     permissions:
       # The version is read from the releases, so the counter reads them too.
@@ -56,12 +64,23 @@ jobs:
             echo "this run names its own version: ${{ env.VERSION_TAG }}"
             exit 0
           fi
-          latest=$(gh release list --limit 100 --json tagName \
-            --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-          patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-          if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+          # The read's own status is kept: the command runs in a subshell, so the status is read
+          # from the subshell and the list from it too. A read that fails leaves the number to the
+          # run's own, so the version is unique and the publish cannot collide with a release that
+          # is already there; a list with no v0.1.<number> in it means there is no release yet.
+          releases=$(gh release list --limit 100 --json tagName \
+            --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+          if [ -n "$read_failed" ]; then
+            patch=$((GITHUB_RUN_ID % 100000))
+            echo "the releases could not be read: $releases"
+            echo "this one is v0.1.$patch"
+          else
+            latest=$(echo "$releases" | tr -d '"')
+            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            echo "the latest release is ${latest:-none}; this one is v0.1.$patch"
+          fi
           echo "version=v0.1.$patch" >> "$GITHUB_OUTPUT"
-          echo "the latest release is ${latest:-none}; this one is v0.1.$patch"
   build_tools:
     strategy:
       fail-fast: false
@@ -69,7 +88,7 @@ jobs:
         os: [ubuntu-22.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -80,7 +99,7 @@ jobs:
             /export_presets.cfg
             /scenes/startup/Startup.cs
             /.github/workflows/players.yml
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - name: Check release preflight and provenance without exporting
@@ -101,13 +120,13 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.403'
       - name: Install Linux desktop runtime dependencies
@@ -124,10 +143,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -144,7 +172,7 @@ jobs:
               exit 1
             }
       - name: Upload player archives only
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ProjectWild2-${{ matrix.target }}
           path: |
@@ -156,18 +184,18 @@ jobs:
     name: Android arm64
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.403'
       - name: Install the Android workload
         run: dotnet workload install android
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
@@ -218,10 +246,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -240,7 +277,7 @@ jobs:
               exit 1
             }
       - name: Upload the Android player
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ProjectWild2-android-arm64
           path: |
@@ -250,15 +287,20 @@ jobs:
           retention-days: 14
   ios:
     name: iOS arm64
-    runs-on: macos-26
+    # The iOS build runs on the same macOS runner the desktop builds use: the `macos-26` label
+    # this job named before is not offered to this repository, so the job sat in the queue with no
+    # runner to take it (the API's own record of it names no runner and lists no step) until
+    # GitHub cancelled it after a quarter of an hour. `macos-15` is offered and takes the desktop
+    # builds, and the iOS toolchain it installs is the same one the `macos-26` label carries.
+    runs-on: macos-15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.403'
       - name: Install the iOS workload
@@ -293,10 +335,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -328,7 +379,7 @@ jobs:
               exit 1
             }
       - name: Upload the iOS player
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ProjectWild2-ios-arm64
           path: |
@@ -343,10 +394,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: release-dist
           merge-multiple: true
@@ -372,10 +423,19 @@ jobs:
           # computed here rather than taken from another job, because `needs` is a job's
           # context and the workflow-level env cannot read one.
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            latest=$(gh release list --limit 100 --json tagName \
-              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' | tr -d '"')
-            patch=$(echo "$latest" | sed 's/^v0\.1\.//')
-            if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            # The read's own status is kept: the command runs in a subshell, so the status is read
+            # from the subshell and the list from it too. A read that fails leaves the number to
+            # the run's own, so the version is unique.
+            releases=$(gh release list --limit 100 --json tagName \
+              --jq '[.[].tagName | select(startswith("v0.1.")) | select(split(".")[2] | test("^[0-9]+$"))] | sort_by(split(".")[2] | tonumber) | last // empty' 2>&1) || read_failed=1
+            if [ -n "$read_failed" ]; then
+              patch=$((GITHUB_RUN_ID % 100000))
+              echo "the releases could not be read: $releases"
+            else
+              latest=$(echo "$releases" | tr -d '"')
+              patch=$(echo "$latest" | sed 's/^v0\.1\.//')
+              if [ -z "$patch" ]; then patch=0; else patch=$((patch + 1)); fi
+            fi
             version="v0.1.$patch"
           else
             version="${{ env.VERSION_TAG }}"
@@ -398,3 +458,5 @@ jobs:
             release_args=(--title "Project Wild 2 ${BUILD_VERSION#v}" --notes-file distribution/RELEASE-NOTES.txt --target "$GITHUB_SHA")
           fi
           gh release create "$BUILD_VERSION" release-dist/*.zip release-dist/*.zip.sha256 "${release_args[@]}"
+          # The release is published under the commit the run built, and the tag names it.
+          gh release view "$BUILD_VERSION" --json tagName,targetCommitish

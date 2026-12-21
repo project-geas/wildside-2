@@ -156,7 +156,7 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// Slot 31's launcher 0x1334565f697e7e01 (2 sites, task 6): stops the task if it runs. Otherwise starts it in the
-    /// first free record and fills the 16 entries from draws r of the game's random generator (not reproduced:
+    /// first free record and fills the 16 entries from draws r of the game's random generator (whose sequence is
     /// <see cref="FieldWorld.NextRandom"/>): entry i is (r % 1024 + 512, i · 256, r % 48 + 24, ±(r % 24 + 16)) with the
     /// sign + for even i; the record's +4 = 1280, +8 = 4 and +6, +0x0A..+0x0E = 0; then actor 122 is stored and the two
     /// halfwords and the byte cleared. With no record free retail writes the record halfwords past the table, which is
@@ -1388,7 +1388,7 @@ public sealed partial class FieldOverlay
     /// <summary>
     /// Slot 52's launcher 0xe9a3fa3e7519c04e (1 site, task 10): stops the task if it runs; otherwise, when a record is
     /// free, starts it, clears the word and fills entry i with actor 60 + i and, from draws r of the game's random
-    /// generator (not reproduced: <see cref="FieldWorld.NextRandom"/>), r % 32 + 32, r % 128, r % 32 and r % 128. The
+    /// generator (the retail's own, <see cref="FieldWorld.NextRandom"/>), r % 32 + 32, r % 128, r % 32 and r % 128. The
     /// routine looks each actor up and drops the result.
     /// </summary>
     public void ToggleSlot52Entries(FieldWorld world, int task)

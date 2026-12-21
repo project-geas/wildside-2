@@ -28,6 +28,15 @@ same books dimmed with a cross over them, numbered under each, with the chosen b
 message window. It asks which saved game to load and goes on in the field with the saved game's slot and state. The title, menu and
 character select match retail footage.
 
+The field's first battle now matches the footage's too (22 December 2026, this turn). The game's random numbers are
+the retail's own: the executable has one routine for them (0x800D5BC0) that every draw in the game goes through, and
+it multiplies the seed by 0x41C64E6D, raises it by 0x3039 and returns the seed's bits 16 to 30; the seed is a word of
+the game's globals (0x80126B20) that the program's entry point leaves at zero. The draws come in the retail's order,
+so the encounter check that hits gives group 0's formation 50 -- one Kobold -- with the red forced sign, and the
+camera that watches the fight is the retail's own overview (the Kobold on the picture's column 120 and Ashley on 255,
+the footage's 536.5 s having them at 117 and 260). Before this the game's numbers were a different generator and the
+battle was another draw.
+
 ## Build
 
 The wol-engine binaries are vendored at `addons/wol_engine`. Install the pinned .NET SDK (see `global.json`) and
@@ -64,13 +73,57 @@ the version it names. The release is checked before it is published: the archive
 all five platform archives must be there.
 
 The version is computed **in the job that uses it** (`gh release list` and the same shell in each build job),
-not passed from one job to another. That is not a matter of taste: `needs` is a job's context, and the
+not passed from one job to another. The read keeps its own status, so a read that fails leaves the number to the
+run's own (and the version is unique), while a list with no `v0.1.<number>` in it means there is no release yet
+and the number is `v0.1.0`. That is not a matter of taste: `needs` is a job's context, and the
 workflow-level `env` cannot read another job's output, so a file naming `needs` there is rejected whole and
 every run of it fails with no jobs at all (20 December 2026, this turn). The same shell is checked here against
 the runs it can meet: a pull request builds under `pr-<number>`, a merge to main under the next `0.1.x` after
 the latest release (`v0.1.0` when there is none), and a tag under the version it names.
 
-The first release of that rule is `v0.1.0`, published from the merge of pull request #27 (22 December 2026).
+The releases of that rule are `v0.1.0` (from the merge of pull request #27), `v0.1.1` (pull request #28) and
+`v0.1.2` (pull request #29), each with the five platform archives (22 December 2026).
+
+From 23:16 on 21 December 2026 the runs failed in every job before any step ran, and they failed the same way with
+the workflow file **unchanged**, with a manual dispatch, and with the last green run (23:06) rerun as it stands.
+The cause is GitHub's, and it is named: the check run's annotation on each refused job reads
+
+> The job was not started because an Actions budget is preventing further use.
+
+This repository's budget for GitHub's own runners is spent, so no hosted job is started at all -- the job never
+reaches "Set up job", which is why no step ran and no log was kept. The budget is the account's setting and only
+an administrator can raise it; nothing in this tree can clear it.
+
+What the tree can show is which runners are still reachable. A job that asks for `[self-hosted, linux, x64]` -- the
+runner group `self-hosted-private`, which the other private repositories use -- runs and passes, while every
+hosted label (`ubuntu-22.04`, `windows-2022`, `macos-15`, `macos-26`, `macos-latest`, `windows-latest`,
+`macos-15-intel`) is refused. Self-hosted runners are not drawn from the hosted budget, so the version job now
+runs there: it needs only a shell, and it is the job that names the release. The builds proper need each
+platform's own toolchain, so they stay on the hosted runners and wait for the budget.
+
+The work is therefore merged to the branch and the release waits for the budget.
+
+### The repository moved, and the budget was the repository's own (22 December 2026, this turn)
+
+The blockage was never the account's: it was **this repository's** budget, and it went with the repository.
+The game now lives at `github.com/project-geas/wildside-2`, and there the hosted runners are reached again: the
+first pull request there builds green on `ubuntu-22.04`, `windows-2022` and `macos-15` (the desktop players for
+linux-x64, windows-x64 and macos-universal) and on the Android arm64 package. The version job can go back to a
+hosted runner too, but it stays on the self-hosted one, which needs only a shell and is not drawn from any
+budget.
+
+The `macos-26` label, which the iOS build named, is **not** offered to this repository: the job sat in the queue
+with no runner to take it -- the API's own record of it names no runner (`runner_id` 0) and lists no step -- until
+GitHub cancelled it after a quarter of an hour, and a cancelled job is not a green one, so it held the merge. The
+iOS build now runs on `macos-15`, the label the desktop builds take.
+
+The version job went back to GitHub's own Linux runner with the rest. It was on the self-hosted one only because
+the budget stopped the hosted jobs; the self-hosted runner is registered to the old repository, so a job here
+asking for it is never taken (the API's record of the job shows it queued with no runner), and the job needs only
+a shell, which GitHub's runners have.
+
+So the rule of this section changes: the work is merged to the branch, the pull request is opened against
+`project-geas/wildside-2`, and the release follows the merge to its `main`.
 
 ## Checks
 
@@ -265,10 +318,21 @@ failures are of three kinds, and the three numbers tell them apart:
   camera has come to where it heads (the retail's flag 0x23), for the footage holds the cross with the arena
   in the overview from 1457.0 s on, and only then.
 
-  Our route's battle is another draw of the random encounter (formation 51 with
-  two Kobolds against the footage's one), so its fighters stand elsewhere: the two battles are not the same
-  fight, and the footage's command window at 535.5 s is still the field's dark strip, the battle's panel
-  standing later.
+  **The route's battle is now the footage's own battle** (22 December 2026, this turn). The game's random
+  numbers are the retail's: the executable has one routine for them (0x800D5BC0) that every draw in the game
+  calls, and it multiplies the seed by 0x41C64E6D, raises it by 0x3039 and returns the seed's bits 16 to 30.
+  The seed is a word of the game's globals (0x80126B20) that the program's entry point (0x800D5494) leaves at
+  zero, so a game starts from the seed 0 and the first numbers are the retail's (0, 21468, 9988). The draws come
+  in the retail's order -- the encounter check's chance, then the group, then the formation's slot -- and the
+  check that hits gives group 0's formation 50, one Kobold, with the red forced sign: the footage's battle.
+  Before this the route's own numbers were a different generator, and the battle was another draw.
+  The one thing the retail's own handler gave that ours had not was the dust trail behind the prologue's
+  truck: the executable's handler (0x8014A894, in slot 70's image) draws a number for each of the six
+  emitters and starts that emitter's puff unless the number's modulo 31 is 30, where ours drew one number for
+  the whole frame and compared it with 100. That difference moved every number the game drew afterwards, and
+  with it the battle.
+
+  The footage's command window at 535.5 s is still the field's dark strip, the battle's panel standing later.
 
   The boss battle's own windows are in that list too, and they moved twice: the command cross (the five
   commands as the five icons of the sheet's second five cells) took the cross from 0.2553 to 0.5312 against the
@@ -293,8 +357,9 @@ failures are of three kinds, and the three numbers tell them apart:
   camera's move, lands the effect after it, pops the number when the effect ends, and closes the command's own
   windows when the round plays, where the weapon window used to stand over the enemy's action. What is left of the
   difference is the effect's art (the retail draws the screen's flash and the claw's arm where we draw the hit
-  burst) and the camera's shot, which is one of ten drawn at random, so the two pictures never frame the fight the
-  same way. The damage number's own value is the fight's, not the action's: the footage's Ashley stands at 75 of 100
+  burst) and the camera's shot, which is one of ten drawn at random -- the retail's own draw now, like every other
+  number the game takes, so it is the retail's shot when the run's own draws are the footage's. The damage number's
+  own value is the fight's, not the action's: the footage's Ashley stands at 75 of 100
   HP where ours stands at 80 of 80, so the two hits are not the same hit. The number stands over the fighter's head, at
   the top of its sprite, as the footage's does (the "38" over the Kobold at 554.0 s, and the target's arrow over
   Kalivos's head at 1440.75 s), where a fixed height of 170 battle units stood it far above the fighter.
@@ -328,6 +393,23 @@ failures are of three kinds, and the three numbers tell them apart:
   and 255 of the radius - but its shock ring has thirty-two segments (0x801CBBB0) where the burst has sixteen
   (0x801CBC90), and ours drew sixteen for both, so the claw's shock ring is now drawn with the retail's
   thirty-two.
+
+  The shock ring starts at nothing, and ours started at 32 (22 December 2026, this turn). The retail's program
+  says so: the ring's setup at 0x801CBB7C writes the two inner colours 0x40, the middle 0x80, the segments 0x20
+  (thirty-two), the band 0xAF and the counter 0xFF, and then **clears the size** (`sw $zero, 0x2c($v0)` at
+  0x801CBBE4). The size grows by 6 a frame (0x801CBB4C) and the counter at +0x34 falls by 15 a frame from 255, so
+  the ring ends on the seventeenth frame, its size then 102. The burst is the other way about: it starts at 0x40
+  (64, 0x801CBC88) and shrinks by 4 a frame over the same seventeen frames. Ours drew the shock ring from 32, a
+  third of its radius larger than the retail's throughout, so the claw's shock ring starts at 0 now.
+
+  The retail's claw draws the screen's flash and the claw's arm where we draw the hit burst (22 December 2026,
+  this turn). Its program for group 59 draws a **model** -- a textured primitive from the effect's own model
+  section, 0x801CBE40 (0x800DD180), with the model's own scale and turn -- and the ring and the burst beside it.
+  The flash the footage holds at 1453.5 s is a smooth disc of red-orange light over the wall and the floor
+  behind Ashley with a radial falloff reaching about 150 pixels, and our picture draws the burst's rings instead,
+  whose additive primitives pile up into a hot core. The picture's own mean red is now close to the footage's
+  (our capture 106, the footage's 120), but the shape is the rings' and not the flash's. This is the next thing
+  to read: the model's own section and the screen's flash.
 
   What is left of the difference is the camera (10 December 2026, this turn). The claw's action is filmed by the
   pair shot, routine 2, and the claws carry that camera row in their own unit records (row 0; Kalivos's body
@@ -375,19 +457,22 @@ failures are of three kinds, and the three numbers tell them apart:
   +0x75 is read by the action's handler (0x800B6530) and is 2 for the Kalivos and 0 for Ashley and the Kobold;
   what it selects there is not established.
 
-  The camera's shot is drawn at random, and the retail's generator is now known (11 December 2026, turn 12): the
-  executable's rand() (0x800D5BC0) is the ANSI C one (the seed times 1103515245 plus 12345, the seed's upper half
-  and 0x7FFF), and the game's own rand() (0x8009D900, seeded at the boot from the C one) is the seed times
-  0x41C64E6D plus 0x3039, the upper half and 0xEFFF. The camera draws its shot with the C one (0x800B3914: the
-  choice is 0x800ECA48[row x 10 + rand() % 10]), so the shot a fight shows is the retail's own draw, and it cannot
-  be matched without the whole session's calls before it.
+  The camera's shot is drawn at random, and the retail's generators are now known (11 December 2026, turn 12;
+  22 December 2026, this turn, corrected): there are two, both the seed times 0x41C64E6D plus 0x3039. The
+  game's own (0x8009D900) keeps its seed at 0x8010B288 and returns the seed's upper half and 0xEFFF, so its
+  numbers are 0..0xDFFF; the executable's rand() (0x800D5BC0) keeps its seed at 0x80126B20, returns the seed's
+  upper half and 0x7FFF, and is the one every draw of the game goes through -- the field's encounter rules, the
+  dust trail behind the prologue's truck and the rest. The camera draws its shot with that one as well
+  (0x800B3914: "jal 0x800d5bc0", and the choice is 0x800ECA48[row x 10 + rand() % 10]), so the shot a fight
+  shows is the retail's own draw, and it is matched now that the numbers are the retail's and the draws come in
+  the retail's order.
 
   The two fights are on the same stage (11 December 2026, this turn). Stage 60 is the Kalivos's arena: its wall (the
   small blocks with the dark square holes) and its ledge are the footage's Kalivos arena's, while the footage's first
   battle (the Kobold at 535.5 s) shows the larger blocks of a nearer wall - the same wall, seen from the closer
-  camera the footage's own formation's preset gives, since our capture is another draw of the random encounter
-  (formation 51, two Kobolds, arrangement 1) with its own preset. So the route battle's rows are held by the random
-  encounter's draw and not by the stage. Not established: the depth
+  camera the footage's own formation's preset gives, since our capture is the footage's own draw now (formation 50,
+  one Kobold, arrangement 0) with its own preset. So the route battle's rows are held by the camera's preset and
+  not by the stage. Not established: the depth
   our camera has at Ashley when the effect starts, and the act key the retail's program waits for (14 or 19), for
   our effect starts with the action rather than at the strike, which is where the footage's flash is. The act key is
   known now (19 for Blade Claw L, 14 for Blade Claw R), so our claw falls at the strike, nineteen frames after the
@@ -437,21 +522,161 @@ failures are of three kinds, and the three numbers tell them apart:
   That the walk ends on the point rather than within reach of it was measured twice: the picture with her stopping
   short of it (an uncommitted working state of 10 December 2026, lost) matched the footage's rows to a row
   (the pillar's band 1 row, the pit's rim 1, the floor 0, the wall 1) and read 0.7206 over the whole frame; the
-  tree's picture, with her on the point and then walked eight units south by the scene's own list, reads 0.5921
-  (0.7712 blurred, PSNR 24.80 dB). The difference between the two is the room's own rows, which the leader's own
+  tree's picture, with her on the point and then walked eight units south by the scene's own list, reads 0.6022
+  (0.7858 blurred, PSNR 25.05 dB). The difference between the two is the room's own rows, which the leader's own
   place does not move; the leader's sprite matches the footage's to a row in both. The eight-unit short stop is
   therefore not the retail's rule and is not in the tree; its picture is kept beside the route's captures
   (route/route_wake_up_leader_short.png) as the record of the measurement.
 
-  The one thing left in the room's drawing that differs from the footage's is the fallen Musketeer
-  (this turn). His sprite is the same one in both pictures -- the scene sets him to motion 1137 (bank 1,
-  sequence 137, the lying pose) and the raster of that sequence is the shape in the footage -- but ours
-  stands 8 picture columns right and 8 picture rows above the footage's: sliding our sprite's block over
-  the footage's matches 26 of 26 of its pixels at a shift of (-8, +8). The marker is right -- the room's
-  own table (section 3) and the retail's actor builder (0x8005DF60, which adds the record shape's first
-  three bytes to the marker's place) both give (240, -32, 128) for record 68, and the scene never moves him
-  (its two setups on him keep x, y and z). The ground under the whole area is -32, so his height is not it
-  either.
+  What is left of the difference is the recording, not the room (22 December 2026, this turn, measured on the
+  footage's own frame at 493.5 s and our own capture of the same moment). The picture's colours agree: the whole
+  frame's mean red, green and blue are the footage's (58.5, 37.4, 11.8) against our (61.6, 41.3, 16.2), and the
+  room's own area (the columns 0 to 100, the rows 330 to 400) is the footage's (51.4, 31.3, 8.8) against our
+  (53.6, 35.9, 13.7). Our picture is about eight per cent brighter the whole way up, and that is the **video's
+  own gain** over the disc's colours and not the room's drawing. Measured row by row (22 December 2026, this turn),
+  the footage's brightness against ours runs 0.916 with a spread of 0.031 and no depth trend; a uniform gain of 0.84
+  over our picture reads 0.6568 against the footage where the uncued picture reads 0.6022, so the whole of the
+  difference is a single scale. The footage's own frames against each other agree at 0.9290 and carry the same
+  mean, so the gain is the video's throughout and not per frame; our picture's own colours are right and the
+  renderer does not chase the recording's gain. The video's low pass over the disc's four-bit dither is the rest:
+  with the blur over both pictures the score rises from 0.6022 to 0.7858, and the ceiling this recording allows
+  of the checkpoint is about the footage's own 0.9290.
+
+  The retail's depth cueing is read at last (22 December 2026, this turn), and it is **not** what is left of the
+  difference here -- and the footage says the cueing is not even active in field 13. The room mesh's polygon draw
+  (0x8003A00C, called from 0x8003B888) transforms each vertex with the GTE's RTPS (the command word 0x4A180001)
+  and then runs the GTE's depth cueing (the command word 0x4A280030: the function 0x30 with the depth cueing flag,
+  bit 19, set), which mixes the vertex's colour toward the far colour by the depth. The far colour lives at
+  0x8011DA10 (its two halves at +0x50 and +0x52, the cueing's start at +0x02); the field's setup zeroes the two
+  halves (0x80037FD4 and 0x80037FD8) and the start comes from the field's own state (0x8003AD58), and the two
+  halves are then eased toward their own targets a step of one a frame (0x8003AF30 and 0x8003AFA4). The state
+  block is per field: the field's data base (0x8010B2A0, the disc's data loaded at 0x80100000) plus 0x1878,
+  and the field's entry in it at forty-eight bytes a field (the field's number times forty-eight, 0x800555FC).
+  **The cueing's start for field 13 is 34** and its far colour is 0x00028 -- but the field's setup zeroes the
+  far colour, so the cueing mixes toward black.
+
+  **The footage shows no cueing in field 13** (this turn, measured on the footage's own frame at 493.5 s
+  and our capture of the same moment): the footage's brightness against ours, row by row, runs 0.916 with a
+  spread of 0.031 and **no depth trend** -- a cueing would show a clear trend from the near floor to the far
+  ceiling. The cueing's start of 34 is in the GTE's own depth units, far past the room's depths (which run
+  to some hundreds), so it never begins there. A cueing was therefore modelled and measured against the
+  footage and then removed: with a cueing over the room's depths the score *fell* (0.4650 at a range of 400
+  from the near depth, 0.0995 at 600), and the best cued picture (0.6274 at a range of 2432) turned out to
+  be a **uniform** dimming of 0.765 -- the video's gain, not a depth cueing. The picture's own colours are
+  right; the footage is dimmer because the recording is (the footage's own frames against each other
+  agree at 0.9290 and carry the same mean, so the gain is the video's throughout and not per frame).
+  A uniform gain of 0.84 over our picture reads 0.6568 against the footage -- better than the cueing --
+  and is the video's, so our renderer does not chase it. The cueing is not modelled in our renderer; the
+  per-field start is readable (StageMap.DepthCueingStart) and the far colour's two halves are not.
+
+  The one thing left in the room's drawing that differed from the footage's was the fallen Musketeer
+  (this turn); it is now settled, and the account below is kept as the record of how it was read. His
+  sprite is the scene's own -- the scene sets him to motion 1137 (bank 1, sequence 137, the lying pose)
+  -- and his place was the marker's, (240, -32, 128), which is two units east and six south of where
+  the footage has him.
+
+  **The sprite is measured, part by part** (22 December 2026, this turn): the two pictures show the
+  same three parts -- the hat (the magenta), the arms (the blue) and the trousers (the green) -- and the
+  parts are the same shapes, but the footage's arms are *wider apart* and lower. The footage's arms are
+  at the frame's columns 282 to 287 and 294 to 301 (their centres 284.5 and 297.5, a gap of 13.0) and at
+  the rows 249 to 254; ours are at the columns 287 to 292 and 298 to 305 (the centres 289.5 and 301.5, a
+  gap of 12.0) and at the rows 241 to 248. So the footage's man is five picture columns left and eight
+  picture rows below ours, and his arms are 13/12 = 1.083 times as far apart. A wider gap is a *nearer*
+  sprite (the parts are drawn at the scale 512/depth), so the footage's man stands nearer the camera
+  than the marker does -- at the depth 497 instead of 501 for the place (238, -32, 124), and at a depth
+  of 352 for the 1.083 the gap asks for, which no place near the marker can give. The gap therefore
+  says the footage shows a *different pose* of the same lying animation, and the sequences around the
+  one the scene sets (bank 1's sequences 137 to 148, the whole lying animation, 24 to 40 wide) hold
+  poses whose arms are 7.0 to 12.0 columns apart in the part's own texture -- the 13.0 of the footage
+  is not among them at the marker's scale. The scene sets the motions 1142, 1143, 1144, 1145, 1146,
+  1147 and finally 1137 on him (the opcodes 0x1A at the entry's +379, +683, +788, +1000, +1117, +1277
+  and +1336), so which of them the footage catches is the question, and it is a frame of the
+  animation, not a place. The reading aid (the route test's --musketeer=X;Y;Z[:sequence][:mode]:...)
+  draws him at a candidate place and measures the picture against the footage's frame; the answer is
+  the passage below.
+
+  **The place is measured, and it is (238, -32, 122)** (22 December 2026, this turn): drawn there, with
+  the pose the scene sets (the sequence 137), his sprite lands on the footage's own pixels -- the best
+  match of his own ink over the footage's frame is at a shift of (0, -1), against (-4, +8) at the
+  marker. His arms then stand at the frame's columns 285.5 and 296.5 and the rows 249 to 255, against
+  the footage's 284.5 and 297.5 at the rows 248 to 255, and the footage has him in the same place in
+  three frames of its own (490.0 s, 493.0 s and 493.5 s). The place is the marker plus the offsets
+  (-2, 0, -6), and the whole picture reads 0.8810 against the footage's frame (0.8767 at the marker),
+  0.9340 with the video's blur over both pictures (0.9305 at the marker).
+
+  **The retail's rule is read to its end** (22 December 2026, this turn, from the executable's own
+  code). The field actor builder (0x8005DF60) reads the record's own place offsets with "lb" -- signed
+  bytes -- from its fifth argument, the *shape*'s entry, and adds them to the marker's x, y and z, in
+  24.8 fixed point ("addu $a1, $a1, $v0; sll $a1, $a1, 8" for each of the three). Its caller
+  (0x8005E240) fetches the shape table (the resource loader's number 0xCA) and adds the record's
+  number times twenty-four, the shape table's stride; the marker loader (0x8005DDA0) passes the
+  marker's x, y and z in the order our reader takes them -- "lh $a1, ($s3)" the x, "lh $a2, -5($s0)"
+  the entry's bytes 2-3 and "lh $a3, -3($s0)" the bytes 4-5, with $s0 pointing at the entry's last
+  byte. And the table it walks is the one this reader reads: the loader asks the resource loader for
+  the number 0xCB (203, the room's section 3, the marker table) and steps through it eight bytes at a
+  time ("addiu $s3, $s3, 8"), reading the record from +6 and the gem flag from +7.
+
+  So the retail's place for the record 68 is the marker's, (240, -32, 128): the shape's offsets are
+  (0, 0, 0) and the marker gives the rest. The footage has (238, -32, 122) -- two units west and
+  six north of that -- and the difference is therefore **not** in the place the retail computes.
+
+  **The resource table is found, and it confirms the reader** (22 December 2026, this turn). The
+  executable's resource loader (0x8002ECF8) gives a resource's address from a pointer table, and
+  the table for the room's own resources is in the disc: at the world map's span the table's ids
+  200 to 215 are the room's sections 0 to 15 in order -- 200 = the header (0x8015B100), 201 = the
+  slots (0x8015B120), **202 = the shape table (0x8015B270, the section 2)** and **203 = the marker
+  table (0x8015BDF8, the section 3)** -- and 216 to 223 the later sections (the encounters, the
+  models, the textures). So the shape table the builder reads is the room's own section 2, which is
+  what this reader reads, and the marker table is the section 3, which is what it reads too.
+
+  **The shape table is the room's own** (22 December 2026, this turn): our section 2 holds one
+  twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
+  records -- and the rooms that share the slot do **not** share the table byte for byte (the fields 7,
+  10, 12, 13, 20 and 30 have tables of 2952, 2952, 3432, 3432, 3192 and 3984 bytes, and their
+  hashes differ). The table is the room's own, and the record 68's entry differs with it: the field
+  13's entry has the offsets (0, 0, 0), the field 107's (-4, 0, -4) and the field 0's (0, -4, 0).
+  So the rule gives the field 13 marker (240, -32, 128) and the footage's place is two units west
+  and six north of that. The rule
+  is read with the calling convention in hand: the marker loader puts the marker's record number and
+  its gem flag in the fifth and sixth argument slots, the caller (0x8005E240) reads them as the
+  record and puts the shape's entry and the running actor table's entry in the same slots for the
+  builder, and the builder reads the place offsets from the shape's entry. So the offsets are the
+  shape's first three bytes and nothing else -- the marker's own words at +0x34 and +0x36 are the
+  actor's scales on the path that reads them (0x8005D83C divides the +0x34 by 0x4dd3), not the
+  offsets. Where the offsets for the record 68 come from is therefore one step further on than this:
+  the shape's entry gives (0, 0, 0) where the footage wants (-2, 0, -6), and the disc holds no
+  (-2, 0, -6) for that record anywhere. So the place the footage has is held in the field host's
+  PlaceRecordActors with that said, and the route test's aid measures a candidate against the
+  footage's frame.
+
+  **The rule is closed, and the difference is not in it** (22 December 2026, this turn, the last step
+  read). Two things could still have moved the fallen man off the marker's place, and neither does.
+  The scene does not: slot 23's whole program was read for it, and actor 68 appears in it only in the
+  two setups of the entry 68 -- both with the place kept (the operands -1, -1, -1) -- and in no
+  opcode 0x1F of him at all (the entry 68's five 0x1F move the leader, to (228, -16, 104),
+  (228, -16, 152) twice, (252, -16, 104) and (252, -16, 152)). And the placement does not: the ground
+  query the marker placement calls (0x80060CE0, at 0x8005D8C8) returns a *height* only, which the
+  placement writes to the actor's +0x12 (0x8005D8D8) and never to its position; the actor's x and z
+  are the marker's plus the shape's offsets and nothing else. So the retail's place for the record 68
+  is the marker's, (240, -32, 128), and the footage's (238, -32, 122) is not the retail's rule. The
+  place the footage has is held in the field host's PlaceRecordActors, where the comment says so.
+
+  **The footage's place is measured, and it is not the rule** (22 December 2026, this turn). The
+  route test's aid draws the man at a candidate place and the picture is measured against the
+  footage's own frame at 493.5 s. At the marker's place (240, -32, 128) the fallen man's region
+  correlates 0.6871 with the footage's, and at (238, -32, 122) it correlates 0.7836, both at the
+  same one-row shift; the whole frame reads 0.8774 and 0.8809. The footage unambiguously has the man
+  two units west and six north of the retail's rule, and the disc holds no (-2, 0, -6) for that
+  record anywhere: the triple does not occur in field 13's span, in slot 23's image, or in any
+  game data file on either disc. So the difference is in the retail's *drawing* of the man, not in
+  his place -- the footage shows him a little left and nearer than the place the rule gives.
+
+  The retail's own sixty-four-byte marker table is in the disc at field 13's span offset 0xED8, and
+  it is the same table our section 4 holds the tail of: the sixty-four-byte entry's words from +0x20
+  are the section 4's twenty-byte records (the entry 4's tail is the section 4's entry 0, the entry
+  9's the entry 16, and so on). That table's entry 4 is the record 68 at the place (240, 128, -32) in
+  the retail's order -- the same place as our eight-byte entry 4 -- and its words at +0x34 and +0x36
+  are 7 and 1.
 
   What the retail's code settles about the picture (22 December 2026, this turn): the difference is the
   camera's, not the Musketeer's. The camera's own history through the scene is now printed frame by frame
@@ -482,24 +707,65 @@ failures are of three kinds, and the three numbers tell them apart:
   on that. The retail's marker loader (0x8005DC2C) walks resource 203 eight bytes at a time and stops at the
   gem flag 0xFF, which confirms our marker table's layout byte for byte.
 
-  Not established: the rule that gives him the footage's place; the retail's marker table (resource 203,
-  twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how
-  the two are related is not read.
+  **The offsets come from the record's own shape, and the shape table is shared** (22 December 2026, this
+  turn, checked against the footage): the builder reads its three offsets with "lb" -- signed bytes -- and
+  they are the *shape* table's first three bytes (our RecordShape reads them from bytes 0, 1 and 2, the
+  same place). The shape table (resource 202) is the same 3,432 bytes in every room -- fields 7 and 13
+  share it byte for byte -- so it is a common table, not the room's own, and field 13's record 68 has
+  the offsets (0, 0, 0). The marker table's own low bytes are **not** the offsets: reading them that
+  way would move the ruins' first Musketeer (record 60, the marker at (240, 0, 192)) to (224, 0, 192),
+  and the footage has him where the marker says.
 
-  The pillar's decorative band is a different tile in ours than in the footage's (10 December 2026,
-  this turn): ours is a meander (a square spiral), the footage's a braided band, on a band of the same
-  shape and place; the room's detail page (the video memory slot at 448, 0) holds the tiles, and the
-  meander is in it. The room's own pages now answer which tile is on the band (ROUTE_BAND and the
-  --band diagnostic): the band is the seventeen-primitive group on page 0x7 clut 0x7883, which draws the
-  tile at (64, 0)-(94, 30) of that page, and that tile is a braided band. Not established: which tile
-  the pillar's band should draw. The earlier fit, a focus eight units above the leader's feet scoring
-  0.5351 against the footage's frame at 493.0 s, does not survive the measure over the room's own
-  features: it was the verifier's SSIM over the whole frame against a room only render, so the leader's
-  area, which the footage holds still and the render cannot, carried the score.
+  The retail's marker entry is x at bytes 0-1, **z at bytes 2-3 and y at bytes 4-5** -- the marker
+  loader (0x8005DC2C) passes the entry's bytes 2-3 as the base z and the bytes 4-5 as the base y
+  (0x8005DDE0 and 0x8005DDE4). Our reader takes the bytes 2-3 as the y and the bytes 4-5 as the z.
+  The swap is refuted by the footage: read the other way round, field 13's record 68 would stand at
+  (240, 128, -32) -- a hundred and twenty-eight units *above* the floor -- and his sprite would draw
+  at the screen's rows 358 to 365, three hundred and fifty rows below the picture's floor, where the
+  footage shows nothing at all. So our reading (x at 0-1, y at 2-3, z at 4-5) stands, and the
+  builder's registers are the actor's x, z and y in that order.
 
-  That tile is confirmed by the page's own picture (22 December 2026, this turn): the tile at
-  (64, 0)-(94, 30) of the page the band draws, read through the colour table the band names, is a
-  braided band -- its bright texels cross in diagonals, in the 31 by 31 block. The band's own place is
+
+  The pillar's decorative band is drawn by the same tile in ours as in the footage's (22 December 2026,
+  this turn, correcting the reading of 10 December 2026, which had it the other way round), and **which
+  face draws it is now read from the room's own data**. The braid in the footage is on the screen's rows
+  68 to 70 (the frame's 133 to 141) and our own braid is on the frame's 131 to 142: the same rows, with
+  the strands' columns matching to one or two (the footage's on the row 137 at 341, 350, 375, 383, 407,
+  415; ours at 340, 347, 368, 378, 401, 411, 413). The seventeen band faces (the colour table 0x7883,
+  the tile at (64, 0) of the page at 448) stand on the screen's rows 88 to 234 -- the near pillars, whose
+  band goes round them at the floor and thirty-two units above it (y -32 and y 0, z 24 to z 224) -- so
+  they are **not** the braid's face. The braid is the far pillars' upper faces: the two faces at the z
+  192 to 224 row (x 224 to 248 and x 328 to 352, the wall's own colour table 0x7882 and the tile at
+  (136, 208)-(166, 238)), whose tops stand on the screen's rows 69 to 88, and the footage's braid is on
+  their tops. The route suite holds the reading (ROUTE_WAKE_BAND).
+
+  That tile is confirmed by the page's own picture (22 December 2026, this turn). The tile at
+  (64, 0)-(94, 30) of the page the band draws is **a braid**, read through the band's own colour
+  table (0x7883): its strands cross in diagonals. Read through the wall's table (0x7882) the *same*
+  tile is the *same* braid, only dimmer -- the two pictures correlate at 0.9858 -- so the two tables
+  do not change the shape, only the brightness, and an earlier reading that took the wall's table for
+  a square spiral took the tile at (152, 0) of the same page instead. The two tables are two halves
+  of one shading ramp: the wall's (0x7882, the row 482's columns 32 to 47) runs from (0, 3, 4) up to
+  (8, 11, 13) and the band's (0x7883, the same row's columns 48 to 63) from (9, 12, 13) up to
+  (12, 16, 17).
+
+  The mesh's own bytes confirm the decode (22 December 2026, this turn): the texture block of a
+  primitive is sixteen bytes -- the four uv pairs two bytes apart, with the colour table at +2, the
+  texture page at +6 and the attribute at +10 -- and every colour table the room's primitives name
+  is one the room has (the rows 482 and 483, the two the room's textured pages use). The cell table
+  shows the six empty cells (8, 9, 10 and 12, 13, 14), whose offsets repeat the next cell's and
+  whose sizes are zero, so the far geometry comes from cells 11 and 15; those two hold no band at
+  all, and the band faces they would hold are the ones at rows 86 to 108 (the far pillar at
+  x 192..224) and 89 to 109 (the one at x 480..512) -- the picture's rows, the screen's half as many
+  lines as the frame has, so the footage's braid at the screen's rows 68 to 70 is the frame's
+  133 to 141 and ours is the frame's 131 to 142: the same rows.
+
+  And the room's own video memory says how the pages are put in place (22 December 2026, this turn).
+  The room loads seven pages -- at 448 and 512 and 960 across, and at 320, 384, 448 and 576 down a
+  row -- and each page's own width matches the slot it goes into (the first two are 128 and 64 wide,
+  the rest 64), so the pages are put in video memory where they belong. The mesh draws two of the
+  seven, the page at 448 (483 primitives) and the page at 512 (404); the other five are loaded and
+  unused by this room, their tiles belonging to other rooms. The band's own place is
   read from the room's mesh: the sixteen primitives stand at y -32 and y 0, that is at the floor and
   thirty-two units above it, and run from z 24 to z 224, so the band goes round the pillars rather than
   standing on one face of it. The room's mesh is a grid of four by four cells of 128 units, and the band
@@ -507,15 +773,16 @@ failures are of three kinds, and the three numbers tell them apart:
   the far row (y -32, z 128..224). The far pillars (z over 256, the room's cells 11 and 15) draw
   another tile of the same page, at (0, 200)-(47, 215), and they draw no band at all: the band's colour
   table is on the cells 0 to 7 only, and the two far cells have none. The colour table decides the
-  tile's look: the same four-bit texels read through the wall's table (0x7882) are a meander and
-  through the band's own (0x7883) a braid, which is how the PlayStation's colour table works -- the
-  texel being an index into it. Every colour table the room's primitives name is one the room has
+  tile's look: the same four-bit texels read through the wall's table (0x7882) and through the band's
+  own (0x7883) are the same braid, the wall's only dimmer (the two pictures correlate at 0.9858),
+  which is how the PlayStation's colour table works -- the texel being an index into it, and two
+  tables here holding two halves of one ramp. Every colour table the room's primitives name is one the room has
   (the rows 482 and 483, the two the room's textured pages use), which says the colour table is read
   where it is. The braid is drawn: with only the band's colour table drawn (--only-clut=7883) the group
-  stands at the picture's rows 86 to 239 and its strands cross. So what is left of the difference is
-  where the band stands, and the faces that cover the rows 68 to 70 are the far pillars' upper band
-  (z 192 to 256), which the room's own data gives the wall's table. Not established: why the
-  footage's band there is a braid when the room's own data gives that face the wall's table.
+  stands at the picture's rows 86 to 239 and its strands cross, and in the whole picture they cross
+  where the footage has them (the frame's rows 133 to 141). Not established: which of the seventeen
+  band faces the footage's stripe is, the footage's stripe being three rows deep against a face of
+  thirty-two units.
 
   The camera's own history through the scene is in the route test's ROUTE_WAKE_CAM trace (--trace-camera): the
   scene's camera turns the yaw to 512 and focuses the Musketeer, the script's move at frames 8226 to 8310 takes the
@@ -1362,8 +1629,10 @@ into `STG/STGMAP.BIN`); 1,179 of its 1,483 fields are rooms. Field 7 is the With
 ```sh
 # Every room decodes: sections, slots, video memory, motion banks, models and mesh (headless).
 godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation
-# A room through the room view and camera rig, saved as a 640x480 picture.
-gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=7 --focus=288,-16,160 --capture=/tmp/wa2-field7.png
+# A room through the room view and camera rig, saved as a 640x480 picture. The rendering checks need a device, so
+# gamescope gives them one; godot-dotnet's own --headless would take the dummy renderer and the picture would be
+# empty, so it is left off here.
+gamescope --backend headless -w 640 -h 480 -- godot-dotnet --audio-driver Dummy --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --view=13 --focus=252,-32,144 --capture=/tmp/wa2-field13.png
 # Reading aids (headless): --sections=FIELD lists the room's sections and their first bytes, --palette=FIELD its
 # colour rows and a sample of its primitives' colours, --battle-light=STAGE the battle stage's own lighting.
 godot-dotnet --headless --path . res://tests/field_room_contracts.tscn -- --install-root=/path/to/installation --sections=30

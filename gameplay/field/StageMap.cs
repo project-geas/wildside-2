@@ -84,6 +84,33 @@ public sealed class StageMap : IDisposable
         return bytes;
     }
 
+    /// <summary>
+    /// The depth cueing's start for field <paramref name="field"/>: the depth at which the GTE's depth cueing begins
+    /// to mix the vertex's colour toward the far colour. The retail's own code puts it in the field's state block
+    /// (the field's data base, 0x8010B2A0, plus 0x1878) at forty-eight bytes a field (0x800555FC), and reads it
+    /// there (0x8003AD58, the low halfword of the block's first word, a signed 16-bit).
+    /// </summary>
+    public short DepthCueingStart(int field)
+    {
+        if (field < 0 || field >= Count) throw new ArgumentOutOfRangeException(nameof(field), $"There is no field {field}.");
+        // The state block is in the field's common data, which is the first field's span (the data the field
+        // loader reads once): the block at its offset 0xB2A0 + 0x1878, the entry at the field's number times 48.
+        const int CommonData = 0xB2A0, Block = 0x1878, Stride = 48;
+        var head = new byte[8];
+        lock (_file)
+        {
+            _file.Position = (long)_bounds[0] * Unit;
+            _file.ReadExactly(head);
+        }
+        Span<byte> data = stackalloc byte[CommonData + Block + Stride * (field + 1)];
+        lock (_file)
+        {
+            _file.Position = (long)_bounds[0] * Unit;
+            _file.ReadExactly(data);
+        }
+        return BitConverter.ToInt16(data.Slice(CommonData + Block + Stride * field, 2));
+    }
+
     /// <summary>Whether field <paramref name="field"/> is a field room (it starts with the room marker).</summary>
     public bool IsRoom(int field)
     {
@@ -98,7 +125,7 @@ public sealed class StageMap : IDisposable
     }
 
     /// <summary>Decodes field room <paramref name="field"/>.</summary>
-    public FieldRoom Room(int field) => FieldRoom.Decode(field, Read(field));
+    public FieldRoom Room(int field) => FieldRoom.Decode(field, Read(field), DepthCueingStart(field));
 
     public void Dispose() => _file.Dispose();
 }

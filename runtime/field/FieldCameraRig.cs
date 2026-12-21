@@ -88,7 +88,20 @@ namespace Wol.Games.Wild2.Runtime.Field;
 /// same three ratios in all three of them, which the floor brings to 0.94, 0.95 and 0.75 (the video's chroma is
 /// attenuated most where it is smallest). The tint was not a depth effect: the far end of the corridor and the ground
 /// at the camera's feet wanted the same ratios.</para>
-/// Retail pictures darken toward the edges and with depth (probably the GTE's depth cueing); that is not modelled. The
+/// Retail pictures darken toward the edges and with depth; that is the GTE's depth cueing, and the retail's own code
+/// settles where it is: the room mesh's polygon draw (0x8003a00c, called from 0x8003b888) transforms each vertex with
+/// the GTE's RTPS (the command word 0x4a180001) and then runs the GTE's depth cueing (the command word 0x4a280030 --
+/// the function 0x30 with the depth cueing flag, bit 19, set), which mixes the vertex's colour toward the far colour
+/// by the depth. The far colour lives at 0x8011da10 (+0x50 and +0x52 the two halves, +0x02 the cueing's start); the
+/// field's setup zeroes the two halves (0x80037FD4, 0x80037FD8) and the value at +0x02 comes from the field's own state
+/// (0x8003AD58, the low halfword of the block's first word, a signed 16-bit -- the per-field start, readable as
+/// StageMap.DepthCueingStart, field 13's being 34), and the two halves are then eased toward their own targets a step of
+/// one a frame (0x8003AF30 and 0x8003AFA4). It is not modelled here, and the footage says why: measured on the
+/// footage's own frame at 493.5 s and our capture of the same moment, the footage's brightness against ours runs 0.916
+/// row by row with a spread of 0.031 and **no depth trend**, so no cueing is active in field 13 -- its start of 34 is in
+/// the GTE's own depth units, far past the room's depths (which run to some hundreds). A cueing was modelled and measured
+/// and then removed: over the room's depths the score fell (0.4650 at a range of 400 from the near depth), and the best
+/// cued picture (0.6274) turned out to be a uniform dimming of 0.765 -- the video's gain, not a depth cueing. The
 /// footage's rooms are also dimmer and much less blue than ours, which is the framebuffer's five-bit floor (see the
 /// remarks on the field's colours) rather than a depth effect. The per-frame easing of the applied values toward their
 /// targets is this rig's (<see cref="Frame"/>).

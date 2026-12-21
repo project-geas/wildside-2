@@ -79,6 +79,7 @@ public partial class FieldRoomContracts : Node
                 // The retail's actor builder (0x8005DF60) adds the record shape's first three bytes to
                 // the marker's place, so the shape's raw bytes are printed for the records to be read.
                 var shapes = room.Sections[Wol.Games.Wild2.Field.RecordShape.Section];
+                GD.Print($"SHAPE TABLE: field {room.Index}, {shapes.Length} bytes, {shapes.Length / Wol.Games.Wild2.Field.RecordShape.Size} records");
                 foreach (var record in new[] { 1, 13, 68, 105, 106 })
                 {
                     if (record * Wol.Games.Wild2.Field.RecordShape.Size + 9 > shapes.Length) continue;
@@ -179,6 +180,34 @@ public partial class FieldRoomContracts : Node
                 using var map = StageMap.Open(disc);
                 var room = map.Room(int.Parse(bandField));
                 var vram = room.Vram;
+                // The room's own colour rows: the colour tables the room's primitives name.
+                if (room.Sections.Count > 20 && room.Sections[20].Length >= 512)
+                {
+                    var rows = room.Sections[20];
+                    foreach (int row in new[] { 482, 483 })
+                    {
+                        GD.Print($"BAND CLUT ROW {row}: the first 64 halfwords");
+                        var words = new System.Text.StringBuilder();
+                        for (int i = 0; i < 64 && (row - 482) * 512 + i * 2 + 1 < rows.Length; i++)
+                            words.Append($"{BitConverter.ToUInt16(rows, (row - 482) * 512 + i * 2):X4} ");
+                        GD.Print($"BAND CLUT ROW {row}: {words}");
+                    }
+                }
+                // The mesh's own bytes: the header, the cell table and the first cell's primitives,
+                // so the texture block's order (the uv, the colour table and the page) can be read.
+                if (room.Sections.Count > 19 && room.Sections[19].Length > 4)
+                {
+                    try
+                    {
+                        var raw = Wol.Games.Wild2.Formats.Lzss.Decode(room.Sections[19], 0);
+                        GD.Print($"BAND MESH BYTES: the decompressed mesh is {raw.Length} bytes");
+                        // The first cells' own bytes, so a primitive's texture block can be read.
+                        for (int at = 0; at < Math.Min(768, raw.Length); at += 64)
+                            GD.Print($"BAND MESH BYTES {at:X4}: {Convert.ToHexString(raw.AsSpan(at, Math.Min(64, raw.Length - at)))}");
+                    }
+                    catch (System.Exception exception) { GD.Print($"BAND MESH BYTES: the mesh did not decode: {exception.Message}"); }
+                }
+                else GD.Print($"BAND MESH BYTES: the room has {room.Sections.Count} sections and the mesh section is {(room.Sections.Count > 19 ? room.Sections[19].Length : -1)} bytes");
                 // The raw words of the first textured primitive of a cell: the texture block's own
                 // order (the uv, the colour table and the page) is read from them.
                 var first = room.Mesh!.Primitives.FirstOrDefault(p => p.Textured);
@@ -230,6 +259,51 @@ public partial class FieldRoomContracts : Node
                     .ToList();
                 var directory = _arguments["band-out"];
                 if (directory.Length > 0) System.IO.Directory.CreateDirectory(directory);
+                // The room's own pages: each section's stream, the page's own header and the slot the
+                // page goes to, so the pages and the slots can be checked against each other.
+                {
+                    int section = 21, at = 0, slotIndex = 0;
+                    var slots = room.VramSlots.Where(s => s.Loaded).ToList();
+                    while (slotIndex < slots.Count)
+                    {
+                        var slot = slots[slotIndex];
+                        if (slot.Width == 0) { slotIndex++; continue; }
+                        byte[] raw = room.Sections[section];
+                        int header = raw.Length >= 4 ? BitConverter.ToInt32(raw, at) : -1;
+                        int consumed = 0;
+                        byte[] page = header is 0x8000 or 0x10000
+                            ? Wol.Games.Wild2.Formats.Lzss.Decode(raw, at, out consumed)
+                            : Array.Empty<byte>();
+                        int width = page.Length / 2 / slot.Height;
+                        GD.Print($"BAND PAGE: the section {section}, the header 0x{header:X}, the page {page.Length} bytes, " +
+                            $"the width {width}, the slot x {slot.X} y {slot.Y} {slot.Width}x{slot.Height}, the colour row {slot.ColourRow}");
+                        slotIndex++;
+                        section++;
+                        at = 0;
+                    }
+                }
+                // Every loaded slot's page, with every colour row of the room, so a tile can be looked
+                // for anywhere in the room's own pictures and not only where the mesh draws it.
+                foreach (var slot in room.VramSlots)
+                {
+                    if (!slot.Loaded || slot.Width == 0) continue;
+                    for (int row = 480; row < 496; row++)
+                    {
+                        // The row this slot's own colour row holds is the one that shows the page's
+                        // colours; the others are read too, for the rows the scripts edit.
+                        var picture = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
+                        bool any = false;
+                        for (int v = 0; v < 256; v++)
+                            for (int u = 0; u < 256; u++)
+                            {
+                                ushort t = vram.Texel((ushort)(slot.X / 16 + (slot.Width / 64)), (ushort)(row << 6), u, v);
+                                picture.SetPixel(u, v, new Color((t & 31) / 31f, (t >> 5 & 31) / 31f, (t >> 10 & 31) / 31f, t == 0 ? 0 : 1));
+                                if (t != 0) any = true;
+                            }
+                        if (any && directory.Length > 0)
+                            picture.SavePng(System.IO.Path.Combine(directory, $"page_{slot.X}_{slot.Y}_row{row}.png"));
+                    }
+                }
                 foreach (var group in groups)
                 {
                     int pageX = group.Key.Item1, pageY = group.Key.Item2;
@@ -367,6 +441,90 @@ public partial class FieldRoomContracts : Node
         Expect(ruins.Collision!.Ground(288, -16, 96, RoomCollision.MoveReach) == -16 && ruins.Collision.Ground(20, 0, 100, RoomCollision.MoveReach) == null
             && ruins.Collision.Ground(288, 0, 200, RoomCollision.MoveReach) == -8, "the ruins' ground: the entrance corridor at -16, the dais at -8, none outside the walls");
         Expect(map.Room(72).Header.StartPoint == (784, 0, 368), "T'Bok's start point is where slot 2 enters it");
+
+        // The shape table (the section 2) is the room's own, not the slot's: the rooms that share a slot have
+        // different tables, and the record 68's place offsets differ with them (22 December 2026). This check
+        // holds the reading, so the place a record stands at is never taken from another room's table.
+        (int Length, int OffsetX, int OffsetY, int OffsetZ) ShapeOf(int field)
+        {
+            var room = map.Room(field);
+            var shape = room.Shape(68);
+            return (room.Shapes.Count * Wol.Games.Wild2.Field.RecordShape.Size, shape.OffsetX, shape.OffsetY, shape.OffsetZ);
+        }
+        Expect(ShapeOf(13) == (3432, 0, 0, 0), $"the field 13's shape table has 143 entries and the record 68's offsets are (0, 0, 0): {ShapeOf(13)}");
+        Expect(ShapeOf(107) == (2568, -4, 0, -4), $"the field 107's table is its own and the record 68's offsets are (-4, 0, -4): {ShapeOf(107)}");
+        Expect(ShapeOf(0) == (2952, 0, -4, 0), $"the field 0's table is its own and the record 68's offsets are (0, -4, 0): {ShapeOf(0)}");
+        Expect(ShapeOf(13).Length != ShapeOf(7).Length || ShapeOf(13).Length != ShapeOf(107).Length,
+            "the rooms that share a slot do not share their shape table");
+
+        // The depth cueing's start, from the retail's own state block (the field's common data at 0xB2A0 plus
+        // 0x1878, the entry at forty-eight bytes a field): field 13's is 34. The far colour the field's setup
+        // zeroes, so the cueing mixes toward black.
+        Expect(map.DepthCueingStart(13) == 34, $"field 13's depth cueing starts at 34, not {map.DepthCueingStart(13)}");
+        Expect(map.DepthCueingStart(7) == 49, $"field 7's depth cueing starts at 49, not {map.DepthCueingStart(7)}");
+
+        // Field 13's own pictures: the band is the seventeen-primitive group on the page at 448 with the
+        // colour table 0x7883, and it draws the tile at (64, 0)-(94, 30), which is a braid -- the tile the
+        // footage shows on the pillar. The check holds the reading, so a change in the room's own data is
+        // seen.
+        var pitfall = map.Room(13);
+        var pitfallVram = pitfall.Vram;
+        var band = pitfall.Mesh!.Primitives.Where(p => p.Clut == 0x7883).ToList();
+        Expect(band.Count == 17, $"field 13's band is the seventeen-primitive group on the colour table 0x7883, not {band.Count}");
+        var bandTiles = band.Select(p => (p.TexCoords[0].U, p.TexCoords[0].V)).Distinct().OrderBy(t => t).ToArray();
+        Expect(band.All(p => p.TexturePage == 0x07) && bandTiles.All(t => t.U is 64 or 93 or 94) && bandTiles.All(t => t.V is 0 or 29 or 30),
+            $"field 13's band draws the page at 448 and the tile at (64, 0): {string.Join(", ", bandTiles.Select(t => $"({t.U},{t.V})"))}");
+        var drawn = pitfall.Mesh.Primitives.Where(p => p.Textured).Select(p => p.TexturePage).Distinct().OrderBy(p => p).ToArray();
+        Expect(drawn.Length == 2 && drawn[0] == 0x07 && drawn[1] == 0x88,
+            $"field 13's mesh draws two pages, 0x07 and 0x88, not {string.Join(", ", drawn.Select(p => "0x" + p.ToString("x")))}");
+        // The braid: the tile at (64, 0) of the page at 448 is a braid through the band's own colour
+        // table (0x7883) and the *same* braid, only dimmer, through the wall's (0x7882) -- the two
+        // pictures correlate at 0.9858. The braid is what the footage shows on the pillar, so the
+        // check holds the tile's own reading: its strands cross, which a ramp cannot do, and the two
+        // tables give it the same shape. The far pillars draw their own tile of the same page, at
+        // (136, 208)-(166, 238), and it is a braid through the band's table too -- the check holds
+        // that reading as well, since the footage's braid is on the far pillars' upper faces.
+        int steps = 0, texels = 0;
+        var bandTile = new List<int>();
+        var wallTile = new List<int>();
+        for (int v = 1; v < 29; v++)
+            for (int u = 65; u < 93; u++)
+            {
+                ushort here = pitfallVram.Texel(0x07, 0x7883, u, v);
+                if (here == 0) continue;
+                texels++;
+                ushort right = pitfallVram.Texel(0x07, 0x7883, u + 1, v);
+                if (Math.Abs(here - right) > 0x0800) steps++;
+                bandTile.Add(here & 31);
+                wallTile.Add(pitfallVram.Texel(0x07, 0x7882, u, v) & 31);
+            }
+        Expect(texels > 700 && steps > 40,
+            $"the band's tile is a braid, not a ramp ({steps} of {texels} texels step from their neighbour)");
+        double bandMean = bandTile.Average(), wallMean = wallTile.Average(), bandSpread = 0, wallSpread = 0, together = 0;
+        for (int i = 0; i < bandTile.Count; i++)
+        {
+            bandSpread += (bandTile[i] - bandMean) * (bandTile[i] - bandMean);
+            wallSpread += (wallTile[i] - wallMean) * (wallTile[i] - wallMean);
+            together += (bandTile[i] - bandMean) * (wallTile[i] - wallMean);
+        }
+        double correlation = together / (Math.Sqrt(bandSpread * wallSpread) + 1e-9);
+        Expect(correlation > 0.95,
+            $"the tile reads the same shape through the wall's table and the band's own (the correlation {correlation:F4})");
+        // The far pillars draw their own tile of the same page, at (136, 208)-(166, 238), and the footage's
+        // braid is on their upper faces, so that tile must be a braid too. Its strands cross through the
+        // band's table: the count of the texels that step from their neighbour says it.
+        int farSteps = 0, farTexels = 0;
+        for (int v = 209; v < 238; v++)
+            for (int u = 137; u < 166; u++)
+            {
+                ushort here = pitfallVram.Texel(0x07, 0x7883, u, v);
+                if (here == 0) continue;
+                farTexels++;
+                ushort right = pitfallVram.Texel(0x07, 0x7883, u + 1, v);
+                if (Math.Abs(here - right) > 0x0800) farSteps++;
+            }
+        Expect(farTexels > 700 && farSteps > 40,
+            $"the far pillars' tile is a braid too ({farSteps} of {farTexels} texels step from their neighbour)");
         GD.Print("FIELD_ROOM_CONTRACTS_PASSED");
     }
 
@@ -391,6 +549,11 @@ public partial class FieldRoomContracts : Node
         int onlyClut = _arguments.TryGetValue("only-clut", out string? oc) ? Convert.ToInt32(oc, 16) : -1;
         if (hideClut >= 0) view.HideColourTable(hideClut);
         if (onlyClut >= 0) view.OnlyColourTable(onlyClut);
+        // --cueing=FIELD: the field's depth cueing start, as the retail's own state holds it (a reading
+        // aid: the cueing's start is read from the field's state, and the footage shows whether the
+        // cueing is active in that field).
+        if (_arguments.TryGetValue("cueing", out string? cueing))
+            GD.Print($"CUEING: the field {cueing}'s cueing start is {room.DepthCueingStart}");
         var start = room.Header.StartPoint;
         Shots(new float[] { start.X, start.Y, start.Z });
         GD.Print($"field {field}: {room.Mesh?.Primitives.Count ?? 0} primitives, start {start}");

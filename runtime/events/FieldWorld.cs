@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using System.Linq;
 
 namespace Wol.Games.Wild2.Events;
 
@@ -65,25 +66,32 @@ public sealed partial class FieldWorld
     public readonly int[] Arguments = new int[EventCompiler.ArgumentCapacity];
 
     /// <summary>State of the expression operator 0x12 (random). See <see cref="NextRandom"/>.</summary>
-    public uint RandomState = 1;
+    public uint RandomState;
+
+    /// <summary>How many numbers the game has drawn since the seed was set (for the checks).</summary>
+    public int RandomDraws;
 
     /// <summary>
-    /// A uniformly distributed integer in 0..<paramref name="bound"/>-1, from a linear congruential generator over
-    /// <see cref="RandomState"/>. The retail generator and its sequence are not reproduced.
+    /// A uniformly distributed integer in 0..<paramref name="bound"/>-1, from the retail's own generator over
+    /// <see cref="RandomState"/>.
     /// </summary>
     /// <remarks>
-    /// The retail's generator was read in the executable, as the user's allowed last resort: it is inlined at the sixteen
-    /// places that draw a number, and each of them multiplies the seed by 0x88888889 (the constant is in the code
-    /// sixteen times) and takes the high half of the product; the seed is a word of the game's globals (the field's
-    /// encounter routine keeps it at $gp + 332 and adds one to it). Reproducing the retail's sequence would need every
-    /// draw of it to be made in the same order, which the longplay's own play does not allow: the first battle's
-    /// formation, an action's camera and the damage's variance are all draws, and the footage's first battle has one
-    /// Kobold where this game's numbers draw two.
+    /// The retail's generator was read in the executable, as the user's allowed last resort: it is one routine
+    /// (0x800D5BC0) that every draw in the game calls, and the constant is in the code once. It multiplies the
+    /// seed by 0x41C64E6D, adds 0x3039, keeps the low half of the product as the new seed and returns the seed's
+    /// bits 16..30 ("srl $v0, $v0, 0x10; andi $v0, $v0, 0x7fff"), so a draw is 0..32767. The seed is a word of
+    /// the game's globals (0x80126B20), which the program's entry point (0x800D5494) zeroes with the rest of
+    /// them, so a game starts from the seed 0.
+    /// <para>The draw order is the retail's own: every draw the game makes advances the one seed, so a run's
+    /// numbers depend on what the run drew before. The encounter rules draw in the retail's order (the check's
+    /// chance, then the group, then the formation), and the encounter's own draws are the ones this game's
+    /// field makes before them.</para>
     /// </remarks>
     public int NextRandom(int bound)
     {
         if (bound <= 0) throw new ArgumentOutOfRangeException(nameof(bound), $"random({bound}) has no values.");
-        RandomState = unchecked(RandomState * 1103515245u + 12345u);
+        RandomState = unchecked(RandomState * 0x41C64E6Du + 0x3039u);
+        RandomDraws++;
         return (int)((RandomState >> 16) & 0x7FFF) % bound;
     }
 }

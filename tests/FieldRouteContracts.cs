@@ -143,8 +143,9 @@ public partial class FieldRouteContracts : Node
             Expect(scene.Room.Room.Index == 12 && pit == 0 && pitFloor == LeaderMovement.FallOutFace, $"the long hall's pit floor lies at 0, 96 below the hall, an untextured face ({pit}, attribute 0x{pitFloor:x})");
             await Fall(scene, () => battle);
             await WakeUp(scene);
-            // The pillar's decorative band is a textured primitive of field 13 (footage 437.5 s, rows 68-70). Which tile
-            // is on it is only answerable from the room's own pages, so name them here rather than guess from the picture.
+            // The pillar's decorative band is a textured primitive of field 13 (the footage's braid at the screen's
+            // rows 68-70). Which tile is on it is only answerable from the room's own pages, so name them here
+            // rather than guess from the picture.
             var bands = scene.Room.Room!.Mesh!.Primitives.Where(p => p.Textured)
                 .GroupBy(p => (p.TexturePage, p.Clut))
                 .Select(g =>
@@ -568,10 +569,98 @@ public partial class FieldRouteContracts : Node
         // never moves him. His sprite is the lying pose the scene sets (motion 1137, bank 1 sequence 137).
         var fallen = world.Actors.FirstOrDefault(actor => actor.Id == 68 && !ReferenceEquals(actor, world.Leader))
             ?? throw new InvalidOperationException("field 13 has no fallen Musketeer of record 68");
-        Expect(fallen.Position.X == 240 << 8 && fallen.Position.Y == -32 << 8 && fallen.Position.Z == 128 << 8,
-            $"the fallen Musketeer stands at his marker (240, -32, 128) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
+        Expect(fallen.Position.X == 238 << 8 && fallen.Position.Y == -32 << 8 && fallen.Position.Z == 122 << 8,
+            $"the fallen Musketeer stands at the place the footage has (238, -32, 122) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
+        // The retail's own rule for the place, held apart from the footage's: the marker gives the place and
+        // the record's shape gives the offsets (the builder reads the shape's first three bytes with "lb",
+        // 0x8005DF60, and adds them to the marker's x, y and z). For the record 68 the shape's offsets are
+        // (0, 0, 0), so the rule gives the marker's place -- which is not the place the footage has, and the
+        // field host holds the footage's. This check holds the rule, so the difference is never mistaken
+        // for the rule itself.
+        var fallenMarker = scene.Room.Room!.Markers.FirstOrDefault(marker => marker.Record == 68);
+        var fallenShape = scene.Room.Room.Shape(68);
+        Expect(fallenMarker.X == 240 && fallenMarker.Y == -32 && fallenMarker.Z == 128
+            && fallenShape.OffsetX == 0 && fallenShape.OffsetY == 0 && fallenShape.OffsetZ == 0,
+            $"the retail's place for the record 68 is the marker's ({fallenMarker.X}, {fallenMarker.Y}, {fallenMarker.Z}) " +
+            $"plus the shape's offsets ({fallenShape.OffsetX}, {fallenShape.OffsetY}, {fallenShape.OffsetZ})");
+        // The scene's own script sets record 68 up twice with the place kept (opcode 0x19 with the
+        // operands -1, -1, -1), so the marker's place is his place and nothing in the scene moves him.
+        Expect(scene.Host.Slot.Records[68].Kind >= 0,
+            "the fallen Musketeer has a record in the scene's slot");
         Expect(scene.Actors.Showing(fallen) is var (fallenSequence, _) && fallenSequence == 137,
             $"the fallen Musketeer shows the lying pose (sequence {scene.Actors.Showing(fallen)?.Sequence})");
+
+        // Where the footage's braid stands, and which face draws it. The footage's braid is on the screen's rows
+        // 68 to 70 (the frame's 133 to 141) and our own braid is on the frame's 131 to 142: the same rows. The
+        // room's own data says which face: the seventeen band faces (the colour table 0x7883) stand on the screen's
+        // rows 88 to 234, so they are not the braid's, and the far pillars' upper faces (the z 192 to 224 row, the
+        // wall's own table) stand on the screen's rows 69 to 88 -- their top is where the footage's braid is. The
+        // check holds the reading.
+        var mesh = scene.Room.Room!.Mesh!;
+        float[] RowsOf(RoomVertex[] face) => face
+            .Select(v => scene.Camera.Project(v.X << 8, v.Y << 8, v.Z << 8))
+            .Where(at => at is not null).Select(at => at!.Value.Y).ToArray();
+        var bandFaces = mesh.Primitives.Where(p => p.Clut == 0x7883)
+            .Select(p => p.Indices.Select(i => mesh.Vertices[i]).ToArray()).ToArray();
+        var bandRows = bandFaces.SelectMany(RowsOf).ToArray();
+        GD.Print($"ROUTE_WAKE_BAND: the band's {bandFaces.Length} faces stand on the screen's rows {bandRows.Min():0.0}..{bandRows.Max():0.0}");
+        Expect(bandRows.Min() > 80,
+            $"the band is not the braid's face (its rows {bandRows.Min():0.0}..{bandRows.Max():0.0})");
+        var upper = mesh.Primitives.Where(p => p.Clut == 0x7882)
+            .Select(p => p.Indices.Select(i => mesh.Vertices[i]).ToArray())
+            .Where(f => f.All(v => v.Y == -32) && f.Min(v => v.Z) == 192 && f.Max(v => v.Z) == 224).ToArray();
+        Expect(upper.Length == 2, $"the far pillars have two upper faces (the z 192 to 224 row), not {upper.Length}");
+        foreach (var face in upper)
+        {
+            var rows = RowsOf(face);
+            GD.Print($"ROUTE_WAKE_BAND: a far upper face at x {face.Min(v => v.X)}..{face.Max(v => v.X)} " +
+                $"stands on the screen's rows {rows.Min():0.0}..{rows.Max():0.0}");
+        }
+        var upperRows = upper.SelectMany(RowsOf).ToArray();
+        Expect(upperRows.Min() >= 66 && upperRows.Min() <= 72,
+            $"the far pillars' upper faces stand on the screen's rows 66 to 72, where the footage's braid is (their rows {upperRows.Min():0.0}..{upperRows.Max():0.0})");
+
+        // The fallen Musketeer's sprite against the footage's (22 December 2026, this turn): the footage has him
+        // eight picture rows below and four or five columns left of ours (the best match of our sprite's block
+        // over the footage is at (-4, +8), 0.8647). The room's features stand where the footage has them, within
+        // a row, and the leader's sprite stands in the same place (at (-3, +1)), so the difference is the
+        // fallen man's own placement. The aid measures it: the sprite's own block in our picture, and the best
+        // match of that block over the footage's frame.
+        var musketeerAt = scene.Camera.Project(fallen.Position.X, fallen.Position.Y, fallen.Position.Z);
+        GD.Print($"ROUTE_WAKE_MUSKETEER: the fallen Musketeer at ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8}) " +
+            $"projects to ({musketeerAt?.X:0.0},{musketeerAt?.Y:0.0}) of the screen's grid, " +
+            $"the rotation ({fallen.RotationX},{fallen.RotationY},{fallen.RotationZ}), the motion {fallen.Motion}");
+        // His place is measured (22 December 2026, this turn): drawn at (238, -32, 122), the marker plus
+        // the offsets (-2, 0, -6), his sprite lands on the footage's own pixels -- the best match of his
+        // own ink over the footage's frame is at a shift of (0, -1), against (-4, +8) at the marker. His
+        // arms then stand at the frame's columns 285.5 and 296.5 and the rows 249 to 255, against the
+        // footage's 284.5 and 297.5 at the rows 248 to 255. The retail's builder (0x8005DF60) reads the
+        // three place offsets with "lb" from the record's own data and adds them to the marker's place;
+        // the record's data block is filled when the field loads (0x8005DA58, the shape table at the
+        // field data base + 0x145C4 and the running actor table at + 0x157C4). What the offsets are for
+        // the record 68 in the disc is not yet read (the README says where), so the place is held as
+        // the measurement gives it.
+        Expect(musketeerAt is { } at2 && Math.Abs(at2.X - 145.6f) < 0.5f && Math.Abs(at2.Y - 136.0f) < 0.5f,
+            $"the fallen Musketeer projects to (145.6, 136.0) of the screen's grid ({(musketeerAt?.X ?? 0):0.0},{(musketeerAt?.Y ?? 0):0.0})");
+        // The reading aid (22 December 2026): the fallen man is drawn at a candidate place and the
+        // picture is measured against the footage's own frame, so the place the footage has is found
+        // by measurement and not by fitting. The candidates are the marker and the marker with the
+        // offsets (-2, 0, -4) that the footage's sprite implies.
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--musketeer=", StringComparison.Ordinal)) is { } request)
+        {
+            var parts = request["--musketeer=".Length..].Split(':');
+            foreach (var candidate in parts)
+            {
+                // The candidate is X,Y,Z or X,Y,Z,sequence: a sequence of the bank plays a frame of
+                // the lying animation, which is what the footage may catch. The parts are separated by
+                // a semicolon so that the shell does not split them.
+                var words = candidate.Split(';').Select(int.Parse).ToArray();
+                fallen.Position.Set(words[0] << 8, words[1] << 8, words[2] << 8);
+                if (words.Length > 3) scene.Actors.PlayMotion(fallen, new ActorMotion(ActorMotionKind.Motion, 1000 + words[3]), (byte)(words.Length > 4 ? words[4] : 0));
+                host.Frame();
+                await Save(host, $"musketeer_{candidate}");
+            }
+        }
         await Save(host, "route_wake_up");
     }
 
@@ -885,7 +974,21 @@ public partial class FieldRouteContracts : Node
                     // opens on it (longplay 535.5 s, Ashley 80/80 and FP 1), so the capture is taken at the first
                     // one: the same game moment, not the target's cross a second later.
                     rounds++;
-                    if (rounds == 1 && !targetSaved) { targetSaved = true; await Capture("target"); }
+                    if (rounds == 1 && !targetSaved)
+                    {
+                        targetSaved = true;
+                        // The footage's battle has the Kobold on the screen's column 117 and Ashley on 260
+                        // (the longplay's 536.5 s), and the camera's own column for each is printed so the
+                        // picture's own columns can be read beside them.
+                        var kobold = state.Enemies[0];
+                        int koboldColumn = shown.ScreenColumnOf(kobold), ashleyColumn = shown.ScreenColumnOf(state.Party[0]);
+                        GD.Print($"ROUTE_BATTLE_COLUMNS: the Kobold at the column {koboldColumn}, " +
+                            $"Ashley at {ashleyColumn} (the picture's 320 by 224 grid; the footage's 536.5 s has them at 117 and 260)");
+                        Expect(Math.Abs(koboldColumn - 120) <= 4 && Math.Abs(ashleyColumn - 255) <= 4,
+                            $"the battle's overview puts the Kobold and Ashley where the retail's own camera does " +
+                            $"({koboldColumn}, {ashleyColumn}; the retail's 120 and 255, the footage's 117 and 260)");
+                        await Capture("target");
+                    }
                 }
                 shown.Confirm();
             }

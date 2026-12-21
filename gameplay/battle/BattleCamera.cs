@@ -131,7 +131,13 @@ public sealed class BattleCamera
         Head(eye, focus, rate, rate);
     }
 
-    /// <summary>An action's camera choice (4..14): the row's ten choices, one drawn.</summary>
+    /// <summary>
+    /// An action's camera choice (4..14): the row's ten choices, one drawn. The retail's own routine (0x800B388C):
+    /// the row is the effect group's byte (the row table at 0x800EC974) for a party member -- unless flag 0xE is set,
+    /// which forces the row to 14 ("addiu $s1, $zero, 0xe" at 0x800B38E8) -- and the enemy's unit record's byte at
+    /// +0xB6 otherwise; then the number is drawn ("jal 0x800d5bc0" at 0x800B3914) and the choice is the table's
+    /// entry at the row times ten plus that number's modulo ten.
+    /// </summary>
     public int Choice(int row, Func<int> random) => _choices[Math.Clamp(row, 0, 31) * 10 + random() % 10];
 
     /// <summary>A party action's camera row: its effect group's byte.</summary>

@@ -63,9 +63,11 @@ public readonly record struct EncounterParty(int MeanLevelTerm, bool BackRow);
 /// or when the party's mean of (level + 1) × 10 is at least the formation's level + 10 and the group is 0..2; otherwise
 /// the battle cannot be avoided.</para>
 /// <para><b>Which formation a run gets.</b> The group and the formation are draws of the game's random numbers
-/// (0x80074BA0), and this game's numbers are not the retail's (the game's random numbers are not the retail's; see the field world's NextRandom), so a
-/// run's battle can face another formation than the footage's: the longplay's first battle drew group 0's formation
-/// 50 (one Kobold) and a red sign, while this route's run drew group 1's formation 51 (two Kobolds) and a white one.</para>
+/// (0x80074BA0), and the game's random numbers are the retail's own (the field world's <c>NextRandom</c>), so a
+/// run's battle is the footage's battle when the run's own draws are the footage's: the longplay's first battle
+/// drew group 0's formation 50 (one Kobold) and a red sign, and so does this route's run. The draw order is the
+/// retail's: the check's chance, then the group, then the formation's slot, each a fresh number of the one seed
+/// the whole game shares.</para>
 /// <para><b>The sign</b> counts the distance by 1 every frame, moving or not. A forced sign starts the battle once the
 /// distance passes its start + 1 (two frames); a cancellable one after <see cref="CancelFrames"/> frames (60 with
 /// ability 0x6A), while field state +0x54 is clear. A battle resets the chance, sets the threshold to 900 and the "last

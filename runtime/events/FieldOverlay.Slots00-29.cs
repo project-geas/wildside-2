@@ -218,7 +218,7 @@ public sealed partial class FieldOverlay
     /// user's allowed last resort): the first free record starts the task, then each of the 128 particles takes actor
     /// 23's height and, with k = r % 24 of a draw, x = x23 + k + (r % 8 − 16) and z = z23 + k + (r % 8 + 12) for odd
     /// ones, x = x23 + k − 4 + r % 8 and z = z23 + k + r % 8 for even ones (fresh draws each; whole units, rounded
-    /// toward zero), state 1, 1 + r % 2, 4, 0 and 1. The game's random sequence is not reproduced
+    /// toward zero), state 1, 1 + r % 2, 4, 0 and 1. The draws are the retail's own sequence
     /// (<see cref="FieldWorld.NextRandom"/>). With no free record it does nothing.
     /// </summary>
     public void StartSlot2Particles(FieldWorld world, int task)
@@ -549,7 +549,7 @@ public sealed partial class FieldOverlay
     /// Slot 4's launcher 0x471bfca04a115275 (2 sites, task 1): when the task runs it stops it and puts the three
     /// service-0x9C halfwords (<see cref="FieldWorld.Level9C"/>, <see cref="FieldWorld.Block9C0A"/>,
     /// <see cref="FieldWorld.Block9C0E"/>) back to 128. Otherwise it starts it in the first free record with +4 = 0, draws
-    /// the 64 screen points (x = r % 320, y = r % 200 from the game's random generator, not reproduced:
+    /// the 64 screen points (x = r % 320, y = r % 200 from the game's random generator, whose sequence is
     /// <see cref="FieldWorld.NextRandom"/>), fills the table with its constants and clears the record's +4 and +6. With no
     /// record free retail writes those halfwords through a null pointer, which is not modelled.
     /// </summary>
@@ -1056,7 +1056,7 @@ public sealed partial class FieldOverlay
     /// Slot 24's launcher 0x4c4136b03c694046 (4 sites, task 22): stops the task if it runs; otherwise, when a record is
     /// free, starts it and sets actor 85's scale to 2200 on every axis; entry i takes actor 86 + i (each scaled to 1024,
     /// rotation (0, 2048, 0), model offset 0) starting from (r % 384 + 64, 16 - r % 128, 0) with progress r % 128 and
-    /// phase 0 (r fresh draws of the game's random generator in that order, not reproduced:
+    /// phase 0 (r fresh draws of the game's random generator in that order, whose sequence is
     /// <see cref="FieldWorld.NextRandom"/>); the picture's level becomes 0. Returns whether it started the task: then it also makes colour-table row 4
     /// semi-transparent (every colour but 0; the caller presents the edit).
     /// </summary>
@@ -1096,7 +1096,7 @@ public sealed partial class FieldOverlay
     /// p grows by 33 while below 4096; past 3072 the frames count, and from 191 on the picture (the 255 × 96 block at texel
     /// (0, 0) of page x 576, colour table (0, 484), semi-transparent: <see cref="OverlayQuad"/> at (32, 64)) shows in
     /// grey level / 32, its level growing by 128 (kept to 0..4096). Last, the same red gradient backdrop as the picture
-    /// handler (<see cref="ScreenBackdrop"/>). The task runs on. The game's random generator is not reproduced
+    /// handler (<see cref="ScreenBackdrop"/>). The task runs on. The game's random generator is the retail's own
     /// (<see cref="FieldWorld.NextRandom"/>). Established from the handler's code (the user's allowed last resort).
     /// </summary>
     [FieldTaskHandler("slot24.drifting_actors", 0x031e74b062e56da6ul)]
@@ -1634,7 +1634,7 @@ public sealed partial class FieldOverlay
 
     /// <summary>
     /// Slot 25's task 1 (0x706d5b8d364bd445): every frame 32 colours of the field's colour tables become 0 (transparent), each at
-    /// x = r % 256 and line 480 + r' % 16 for two fresh draws of the game's random generator (not reproduced:
+    /// x = r % 256 and line 480 + r' % 16 for two fresh draws of the game's random generator (whose sequence is
     /// <see cref="FieldWorld.NextRandom"/>): a dissolve. The task runs on. Established from the handler's code (the user's
     /// allowed last resort).
     /// </summary>

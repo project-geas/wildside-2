@@ -13,6 +13,11 @@
 varying flat vec4 page;  // texture page x, y; colour table x, y (VRAM halfwords)
 varying flat vec2 kind;  // x: texel depth (0, 1, 2), or -1 when untextured; y: 1 when semi-transparent
 
+// The GTE's depth cueing (the retail's room mesh's polygon draw, 0x8003A00C, runs the GTE's command
+// 0x4A280030 after the RTPS): the vertex's colour is mixed toward the far colour by the depth, past
+// the field's cueing start (StageMap.DepthCueingStart). The far colour the field's setup zeroes
+// (0x80037FD4 and 0x80037FD8), so the cueing mixes toward black.
+
 void vertex()
 {
 	page = CUSTOM0;

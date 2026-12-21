@@ -54,6 +54,11 @@ public sealed class FieldRoom
     public RoomModels Models { get; }
     /// <summary>Section 3, the room's marker table (resource 203): where the slot's records stand in this room.</summary>
     public IReadOnlyList<RoomMarker> Markers { get; }
+    /// <summary>The field's depth cueing start, in field units: the depth past which the GTE's depth cueing (the
+    /// room mesh's polygon draw, 0x8003A00C, the command word 0x4A280030) mixes the vertex's colour toward the far
+    /// colour. It is read from the field's state (StageMap.DepthCueingStart); the far colour is zeroed, so the cueing
+    /// mixes toward black.</summary>
+    public short DepthCueingStart { get; init; }
     /// <summary>Section 2, the room's record shapes (resource 202): each record's actor offsets and box.</summary>
     public IReadOnlyList<RecordShape> Shapes { get; }
     /// <summary>Record <paramref name="record"/>'s shape, or an empty one when the room holds none for it.</summary>
@@ -163,7 +168,7 @@ public sealed class FieldRoom
         && BitConverter.ToUInt32(head.Slice(4, 4)) is LoadAddress + 0x120 or LoadAddress + 0x124;
 
     /// <summary>Splits field <paramref name="index"/>'s bytes into sections and decodes its header, slots, motion banks and mesh.</summary>
-    public static FieldRoom Decode(int index, byte[] room)
+    public static FieldRoom Decode(int index, byte[] room, short depthCueingStart = 0)
     {
         if (!HasMarker(room)) throw new InvalidDataException($"Field {index} is not a room.");
         var starts = new List<int>();
@@ -178,7 +183,7 @@ public sealed class FieldRoom
         }
         var sections = new byte[starts.Count][];
         for (int i = 0; i < starts.Count; i++) sections[i] = room[starts[i]..(i + 1 < starts.Count ? starts[i + 1] : room.Length)];
-        return new FieldRoom(index, sections);
+        return new FieldRoom(index, sections) { DepthCueingStart = depthCueingStart };
     }
 
     /// <summary>

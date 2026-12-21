@@ -24,8 +24,9 @@ public partial class ActorSpriteContracts : Node
             ClockRules();
             var content = GetNode<RetailContent>("/root/RetailContent");
             if (!content.Installed) throw new InvalidOperationException(content.Failure);
-            // --sequence=field:bank:sequence:FILE draws one sequence of a room's motion bank, through the
-            // CPU rasterizer, so the pose can be read (a reading aid; the game's own pictures are the measure).
+            // --sequence=field:bank:sequence:FILE[:PART] draws one sequence of a room's motion bank, through
+            // the CPU rasterizer, so the pose can be read (a reading aid; the game's own pictures are the
+            // measure). PART picks which part of the frame to draw (the first by default).
             if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--sequence=", StringComparison.Ordinal)) is { } sequence)
             {
                 var parts = sequence["--sequence=".Length..].Split(':');
@@ -33,18 +34,57 @@ public partial class ActorSpriteContracts : Node
                 var set = room.MotionBanks[int.Parse(parts[1])] ?? throw new InvalidOperationException("the bank is empty");
                 var clock = new SpriteMotionClock(set, int.Parse(parts[2]));
                 var frame = clock.Frame!.Value;
-                var part = set.Parts[frame.FirstPart];
+                // --part=N: which part of the frame to draw (the first by default).
+                // --sequence=field:bank:sequence:FILE[:PART] -- the PART picks which part of the frame to
+                // draw; PART -1 lists the sequence's frame and PART -2 lists a range of sequences
+                // (--sequence=field:bank:FIRST:LAST:FILE).
+                int partIndex = parts.Length > 4 && int.TryParse(parts[4], out int wanted) ? wanted
+                    : parts.Length > 3 && int.TryParse(parts[3], out int plain) && plain >= 0 ? plain : 0;
+                if (partIndex < 0)
+                {
+                    // Every frame of the sequence, with its parts' corners (a reading aid).
+                    var keys = set.Sequences[clock.Sequence];
+                    for (int k = keys.FirstKey; k < keys.FirstKey + keys.KeyCount; k++)
+                    {
+                        var f = set.Frames[set.Keys[k].Frame];
+                        GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} key {k} frame {set.Keys[k].Frame}: " +
+                            $"{f.PartCount} parts " + string.Join(" ", set.Parts.Skip(f.FirstPart).Take(f.PartCount)
+                                .Select(pp => $"{pp.Width}x{pp.Height} c{string.Join(",", pp.Corners)}")));
+                    }
+                    return;
+                }
+                if (partIndex < -1)
+                {
+                    // A range of sequences: --sequence=field:bank:FIRST:LAST:FILE lists each sequence's frame.
+                    int first = int.Parse(parts[2]), last = int.Parse(parts[3]);
+                    for (int s = first; s <= last; s++)
+                    {
+                        var cl = new SpriteMotionClock(set, s);
+                        var fr = cl.Frame!.Value;
+                        GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{s}: {fr.PartCount} parts " + string.Join(" ", set.Parts.Skip(fr.FirstPart)
+                            .Take(fr.PartCount).Select(pp => $"{pp.Width}x{pp.Height} c{string.Join(",", pp.Corners)}")));
+                    }
+                    GetTree().Quit(0);
+                    return;
+                }
+                var part = set.Parts[frame.FirstPart + partIndex];
                 var picture = room.Vram.Picture(part);
                 var image = Image.CreateEmpty(picture.Width, picture.Height, false, Image.Format.Rgba8);
+                // The aid's --colour form writes the part in the colours its own colour table gives,
+                // so the parts of a frame can be told apart by their palette.
+                bool colour = parts.Length > 5 && parts[5] == "colour";
                 for (int y = 0; y < picture.Height; y++)
                     for (int x = 0; x < picture.Width; x++)
                     {
                         int at = (y * picture.Width + x) * 4;
-                        var colour = picture.Pixels[at];
-                        image.SetPixel(x, y, new Color(colour, colour, colour, colour == 0 ? 0 : 1));
+                        var value = picture.Pixels[at];
+                        var rgb = Wol.Games.Wild2.Field.FieldVram.Colour(value);
+                        image.SetPixel(x, y, colour
+                            ? new Color(rgb.Red / 255f, rgb.Green / 255f, rgb.Blue / 255f, value == 0 ? 0 : 1)
+                            : new Color(value, value, value, value == 0 ? 0 : 1));
                     }
                 image.SavePng(parts[3]);
-                GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} is {picture.Width}x{picture.Height}, part {frame.FirstPart}");
+                GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} is {picture.Width}x{picture.Height}, part {frame.FirstPart + partIndex}");
                 foreach (var (u, v, clut, width, height, source, corners) in set.Parts.Skip(frame.FirstPart).Take(frame.PartCount)
                              .Select(p => (p.U, p.V, p.Clut, p.Width, p.Height, p.Source, p.Corners)))
                     GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} part {width}x{height} at ({u},{v}) clut 0x{clut:x} " +

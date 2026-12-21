@@ -165,6 +165,8 @@ public sealed partial class BattleState
 {
     /// <summary>The escape odds' luck table at <see cref="EscapeLuckAddress"/>: percentages for the luck 0..4.</summary>
     public const uint EscapeLuckAddress = 0x800EC7FC;
+
+
     public const int AttackFp = 160, DodgeFp = 120;
 
     private readonly List<Combatant> _party = new();

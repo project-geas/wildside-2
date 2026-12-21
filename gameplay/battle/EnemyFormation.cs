@@ -76,17 +76,28 @@ public readonly record struct EnemyFormation(int Number, int Level, int First, i
 
     /// <summary>
     /// The battle's overview camera, as camera routine 5 sets it (0x800C2C10) from preset <paramref name="preset"/> (the
-    /// formation's <see cref="Low"/>): the distance, taken × 4 / 3 when the arrangement is 11 or more and the preset is
-    /// under 5 (0x800C2C84..0x800C2CD4); a = yaw + 2048; the focus (sin a × radius, focus height, radius + cos a ×
-    /// radius) and the eye (focus.x + sin yaw × distance, height, focus.z + cos yaw × distance), sines in 4096ths
-    /// (0x800DBE70 sine, 0x800DBF40 cosine).
+    /// formation's <see cref="Low"/>): the distance, taken unchanged when the arrangement is under 11 and the preset
+    /// under 5 and divided by 3 otherwise (0x800C2C84..0x800C2CD4); a = yaw + 2048; the focus (sin a × radius, focus
+    /// height, radius + cos a × radius) and the eye (focus.x + sin yaw × distance, height, focus.z + cos yaw × distance),
+    /// sines in 4096ths (0x800DBE70 sine, 0x800DBF40 cosine).
     /// </summary>
+    /// <remarks>
+    /// Established from the executable's routine 5 (the user's allowed last resort): the camera's own record holds the
+    /// distance, the angle, the radius and the focus height, and the routine takes the angle plus 2048 as a modulo of
+    /// 4096 ("addiu $v1, $s1, 0x800" and the division at 0x800C2D64) for the focus (the sine at 0x800C2DB0 and the
+    /// cosine at 0x800C2DD4) and the angle itself for the eye (the sine at 0x800C2DFC and the cosine at 0x800C2E28).
+    /// The preset's words are the distance at +0, the eye's height at +2, the angle at +4, the radius at +6 and the
+    /// focus height at +8. The distance is the preset's word at +0 unchanged when the arrangement (the setup's +0xB) is
+    /// under 11 and the preset (the setup's +0xD) is under 5, and divided by 3 otherwise: the routine tests the two
+    /// bytes ("lbu $v0, 0xb($s1)" and "lbu $v0, 0xd($s1)" at 0x800C2C84 and 0x800C2C98) and takes the division by 3
+    /// (the constant 0x55555556) on the path that reaches 0x800C2CB8.
+    /// </remarks>
     public static ((int X, int Y, int Z) Eye, (int X, int Y, int Z) Focus) CameraOf(System.ReadOnlySpan<byte> executable, int preset, int layout)
     {
         var bytes = Wol.Games.Wild2.Installation.GameExecutable.At(executable, CameraPresets + 10u * (uint)preset, 10).ToArray();
         short S(int k) => System.BitConverter.ToInt16(bytes, 2 * k);
         int distance = S(0), height = S(1), yaw = S(2), radius = S(3), focusHeight = S(4);
-        if (layout >= 11 && preset < 5) distance = distance * 4 / 3;
+        if (layout >= 11 || preset >= 5) distance /= 3;
         static int Sin(int angle) => (int)System.Math.Round(System.Math.Sin(angle * System.Math.Tau / 4096) * 4096);
         static int Cos(int angle) => (int)System.Math.Round(System.Math.Cos(angle * System.Math.Tau / 4096) * 4096);
         int a = (yaw + 0x800) & 0xFFF;
