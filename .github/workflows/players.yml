@@ -35,13 +35,14 @@ jobs:
     # that build need it. It names the next 0.1.x for a merge to main, which is the one case
     # that publishes a release; a tag and a pull request name their own version.
     #
-    # It runs on the self-hosted Linux runner (the group `self-hosted-private`, which the other
-    # private repositories use) and not on GitHub's own: this repository's budget for GitHub's
-    # runners is spent, and a job on them is refused before it starts ("The job was not started
-    # because an Actions budget is preventing further use."). Self-hosted runners are not drawn
-    # from that budget, so this job runs and names the release. The builds proper need each
-    # platform's own toolchain and stay on GitHub's runners, so they wait for the budget.
-    runs-on: [self-hosted, linux, x64]
+    # It ran on the self-hosted Linux runner (the group `self-hosted-private`) because the
+    # repository it was written for had its budget for GitHub's runners spent, and a job on
+    # them was refused before it started ("The job was not started because an Actions budget
+    # is preventing further use."). That budget was this repository's own and it went with the
+    # repository: here GitHub's runners are reached again, and the self-hosted runner is
+    # registered to the old repository, so a job asking for it is never taken. The version job
+    # needs only a shell, so it runs on GitHub's own Linux runner with the others.
+    runs-on: ubuntu-22.04
     permissions:
       # The version is read from the releases, so the counter reads them too.
       contents: read
