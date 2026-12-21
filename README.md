@@ -117,6 +117,11 @@ with no runner to take it -- the API's own record of it names no runner (`runner
 GitHub cancelled it after a quarter of an hour, and a cancelled job is not a green one, so it held the merge. The
 iOS build now runs on `macos-15`, the label the desktop builds take.
 
+The version job went back to GitHub's own Linux runner with the rest. It was on the self-hosted one only because
+the budget stopped the hosted jobs; the self-hosted runner is registered to the old repository, so a job here
+asking for it is never taken (the API's record of the job shows it queued with no runner), and the job needs only
+a shell, which GitHub's runners have.
+
 So the rule of this section changes: the work is merged to the branch, the pull request is opened against
 `project-geas/wildside-2`, and the release follows the merge to its `main`.
 
