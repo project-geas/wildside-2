@@ -70,12 +70,18 @@ public partial class ActorSpriteContracts : Node
                 var part = set.Parts[frame.FirstPart + partIndex];
                 var picture = room.Vram.Picture(part);
                 var image = Image.CreateEmpty(picture.Width, picture.Height, false, Image.Format.Rgba8);
+                // The aid's --colour form writes the part in the colours its own colour table gives,
+                // so the parts of a frame can be told apart by their palette.
+                bool colour = parts.Length > 5 && parts[5] == "colour";
                 for (int y = 0; y < picture.Height; y++)
                     for (int x = 0; x < picture.Width; x++)
                     {
                         int at = (y * picture.Width + x) * 4;
-                        var colour = picture.Pixels[at];
-                        image.SetPixel(x, y, new Color(colour, colour, colour, colour == 0 ? 0 : 1));
+                        var value = picture.Pixels[at];
+                        var rgb = Wol.Games.Wild2.Field.FieldVram.Colour(value);
+                        image.SetPixel(x, y, colour
+                            ? new Color(rgb.Red / 255f, rgb.Green / 255f, rgb.Blue / 255f, value == 0 ? 0 : 1)
+                            : new Color(value, value, value, value == 0 ? 0 : 1));
                     }
                 image.SavePng(parts[3]);
                 GD.Print($"SEQUENCE {parts[0]}:{parts[1]}:{parts[2]} is {picture.Width}x{picture.Height}, part {frame.FirstPart + partIndex}");

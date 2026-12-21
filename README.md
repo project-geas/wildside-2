@@ -541,6 +541,15 @@ failures are of three kinds, and the three numbers tell them apart:
   the entry's bytes 2-3 and "lh $a3, -3($s0)" the bytes 4-5, with $s0 pointing at the entry's last
   byte, so the table it walks is the eight-byte one our reader reads.
 
+  **The resource table is found, and it confirms the reader** (22 December 2026, this turn). The
+  executable's resource loader (0x8002ECF8) gives a resource's address from a pointer table, and
+  the table for the room's own resources is in the disc: at the world map's span the table's ids
+  200 to 215 are the room's sections 0 to 15 in order -- 200 = the header (0x8015B100), 201 = the
+  slots (0x8015B120), **202 = the shape table (0x8015B270, the section 2)** and **203 = the marker
+  table (0x8015BDF8, the section 3)** -- and 216 to 223 the later sections (the encounters, the
+  models, the textures). So the shape table the builder reads is the room's own section 2, which is
+  what this reader reads, and the marker table is the section 3, which is what it reads too.
+
   **The shape table is the slot's** (22 December 2026, this turn): our section 2 holds one
   twenty-four-byte entry for each of the running slot's records -- 143 entries for slot 23's 143
   records -- and the rooms that share the slot share the table byte for byte (the fields 7, 10, 12,
