@@ -103,6 +103,23 @@ platform's own toolchain, so they stay on the hosted runners and wait for the bu
 
 The work is therefore merged to the branch and the release waits for the budget.
 
+### The repository moved, and the budget was the repository's own (22 December 2026, this turn)
+
+The blockage was never the account's: it was **this repository's** budget, and it went with the repository.
+The game now lives at `github.com/project-geas/wildside-2`, and there the hosted runners are reached again: the
+first pull request there builds green on `ubuntu-22.04`, `windows-2022` and `macos-15` (the desktop players for
+linux-x64, windows-x64 and macos-universal) and on the Android arm64 package. The version job can go back to a
+hosted runner too, but it stays on the self-hosted one, which needs only a shell and is not drawn from any
+budget.
+
+The `macos-26` label, which the iOS build named, is **not** offered to this repository: the job sat in the queue
+with no runner to take it -- the API's own record of it names no runner (`runner_id` 0) and lists no step -- until
+GitHub cancelled it after a quarter of an hour, and a cancelled job is not a green one, so it held the merge. The
+iOS build now runs on `macos-15`, the label the desktop builds take.
+
+So the rule of this section changes: the work is merged to the branch, the pull request is opened against
+`project-geas/wildside-2`, and the release follows the merge to its `main`.
+
 ## Checks
 
 ```sh
@@ -371,6 +388,23 @@ failures are of three kinds, and the three numbers tell them apart:
   and 255 of the radius - but its shock ring has thirty-two segments (0x801CBBB0) where the burst has sixteen
   (0x801CBC90), and ours drew sixteen for both, so the claw's shock ring is now drawn with the retail's
   thirty-two.
+
+  The shock ring starts at nothing, and ours started at 32 (22 December 2026, this turn). The retail's program
+  says so: the ring's setup at 0x801CBB7C writes the two inner colours 0x40, the middle 0x80, the segments 0x20
+  (thirty-two), the band 0xAF and the counter 0xFF, and then **clears the size** (`sw $zero, 0x2c($v0)` at
+  0x801CBBE4). The size grows by 6 a frame (0x801CBB4C) and the counter at +0x34 falls by 15 a frame from 255, so
+  the ring ends on the seventeenth frame, its size then 102. The burst is the other way about: it starts at 0x40
+  (64, 0x801CBC88) and shrinks by 4 a frame over the same seventeen frames. Ours drew the shock ring from 32, a
+  third of its radius larger than the retail's throughout, so the claw's shock ring starts at 0 now.
+
+  The retail's claw draws the screen's flash and the claw's arm where we draw the hit burst (22 December 2026,
+  this turn). Its program for group 59 draws a **model** -- a textured primitive from the effect's own model
+  section, 0x801CBE40 (0x800DD180), with the model's own scale and turn -- and the ring and the burst beside it.
+  The flash the footage holds at 1453.5 s is a smooth disc of red-orange light over the wall and the floor
+  behind Ashley with a radial falloff reaching about 150 pixels, and our picture draws the burst's rings instead,
+  whose additive primitives pile up into a hot core. The picture's own mean red is now close to the footage's
+  (our capture 106, the footage's 120), but the shape is the rings' and not the flash's. This is the next thing
+  to read: the model's own section and the screen's flash.
 
   What is left of the difference is the camera (10 December 2026, this turn). The claw's action is filmed by the
   pair shot, routine 2, and the claws carry that camera row in their own unit records (row 0; Kalivos's body
