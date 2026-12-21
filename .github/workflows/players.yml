@@ -57,6 +57,32 @@ jobs:
         run: |
           echo "the runner is $RUNNER_OS $RUNNER_ARCH on $RUNNER_NAME"
           uname -a
+  diagnose:
+    name: Diagnose the refused jobs
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
+    steps:
+      - name: Read the refused jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -x
+          for id in 156726914430 156733064686 156733064934; do
+            echo "=== the job $id"
+            gh api "repos/$GH_REPO/actions/jobs/$id" --jq \
+              '{name, conclusion, status, started_at, completed_at, runner_name, runner_group_name, labels, run_attempt}' 2>&1 || true
+            gh api "repos/$GH_REPO/actions/jobs/$id" --jq '.check_run_url' 2>&1 || true
+          done
+          echo "=== the run"
+          gh api "repos/$GH_REPO/actions/runs/50692512496" --jq \
+            '{name, conclusion, event, head_sha, path, run_attempt, created_at}' 2>&1 || true
+          echo "=== the check runs of the head"
+          gh api "repos/$GH_REPO/commits/50692512496/check-runs" --jq \
+            '.check_runs[] | {name, conclusion, status, id, details_url, output}' 2>&1 || true
+          echo "=== the annotations"
+          gh api "repos/$GH_REPO/check-runs/156726914430/annotations" 2>&1 || true
   version:
     name: The release version
     # The version job always runs: a job whose need is skipped is skipped too, and the jobs
