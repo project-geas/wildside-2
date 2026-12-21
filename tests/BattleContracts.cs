@@ -396,6 +396,51 @@ public partial class BattleContracts : Node
                 for (frame = 1; frame <= 70; frame++) effects.Frame();
                 Expect(hurt == 1 && hurtAt == 49, $"Spark hurts once on frame 49 (hurt {hurt} at {hurtAt})");
             }
+            // The Kalivos's claws (groups 37 and 59, the same program with the key 14 and 19): the effect's own art is
+            // two sprite sets of 64 by 64 squares -- the shock ring and the burst as pictures, with a soft radial
+            // falloff and a sharp outer edge, not the ring of hard-edged primitives -- and the effect holds no model.
+            // The frames are the starburst, then the ring widening and brightening (0x801CCB1C's cast table: the
+            // unit 331, the index 0 and the key).
+            foreach (int group in new[] { 37, 59 })
+            {
+                var clawData = content.EffectData(group);
+                var burst = clawData.Sequence(0, 0);
+                var ring = clawData.Sequence(1, 0);
+                Expect(burst.Count == 8 && ring.Count == 8
+                    && burst.Concat(ring).All(f => f.Parts.Count == 1 && (f.Parts[0].Width == 63 || f.Parts[0].Width == 64)
+                        && f.Parts[0].Height == 64 && f.Parts[0].TexturePage == 0x2D && f.Parts[0].SemiTransparent)
+                    && !clawData.HasModel(16) && !clawData.HasModel(17) && clawData.Texture.Length == 0x8000,
+                    $"the claw effect group {group}'s flash decodes ({burst.Count} and {ring.Count} frames, no model)");
+                // The art itself: the page holds the two sets' eight squares each, and the first frame of the burst is
+                // a bright core with a falloff about it, not a flat disc.
+                var part = burst[0].Parts[0];
+                int Index(int x, int y)
+                {
+                    byte b = clawData.Texture[y * 128 + x / 2];
+                    return (x & 1) == 0 ? b & 0xF : b >> 4;
+                }
+                int centre = Index(part.U + 32, part.V + 32), corner = Index(part.U + 2, part.V + 2);
+                Expect(centre > corner, $"the claw effect group {group}'s flash has a bright core ({centre} against {corner} at the corner)");
+                // And the effect runs: it draws the two sets' frames as the retail's semi-transparent sprites
+                // (0x800B9334) and the sixteen sparks (0x801CC474), so the flash is the effect's own pictures and
+                // not a ring of primitives.
+                var effects = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                effects.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
+                effects.Claw(clawData, () => (0, 0, 0));
+                Expect(effects.Running == 18, $"the claw effect group {group} draws its two pictures and sixteen sparks ({effects.Running} tasks)");
+                for (int frame = 0; frame < 40; frame++) effects.Frame();
+                Expect(effects.Running == 0, $"the claw effect group {group}'s pictures end with their frames ({effects.Running} tasks left)");
+                // And the strike lights the room red: the effect's own handler sets light 1 to the target's point
+                // and eases it to four times red and once green (0x800C9840 through 0x800C9880).
+                var light = Wol.Games.Wild2.Battle.BattleLighting.ForStage([]);
+                var lit = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                lit.Setup((x, y, z) => null, (x, y, z) => 1f, _ => { }, () => 0);
+                lit.Claw(clawData, () => (100, -60, 457), light);
+                lit.Frame();
+                light.Step();
+                Expect(light.Colour(1) == (0x4000, 0x1000, 0) && light.Direction(1) == (100, -60, 457),
+                    $"the claw effect group {group} lights the room red ({light.Colour(1).R}, {light.Colour(1).G}, {light.Colour(1).B})");
+            }
             // Party support/buff/debuff effect groups (9 Dispel, 11 Revive, 12 Buffs, 16 Rise&Shine, 18 Restore,
             // 178 Debuffs/Field, 179 Reflect/HypeWeapon): each decodes its sprite set 0 sequence 0 and runs SupportAura.
             foreach (int group in new[] { 9, 11, 12, 16, 18, 178, 179 })
