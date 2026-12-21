@@ -335,8 +335,9 @@ failures are of three kinds, and the three numbers tell them apart:
   camera's move, lands the effect after it, pops the number when the effect ends, and closes the command's own
   windows when the round plays, where the weapon window used to stand over the enemy's action. What is left of the
   difference is the effect's art (the retail draws the screen's flash and the claw's arm where we draw the hit
-  burst) and the camera's shot, which is one of ten drawn at random, so the two pictures never frame the fight the
-  same way. The damage number's own value is the fight's, not the action's: the footage's Ashley stands at 75 of 100
+  burst) and the camera's shot, which is one of ten drawn at random -- the retail's own draw now, like every other
+  number the game takes, so it is the retail's shot when the run's own draws are the footage's. The damage number's
+  own value is the fight's, not the action's: the footage's Ashley stands at 75 of 100
   HP where ours stands at 80 of 80, so the two hits are not the same hit. The number stands over the fighter's head, at
   the top of its sprite, as the footage's does (the "38" over the Kobold at 554.0 s, and the target's arrow over
   Kalivos's head at 1440.75 s), where a fixed height of 170 battle units stood it far above the fighter.
