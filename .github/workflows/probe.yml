@@ -3,27 +3,35 @@ name: Runner probe
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Probe version
+        default: probe
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   probe:
-    runs-on: ubuntu-22.04
+    name: Probe ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-latest
+          - windows-2022
+          - windows-latest
+          - macos-15
+          - macos-26
+          - macos-latest
+          - macos-15-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /tools/release.py
-            /tests/release/
-            /distribution/
-            /export_presets.cfg
-            /scenes/startup/Startup.cs
-            /.github/workflows/players.yml
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - name: Check release preflight and provenance without exporting
-        run: python -m unittest discover -s tests/release -v
+      - name: Report the runner
+        shell: bash
+        run: |
+          echo "the runner is $RUNNER_OS $RUNNER_ARCH on $RUNNER_NAME"
+          uname -a
