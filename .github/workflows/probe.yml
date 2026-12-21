@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: AGPL-3.0-only
-name: Probe
-on:
-  workflow_dispatch:
-jobs:
-  probe:
-    runs-on: ubuntu-22.04
-    steps:
-      - run: echo hello
