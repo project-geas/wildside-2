@@ -533,20 +533,38 @@ failures are of three kinds, and the three numbers tell them apart:
   footage shows nothing at all. So our reading (x at 0-1, y at 2-3, z at 4-5) stands, and the
   builder's registers are the actor's x, z and y in that order.
 
-  Not established: the rule that gives the fallen Musketeer the place the footage has. His sprite
-  stands eight picture rows below and four or five columns left of ours (the best match of our
-  sprite's block over the footage's frame being at (-4, +8), 0.8251), and the best place for the
-  footage's picture is (238, -32, 123) -- two units west and five north of the marker. His sprite is
-  the *same size* in both pictures (the dark blob 30 by 40 in each) and the pose is a single frame
-  (the sequence's one key, 394), so it is neither the sprite's scale nor the frame. The leader's
-  sprite matches the footage exactly (0.9783 at a shift of (+1, 0)), so the rule is not the
-  sprite's placement in general either -- the difference is between a *standing* and a *lying*
-  sprite. The retail draws the sprite with the GTE's MVM (the command word 0x4B58002D) and then
-  takes twelve off the x and thirteen off the y (0x8003F294 and 0x8003F298); our renderer draws the
-  parts at their own corners about the projected place and applies no such adjustment. The part's
-  corners are the sprite's own data (the lying pose's head at (-8, -24) to (8, -8), its body at
-  (-12, -14) to (12, 10)), so the sprite's anchor is the part's, and the seven rows that are left
-  over are in how the anchor is placed.
+  Not established: the rule that gives the fallen Musketeer the place the footage has. What is
+  settled about it:
+
+  - **The place is the marker's.** The scene's own script (slot 23, entry 68) sets record 68 up twice
+    with opcode 0x19 and the place kept (the operands -1, -1, -1, at the entry's +366 and +1323), so
+    nothing in the scene moves him, and the marker gives (240, -32, 128).
+  - **The offsets are the shape's, not the marker entry's.** The builder reads them with "lb" from the
+    record's own shape (the shape table's first three bytes; ours reads them from the same place),
+    and the shape table (resource 202) is the same 3,432 bytes in every room, so it is a common table
+    and field 13's record 68 has the offsets (0, 0, 0). Reading the marker entry's own low bytes
+    that way would move the ruins' first Musketeer (record 60, the marker at (240, 0, 192)) to
+    (224, 0, 192), and the footage has him where the marker says.
+  - **The marker entry's order is ours.** The executable reads the entry as x at bytes 0-1, z at bytes
+    2-3 and y at bytes 4-5 (the marker loader passes the bytes 2-3 as the base z and the bytes 4-5 as
+    the base y, 0x8005DDE0 and 0x8005DDE4), while our reader takes the bytes 2-3 as the y and the
+    bytes 4-5 as the z. The footage settles it the other way: read the other way round, field 13's
+    record 68 would stand at (240, 128, -32), a hundred and twenty-eight units above the floor, and
+    draw at the screen's rows 358 to 365, where the footage shows nothing at all.
+  - **The sprite is the same size and the same frame.** His sprite's dark blob is 30 by 40 in both
+    pictures and the pose is a single frame (the sequence's one key, 394), so it is neither the
+    sprite's scale nor the frame; the leader's sprite matches the footage exactly (0.9783 at a shift of
+    (+1, 0)), so the difference is between a *standing* and a *lying* sprite.
+
+  What is left: his sprite stands eight picture rows below and four or five columns left of ours (the
+  best match of our sprite's block over the footage's frame being at (-4, +8), 0.8251), and the best
+  place for the footage's picture is (238, -32, 123) -- two units west and five north of the marker.
+  The retail draws the sprite with the GTE's MVM (the command word 0x4B58002D: the matrix times the
+  vector plus the translation) and takes twelve off the x and thirteen off the y (0x8003F294 and
+  0x8003F298); the part's own corner offsets (the lying pose's head at (-8, -24) to (8, -8), its body
+  at (-12, -14) to (12, 10)) enter the MVM as *one* value -- the X plus the Y (0x8003F0BC) -- where
+  ours draws the parts at their own corners about the projected place. That is where the seven rows
+  are, but the retail's own rule for it is not read.
 
   Not established: the rule that gives him the footage's place; the retail's marker table (resource 203,
   twenty bytes a record, read by 0x8005E240) is a second table beside the room's own marker list, and how

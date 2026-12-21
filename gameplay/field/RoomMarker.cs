@@ -30,6 +30,10 @@ namespace Wol.Games.Wild2.Field;
 /// read the other way round, field 13's record 68 would stand at (240, 128, -32), a hundred and twenty-eight units
 /// above the floor, and draw at the screen's rows 358 to 365, where the footage shows nothing at all. So this
 /// reader's order stands and the executable's registers are the actor's x, z and y in that order.</para>
+/// <para>The place this marker gives is the actor's: the scene's own script (slot 23, entry 68) sets record 68 up
+/// twice with opcode 0x19 and the place kept (the operands -1, -1, -1), so nothing in the scene moves him, and
+/// the offsets the executable's builder adds are the record's own shape's first three bytes, which for record 68
+/// are zero.</para>
 /// </summary>
 /// <param name="GemFlag">+7: a gem's bit among the taken gems (FieldWorld.GemsTaken); 0 in the other markers.</param>
 public readonly record struct RoomMarker(short X, short Y, short Z, short Record, byte GemFlag = 0)

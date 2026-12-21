@@ -571,6 +571,10 @@ public partial class FieldRouteContracts : Node
             ?? throw new InvalidOperationException("field 13 has no fallen Musketeer of record 68");
         Expect(fallen.Position.X == 240 << 8 && fallen.Position.Y == -32 << 8 && fallen.Position.Z == 128 << 8,
             $"the fallen Musketeer stands at his marker (240, -32, 128) ({fallen.Position.X >> 8},{fallen.Position.Y >> 8},{fallen.Position.Z >> 8})");
+        // The scene's own script sets record 68 up twice with the place kept (opcode 0x19 with the
+        // operands -1, -1, -1), so the marker's place is his place and nothing in the scene moves him.
+        Expect(scene.Host.Slot.Records[68].Kind >= 0,
+            "the fallen Musketeer has a record in the scene's slot");
         Expect(scene.Actors.Showing(fallen) is var (fallenSequence, _) && fallenSequence == 137,
             $"the fallen Musketeer shows the lying pose (sequence {scene.Actors.Showing(fallen)?.Sequence})");
 
