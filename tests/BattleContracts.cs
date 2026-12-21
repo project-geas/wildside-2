@@ -324,6 +324,15 @@ public partial class BattleContracts : Node
         // over actor and target from beyond the target.
         {
             var camera = BattleCamera.Read(content.Executable);
+            // The camera's shot tables, read from the installed executable: the rows (0x800EC974) and the choices
+            // (0x800ECA48). The retail draws the choice as the table's entry at the row times ten plus the number's
+            // modulo ten (0x800B388C), so the tables are held here.
+            Expect(camera.RowOf(1) == 13 && camera.RowOf(5) == 14 && camera.RowOf(13) == 6 && camera.RowOf(17) == 6
+                && camera.RowOf(18) == 4 && camera.RowOf(19) == 2 && camera.RowOf(20) == 3 && camera.RowOf(21) == 0,
+                $"the camera's rows are the retail's ({camera.RowOf(1)}, {camera.RowOf(5)}, {camera.RowOf(13)}, {camera.RowOf(18)}, {camera.RowOf(20)}, {camera.RowOf(21)})");
+            Expect(camera.Choice(0, () => 0) == 4 && camera.Choice(0, () => 9) == 4 && camera.Choice(3, () => 5) == 5
+                && camera.Choice(14, () => 0) == 14,
+                $"the camera's choices are the retail's ({camera.Choice(0, () => 0)}, {camera.Choice(3, () => 5)}, {camera.Choice(14, () => 0)})");
             var actorSubject = new CameraSubject(0, 450, 2048, 50, 100, (0, -80, 450));
             var targetSubject = new CameraSubject(0, -270, 0, 50, 120, (0, -90, -270));
             Expect(camera.RoutineOf(13) == 22 && camera.Action(13, () => actorSubject, () => [targetSubject], () => 0), "choice 13 is the sweep (routine 22)");

@@ -1119,7 +1119,11 @@ public partial class BattleScreen : Control
     /// 16</c>, played by 0x80034EBC as opcode 0x1C's are): option 0x04 the battle's effects bank (BATLSND image 0).</summary>
     private void PlaySound(int code) => Sound?.PlaySound(code & 0xFFFF, code >> 16);
 
-    /// <summary>An action begins: with MotionView, its camera (step 24, 0x800B301C).</summary>
+    /// <summary>
+    /// An action begins: with MotionView, its camera (step 24, 0x800B301C). The shot is the retail's own draw (its
+    /// routine 0x800B388C: the row of the effect group or of the enemy's unit record, and one of the row's ten
+    /// choices), taken from the game's one generator, so it is the retail's shot when the run's numbers are.
+    /// </summary>
     private void ActionCamera(Combatant actor, Combatant? target, int action)
     {
         Face(actor, target);
