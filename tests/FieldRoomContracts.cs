@@ -179,6 +179,34 @@ public partial class FieldRoomContracts : Node
                 using var map = StageMap.Open(disc);
                 var room = map.Room(int.Parse(bandField));
                 var vram = room.Vram;
+                // The room's own colour rows: the colour tables the room's primitives name.
+                if (room.Sections.Count > 20 && room.Sections[20].Length >= 512)
+                {
+                    var rows = room.Sections[20];
+                    foreach (int row in new[] { 482, 483 })
+                    {
+                        GD.Print($"BAND CLUT ROW {row}: the first 64 halfwords");
+                        var words = new System.Text.StringBuilder();
+                        for (int i = 0; i < 64 && (row - 482) * 512 + i * 2 + 1 < rows.Length; i++)
+                            words.Append($"{BitConverter.ToUInt16(rows, (row - 482) * 512 + i * 2):X4} ");
+                        GD.Print($"BAND CLUT ROW {row}: {words}");
+                    }
+                }
+                // The mesh's own bytes: the header, the cell table and the first cell's primitives,
+                // so the texture block's order (the uv, the colour table and the page) can be read.
+                if (room.Sections.Count > 19 && room.Sections[19].Length > 4)
+                {
+                    try
+                    {
+                        var raw = Wol.Games.Wild2.Formats.Lzss.Decode(room.Sections[19], 0);
+                        GD.Print($"BAND MESH BYTES: the decompressed mesh is {raw.Length} bytes");
+                        // The first cells' own bytes, so a primitive's texture block can be read.
+                        for (int at = 0; at < Math.Min(768, raw.Length); at += 64)
+                            GD.Print($"BAND MESH BYTES {at:X4}: {Convert.ToHexString(raw.AsSpan(at, Math.Min(64, raw.Length - at)))}");
+                    }
+                    catch (System.Exception exception) { GD.Print($"BAND MESH BYTES: the mesh did not decode: {exception.Message}"); }
+                }
+                else GD.Print($"BAND MESH BYTES: the room has {room.Sections.Count} sections and the mesh section is {(room.Sections.Count > 19 ? room.Sections[19].Length : -1)} bytes");
                 // The raw words of the first textured primitive of a cell: the texture block's own
                 // order (the uv, the colour table and the page) is read from them.
                 var first = room.Mesh!.Primitives.FirstOrDefault(p => p.Textured);
@@ -230,6 +258,51 @@ public partial class FieldRoomContracts : Node
                     .ToList();
                 var directory = _arguments["band-out"];
                 if (directory.Length > 0) System.IO.Directory.CreateDirectory(directory);
+                // The room's own pages: each section's stream, the page's own header and the slot the
+                // page goes to, so the pages and the slots can be checked against each other.
+                {
+                    int section = 21, at = 0, slotIndex = 0;
+                    var slots = room.VramSlots.Where(s => s.Loaded).ToList();
+                    while (slotIndex < slots.Count)
+                    {
+                        var slot = slots[slotIndex];
+                        if (slot.Width == 0) { slotIndex++; continue; }
+                        byte[] raw = room.Sections[section];
+                        int header = raw.Length >= 4 ? BitConverter.ToInt32(raw, at) : -1;
+                        int consumed = 0;
+                        byte[] page = header is 0x8000 or 0x10000
+                            ? Wol.Games.Wild2.Formats.Lzss.Decode(raw, at, out consumed)
+                            : Array.Empty<byte>();
+                        int width = page.Length / 2 / slot.Height;
+                        GD.Print($"BAND PAGE: the section {section}, the header 0x{header:X}, the page {page.Length} bytes, " +
+                            $"the width {width}, the slot x {slot.X} y {slot.Y} {slot.Width}x{slot.Height}, the colour row {slot.ColourRow}");
+                        slotIndex++;
+                        section++;
+                        at = 0;
+                    }
+                }
+                // Every loaded slot's page, with every colour row of the room, so a tile can be looked
+                // for anywhere in the room's own pictures and not only where the mesh draws it.
+                foreach (var slot in room.VramSlots)
+                {
+                    if (!slot.Loaded || slot.Width == 0) continue;
+                    for (int row = 480; row < 496; row++)
+                    {
+                        // The row this slot's own colour row holds is the one that shows the page's
+                        // colours; the others are read too, for the rows the scripts edit.
+                        var picture = Image.CreateEmpty(256, 256, false, Image.Format.Rgba8);
+                        bool any = false;
+                        for (int v = 0; v < 256; v++)
+                            for (int u = 0; u < 256; u++)
+                            {
+                                ushort t = vram.Texel((ushort)(slot.X / 16 + (slot.Width / 64)), (ushort)(row << 6), u, v);
+                                picture.SetPixel(u, v, new Color((t & 31) / 31f, (t >> 5 & 31) / 31f, (t >> 10 & 31) / 31f, t == 0 ? 0 : 1));
+                                if (t != 0) any = true;
+                            }
+                        if (any && directory.Length > 0)
+                            picture.SavePng(System.IO.Path.Combine(directory, $"page_{slot.X}_{slot.Y}_row{row}.png"));
+                    }
+                }
                 foreach (var group in groups)
                 {
                     int pageX = group.Key.Item1, pageY = group.Key.Item2;

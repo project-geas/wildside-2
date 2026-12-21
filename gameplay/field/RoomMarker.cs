@@ -15,6 +15,10 @@ namespace Wol.Games.Wild2.Field;
 /// one per brazier. A record may so have several markers. The two bytes and the end are the executable's (its record
 /// placement, 0x8005DC2C, read as the user's allowed last resort): it reads the record from +6, passes +7 to the actor
 /// it places as the gem flag and stops at +7 = 0xFF.
+/// <para>The placement itself is the executable's too (22 December 2026): the field actor builder (0x8005DF60, called
+/// from 0x8005E240 with the record) takes the marker's x, y and z as the actor's place and adds the record's own
+/// place offsets to them, in 24.8 fixed point: the actor stands at (the marker's place + the record's offsets). The
+/// marker loader (0x8005DC2C) walks this table eight bytes at a time, which is the layout read here.</para>
 /// </summary>
 /// <param name="GemFlag">+7: a gem's bit among the taken gems (FieldWorld.GemsTaken); 0 in the other markers.</param>
 public readonly record struct RoomMarker(short X, short Y, short Z, short Record, byte GemFlag = 0)

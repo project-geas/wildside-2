@@ -25,6 +25,13 @@ namespace Wol.Games.Wild2.Field;
 /// quad, bit 4 gouraud; bit 0 (raw texture) is never set, so textures are always modulated by the colour.</item>
 /// </list>
 /// Every room's cells end exactly where the next one starts and every index is in range (all 1,176 meshes).
+/// The layout is confirmed byte for byte (22 December 2026): field 13's first primitive of cell 0 is
+/// <c>58 00 5c 00 59 00 5d 00 | 54 40 2c | 2c 88 d0 82 78 a6 d0 07 00 88 ee 80 00 a6 ee 00 00</c> --
+/// the four vertex indices, the colour (84, 64, 44), the code 0x2C (a quad, textured, not gouraud) and the
+/// sixteen bytes of the texture block: the four uv pairs two bytes apart (136, 208), (166, 208), (136, 238),
+/// (166, 238), with the colour table 0x7882 at +2, the texture page 0x0007 at +6 and the attribute 0x0080 at +10.
+/// The cell table's cells are eight bytes each: the offset less 0x10 (a 16-bit value, the high halfword of the
+/// 32-bit entry being the cell's size) and that size, which is zero for the empty cells.
 /// </summary>
 public sealed class RoomMesh
 {

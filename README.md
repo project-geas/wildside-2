@@ -504,9 +504,37 @@ failures are of three kinds, and the three numbers tell them apart:
   features: it was the verifier's SSIM over the whole frame against a room only render, so the leader's
   area, which the footage holds still and the render cannot, carried the score.
 
-  That tile is confirmed by the page's own picture (22 December 2026, this turn): the tile at
-  (64, 0)-(94, 30) of the page the band draws, read through the colour table the band names, is a
-  braided band -- its bright texels cross in diagonals, in the 31 by 31 block. The band's own place is
+  That tile is confirmed by the page's own picture (22 December 2026, this turn), and the earlier
+  reading of it is corrected: the tile at (64, 0)-(94, 30) of the page the band draws is **a smooth
+  diagonal gradient** in the brown ramp (413118, 4a3920, 524129, 5a4a31, 625239, 6a5a41), not a
+  braid -- the crossing strands an earlier reading saw were the ramp itself. The two colour tables
+  are two halves of one shading ramp: the wall's (0x7882, the row 482's columns 32 to 47) runs from
+  (0, 3, 4) up to (8, 11, 13) and the band's (0x7883, the same row's columns 48 to 63) from
+  (9, 12, 13) up to (12, 16, 17), so the same texels through the other table are a different
+  brightness. The far pillars' tile, at (136, 208)-(166, 238), is a gradient too, and the tile the
+  page holds at (152, 0)-(182, 30) **is** a pattern -- its texels step between the dark 201800 and
+  the bright 837b5a along diagonals -- but no primitive of the room draws it. So the footage's braid
+  is a tile the room's own data holds and the room's mesh does not use: not a wrong tile, a missing
+  one. Not established: which face should draw it.
+
+  The mesh's own bytes confirm the decode (22 December 2026, this turn): the texture block of a
+  primitive is sixteen bytes -- the four uv pairs two bytes apart, with the colour table at +2, the
+  texture page at +6 and the attribute at +10 -- and every colour table the room's primitives name
+  is one the room has (the rows 482 and 483, the two the room's textured pages use). The cell table
+  shows the six empty cells (8, 9, 10 and 12, 13, 14), whose offsets repeat the next cell's and
+  whose sizes are zero, so the far geometry comes from cells 11 and 15; those two hold no band at
+  all, and the band faces they would hold are the ones at rows 86 to 108 (the far pillar at
+  x 192..224) and 89 to 109 (the one at x 480..512), against the footage's rows 68 to 70.
+
+  And the room's own video memory says where the braids are (22 December 2026, this turn). The room
+  loads seven pages -- at 448 and 512 and 960 across, and at 320, 384, 448 and 576 down a row --
+  and each page's own width matches the slot it goes into (the first two are 128 and 64 wide, the
+  rest 64), so the pages are put in video memory where they belong. **The braids are on the pages the
+  room's mesh never draws**: the tile at (152, 0) of the page at 448 is a square spiral, and the
+  tiles at (0, 16) and (144, 192) of the page at 320 down a row are crossing strands, but no
+  primitive of the mesh names those pages -- the mesh draws only the page at 448 (483 primitives) and
+  the page at 512 (404). So the footage's braid is a tile the room's own pictures hold and the
+  room's own mesh does not use. Not established: which face should draw it. The band's own place is
   read from the room's mesh: the sixteen primitives stand at y -32 and y 0, that is at the floor and
   thirty-two units above it, and run from z 24 to z 224, so the band goes round the pillars rather than
   standing on one face of it. The room's mesh is a grid of four by four cells of 128 units, and the band
