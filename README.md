@@ -75,14 +75,24 @@ the latest release (`v0.1.0` when there is none), and a tag under the version it
 The releases of that rule are `v0.1.0` (from the merge of pull request #27), `v0.1.1` (pull request #28) and
 `v0.1.2` (pull request #29), each with the five platform archives (22 December 2026).
 
-From 23:16 on 21 December 2026 the runs failed in every job before any step ran -- which is what a runner that
-cannot be scheduled looks like -- and they failed the same way with the workflow file **unchanged** and with a
-manual dispatch, so the cause is on GitHub's side rather than in the workflow. The last green runs were at 23:06.
-The blockage is this repository's own, not the account's: a dispatch of the other repository's workflow
-(`RakuenSoftware/wol-engine-release`, the same runner labels and the same action versions) runs and passes
-while every run here fails in two to nine seconds with no steps and no logs. So the actions of this
-repository are blocked -- a spending limit, a disabled setting or an environment rule -- and nothing in the
-tree can clear it. The work is therefore merged to the branch and the release waits for it.
+From 23:16 on 21 December 2026 the runs failed in every job before any step ran, and they failed the same way with
+the workflow file **unchanged**, with a manual dispatch, and with the last green run (23:06) rerun as it stands.
+The cause is GitHub's, and it is named: the check run's annotation on each refused job reads
+
+> The job was not started because an Actions budget is preventing further use.
+
+This repository's budget for GitHub's own runners is spent, so no hosted job is started at all -- the job never
+reaches "Set up job", which is why no step ran and no log was kept. The budget is the account's setting and only
+an administrator can raise it; nothing in this tree can clear it.
+
+What the tree can show is which runners are still reachable. A job that asks for `[self-hosted, linux, x64]` -- the
+runner group `self-hosted-private`, which the other private repositories use -- runs and passes, while every
+hosted label (`ubuntu-22.04`, `windows-2022`, `macos-15`, `macos-26`, `macos-latest`, `windows-latest`,
+`macos-15-intel`) is refused. Self-hosted runners are not drawn from the hosted budget, so the version job now
+runs there: it needs only a shell, and it is the job that names the release. The builds proper need each
+platform's own toolchain, so they stay on the hosted runners and wait for the budget.
+
+The work is therefore merged to the branch and the release waits for the budget.
 
 ## Checks
 
