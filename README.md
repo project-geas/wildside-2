@@ -96,39 +96,34 @@ This repository's budget for GitHub's own runners is spent, so no hosted job is 
 reaches "Set up job", which is why no step ran and no log was kept. The budget is the account's setting and only
 an administrator can raise it; nothing in this tree can clear it.
 
-What the tree can show is which runners are still reachable. A job that asks for `[self-hosted, linux, x64]` -- the
-runner group `self-hosted-private`, which the other private repositories use -- runs and passes, while every
-hosted label (`ubuntu-22.04`, `windows-2022`, `macos-15`, `macos-26`, `macos-latest`, `windows-latest`,
-`macos-15-intel`) is refused. Self-hosted runners are not drawn from the hosted budget, so the version job now
-runs there: it needs only a shell, and it is the job that names the release. The builds proper need each
-platform's own toolchain, so they stay on the hosted runners and wait for the budget.
+What the tree could show then was which runners were still reachable: a job that asked for
+`[self-hosted, linux, x64]` -- the runner group `self-hosted-private`, which the other private repositories use
+-- ran and passed, while every hosted label (`ubuntu-22.04`, `windows-2022`, `macos-15`, `macos-26`,
+`macos-latest`, `windows-latest`, `macos-15-intel`) was refused. Self-hosted runners are not drawn from the
+hosted budget, so the version job was put there: it needs only a shell, and it is the job that names the
+release. The builds proper need each platform's own toolchain, so they stayed on the hosted runners and waited
+for the budget.
 
-The work is therefore merged to the branch and the release waits for the budget.
+The work was therefore merged to the branch and the release waited for the budget.
 
-### The repository moved, and the budget was the repository's own (22 December 2026, this turn)
+### The repository moved, and it is public, so the runners are free (22 December 2026, this turn)
 
-The blockage was never the account's: it was **this repository's** budget, and it went with the repository.
-The game now lives at `github.com/project-geas/wildside-2`, and there the hosted runners are reached again: the
-first pull request there builds green on `ubuntu-22.04`, `windows-2022` and `macos-15` (the desktop players for
-linux-x64, windows-x64 and macos-universal) and on the Android arm64 package. The version job can go back to a
-hosted runner too, but it stays on the self-hosted one, which needs only a shell and is not drawn from any
-budget.
+The blockage was never the account's: it was **that repository's** budget, and it went with the repository. The
+game now lives at `github.com/project-geas/wildside-2`, and there GitHub's own runners are free and unlimited,
+because the repository is public. Every job in the workflow runs on them, and **no job asks for a self-hosted
+runner**: the version job with the rest on `ubuntu-22.04`, the desktop players on `ubuntu-22.04`,
+`windows-2022` and `macos-15`, the Android arm64 package on `ubuntu-22.04`, and the iOS archive on `macos-15`.
 
-The `macos-26` label, which the iOS build named, is **not** offered to this repository: the job sat in the queue
+The `macos-26` label, which the iOS build named, is not offered to this repository: the job sat in the queue
 with no runner to take it -- the API's own record of it names no runner (`runner_id` 0) and lists no step -- until
 GitHub cancelled it after a quarter of an hour, and a cancelled job is not a green one, so it held the merge. The
 iOS build now runs on `macos-15`, the label the desktop builds take.
 
-The version job went back to GitHub's own Linux runner with the rest. It was on the self-hosted one only because
-the budget stopped the hosted jobs; the self-hosted runner is registered to the old repository, so a job here
-asking for it is never taken (the API's record of the job shows it queued with no runner), and the job needs only
-a shell, which GitHub's runners have.
-
-The iOS build now runs on `macos-15`, the label the desktop builds take, and it **waits for them** (the `player`
-job). The macOS runners are scarce and a job that waits for one for a quarter of an hour is cancelled, which is
-what happened when the two competed for the same pool: the iOS job sat with no runner from the run's start
-while the desktop build took one, and was cancelled after fifteen minutes. Waiting for the desktop builds means
-the iOS build asks for a runner when the pool is free, and it has taken one every time since.
+The iOS build also **waits for the desktop ones** (the `player` job). The macOS runners are scarce even for a
+public repository and a job that waits for one for a quarter of an hour is cancelled, which is what happened when
+the two competed for the same pool: the iOS job sat with no runner from the run's start while the desktop build
+took one, and was cancelled after fifteen minutes. Waiting for the desktop builds means the iOS build asks for a
+runner when the pool is free, and it has taken one every time since.
 
 So the rule of this section changes: the work is merged to the branch, the pull request is opened against
 `project-geas/wildside-2`, and the release follows the merge to its `main`. Those releases are `v0.1.0` (the merge
