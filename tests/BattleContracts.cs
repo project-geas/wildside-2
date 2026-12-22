@@ -454,6 +454,12 @@ public partial class BattleContracts : Node
                 var matrix = light.Matrix((0, 0, 1));
                 Expect(matrix.R > matrix.G && matrix.G > matrix.B && matrix.B <= 0,
                     $"the strike's light matrix is red and green and no blue ({matrix.R:F3}, {matrix.G:F3}, {matrix.B:F3})");
+                // And the retail's own sweep tables (0x800F2D4C, 0x800F2CBC and 0x800F2CC4, the close turn's
+                // yaw and the sweep's rate and angle) are read from the disc, indexed by twice the variant.
+                var sweep = Wol.Games.Wild2.Battle.BattleCamera.Read(content.Executable).SweepTables;
+                Expect(sweep.Count == 3 && sweep.All(values => values.Length == 3)
+                    && sweep[0][0] == -2202 && sweep[0][1] == -2197 && sweep[0][2] == -2191,
+                    $"the battle camera's sweep tables are the retail's own ({string.Join(", ", sweep[0])})");
                 // And the effect's program sets the screen colour, which the picture is drawn toward: the red 128,
                 // the green 128 and the blue 32 (0x801CC6EC), which the retail's drawing area colour tints every
                 // draw with, so the arena and the window alike take it.
