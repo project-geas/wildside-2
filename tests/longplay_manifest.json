@@ -232,7 +232,7 @@
       "longplay_time_s": 556.3,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Kobold battle hit damage number over the enemy in the second round. The footage holds the camera on the struck fighter and the number stands just over its head; the reference longplay shows it at 556.27 s and not at the 554.0 s the manifest's time names, and the picture at that moment is ours: the same Kobold at the left, the same Ashley at the right with the same HP and FP in the panel, and the same number counting up. The capture scores 0.4771 (0.5776 with the video's low pass). The number's own value is the fight's and not the action's: the footage's reads 38 and ours 39, the two hits not being the same hit."
+      "notes": "Kobold battle hit damage number over the enemy in the second round. The footage holds the camera on the struck fighter and the number stands just over its head; the reference longplay shows it at 556.27 s and not at the 554.0 s the manifest's time names, and the picture at that moment is ours: the same Kobold, the same number counting up, and the same HUD ('Ashley / HP 73/80 / FP 24' in both). The capture scores 0.4771 (0.5776 with the video's low pass). What is left of the difference is the camera's shot: the footage's is the wide overview of the arena, ours the close pair shot with the Kobold filling the frame. Both are the retail's own -- the action's shot is one of ten drawn by the game's own generator (0x800B3914, the choice 0x800ECA48[row x 10 + the number mod 10]) -- so which one stands is the run's own numbers, not a rule. The number's own value is the fight's and not the action's: the footage's reads 38 and ours 39, the two hits not being the same hit."
     },
     {
       "id": "route_battle_result",
