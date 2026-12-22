@@ -182,7 +182,11 @@ over the whole clip put our capture's best match at 5946 s. The bedroom's checkp
 not for Meria Boule, which is the town of the next chapter.
 
 The common room's difference is **where the leader stands**, and it is the route's own doing (22 December 2026,
-this turn). The footage's frame is 19 pixels higher and 13 to the left of ours, and the rank correlation of 0.9574 says
+this turn). Measured again against the reference longplay (the whole video is reachable again, so the census can
+measure every checkpoint), the capture scores 0.3506 (0.4376 with the video's low pass over both pictures) against
+the footage's 5946.08 s, and the footage's own agreement with itself a quarter of a second later is 0.3112: the
+checkpoint is at the video's ceiling, and the whole frame agrees at 0.8216 in the global measure. The footage's frame
+is 19 pixels higher and 13 to the left of ours, and the rank correlation of 0.9574 says
 the room itself is the same picture moved. Our leader's walk through the room -- the camera follows the leader, so
 the room's shift *is* the leader's place -- passes through (0,0), (−5,−7), (−11,−1), (−18,−13), (−28,−13) and
 (−38,−26) in the 640-wide frame, and never the footage's (−13,−19). Solving the shift for the leader's place gives
