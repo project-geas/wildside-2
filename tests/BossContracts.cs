@@ -1265,6 +1265,16 @@ public partial class BossContracts : Node
                                 }
                                 hit.Convert(Image.Format.Rgba8);
                                 hit.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}.png"));
+                                // The frames that follow, so the picture the footage holds can be found among them:
+                                // the retail's flash lands at the end of the camera's move in, and the effect's own
+                                // frames run on after it.
+                                for (int step = 1; step <= 12; step++)
+                                {
+                                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                    var shotFrame = shown.GetViewport().GetTexture().GetImage();
+                                    shotFrame.Convert(Image.Format.Rgba8);
+                                    shotFrame.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}_f{step:00}.png"));
+                                }
                                 // And again a little later, where the effect's own pieces are in the air.
                                 for (int settle = 0; settle < 24; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                                 var late = shown.GetViewport().GetTexture().GetImage();

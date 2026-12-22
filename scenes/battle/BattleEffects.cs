@@ -104,19 +104,19 @@ public partial class BattleEffects : Node2D
         var ring = data.Sequence(1, 0);
         // The flash's own size is the sprite's: the retail's task starts at the scale 4096 (0x1000, the task's +0x112
         // set by 0x8009E528) and the sprite drawer sizes it against the depth (0x800B9474: the corner times the
-        // scale, times 256, over the depth, then >> 12), so a sprite unit is sixteen times the pixels a world unit
-        // takes. The flash's own corners are twenty-four units (the part's own, from the disc), so the picture
-        // stands about 150 pixels of the screen across, which is the footage's.
-        const int Scale = 0x8000;
+        // scale, times 256, over the depth, then >> 12), so a sprite unit takes the scale over sixteen times the
+        // pixels a world unit takes. The flash's own corners are twenty-four units (the part's own, from the
+        // disc), so the picture stands about 150 pixels of the screen across, which is the footage's.
+        const int Scale = 0x1000;
         _tasks.Add(new Sprite
         {
             Point = target, Data = data, Frames = burst, Left = burst.Count > 0 ? burst[0].Duration : 1,
-            At = target(), Scale = Scale, Once = true, Blended = true,
+            At = target(), Scale = Scale, Once = true, Blended = true, Follows = target,
         });
         _tasks.Add(new Sprite
         {
             Point = target, Data = data, Frames = ring, Left = ring.Count > 0 ? ring[0].Duration : 1,
-            At = target(), Scale = Scale, Once = true, Blended = true,
+            At = target(), Scale = Scale, Once = true, Blended = true, Follows = target,
         });
         // And the sixteen sparks (0x801CC474: sixteen of them, each with three numbers from the game's own
         // generator for its angles, 80 wide and 64 high).
@@ -155,6 +155,12 @@ public partial class BattleEffects : Node2D
         public bool Blended;
         public Func<int>? Dice;
         public (double X, double Y, double Z) At;
+        /// <summary>
+        /// The place the sprite is put each frame: the retail places its effect's sprites on the target's own point
+        /// every frame it runs (0x800B705C, the target's model point by 0x800A2358), so the sprite follows the target
+        /// as it moves. A sprite with no place of its own keeps where it was put.
+        /// </summary>
+        public Func<(int X, int Y, int Z)>? Follows;
         public (int X, int Y, int Z) Velocity, Acceleration;
         public override bool Step()
         {
@@ -163,6 +169,11 @@ public partial class BattleEffects : Node2D
                 if (!Path(this)) return false;
                 if (!Hidden && (!Fitful || (Dice!() & 3) != 0) && --Left <= 0 && Frames.Count > 0) { Frame = (Frame + 1) % Frames.Count; Left = Frames[Frame].Duration; }
                 return true;
+            }
+            if (Follows is { } place)
+            {
+                var (x, y, z) = place();
+                At = (x, y, z);
             }
             Move(ref At, ref Velocity, Acceleration);
             if (Floor && At.Y > 0) At = (At.X, 0, At.Z);
@@ -385,6 +396,11 @@ public partial class BattleEffects : Node2D
     private Func<int> _random = () => 0;
     private Func<int, int, int, Vector2?> _project = null!;
     private Func<int, int, int, float> _scale = null!;
+    /// <summary>The battle's light, which the retail's effect sprites are drawn through (the GTE's light matrix,
+    /// 0xE200): the claw's flash, drawn with it, takes the strike's four times red light.</summary>
+    private BattleLighting? _lighting;
+    /// <summary>The camera's place, which the sprite's normal faces (the light's contribution to it).</summary>
+    private Func<(double X, double Y, double Z)> _cameraPlace = () => (0, 0, 0);
 
     /// <summary>Effects running.</summary>
     public int Running => _tasks.Count;
@@ -419,10 +435,14 @@ public partial class BattleEffects : Node2D
 
     /// <summary>The stage's projection to the 320 by 240 screen, its pixels per unit at a point (24.8 fixed point), and
     /// where an effect's video memory goes when one of its models is first shown.</summary>
+    /// <param name="lighting">The battle's light, which the effect's sprites are drawn through (the GTE's light
+    /// matrix, 0xE200); null leaves them as their own colours.</param>
+    /// <param name="cameraPlace">Where the camera stands, which the sprite's normal faces.</param>
     public void Setup(Func<int, int, int, Vector2?> project, Func<int, int, int, float> scale, Action<BattleEffectData> upload,
-        Func<int> random)
+        Func<int> random, BattleLighting? lighting = null, Func<(double X, double Y, double Z)> cameraPlace = null!)
     {
         _project = project; _scale = scale; _upload = upload; _random = random;
+        _lighting = lighting; _cameraPlace = cameraPlace ?? (() => (0, 0, 0));
     }
 
     /// <summary>The effects' models as the stage draws them, added to its vertices and primitives (with the battle's
@@ -2032,6 +2052,7 @@ public partial class BattleEffects : Node2D
         return texture;
     }
 
+
     /// <summary>A 4-bit page of 256 by 256 (low nibble first) in 16 colours, colour 0x0000 clear.</summary>
     /// <remarks>The retail's semi-transparent primitive (0x800B9334) is drawn with the colour table's semi-transparent
     /// mark (its top bit), which on the PlayStation leaves the colour 0 clear and blends the other fifteen at half
@@ -2042,7 +2063,8 @@ public partial class BattleEffects : Node2D
         for (int y = 0; y < 256; y++)
             for (int x = 0; x < 256; x++)
             {
-                ushort c = colours[(pixels[(y * 256 + x) / 2] >> (x % 2 * 4)) & 0xF];
+                // The page is a 4-bit one of 256 by 256: a row is 128 bytes, the low nibble the left texel.
+                ushort c = colours[(pixels[y * 128 + x / 2] >> (x % 2 * 4)) & 0xF];
                 image.SetPixel(x, y, c == 0 ? new Color(0, 0, 0, 0)
                     : new Color((c & 31) / 31f, (c >> 5 & 31) / 31f, (c >> 10 & 31) / 31f));
             }
@@ -2098,11 +2120,27 @@ public partial class BattleEffects : Node2D
         if (sprite.Frames.Count == 0 || sprite.Hidden) return;
         int x = (int)sprite.At.X, y = (int)sprite.At.Y, z = (int)sprite.At.Z;
         if (_project(x << 8, y << 8, z << 8) is not { } anchor) return;
-        // A corner's sprite units are 2 world units at scale 4096 (the battle view's scale of 2 against the 256 projection).
-        float size = 2 * _scale(x << 8, y << 8, z << 8) * Math.Max(0, sprite.Scale) / 4096f;
+        // The retail sizes its sprites against the depth (0x800B9474): the corner times the scale, times 256, over
+        // the depth, then >> 12. The scale is the task's own in 4096ths and the pixels a world unit takes are the
+        // projection over the depth, so a sprite unit takes the scale over sixteen times that.
+        float size = _scale(x << 8, y << 8, z << 8) * Math.Max(0, sprite.Scale) / 4096f;
         float turn = sprite.Turn * MathF.Tau / 4096, cos = MathF.Cos(turn), sin = MathF.Sin(turn);
         float shade = Math.Clamp(sprite.Colour, 0, 255) / 128f;
         var colour = sprite.Tint is { } tint ? new Color(tint.R / 128f, tint.G / 128f, tint.B / 128f) : new Color(shade, shade, shade);
+        // The retail draws its effect sprites through the GTE's light matrix (0xE200), so the battle's light tints
+        // them: the claw's flash, whose own picture is cool, takes the strike's four times red light and stands the
+        // red-orange the footage holds. The sprite faces the camera, so its normal points at the eye.
+        if (_lighting is { } lighting)
+        {
+            var (cx, cy, cz) = _cameraPlace();
+            var (dx, dy, dz) = (cx - x, cy - y, cz - z);
+            double length = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (length > 0)
+            {
+                var (mr, mg, mb) = lighting.Matrix((dx / length, dy / length, dz / length));
+                colour = new Color(colour.R * (float)mr, colour.G * (float)mg, colour.B * (float)mb, colour.A);
+            }
+        }
         // The PlayStation's semi-transparent mode is the half-and-half blend of the two colours, which a standard
         // alpha blend at half the colour's alpha is.
         if (sprite.Blended) colour = new Color(colour.R, colour.G, colour.B, colour.A / 2f);

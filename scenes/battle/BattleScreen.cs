@@ -332,7 +332,7 @@ public partial class BattleScreen : Control
         _hud.AddChild(Effects);
         Effects.Setup((x, y, z) => _camera.Project(x, y, z), (x, y, z) => _camera.ScaleAt(x, y, z),
             data => { foreach (var (ux, uy, w, h, pixels) in data.Uploads()) _view.Upload(ux, uy, w, h, pixels); },
-            () => _random());
+            () => _random(), _light, () => (_camera.Eye.X, _camera.Eye.Y, _camera.Eye.Z));
         Window = new BattleWindow { Name = "Window" };
         _hud.AddChild(Window);
         var first = state.Party[0];
@@ -2105,6 +2105,7 @@ public partial class BattleScreen : Control
 
     /// <summary>Whether the party has fallen and the screen waits for the cross (the defeat screen when coins are carried).</summary>
     public bool AwaitingDefeat => _phase == Phase.Defeated;
+
 
     private void NextResult()
     {

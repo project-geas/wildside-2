@@ -266,6 +266,9 @@ public partial class FieldCameraRig : Camera3D, IFieldCamera
 
     public float DepthAt(int x, int y, int z) => _forward.Dot(new Vector3(x / 256f, y / 256f, z / 256f) - _focus) + _distance;
 
+    /// <summary>Where the camera stands, in world units: the focus behind the forward axis by the distance.</summary>
+    public Vector3 Eye => _focus - _forward * _distance;
+
     /// <summary>
     /// The game's depth register against the field depth. The retail's handlers read their depth from the GTE and
     /// link their primitives into the ordering table by it: the entry is the register's >> 2, and the ordering

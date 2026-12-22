@@ -113,4 +113,35 @@ public sealed class BattleLighting
         double f = depth <= FogNear ? 0 : depth >= FogFar ? 1 : (1.0 / FogNear - 1.0 / depth) / (1.0 / FogNear - 1.0 / FogFar);
         return (Byte(r + (FarColour.R - r) * f), Byte(g + (FarColour.G - g) * f), Byte(b + (FarColour.B - b) * f));
     }
+
+    /// <summary>
+    /// The light matrix the retail loads into the GTE (0xE200), as the draw sees it: each light's colour times the
+    /// light's own direction against the surface's normal.
+    /// </summary>
+    /// <remarks>The retail builds the matrix at 0x8009CB00 and 0x8009CBE0: each light's colour, less the ambient's,
+    /// times the direction's component, over the ease's frames, and the three lights' sums and the ambient's make the
+    /// nine registers the GTE's light matrix holds (0x8009CCC4 and 0x8009CCD4). The GTE multiplies a primitive's colour
+    /// by that matrix against its normal, so the strike's light 1 (four times red and once green, its direction the
+    /// target's own point) tints the flash's picture red.</remarks>
+    public (double R, double G, double B) Matrix((double X, double Y, double Z) normal)
+    {
+        // The GTE's light matrix holds the lights' own contributions (the ambient is the GTE's back colour, the
+        // colour behind the picture, not a multiplier of a primitive's colour): each light's colour times its
+        // direction's own component against the normal, the three lights' sums making the nine registers. The
+        // matrix is then applied to a primitive's colour, so a surface facing the light takes the light's own
+        // strength and one facing away from it takes none.
+        double r = 0, g = 0, b = 0;
+        for (int i = 0; i < Lights; i++)
+        {
+            var (lx, ly, lz) = _directions[i];
+            var (cr, cg, cb) = _colours[i];
+            // The direction's own components are the light's direction (the retail's matrix is the colour's times
+            // the direction's), and the sign takes the side the light is on.
+            double dot = lx * normal.X + ly * normal.Y + lz * normal.Z;
+            r += cr * dot / 4096;
+            g += cg * dot / 4096;
+            b += cb * dot / 4096;
+        }
+        return (r / 4096, g / 4096, b / 4096);
+    }
 }
