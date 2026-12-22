@@ -98,7 +98,8 @@ public partial class BattleEffects : Node2D
     /// from the caster's record's runtime copy, which the disc does not carry, so the size here is the one the
     /// footage's own picture shows: the flash's falloff reaches about 150 pixels of the screen (the longplay at
     /// 1453.5 s).</remarks>
-    public void Claw(BattleEffectData data, Func<(int X, int Y, int Z)> target, BattleLighting? light = null)
+    public void Claw(BattleEffectData data, Func<(int X, int Y, int Z)> target, BattleLighting? light = null,
+        Action? screenColour = null)
     {
         var burst = data.Sequence(0, 0);
         var ring = data.Sequence(1, 0);
@@ -130,6 +131,10 @@ public partial class BattleEffects : Node2D
         // four times red over one frame, each frame the effect runs.
         if (light != null)
             _tasks.Add(new Light { Point = target, Lit = light });
+        // And the picture takes the screen colour the effect's program sets (0x801CC6EC: the red 128, the green 128
+        // and the blue 32), which the retail's drawing area colour draws the whole picture toward.
+        if (screenColour != null)
+            _tasks.Add(new Spawner { Point = target, Frames = 1, Each = screenColour });
     }
 
     /// <summary>

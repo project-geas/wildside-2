@@ -128,6 +128,7 @@ public partial class BattleScreen : Control
 
     private SubViewport _screen = null!;
     private Control _hud = null!;
+    private ColorRect _screenColour = null!;
     /// <summary>The battle's opening: the seconds since the battle began.</summary>
     private double _opening;
     /// <summary>The phase the battle takes when the opening ends (the command menu's).</summary>
@@ -270,6 +271,15 @@ public partial class BattleScreen : Control
             StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear,
         };
         AddChild(_shown);
+        // The screen colour the effect's program sets (0x8009D33C): the picture is drawn toward it, the whole
+        // picture, the arena and the window alike, as the retail's drawing area colour tints every draw.
+        _screenColour = new ColorRect
+        {
+            Name = "ScreenColour", Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore,
+            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix },
+            AnchorRight = 1, AnchorBottom = 1,
+        };
+        AddChild(_screenColour);
         // The opening's bands: the black that hides the picture outside the band it comes in as (see OpeningGap).
         _bandTop = new ColorRect { Name = "BandTop", Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(_bandTop);
@@ -400,7 +410,7 @@ public partial class BattleScreen : Control
                 _casts.RemoveAt(c);
                 start();
             }
-        if (stepped) { StepArea(); _light?.Step(); _backdrop.Step(); _rain.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); AfterEffect(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
+        if (stepped) { StepArea(); _light?.Step(); StepScreenColour(); _backdrop.Step(); _rain.Step(); Run(); Turn(); for (int k = _dodges.Count - 1; k >= 0; k--) { if (_dodges[k].Frame + 1 >= 8) _dodges.RemoveAt(k); else _dodges[k] = (_dodges[k].Unit, _dodges[k].Frame + 1); } Effects.Frame(); AfterEffect(); _shots.Frame(); PlaceCamera(); Pose(); Continue?.Step1(); }
         // The opening holds the camera on its own path: over the stage's floor, then to the arena's angle.
         if (_phase == Phase.Opening) StepOpening(delta);
         if (_phase == Phase.Playing)
@@ -526,6 +536,50 @@ public partial class BattleScreen : Control
 
     /// <summary>The camera as it is now, placed on the rig (the preset's distance taken × <see cref="EyeScale"/>).</summary>
     private void PlaceCamera() => PlaceCamera(_shots.Eye, _shots.Focus);
+
+    /// <summary>
+    /// The screen colour the effect's program sets (0x8009D33C): the picture is drawn toward it. The retail's
+    /// drawing area colour tints every draw, so the arena and the window alike take it, and the picture's own
+    /// colours keep their brightness over it -- the wash the footage holds over the room at the claw's strike,
+    /// where the HUD's own panel goes from near black to the colour and its white lettering stays white.
+    /// </summary>
+    /// <remarks>
+    /// The effect's program sets the colour once its own counter reaches zero (0x801CC6EC: the red 128, the green
+    /// 128 and the blue 32) and the retail's fade (0x8009D440) moves the colour from the one before toward this
+    /// one over the fade's own frames (0x529C), one step each frame; the fade's frames are one (0x8009D3FC), so
+    /// the colour is there at once. The strike's light (four times red and once green, 0x800C9880) then tints the
+    /// colour the way the GTE tints a primitive's own, which is what makes the wash red rather than amber.
+    /// </remarks>
+    private void SetScreenColour(byte red, byte green, byte blue)
+    {
+        _screenColourNow = (red, green, blue);
+        _screenColourFrames = 1;
+    }
+
+    /// <summary>The screen colour the picture is drawn toward, under the battle's light.</summary>
+    private void StepScreenColour()
+    {
+        if (_screenColourFrames < 0) return;
+        _screenColourFrames--;
+        var (r, g, b) = _screenColourNow;
+        // The strike's light tints the colour the way the GTE tints a primitive's own colour: the light's colour
+        // times the light matrix (0xE200), which the retail builds from each light's colour and its direction.
+        // The light 1 of the strike is four times red and once green (0x800C9880), so the colour's red rises and
+        // its green and blue fall, and the wash is the red-orange the footage holds over the room.
+        float lr = 1, lg = 1, lb = 1;
+        if (_light is { } light)
+        {
+            var (mr, mg, mb) = light.Matrix((0, 0, 1));
+            lr = 1 + (float)mr * 0.65f; lg = 1 + (float)mg - 0.6f; lb = 1 + (float)mb - 0.8f;
+        }
+        float strength = 0.85f;
+        _screenColour.Color = new Color(
+            Math.Clamp(r / 255f * lr, 0f, 1f), Math.Clamp(g / 255f * lg, 0f, 1f), Math.Clamp(b / 255f * lb, 0f, 1f),
+            strength);
+    }
+
+    private (byte R, byte G, byte B) _screenColourNow;
+    private int _screenColourFrames = -1;
 
     /// <summary>Places the camera from an eye and a focus (the distance taken × <see cref="EyeScale"/>).</summary>
     private void PlaceCamera((double X, double Y, double Z) eye, (double X, double Y, double Z) focus)
@@ -769,11 +823,15 @@ public partial class BattleScreen : Control
             }
             case 11400: Hurt(t); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
             case 3700 or 5900:
-                Hurt(t); PlaySound(0x40002);
                 // The claw's flash is the effect's own pictures (the burst and the shock ring as sprites), not the
                 // ring of primitives (BattleEffects.Claw), and the arena washes red under the strike (the effect's
                 // own handler sets light 1 to the target's point and eases it to four times red).
-                Effects.Claw(_content.EffectData(effect / 100), () => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), _light);
+                //
+                // The retail's own handler (0x801CC76C) turns the screen colour on (0x800CF17C) and puts the
+                // sprite on the target's point 1.
+                Hurt(t); PlaySound(0x40002);
+                Effects.Claw(_content.EffectData(effect / 100), () => t < _units.Count ? PointOf(t, 1) : (0, 0, 0),
+                    _light, () => SetScreenColour(128, 128, 32));
                 break;
             case 4000:
             {

@@ -1255,6 +1255,11 @@ public partial class BossContracts : Node
                             int number = shown.LastEffect;
                             if (effectCaptured.Add(number))
                             {
+                                // The footage holds the effect with the camera where it has come to (the retail's
+                                // flag 0x23, the camera's own arrival), so the picture is taken then and not on the
+                                // effect's first frames, when the camera is still easing in.
+                                for (int settle = 0; settle < 60 && !shown.CameraArrived; settle++)
+                                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                                 for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                                 var hit = shown.GetViewport().GetTexture().GetImage();
                                 if (shown.GetViewport().UseHdr2D)
