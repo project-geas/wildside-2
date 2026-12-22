@@ -18,10 +18,10 @@
       "id": "title_menu_load",
       "suite": "title",
       "capture_file": "title/2_menu_load.png",
-      "longplay_time_s": 59.0,
+      "longplay_time_s": 63.0,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Start menu opened on Load (the footage's menu opens at 59.0 s, after the title's black gap). The menu screens fill the footage's frame, as the field scenes do, so they are compared whole and not cropped to the title art's 4:3. Measured against the reference longplay the capture scores 0.2318 (0.4000 with the video's low pass) against the footage's 56.27 s."
+      "notes": "Start menu opened on Load. The reference longplay shows the menu itself: it stands from 62.95 s to 72.15 s, and the Load screen is the first of it, with the fifteen blocks of slot 1, slot 2's fifteen the crossed ones, 'MEMORY CARD not inserted' over slot 2's row and 'No games found' under the rows. The footage's machine has no memory card, so its Load screen carries no save and asks no question. Ours carries the project's own added Settings item at the right of the menu's top row, which the retail does not have (the footage's top row's right end holds no white ink at all over the whole menu, 63 to 72 s), and our run's own save file, so its screen differs in those two things. The capture scores 0.2318 (0.4000 with the video's low pass) against the footage's 56.27 s, which is before the menu opens."
     },
     {
       "id": "title_menu_new_game",
@@ -45,10 +45,10 @@
       "id": "title_load_checking",
       "suite": "title",
       "capture_file": "title/19_load_no_card_check.png",
-      "longplay_time_s": 60.4,
+      "longplay_time_s": 70.55,
       "search_window_s": 1.0,
       "mode": "field",
-      "notes": "The start menu's own card check with no card in the machine: the message window says Checking MEMORY CARD and the retail says over slot 2's row that no card is in the machine, with the menu still up. Measured on the footage frame by frame: the menu opens at 58.95 s, the check begins at 60.37 s (both lines at once, and slot 1's name lights up with them) and the books stand there at 62.55 s, 131 frames later, when the menu's other items go grey (the footage's unselected items sit at 144 to 166 luma, ours at 152) and the message window says No games found. The menu's words stand at the footage's own columns (the font's letters step on seven columns and its space on six): 0.4849 SSIM, 0.7350 with the video's blur over both pictures, the footage's ceiling 1.0."
+      "notes": "The Load menu's own check of the card. The reference longplay holds it at 70.55 s, where the menu's slot list stands empty and 'MEMORY CARD not inserted' is over slot 2's row. The manifest's time of 60.4 s is before the menu opens (62.95 s), and the capture's file name is the project's own, which the title suite no longer writes: the suite's own captures are 17_load_blocks.png and 18_load_question.png."
     },
     {
       "id": "title_load_blocks",
@@ -57,7 +57,7 @@
       "longplay_time_s": 63.0,
       "search_window_s": 1.0,
       "mode": "field",
-      "notes": "The start menu's card screen with no card in the machine: slot 1's fifteen books numbered 1 to 15, slot 2's fifteen the same books dimmed with a cross over them, MEMORY CARD not inserted over slot 2's row and No games found in the message window. The books are the PlayStation's save icon measured on the footage's own pixels: a red cover ten columns wide and fourteen rows high with a dark spine down its left, a gold label over it and the pale edge of the pages at the foot, and a black shadow behind it down and to the right; the number is written eighteen rows under the book's top, in white for slot 1 and in black for slot 2. The books stand there until 66.53 s, when a button press takes them away again and the menu stands as it did before. The menu's words stand at the footage's own columns (the font's letters step on seven columns and its space on six): 0.4632 SSIM, 0.6892 with the video's blur over both pictures, the footage's ceiling 1.0."
+      "notes": "The Load menu blocked by the missing card. The reference longplay holds it at 62.95 s to 66.6 s, with the fifteen blocks of slot 1, slot 2's fifteen the crossed ones, 'MEMORY CARD not inserted' over slot 2's row and 'No games found' under the rows; the manifest's time of 63.0 s is within a tenth of a second of it. Ours carries a save file, so its screen stands the card's books and a save's own panel instead."
     },
     {
       "id": "char_select_ashley",
@@ -229,7 +229,7 @@
       "id": "route_battle_hit",
       "suite": "route",
       "capture_file": "route/route_battle_hit.png",
-      "longplay_time_s": 554.0,
+      "longplay_time_s": 556.3,
       "search_window_s": 3.0,
       "mode": "field",
       "notes": "Kobold battle hit damage number over the enemy in the second round. The footage holds the camera on the struck fighter and the number stands just over its head; the reference longplay shows it at 556.27 s and not at the 554.0 s the manifest's time names, and the picture at that moment is ours: the same Kobold at the left, the same Ashley at the right with the same HP and FP in the panel, and the same number counting up. The capture scores 0.3962 (0.4912 with the video's low pass). The number's own value is the fight's and not the action's: the footage's reads 38 and ours 39, the two hits not being the same hit."
