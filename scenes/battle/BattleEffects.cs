@@ -102,9 +102,12 @@ public partial class BattleEffects : Node2D
     {
         var burst = data.Sequence(0, 0);
         var ring = data.Sequence(1, 0);
-        // The burst's own square is 64 by 64 texture pixels; at the scale below the flash's falloff reaches about
-        // 150 pixels of the screen (the longplay at 1453.5 s), which is the picture the footage holds.
-        const int Scale = 0x0E00;
+        // The flash's own size is the sprite's: the retail's task starts at the scale 4096 (0x1000, the task's +0x112
+        // set by 0x8009E528) and the sprite drawer sizes it against the depth (0x800B9474: the corner times the
+        // scale, times 256, over the depth, then >> 12), so a sprite unit is sixteen times the pixels a world unit
+        // takes. The flash's own corners are twenty-four units (the part's own, from the disc), so the picture
+        // stands about 150 pixels of the screen across, which is the footage's.
+        const int Scale = 0x8000;
         _tasks.Add(new Sprite
         {
             Point = target, Data = data, Frames = burst, Left = burst.Count > 0 ? burst[0].Duration : 1,

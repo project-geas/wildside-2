@@ -421,6 +421,11 @@ public partial class BattleContracts : Node
                 }
                 int centre = Index(part.U + 32, part.V + 32), corner = Index(part.U + 2, part.V + 2);
                 Expect(centre > corner, $"the claw effect group {group}'s flash has a bright core ({centre} against {corner} at the corner)");
+                // The picture's size is the retail's own: the part's corners are twenty-four sprite units, and the
+                // retail's sprite task starts at the scale 4096 (0x8009E528) with the drawer sizing it against the
+                // depth (0x800B9474), so a sprite unit is sixteen times the pixels a world unit takes.
+                Expect(part.Corners[0] == -24 && part.Corners[2] == 25 && part.Corners[4] == -24 && part.Corners[6] == 25,
+                    $"the claw effect group {group}'s flash is twenty-four sprite units across ({part.Corners[0]} to {part.Corners[2]})");
                 // And the effect runs: it draws the two sets' frames as the retail's semi-transparent sprites
                 // (0x800B9334) and the sixteen sparks (0x801CC474), so the flash is the effect's own pictures and
                 // not a ring of primitives.

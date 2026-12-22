@@ -419,22 +419,20 @@ failures are of three kinds, and the three numbers tell them apart:
   holds, the burst and the shock ring, drawn as the retail draws them -- semi-transparently, at the target's
   point 1 -- and the sixteen sparks beside them (0x801CC474, sixteen of them with three numbers each from the
   game's own generator for their angles, 80 wide and 64 high). The picture is the disc's art and not our
-  geometry: the ring's soft edge and the starburst inside it are the effect's own texture. Measured against the
-  footage's own figures (the longplay at 1453.5 s: a pale core of about 43 pixels' radius and a falloff
-  reaching about 150 pixels, in its 512-wide frame), ours stands a core of about 62 pixels' radius and a falloff
-  of about 147 pixels in our 640-wide frame -- the same measures, ours a little larger -- and the sparks scatter
-  over about 246 pixels against the footage's 230.
+  geometry: the ring's soft edge and the starburst inside it are the effect's own texture.
 
-  What is left of the difference is the **whole-arena wash**: the footage's frame has a mean red of 120 where the
-  arena's own brown stands at about 110, so the flash lights the whole room, and ours does not (our mean red is
-  about 72). Half of that is the **light**: the effect's own frame handler (0x800C9840 through 0x800C9880) sets
-  light 1's direction to the target's own model point 1 and eases the light to four times red and once green over
-  one frame, each frame the effect runs -- so the fighters stand in a red light at the strike (the Kalivos's own
-  red-orange body goes to the full red, 107 to 254 on the red channel in our capture). Ours does that now. The
-  rest is the room: the arena's own wall and floor are drawn unlit, as the retail draws them, so the wash over
-  them is not the light but the **flash's own picture** standing much larger over them than ours does. The
-  flash's size is the one number still to read: the retail takes it from the caster's record's runtime copy
-  (0x801CC8A8), which the disc does not carry.
+  The flash's **size** is the retail's own too, and it is not a fitted number (22 December 2026, this turn). The
+  retail's sprite task starts at the scale 4096 (the task's +0x112, set by 0x8009E528) and the sprite drawer sizes
+  it against the depth (0x800B9474: the corner times the scale, times 256, over the depth, then >> 12), so a
+  sprite unit is sixteen times the pixels a world unit takes. The flash's own corners are twenty-four units --
+  the part's own, from the disc -- so the picture stands about 217 pixels of the screen across at the claw's
+  distance, against the footage's about 188 (its 150 pixels in its 512-wide frame). Ours measures 227 pixels
+  across and a core of 46 pixels' radius, against the footage's 54 (its 43).
+
+  And the strike lights the room: the effect's own frame handler (0x800C9840 through 0x800C9880) sets light 1's
+  direction to the target's own model point 1 and eases the light to four times red and once green over one
+  frame, each frame the effect runs -- so the fighters stand in a red light at the strike (the Kalivos's own
+  red-orange body goes to the full red, 107 to 254 on the red channel in our capture). Ours does that now.
 
   The flash is a **sprite**, and the effect's own data says which (22 December 2026, this turn). Group 59's
   record holds two sprite sets and a motion, and no model: the section table at the record's +0x00 gives section 0
