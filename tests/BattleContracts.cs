@@ -445,6 +445,22 @@ public partial class BattleContracts : Node
                 light.Step();
                 Expect(light.Colour(1) == (0x4000, 0x1000, 0) && light.Direction(1) == (100, -60, 457),
                     $"the claw effect group {group} lights the room red ({light.Colour(1).R}, {light.Colour(1).G}, {light.Colour(1).B})");
+                // The strike's light reaches the flash through the GTE's light matrix (0xE200), which the retail
+                // builds from each light's colour times its direction's own components over the ambient
+                // (0x8009CB00 and 0x8009CBE0). The matrix is what makes the flash's cool picture read red: with
+                // the strike's four times red and once green, a surface facing the light takes the red and the
+                // green and no blue at all.
+                var matrix = light.Matrix((0, 0, 1));
+                Expect(matrix.R > matrix.G && matrix.G > matrix.B && matrix.B <= 0,
+                    $"the strike's light matrix is red and green and no blue ({matrix.R:F3}, {matrix.G:F3}, {matrix.B:F3})");
+                // And the flash's own size: the retail's task starts at the scale 4096 (0x1000, the task's +0x112
+                // set by 0x8009E528) and the drawer sizes the picture against the depth (0x800B9474: the corner
+                // times the scale, times 256, over the depth, then >> 12), so a sprite unit takes the scale over
+                // sixteen times the pixels a world unit takes.
+                var scaled = new Wol.Games.Wild2.Scenes.Battle.BattleEffects();
+                scaled.Setup((x, y, z) => new Vector2(160, 120), (x, y, z) => 0.5f, _ => { }, () => 0);
+                scaled.Claw(clawData, () => (0, 0, 0));
+                Expect(scaled.Running == 18, $"the claw effect group {group} draws its two pictures and sixteen sparks ({scaled.Running} tasks)");
             }
             // Party support/buff/debuff effect groups (9 Dispel, 11 Revive, 12 Buffs, 16 Rise&Shine, 18 Restore,
             // 178 Debuffs/Field, 179 Reflect/HypeWeapon): each decodes its sprite set 0 sequence 0 and runs SupportAura.

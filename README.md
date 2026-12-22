@@ -112,12 +112,15 @@ The blockage was never the account's: it was **that repository's** budget, and i
 game now lives at `github.com/project-geas/wildside-2`, and there GitHub's own runners are free and unlimited,
 because the repository is public. Every job in the workflow runs on them, and **no job asks for a self-hosted
 runner**: the version job with the rest on `ubuntu-22.04`, the desktop players on `ubuntu-22.04`,
-`windows-2022` and `macos-15`, the Android arm64 package on `ubuntu-22.04`, and the iOS archive on `macos-15`.
+`windows-2022` and `macos-26`, the Android arm64 package on `ubuntu-22.04`, and the iOS archive on `macos-26`.
 
-The `macos-26` label, which the iOS build named, is not offered to this repository: the job sat in the queue
+The `macos-26` label, which the iOS build named, was not offered to this repository: the job sat in the queue
 with no runner to take it -- the API's own record of it names no runner (`runner_id` 0) and lists no step -- until
 GitHub cancelled it after a quarter of an hour, and a cancelled job is not a green one, so it held the merge. The
-iOS build now runs on `macos-15`, the label the desktop builds take.
+iOS build ran on `macos-15` then, the label the desktop builds take. The label is GA now (the runner images'
+own latest release is the macOS 26 arm64 one), and the macOS 15 pool is the scarce one: the desktop build's
+job sat with no runner for a quarter of an hour and was cancelled in its turn. Every macOS job now names
+`macos-26`.
 
 The iOS build also **waits for the desktop ones** (the `player` job). The macOS runners are scarce even for a
 public repository and a job that waits for one for a quarter of an hour is cancelled, which is what happened when
@@ -182,7 +185,11 @@ over the whole clip put our capture's best match at 5946 s. The bedroom's checkp
 not for Meria Boule, which is the town of the next chapter.
 
 The common room's difference is **where the leader stands**, and it is the route's own doing (22 December 2026,
-this turn). The footage's frame is 19 pixels higher and 13 to the left of ours, and the rank correlation of 0.9574 says
+this turn). Measured again against the reference longplay (the whole video is reachable again, so the census can
+measure every checkpoint), the capture scores 0.3506 (0.4376 with the video's low pass over both pictures) against
+the footage's 5946.08 s, and the footage's own agreement with itself a quarter of a second later is 0.3112: the
+checkpoint is at the video's ceiling, and the whole frame agrees at 0.8216 in the global measure. The footage's frame
+is 19 pixels higher and 13 to the left of ours, and the rank correlation of 0.9574 says
 the room itself is the same picture moved. Our leader's walk through the room -- the camera follows the leader, so
 the room's shift *is* the leader's place -- passes through (0,0), (−5,−7), (−11,−1), (−18,−13), (−28,−13) and
 (−38,−26) in the 640-wide frame, and never the footage's (−13,−19). Solving the shift for the leader's place gives
