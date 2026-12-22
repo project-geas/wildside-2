@@ -181,6 +181,18 @@ is not at 5641.5 s (the frame there is black, and the square comes in at 5643 s)
 over the whole clip put our capture's best match at 5946 s. The bedroom's checkpoint is named for the inn of Merria,
 not for Meria Boule, which is the town of the next chapter.
 
+The common room's difference is **where the leader stands**, and it is the route's own doing (22 December 2026,
+this turn). The footage's frame is 19 pixels higher and 13 to the left of ours, and the rank correlation of 0.9574 says
+the room itself is the same picture moved. Our leader's walk through the room -- the camera follows the leader, so
+the room's shift *is* the leader's place -- passes through (0,0), (−5,−7), (−11,−1), (−18,−13), (−28,−13) and
+(−38,−26) in the 640-wide frame, and never the footage's (−13,−19). Solving the shift for the leader's place gives
+it at about (182, −43, 235): a step up the stairs and six units across of the entry (176, −56, 235). The footage's
+player climbed the stairs; the check's own route (`W80:176`, a walk across the landing) does not. The script is the
+retail's own here: slot 3's entry 35 enters the common room at (176, −56, 235) and then runs a conditional and a
+wait, with no camera call of its own, so the camera keeps the pitch 512, the yaw 0 and the distance 512 it has.
+The capture is therefore taken where the route leaves the leader, and the checkpoint's difference is the route's
+walk and not the game's.
+
 The census reads the manifest of the project it runs in (`tests/longplay_manifest.json`), so it is run from the
 project's root.
 
@@ -262,9 +274,9 @@ failures are of three kinds, and the three numbers tell them apart:
   so the checkpoint that reads our cursor on New Game measures it against the footage's cursor on Load;
 - the video's own compression: the truck drive (0.3741, ceiling 0.4100), the canyon and its dust trail being the
   hardest thing in the clip to compress, and the battle's result window (0.4578, ceiling 0.4649);
-- our own gap: the common room (0.3508, the footage's own moment of it at 5946 s), the post-Kalivos
-  camp (0.6532, the sprites' poses and the props' places), the battle's hit (0.4337), the Kalivos action's
-  banner (0.3382) and its effect (0.2153, the effect's
+- our own gap: the common room (0.3508, the footage's own moment of it at 5946 s -- the route's walk, not the
+  game's: the footage's player climbed the stairs and ours walks across the landing), the battle's hit (0.4337), the
+  Kalivos action's banner (0.3382) and its effect (0.2153, the effect's
   art and the camera's random shot), Brad's riverbank chase (0.6889, the room's own bands agree with the footage's
   at 0.946 to 0.977 in the rank correlation, so what is left is the video's low pass and the figures' own poses) and
   the Lilka prologue (0.2869 to 0.4351), where the picture is of the wrong

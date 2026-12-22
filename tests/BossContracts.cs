@@ -862,6 +862,8 @@ public partial class BossContracts : Node
             int fightListRises = 0;
             // The pictures of the town of Meria's opening, each taken once (the main game's own slot 3).
             HashSet<string> meriaShots = new();
+            bool campShot = false;
+            int campStill = 0, campPitch = -1, campYaw = -1, campDistance = -1;
             // --capture-every=N: in --through, a capture every N frames (600 by default).
             int captureEvery = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--capture-every=", StringComparison.Ordinal)) is { } ce ? int.Parse(ce["--capture-every=".Length..]) : 600;
             int[]? cameraSweep = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camera-sweep=", StringComparison.Ordinal)) is { } sw ? sw["--camera-sweep=".Length..].Split(':').Select(int.Parse).ToArray() : null;
@@ -942,6 +944,11 @@ public partial class BossContracts : Node
             string? lastBanner = null;
             int forces = 0;
             bool awaitBoss = OS.GetCmdlineUserArgs().Contains("--boss"), trace = OS.GetCmdlineUserArgs().Contains("--trace");
+            bool traceCamera = OS.GetCmdlineUserArgs().Contains("--trace-camera");
+            int meriaLastFocus = -1, meriaLastFocusY = -1;
+            int meriaFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--meria-frames=", StringComparison.Ordinal)) is { } mf ? int.Parse(mf["--meria-frames=".Length..]) : 0;
+            int meriaFrom = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--meria-from=", StringComparison.Ordinal)) is { } mo ? int.Parse(mo["--meria-from=".Length..]) : 0;
+            int campFrames = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--camp-frames=", StringComparison.Ordinal)) is { } cfr ? int.Parse(cfr["--camp-frames=".Length..]) : 0;
             List<(int X, int Z)>? path = null;
             int pathAt = 0;
             long awaiting = -1, naming = -1;
@@ -3109,6 +3116,54 @@ public partial class BossContracts : Node
                     System.IO.Directory.CreateDirectory(capture);
                     host.Picture().SavePng(System.IO.Path.Combine(capture, $"frame_{host.Frames}.png"));
                 }
+                // --trace-camera: the camera's own history in the common room, frame by frame (BOSS_MERIA_CAM): the
+                // footage holds the room with the leader a step up the stairs, and the checkpoint's difference is
+                // where the leader stands, so the path is read here.
+                if (traceCamera && host.Slot?.Index == MainGameSlot && scene.Room.Room?.Index == 204)
+                {
+                    var cam = host.World.Camera;
+                    var leader = host.World.Leader.Position;
+                    if (cam.FocusApplied.X != meriaLastFocus || cam.FocusApplied.Y != meriaLastFocusY)
+                    {
+                        meriaLastFocus = cam.FocusApplied.X; meriaLastFocusY = cam.FocusApplied.Y;
+                        GD.Print($"BOSS_MERIA_CAM: frame {host.Frames}: the leader ({leader.X >> 8},{leader.Y >> 8},{leader.Z >> 8}) the focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) pitch {cam.PitchApplied} yaw {cam.YawApplied} distance {cam.DistanceApplied}");
+                    }
+                }
+                // --camp-frames=N: the camp's frames while the Commander's mission message is up, one picture each
+                // (BOSS_CAMP_FRAME): the footage holds the room at a moment of the briefing's camera move, so the
+                // frames around the message are kept to find the one the footage holds.
+                if (capture != null && campFrames > 0 && host.Slot?.Index == 70 && scene.Room.Room?.Index == 253
+                    && host.Messages.Message is { } campSaid && FieldControlContracts.Plain(campSaid).Contains("3rd mission", StringComparison.Ordinal))
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    System.IO.Directory.CreateDirectory(capture);
+                    host.Picture().SavePng(System.IO.Path.Combine(capture, $"camp_frame_{host.Frames}.png"));
+                    var cam = host.World.Camera;
+                    GD.Print($"BOSS_CAMP_FRAME: frame {host.Frames}: pitch {cam.PitchApplied} yaw {cam.YawApplied} distance {cam.DistanceApplied} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8})");
+                    campFrames--;
+                }
+                // --capture: the post-Kalivos camp (slot 70's field 253), where the Commander briefs the party. The
+                // footage holds the room at the end of the briefing's camera move, with his third mission over two
+                // rows, so the picture is taken when the camera has stood still for a moment (the script's move is
+                // done) and the window's page is complete (its button mark shows).
+                if (capture != null && host.Slot?.Index == 70 && scene.Room.Room?.Index == 253
+                    && host.Messages.AwaitingButton && host.Messages.Message is { } campLine
+                    && FieldControlContracts.Plain(campLine).Contains("3rd mission", StringComparison.Ordinal)
+                    && !campShot)
+                {
+                    var cam0 = host.World.Camera;
+                    if (cam0.PitchApplied == campPitch && cam0.YawApplied == campYaw && cam0.DistanceApplied == campDistance)
+                    {
+                        campStill++;
+                        if (campStill < 4) continue;
+                        campShot = true;
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        System.IO.Directory.CreateDirectory(capture);
+                        host.Picture().SavePng(System.IO.Path.Combine(capture, "post_kalivos_camp.png"));
+                        GD.Print($"BOSS_CAPTURE: frame {host.Frames}: post_kalivos_camp.png camera pitch {cam0.PitchApplied} yaw {cam0.YawApplied} distance {cam0.DistanceApplied} focus ({cam0.FocusApplied.X >> 8},{cam0.FocusApplied.Y >> 8},{cam0.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8})");
+                    }
+                    else { campStill = 0; campPitch = cam0.PitchApplied; campYaw = cam0.YawApplied; campDistance = cam0.DistanceApplied; }
+                }
                 // --capture: the town of Meria's opening (the main game's own slot 3): the bedroom the player
                 // wakes in, the common room below it and the town itself, each as the footage shows it.
                 if (capture != null && host.Slot?.Index == MainGameSlot)
@@ -3130,6 +3185,19 @@ public partial class BossContracts : Node
                         host.Picture().SavePng(System.IO.Path.Combine(capture, shot));
                         var cam = host.World.Camera;
                         GD.Print($"BOSS_CAPTURE: frame {host.Frames}: {shot} camera pitch {cam.PitchApplied}/{cam.PitchTarget} yaw {cam.YawApplied}/{cam.YawTarget} distance {cam.DistanceApplied}/{cam.DistanceTarget} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing}");
+                    }
+                    // --meria-frames=N: the common room's frames from --meria-from, one picture each (BOSS_MERIA_FRAME):
+                    // the footage holds the room with the leader a step up the stairs, and the checkpoint's difference
+                    // is the moment, so the frames around the entry are kept to find the one the footage holds.
+                    if (capture != null && meriaFrames > 0 && host.Slot?.Index == MainGameSlot && scene.Room.Room?.Index == 204
+                        && host.Frames >= meriaFrom)
+                    {
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        var leader = host.World.Leader.Position;
+                        System.IO.Directory.CreateDirectory(capture);
+                        host.Picture().SavePng(System.IO.Path.Combine(capture, $"meria_frame_{host.Frames}.png"));
+                        GD.Print($"BOSS_MERIA_FRAME: frame {host.Frames}: the leader ({leader.X >> 8},{leader.Y >> 8},{leader.Z >> 8})");
+                        meriaFrames--;
                     }
                 }
                 if (host.HasControl && route != null && routeAt < route.Count)

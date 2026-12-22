@@ -253,7 +253,33 @@ public partial class FieldContracts : Node
         GD.Print($"FIELD_HANDOVER: slot 23, field 7 at frame {handOver - origin} from the first outline; in the footage the camp fades out at {fadeOut} and the ruins fade in at {fadeIn}");
         Expect(handOver - origin >= fadeOut && handOver - origin <= fadeIn + 30, "the hand-over falls between the camp's fade-out and the ruins' fade-in of the footage");
 
+        CheckCampBriefing(content);
         CheckRuinsEntrance(scene);
+    }
+
+    /// <summary>
+    /// The camp's briefing (slot 70's field 253): the Commander's third mission is one sentence over two rows in the
+    /// footage, and the window's lines are six frames apart (FieldMessage.LineInterval), so the picture the checkpoint
+    /// compares is taken after the third line has been drawn. The text is the disc's own: STG/STGEVT.BIN holds
+    /// "Our 3rd mission is to rush into the" then 0x0D and " ruins where the hostage is held." -- the break is the
+    /// line's end and the space that follows it belongs to the next line.
+    /// </summary>
+    private void CheckCampBriefing(RetailContent content)
+    {
+        var slot = EventSlot.Read(new Wol.Games.Wild2.Installation.RetailInstallation(content.GlobalRoot), 70);
+        var image = slot.Image.Span;
+        int at = image.IndexOf(System.Text.Encoding.ASCII.GetBytes("Our 3rd mission"));
+        Expect(at >= 0, "slot 70's image holds the Commander's third mission");
+        if (at < 0) return;
+        // The text's own bytes: the two rows of the mission (the speaker's name is a separate line of the window).
+        var bytes = image[at..];
+        var text = MessageText.Decode(bytes[..bytes.IndexOf((byte)0)]);
+        Expect(text.Pages.Length >= 1, "the Commander's third mission decodes");
+        var lines = text.Pages[0].Lines;
+        static string Glyphs(MessageLine line) => string.Concat(line.Runs.OfType<MessageGlyphs>().Select(run => run.Text));
+        Expect(lines.Length == 2 && Glyphs(lines[0]).Trim() == "Our 3rd mission is to rush into the"
+            && Glyphs(lines[1]).Trim() == "ruins where the hostage is held.",
+            $"the Commander's third mission is two rows ({lines.Length}): '{Glyphs(lines[0])}' and '{Glyphs(lines[1])}'");
     }
 
     /// <summary>
