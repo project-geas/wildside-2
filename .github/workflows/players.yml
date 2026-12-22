@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-2022, macos-15]
+        os: [ubuntu-22.04, windows-2022, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -113,7 +113,7 @@ jobs:
             target: linux-x64
           - os: windows-2022
             target: windows-x64
-          - os: macos-15
+          - os: macos-26
             target: macos-universal
     runs-on: ${{ matrix.os }}
     env:
@@ -287,17 +287,17 @@ jobs:
   ios:
     name: iOS arm64
     # The iOS build runs on the same macOS runner the desktop builds use: the `macos-26` label
-    # this job named before is not offered to this repository, so the job sat in the queue with no
-    # runner to take it (the API's own record of it names no runner and lists no step) until
-    # GitHub cancelled it after a quarter of an hour. `macos-15` is offered and takes the desktop
-    # builds, and the iOS toolchain it installs is the same one the `macos-26` label carries.
+    # was not offered to this repository when this job named it first, so the job sat in the queue
+    # with no runner to take it (the API's own record of it names no runner and lists no step) until
+    # GitHub cancelled it after a quarter of an hour. The label is GA now, and the iOS toolchain it
+    # carries is the same one the desktop builds install.
     #
     # The macOS runners are scarce and a job that waits for one for a quarter of an hour is cancelled,
     # so this job waits for the desktop builds (the `player` job, which holds a macOS runner of its
     # own) before it asks for one: the two no longer compete for the same pool, and the iOS build
     # starts as soon as the desktop ones are done.
     needs: [player]
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

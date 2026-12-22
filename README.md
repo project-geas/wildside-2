@@ -112,12 +112,15 @@ The blockage was never the account's: it was **that repository's** budget, and i
 game now lives at `github.com/project-geas/wildside-2`, and there GitHub's own runners are free and unlimited,
 because the repository is public. Every job in the workflow runs on them, and **no job asks for a self-hosted
 runner**: the version job with the rest on `ubuntu-22.04`, the desktop players on `ubuntu-22.04`,
-`windows-2022` and `macos-15`, the Android arm64 package on `ubuntu-22.04`, and the iOS archive on `macos-15`.
+`windows-2022` and `macos-26`, the Android arm64 package on `ubuntu-22.04`, and the iOS archive on `macos-26`.
 
-The `macos-26` label, which the iOS build named, is not offered to this repository: the job sat in the queue
+The `macos-26` label, which the iOS build named, was not offered to this repository: the job sat in the queue
 with no runner to take it -- the API's own record of it names no runner (`runner_id` 0) and lists no step -- until
 GitHub cancelled it after a quarter of an hour, and a cancelled job is not a green one, so it held the merge. The
-iOS build now runs on `macos-15`, the label the desktop builds take.
+iOS build ran on `macos-15` then, the label the desktop builds take. The label is GA now (the runner images'
+own latest release is the macOS 26 arm64 one), and the macOS 15 pool is the scarce one: the desktop build's
+job sat with no runner for a quarter of an hour and was cancelled in its turn. Every macOS job now names
+`macos-26`.
 
 The iOS build also **waits for the desktop ones** (the `player` job). The macOS runners are scarce even for a
 public repository and a job that waits for one for a quarter of an hour is cancelled, which is what happened when
