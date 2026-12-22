@@ -823,12 +823,15 @@ public partial class BattleScreen : Control
             }
             case 11400: Hurt(t); Effects.Hit(() => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), BattleEffects.Blow); break;
             case 3700 or 5900:
-                Hurt(t); PlaySound(0x40002);
                 // The claw's flash is the effect's own pictures (the burst and the shock ring as sprites), not the
                 // ring of primitives (BattleEffects.Claw), and the arena washes red under the strike (the effect's
                 // own handler sets light 1 to the target's point and eases it to four times red).
-                Effects.Claw(_content.EffectData(effect / 100), () => t < _units.Count ? PointOf(t, 1) : (0, 0, 0), _light,
-                    () => SetScreenColour(128, 128, 32));
+                //
+                // The retail's own handler (0x801CC76C) turns the screen colour on (0x800CF17C) and puts the
+                // sprite on the target's point 1.
+                Hurt(t); PlaySound(0x40002);
+                Effects.Claw(_content.EffectData(effect / 100), () => t < _units.Count ? PointOf(t, 1) : (0, 0, 0),
+                    _light, () => SetScreenColour(128, 128, 32));
                 break;
             case 4000:
             {
