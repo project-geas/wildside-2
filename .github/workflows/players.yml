@@ -113,7 +113,7 @@ jobs:
             target: linux-x64
           - os: windows-2022
             target: windows-x64
-          - os: macos-26
+          - os: macos-26-intel
             target: macos-universal
     runs-on: ${{ matrix.os }}
     env:
@@ -297,7 +297,7 @@ jobs:
     # own) before it asks for one: the two no longer compete for the same pool, and the iOS build
     # starts as soon as the desktop ones are done.
     needs: [player]
-    runs-on: macos-26
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
