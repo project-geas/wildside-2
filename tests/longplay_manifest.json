@@ -349,7 +349,7 @@
       "longplay_time_s": 1676.5,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Post-Kalivos camp debriefing (slot 70 field 253). The capture was made afresh by the chained prologue run (--chain=ashley,brad,lilka --main-game): the earlier one was three months old and showed another moment of the scene, and it scored 0.3039 where this one scores 0.6532 (0.8177 with the video's low pass over both pictures). What is left is the sprites' poses and the props' places, not the camera."
+      "notes": "Post-Kalivos camp debriefing (slot 70 field 253). The capture was made afresh by the chained prologue run (--chain=ashley,brad,lilka --main-game): the earlier one was three months old and showed another moment of the scene, and it scored 0.3039 where the capture taken with the briefing's camera move still running and the window's third line not yet drawn scored 0.6532. The picture is now taken where the footage holds the room: the camera's move finished (the script's own angles at pitch 381, yaw 763 and the distance 516) and the window's page complete, so the Commander's third mission stands over two rows as it does in the footage. That scores 0.8710 against the footage's own frame. What is left is the sprites' poses and the video's own encoding."
     },
     {
       "id": "meria_name_entry",
