@@ -286,7 +286,7 @@
       "longplay_time_s": 4141.0,
       "search_window_s": 30.0,
       "mode": "field",
-      "notes": "Lilka prologue opening scene (slot 1 field 50), the village of the Magic School. The footage of the village's arrival, and of the name entry before it, lies in the longplay's 45th to 65th minute, which is not among the local clips (they run from Brad's chapter at 2700 s to Lilka's puzzle at 3900 s), so the nearest moment the clips hold is the puzzle at 4141 s and the checkpoint measures that (0.4350). Not established: the longplay's own time for the village's arrival."
+      "notes": "Lilka prologue opening scene (slot 1 field 50), the village of the Magic School. The footage of the village's arrival lies in the longplay's 45th to 65th minute, which the local clips do not hold; the whole reference longplay does, and its Lilka prologue is at 3549 s. There the footage holds the very room of our capture (the shop's floor with the table, the rug and the people about it) at 3549.4 s, and our capture is the same room with the 'Palace Village' name card over it. The footage holds no such card anywhere in its Lilka stretch (the name card's white ink over the room's middle band never rises above the dialogue windows' own), so the card is a moment the longplay does not hold and the checkpoint measures the room instead: the capture scores 0.4359 (the footage's ceiling 1.0)."
     },
     {
       "id": "lilka_name_entry",
@@ -295,7 +295,7 @@
       "longplay_time_s": 3549.4,
       "search_window_s": 30.0,
       "mode": "field",
-      "notes": "Lilka name entry screen: our screen asks 'Enter the mysterious girl's name.' and shows Lilka in the field with the keyboard below. The screen is drawn as the footage has it (one to one on the 320 by 240 screen, the skin's dither at its sixteen pixels, the keyboard's letters at the columns 34, 50, 66, 82, 98, 124, 214 and on) and the prompt is written with the menu font, whose letters step on seven columns and whose space steps on six. The footage of it lies in the longplay's 45th to 65th minute, which was not among the local clips when this checkpoint was written (it read the puzzle at 4187.5 s instead, which says nothing about the screen); the clip longplay_45_65_lilka now holds it, and scanning the new clip for our own picture put the screen at 849.4 s of it, which is 3549.4 s of the longplay."
+      "notes": "The name entry of the Lilka prologue. The reference longplay holds it at 3551.0 s: the window with 'Enter the mysterious girl's name.' over the keyboard and 'Lilka' typed in it, the girl's portrait at the left of the name's row. The manifest's 3549.4 s names the room the entry stands over, a second and a half before the window opens."
     },
     {
       "id": "lilka_control_field82",
