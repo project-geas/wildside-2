@@ -232,7 +232,7 @@
       "longplay_time_s": 556.3,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Kobold battle hit damage number over the enemy in the second round. The footage holds the camera on the struck fighter and the number stands just over its head; the reference longplay shows it at 556.27 s and not at the 554.0 s the manifest's time names, and the picture at that moment is ours: the same Kobold at the left, the same Ashley at the right with the same HP and FP in the panel, and the same number counting up. The capture scores 0.3962 (0.4912 with the video's low pass). The number's own value is the fight's and not the action's: the footage's reads 38 and ours 39, the two hits not being the same hit."
+      "notes": "Kobold battle hit damage number over the enemy in the second round. The footage holds the camera on the struck fighter and the number stands just over its head; the reference longplay shows it at 556.27 s and not at the 554.0 s the manifest's time names, and the picture at that moment is ours: the same Kobold at the left, the same Ashley at the right with the same HP and FP in the panel, and the same number counting up. The capture scores 0.4771 (0.5776 with the video's low pass). The number's own value is the fight's and not the action's: the footage's reads 38 and ours 39, the two hits not being the same hit."
     },
     {
       "id": "route_battle_result",
@@ -241,7 +241,7 @@
       "longplay_time_s": 557.5,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Kobold battle victory result window (\"Acquired 16 Gella\")"
+      "notes": "The battle's result window, 'Acquired 16 Gella'. Measured against the reference longplay the capture scores 0.4746 (0.5825 with the video's low pass). The reference longplay holds no such window in the battle's own stretch: between 548 and 564 s it shows the fight itself, the Kobold with the damage number still up and the HUD's 'Ashley / HP 73/80 / FP 40' at 557.5 s, and no marble band at the top of the frame at any moment in it. The window's own time is therefore not established by the footage, and what the checkpoint measures is our result window against the fight the footage holds."
     },
     {
       "id": "brad_prologue_start",
