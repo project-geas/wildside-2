@@ -476,7 +476,7 @@
       "longplay_time_s": 1443.0,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "The weapon window of the Kalivos fight: the weapon and its bullets and FP cost on the left (columns 0-153) and the targets on the right (154-319), which is the layout the footage shows at 1443.0 s (\"ShotWeapon 4/7 FP 6\" and \"Kalivos\" over \"Left Claw\"). The list stands over the command window, so the member's own HP and FP lie under it and are not seen; the target list is there while the weapon is chosen. Before the panels were split the right half held the HP and FP and the window scored 0.4986; with the split it scores 0.5476.",
+      "notes": "The weapon window of the Kalivos fight: the weapon and its bullets and FP cost on the left (columns 0-153) and the targets on the right (154-319). The reference longplay holds it at 1445.0 s: the left panel reads 'ShotWeapon 4/7 FP 6' and the right panel 'Kalivos' over 'Left Claw'. The window's own band is the screen's rows 172 to 238 (the footage's gold border at its rows 258 and 355 of 360), which is the band ours draws. What is left of the difference is the content, not the window: the footage's shows one target and the bullets at four of seven, and ours shows the Kalivos's three parts (Right Claw, Left Claw and the body) with the bullets at seven of seven, because the action ours is choosing at that moment is a different one of the Kalivos's. The capture scores 0.3380 (0.4582 with the video's low pass) against the footage's own ceiling of 0.9625 for that moment.",
       "score": 0.3371,
       "score_blurred": 0.458,
       "footage_ceiling": 0.9625,
