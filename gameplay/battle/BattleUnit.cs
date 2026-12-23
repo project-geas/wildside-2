@@ -97,6 +97,9 @@ public sealed class BattleUnit
     public int Height { get; private init; }
     public IReadOnlyList<byte> Points { get; private init; } = [];
     public int CameraRow { get; private init; }
+    /// <summary>The unit's own camera angle (its record at +0x3E, in 4096ths): the battle camera's sweep takes it
+    /// (0x800C3B68), and it is zero for the units that have none.</summary>
+    public int CameraYaw { get; private init; }
     /// <summary>Record +0x73: how far the unit runs a frame; +0x62: how near it runs to strike (its first reach).</summary>
     public int Speed { get; private init; }
     public int Reach { get; private init; }
@@ -121,7 +124,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, piece.Primitives.Select(p => Own(p) ? p.Moved(slot, slot) : p).ToList()) { Normals = piece.Normals, Lighting = piece.Lighting });
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, CameraYaw = CameraYaw, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>
@@ -146,7 +149,7 @@ public sealed class BattleUnit
             }
             pieces.Add(new BattleUnitPiece(piece.Vertices, kept) { Normals = piece.Normals, Lighting = lighting });
         }
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, Speed = Speed, Reach = Reach };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, CameraYaw = CameraYaw, Speed = Speed, Reach = Reach };
     }
 
     /// <summary>
@@ -237,6 +240,7 @@ public sealed class BattleUnit
             Kind = record[0x09] | ((record[0x08] & 1) != 0 ? 0x10 : 0),
             Parts = parts,
             Scale = BitConverter.ToUInt16(record[0x02..]), Radius = BitConverter.ToUInt16(record[0x60..]),
+            CameraYaw = BitConverter.ToInt16(record[0x3E..]),
             Height = BitConverter.ToUInt16(record[0x76..]), Points = record.Slice(0x78, 8).ToArray(), CameraRow = record[0xB6],
             Speed = record[0x73], Reach = BitConverter.ToUInt16(record[0x62..]),
         };
