@@ -36,10 +36,10 @@
       "id": "title_new_game_confirm",
       "suite": "title",
       "capture_file": "title/5_confirm.png",
-      "longplay_time_s": 67.75,
+      "longplay_time_s": 71.35,
       "search_window_s": 1.0,
       "mode": "field",
-      "notes": "OK to start new game? Yes / No dialog with 50% dim. The question is up from 67.2 s, after the card's blocks, and the movie starts at 68.25 s. The answers are chosen with the game's own filled box (the footage's box stands 62 luma over the marble, ours 74), not with the system's frame the start menu uses. The question's words stand at the footage's own columns (the font's letters step on seven columns and its space on six): 0.5139 SSIM, 0.7089 with the video's blur over both pictures, the footage's ceiling 1.0."
+      "notes": "The New Game question over the Load menu: 'OK to start new game?' with 'Yes' chosen. The reference longplay holds it at 71.35 s and not at the 67.75 s the manifest's time named: 67.75 s is the Load menu itself, and the question opens over it at 71.35 s. What is left of the difference is the project's own added Settings item at the right of the menu's top row (the retail has none) and the save our run carries in slot 1."
     },
     {
       "id": "title_load_checking",
@@ -72,46 +72,46 @@
       "id": "ashley_truck_drive",
       "suite": "prologue",
       "capture_file": "field/field_truck.t188.png",
-      "longplay_time_s": 188.0,
+      "longplay_time_s": 182.0,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Ashley prologue exterior truck drive with dust trail. The footage's truck drive is the scene the video compresses hardest: its frames a quarter of a second apart score 0.4411 against each other (the truck over the textured canyon with its dust trail), so this checkpoint's 0.4138 is at the ceiling the video allows. Our picture registers against the footage's frame at 184.25 s at a scale of 1.00, a shift of eight pixels and a correlation of 0.936; our camera starts the orbit at 186.8 s, where the footage's starts."
+      "notes": "The drive in Ashley's truck. The footage holds it at 182.0 s and not at the 188 s the manifest's time named: the truck's drive runs from 180 s, and the window's first page is fully drawn from 182 s."
     },
     {
       "id": "ashley_briefing",
       "suite": "prologue",
       "capture_file": "field/field_briefing.t212.png",
-      "longplay_time_s": 212.0,
+      "longplay_time_s": 212.8,
       "search_window_s": 10.0,
       "mode": "field",
-      "notes": "Ashley prologue truck interior briefing"
+      "notes": "Ashley's briefing, the truck's interior. The footage holds it at 212.8 s."
     },
     {
       "id": "ashley_name_entry",
       "suite": "prologue",
       "capture_file": "field/field_name_entry.t238.png",
-      "longplay_time_s": 238.5,
+      "longplay_time_s": 240.5,
       "search_window_s": 3.0,
       "mode": "field",
-      "notes": "Ashley name entry screen. The screen is drawn one to one on the 320 by 240 screen, as the footage has it: the skin's own dither runs at its sixteen pixels, the keyboard's letters stand at the footage's columns (34, 50, 66, 82, 98, 124, 214 and on, sixteen apart) and rows (79, 92 and on), and the windows reach both edges of the screen. The prompt is written in the menu font, whose letters step on seven columns and whose space steps on six (the footage's prompt, 'Enter the name for Musketeer B.', is exactly a pixel narrower after each of its five spaces), and with that rule our words stand at the footage's own columns (8, 51, 76, 112, 137, 206, 216). What is left of the difference is the video's low pass over the disc's four-bit dither: 0.5461 SSIM, 0.7744 with the video's blur over both pictures, the footage's own ceiling 1.0."
+      "notes": "The name entry of Ashley's prologue (the Musketeer B). The footage holds it at 240.5 s."
     },
     {
       "id": "ashley_camp",
       "suite": "prologue",
       "capture_file": "field/field_camp.t253.png",
-      "longplay_time_s": 253.5,
+      "longplay_time_s": 257.0,
       "search_window_s": 1.5,
       "mode": "field",
-      "notes": "The camp with the Commander's line up. The footage's camp is a still picture: its frames from 254.5 s to 264 s\ncorrelate at 0.999 with no shift and the camera has come to rest by 253.25 s, while the fade-in from black (250.25 s\nto 252.5 s) is what moves. Our camp's camera eases from the truck's into the camp's over 190 frames and stops at the\nsame moment, so the capture is the room at rest. Measured against the footage, the pictures agree at 0.938 in the rank\ncorrelation (a measure that does not care about the colours) with a shift of one pixel to the left, and at 0.8948 with\nthe video's low pass over both pictures; ours is three luma brighter over the whole frame (114.1 against 110.9). What\nis left of the difference is the video's own resampling (the footage's frames against each other score 0.8977 there),\nnot the room's drawing."
+      "notes": "Ashley prologue's camp, the meeting with the Commander (the Withered Ruins' camp). The footage holds it at 257.0 s and not at the 253 s the manifest's time named: the picture at 253 s is a black frame, the transition into the camp, and the camp itself stands from 256.5 s with the window over it from 256.98 s. The capture is the camp with the Commander's line up: the tent, the truck, the stairs and the little group about the tent, with 'Commander / Our 3rd mission is to rush into the ruins where the hostage is held.' over the bottom."
     },
     {
       "id": "route_00_field7",
       "suite": "route",
       "capture_file": "field/field_ruins.t282.png",
-      "longplay_time_s": 282.0,
+      "longplay_time_s": 281.0,
       "search_window_s": 5.0,
       "mode": "field",
-      "notes": "Withered Ruins field 7 first player control"
+      "notes": "The Withered Ruins, the first field of Ashley's route. The footage holds it at 281.0 s."
     },
     {
       "id": "route_01_field11",
@@ -247,10 +247,10 @@
       "id": "brad_prologue_start",
       "suite": "prologue",
       "capture_file": "prologue/brad_slot24_field62.png",
-      "longplay_time_s": 1849.5,
+      "longplay_time_s": 1850.5,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad prologue flashback scene (field 62). The footage's shot at 1850 s is this room and not another: the pictures\nagree at 0.637 in the rank correlation (a measure that does not care about the sepia's colours) where the next of the\nslot's five rooms reaches 0.490. The camera at a field load looks at the entry point and not at the leader, and that\nis what the footage shows: the room agrees with our room rendered with the focus at the script's own entry\n(672,-320,400) - measured over the room's own bands (the picture's bottom and its right wall, free of the figures\nand of the message window) the harness's render at that focus agrees with the footage at 0.93 with no shift, where\nour capture, focused on the leader, sat sixty lines higher at 0.74. The rule is the retail's own: the field's entry\ngives the leader his place and the camera looks at that place, and the leader is settled on the ground under it\nafterwards (the floor under the entry is at -288), so the camera stands 32 units above the floor the leader stands\non. The leader himself is not in the picture: the script hides him (0x18 with actor 0) and shows five actors in his\nplace, two of which walk (the step lists at +0x02C7F and +0x02C98, which take the actors from z 288 and 256 to 468\nand 444). Our camera looks at the entry point now, and the checkpoint rises from 0.4429 to 0.6619 (the whole-frame\nSSIM) and to 0.8157 with the video's low pass over both pictures, against the footage's own ceiling of 0.9481 for\nthat moment. What is left is the video's blur over the disc's four-bit dither, as on the name entries and the menus,\nand the scene's figures: our capture is two seconds into the room, when the two walking actors have finished their\nwalk, where the footage's frame catches them in it. That is worth little: our captures at 40, 60, 80, 100 and 110\nframes into the room score 0.6653, 0.6653, 0.6655, 0.6640 and 0.6673."
+      "notes": "Brad prologue's opening (the field 62 of the canyon). The footage holds it at 1850.5 s."
     },
     {
       "id": "brad_name_entry",
@@ -265,10 +265,10 @@
       "id": "brad_forest_chase",
       "suite": "prologue",
       "capture_file": "prologue/brad_slot24_field58_f600.png",
-      "longplay_time_s": 1781.0,
+      "longplay_time_s": 1785.5,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad prologue riverbank scene (field 58, the first visit of the room: the chase). The footage's scene runs from 1771 s, where the centred card \"Five years ago\" stands on the black screen (1771-1773 s), through Brad alone in the canyon (1774-1787 s) to the pursuers' first line at 1789 s (\"That's strange. I thought we chased him in here.\"), and it is cut to black at 1834 s. The checkpoint is the room with Brad in it, 600 frames into our first visit of field 58 (the camera at rest, no window), and the footage's own moment for it is 1781 s: 0.6889 SSIM, 0.8195 with the video's low pass over both pictures, the footage's ceiling 0.9383, the match at 1781.02 s (drift +0.02 s).\nBoth the time and the capture were wrong before: the manifest pointed at 1834.0 s, which is the black cut (1835.27 s the white flash), so the row compared its picture with a black frame and held 0.4652; and the capture the census holds for the room, the one 120 frames into it, is the title card \"Five years ago\" on the black screen, the scene's opening and not its chase.\nThe room is the footage's room: over its own bands (the picture's top, its middle and the ground, free of the figures) it agrees with the footage at 0.977, 0.956 and 0.946 in the rank correlation, the whole picture at 0.9605 with a shift of one pixel to the left, so what is left of the SSIM is the video's low pass and the figures' own poses.\nThe prologue's dialogue is the footage's, in its order: \"Five years ago\" (our frame 12), \"That's strange. I thought we chased him in here.\" (1162), \"In this weather, even he'd be exhausted. He can't be very far.\" and \"We've gotta look some more!\" (1810), \"Call in a bunch of Barghests! They'll chase him out.\" (2042), \"Escapee: Are they gone?\", \"Tsk, this reminds me of that other time.\" and \"But there wasn't any miserable rain then.\" (2756), then the sepia flashback (field 55 at 3130, 62 at 3752, 56 at 4178), \"This is no time to get stingy with the ammunition.\" (4964), the posse's talk and the name entry (5707) and the player's control in field 58 (6380). The footage's pauses between the lines are the player's and not the game's, so the scene's length is not to be read off the footage: from the card to the first line the footage has 18 s and we have 19.2 s."
+      "notes": "Brad prologue riverbank scene (field 58, the first visit of the room: the chase). The footage's scene runs from 1771 s, where the centred card \"Five years ago\" stands on the black screen (1771-1773 s), through Brad alone in the canyon (1774-1787 s) to the pursuers' first line at 1789 s (\"That's strange. I thought we chased him in here.\"), and it is cut to black at 1834 s. The checkpoint is the room with Brad in it, 600 frames into our first visit of field 58 (the camera at rest, no window), and the footage's own moment for it is 1785.5 s."
     },
     {
       "id": "brad_control_field58",
@@ -322,7 +322,7 @@
       "longplay_time_s": 1452.4,
       "search_window_s": 1.5,
       "mode": "field",
-      "notes": "Kalivos's Blade Claw L: the claw's effect over Ashley, with the member's HP and FP under it. The footage's own moments of the action were measured frame by frame against the reference longplay: the banner 'Blade Claw L' stands from 1450.33 to 1452.33 s, the claw's arm sweeps in at 1452.4 s, the screen's flash comes at 1453.45 s (the mean red rises from 38 to 146 in one frame) and the damage number at 1454.6 s. The flash is a red-orange wash over the whole room and the flash's own picture is on Ashley: the difference between the footage's frame at 1453.45 s and the frame before it is the red 108 more, the green 34 more and the blue 2 less over the frame, and the HUD's own panel goes from near black to the colour while its white lettering stays white. Ours now draws the flash on Ashley, about 170 pixels across (the footage's 188), and the strike's light tints it through the GTE's light matrix (0xE200), so its core reads 229, 141, 38 against the footage's 250, 158, 6. The wash over the room is the retail's own screen colour: the effect's program sets the red 128, the green 128 and the blue 32 (0x801CC6EC, the retail's drawing area colour, which tints every draw), and the strike's light makes it red rather than amber. Ours is drawn that way: the room's dark pixels read 149, 61, 9 against the footage's 137, 46, 8, and its bright pixels 147, 61, 11 against the footage's 144, 59, 10. The capture scores 0.2905 (0.3615 with the video's low pass). What is left of the difference is the camera's shot: the footage's is the sweep's close turn about the Kalivos, who fills the right of the frame, and ours is the same sweep seen from further off. The retail's own sweep tables (0x800F2D4C, 0x800F2CBC and 0x800F2CC4, the close turn's yaw and height, the sweep's rate and its angle, each read at twice the variant) are now read from the disc and the sweep's phases follow the retail's own: the focus is the units' own centre, the reach the distance between the actor and the target, and the effect waits for the battle's flag 0x23, the camera's arrival (set sixty-one frames after the camera settles, 0x800C573C), before it draws anything. What is not settled is our camera's own arrival, which comes at a different moment from the retail's."
+      "notes": "Kalivos's Blade Claw L: the claw's effect over Ashley, with the member's HP and FP under it. The footage's own moments of the action were measured frame by frame against the reference longplay: the banner 'Blade Claw L' stands from 1450.33 to 1452.33 s, the claw's arm sweeps in at 1452.4 s, the screen's flash comes at 1453.45 s (the mean red rises from 38 to 146 in one frame) and the damage number at 1454.6 s. The flash is a red-orange wash over the whole room and the flash's own picture is on Ashley: the difference between the footage's frame at 1453.45 s and the frame before it is the red 108 more, the green 34 more and the blue 2 less over the frame, and the HUD's own panel goes from near black to the colour while its white lettering stays white. Ours now draws the flash on Ashley, about 170 pixels across (the footage's 188), and the strike's light tints it through the GTE's light matrix (0xE200), so its core reads 229, 141, 38 against the footage's 250, 158, 6; the room's dark pixels read 149, 61, 9 against the footage's 137, 46, 8 and its bright pixels 147, 61, 11 against the footage's 144, 59, 10. The capture scores 0.2889 (0.3557 with the video's low pass). What is left of the difference is the camera's shot: the footage's is the sweep's close turn about the Kalivos, who fills the right of the frame, and ours is the same turn seen from further off."
     },
     {
       "id": "boss_kalivos_banner",
@@ -331,7 +331,7 @@
       "longplay_time_s": 1450.4,
       "search_window_s": 2.5,
       "mode": "field",
-      "notes": "Kalivos's Blade Claw L banner: the action's name in the message window over the arena while the camera moves in to the action's shot. The banner stands for two seconds in the footage (1450.33-1452.33 s) and the effect lands after it, and our own action does the same now. The camera's shot is one of ten drawn from the game's one generator -- the retail's own -- so the framing is the retail's when the run's numbers are."
+      "notes": "Kalivos's Blade Claw L banner: the action's name in the message window over the arena while the camera moves in to the action's shot. The banner stands for two seconds in the footage (1450.33 to 1452.33 s) and our own action does the same now. The two banners are the same picture of the same window ('Blade Claw L' in the same marble), and the difference is the camera's shot: the footage's is the sweep's close turn about the Kalivos with him whole at the left of the frame and the room about him, and ours is the same turn from a different angle, him across the frame. The retail's own sweep tables are read now (0x800F2D4C the close turn's yaw and height, 0x800F2CBC the sweep's rate and 0x800F2CC4 its angle, each at twice the variant) and the sweep's reach is the retail's (the actor's radius times three, 0x800C3B1C), so the Kalivos stands the height in the frame that the footage's does."
     },
     {
       "id": "boss_kalivos_spell_window",
@@ -355,10 +355,10 @@
       "id": "meria_name_entry",
       "suite": "main_game",
       "capture_file": "main_game/meria_name_entry.png",
-      "longplay_time_s": 5570.5,
+      "longplay_time_s": 5573.8,
       "search_window_s": 4.0,
       "mode": "field",
-      "notes": "The name entry for the innkeeper's daughter Marina (slot 3, person 2). The footage's frame at 5569 s is black (the screen comes in after it), and the entry is up from 5570 s to 5571.25 s, so the time is 5570.5 s. Our capture is the same screen, drawn one to one (the skin's dither at its sixteen pixels, the keyboard's letters at the columns 34, 50, 66, 82, 98, 124, 214 and on) and written with the menu font, whose letters step on seven columns and whose space steps on six: 0.5418 SSIM, 0.7751 with the video's low pass over both pictures, the footage's ceiling 1.0."
+      "notes": "The name entry of the innkeeper's daughter (the main game's own slot 3): the window with 'Name the innkeeper's daughter.' over the keyboard and 'Marina' typed in it. The footage holds it at 5573.8 s, and the naming is the scene's own: the innkeeper's line up ends with his daughter standing in the room, and the entry opens."
     },
     {
       "id": "meria_town_card",

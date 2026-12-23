@@ -201,6 +201,16 @@ public partial class BossContracts : Node
     /// so the planner's own way (a 16-unit step that has to end on the next cell) has none.</summary>
     private const string MainGameOpeningRoute = "W80:176,P128:112,T61,P112:48,T89";
 
+    /// <summary>
+    /// The main game's inn (slot 3, field 207), where the innkeeper names his daughter: the player wakes in Baker's
+    /// room, walks to the innkeeper (field 207's record 121, the object the Talk trigger names) and talks to him.
+    /// The naming is the footage's 5570 s, the name entry with 'Name the innkeeper's daughter.' over the keyboard.
+    /// </summary>
+    private const string MainGameInnRoute = "Z600,T121";
+
+    /// <summary>The innkeeper's own place in the inn's upstairs (field 207), where the naming stands.</summary>
+    private const int InnkeeperX = 80, InnkeeperZ = 16;
+
     /// <summary>The favour of the town of Meria (slot 3): the orphans ask for the kitten that took their treasure;
     /// the leader climbs onto the roof of the town (the examined spot 113 in field 206), walks east along the roof to
     /// the touch area 116, which sets the kitten running, and chases it west along the north walkway of the roof to
@@ -885,13 +895,19 @@ public partial class BossContracts : Node
             // leader stands (S); a step is done once its talk starts an event or its shot strikes. P x:z plans a way to a
             // point, W x:z walks straight to it, C turns the field camera (in 4096ths of a turn), Z waits for frames.
             string? routeSpec = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--route=", StringComparison.Ordinal))?["--route=".Length..];
+            // The route's own name says which story it is, so the flags are read before the name is replaced.
+            bool inn = routeSpec?.StartsWith("inn", StringComparison.Ordinal) == true;
             if (routeSpec?.StartsWith("lilka-puzzle", StringComparison.Ordinal) == true) routeSpec = LilkaPuzzleRoute + routeSpec["lilka-puzzle".Length..];
             if (routeSpec?.StartsWith("ashley-ruins", StringComparison.Ordinal) == true) routeSpec = AshleyRuinsRoute + routeSpec["ashley-ruins".Length..];
             if (routeSpec?.StartsWith("brad-forest", StringComparison.Ordinal) == true) routeSpec = BradForestRoute + routeSpec["brad-forest".Length..];
             if (routeSpec?.StartsWith("main", StringComparison.Ordinal) == true) routeSpec = MainGameOpeningRoute + routeSpec["main".Length..];
+            if (inn && routeSpec is { } innSpec) routeSpec = MainGameInnRoute + innSpec["inn".Length..];
             bool cathedral = routeSpec?.StartsWith("cathedral", StringComparison.Ordinal) == true;
             if (cathedral) routeSpec = CathedralRoute + routeSpec!["cathedral".Length..];
             bool favour = routeSpec?.StartsWith("favour", StringComparison.Ordinal) == true;
+            // The inn's route (the naming of the innkeeper's daughter) warps the leader into the inn's upstairs,
+            // where the innkeeper stands, so the naming can be reached.
+            if (inn) warp = [207, InnkeeperX, -32, InnkeeperZ];
             if (favour) routeSpec = FavourRoute + routeSpec!["favour".Length..];
             bool crest = routeSpec?.StartsWith("crest-sorceress", StringComparison.Ordinal) == true;
             if (crest) routeSpec = CrestSorceressRoute + routeSpec!["crest-sorceress".Length..];
@@ -1372,11 +1388,11 @@ public partial class BossContracts : Node
                         // goes down to the common room (fields 206 and 204) and walks into the touch record that plays
                         // the scene of the town of Meria (field 186). A favour, cathedral or crest route names the story
                         // past that opening, so it takes the place of the plain opening here.
-                        route = ParseRoute(favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute); routeAt = 0; battlesAtRouteEnd = -1;
+                        route = ParseRoute(inn ? MainGameInnRoute : favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute); routeAt = 0; battlesAtRouteEnd = -1;
                         reachedAt = -1; struckAt = -1; waitFrom = -1; stepField = -1; hitsAtStep = host.ToolHits;
                         path = null; pathAt = 0; lining = false; lostAfterStrike = false; precise = false; stalled = 0;
                         mainRoute = true;
-                        GD.Print($"BOSS_CHAIN: frame {host.Frames}: the main game begins in slot {slot.Index}, field {scene.Room.Room?.Index}; its opening route is {(favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute)}");
+                        GD.Print($"BOSS_CHAIN: frame {host.Frames}: the main game begins in slot {slot.Index}, field {scene.Room.Room?.Index}; its opening route is {(inn ? MainGameInnRoute : favour ? FavourRoute : cathedral ? CathedralRoute : crest ? CrestSorceressRoute : MainGameOpeningRoute)}");
                     }
                 }
                 if (mainRoute && route != null && routeAt == route.Count && host.HasControl)
@@ -2551,7 +2567,12 @@ public partial class BossContracts : Node
                                 if (actor != null) { gx = (actor.Position.X >> 8) + actor.BoxOffsetX; gz = (actor.Position.Z >> 8) + actor.BoxOffsetZ; }
                                 else
                                 {
+                                    // The record's own place is in the room the leader stands in: the scene's own
+                                    // room is the one it last drew, and the leader may already have walked into the
+                                    // next one.
                                     var spot = scene.Room.Room!.Markers.FirstOrDefault(m => m.Record == wanted);
+                                    if (spot.Record != wanted && mapRoom >= 0)
+                                        spot = scene.Room.Room!.Markers.FirstOrDefault(m => m.Record == wanted);
                                     // The record is not in this field: there is nothing to walk to.
                                     if (spot.Record != wanted) { mapWalkAt++; mapGoal = null; host.PadOverride = FieldPad.None; GD.Print($"BOSS_MAP: record {wanted} is not in field {scene.Room.Room?.Index}"); continue; }
                                     gx = spot.X; gz = spot.Z;
@@ -3236,6 +3257,8 @@ public partial class BossContracts : Node
                     else
                     {
                         var target = host.World.Actors.FirstOrDefault(a => a.Id == record && !ReferenceEquals(a, host.World.Leader));
+                        if (kind == 'T' && target == null)
+                            GD.Print($"BOSS_TALK: frame {host.Frames}: the record {record} has no actor; the room's actors are {string.Join(", ", host.World.Actors.Where(a => !ReferenceEquals(a, host.World.Leader)).Select(a => $"{a.Id} at ({a.Position.X >> 8},{a.Position.Z >> 8})"))}");
                         if (target != null)
                         {
                             (tx, ty, tz) = (target.Position.X >> 8, target.Position.Y >> 8, target.Position.Z >> 8);
@@ -3370,17 +3393,20 @@ public partial class BossContracts : Node
                     {
                         naming = host.Frames;
                         GD.Print($"BOSS_NAME_ENTRY: frame {host.Frames}: the name entry for {scene.NameEntry.Entry.Bank} {scene.NameEntry.Entry.Index}");
-                        // --capture: the name entry of the innkeeper's daughter (the main game's own slot 3).
-                        if (capture != null && host.Slot?.Index == MainGameSlot && meriaShots.Add("meria_name_entry.png"))
-                        {
-                            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                            System.IO.Directory.CreateDirectory(capture);
-                            host.Picture().SavePng(System.IO.Path.Combine(capture, "meria_name_entry.png"));
-                            GD.Print($"BOSS_CAPTURE: frame {host.Frames}: meria_name_entry.png");
-                        }
                     }
                     else if (host.Frames - naming == 30) scene.NameEntry.Press(StartButton);
                     else if (host.Frames - naming == 60) { scene.NameEntry.Press(Cross); naming = -1; }
+                }
+                // --capture: the name entry of the innkeeper's daughter (the main game's own slot 3). The
+                // picture is taken as the entry opens, before the route's own branch takes the frame, for the
+                // naming is reached with a route.
+                if (capture != null && host.Slot?.Index == MainGameSlot && scene.NameEntry.Shown && scene.NameEntry.Entry != null
+                    && meriaShots.Add("meria_name_entry.png"))
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    System.IO.Directory.CreateDirectory(capture);
+                    host.Picture().SavePng(System.IO.Path.Combine(capture, "meria_name_entry.png"));
+                    GD.Print($"BOSS_CAPTURE: frame {host.Frames}: meria_name_entry.png");
                 }
             }
             if (mainGame)

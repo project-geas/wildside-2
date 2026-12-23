@@ -6,7 +6,7 @@ using Wol.Games.Wild2.Installation;
 namespace Wol.Games.Wild2.Battle;
 
 /// <summary>A fighter as the battle camera sees it: where it stands, its facing, its measures and a model point.</summary>
-public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, int Height, (int X, int Y, int Z) Point, int Speed = 32, bool Party = false, int ScreenX = 0);
+public readonly record struct CameraSubject(int X, int Z, int Yaw, int Radius, int Height, (int X, int Y, int Z) Point, int Speed = 32, bool Party = false, int ScreenX = 0, int CameraYaw = 0);
 
 /// <summary>
 /// The battle camera (read from the executable as the user's allowed last resort): eight records of 0x50 bytes at
@@ -270,16 +270,23 @@ public sealed class BattleCamera
         switch (_phase)
         {
             case 1:
-                // The retail's own table (0x800F2D4C), indexed by twice the variant, holds the close turn's yaw.
+                // The retail's own table (0x800F2D4C), indexed by twice the variant, holds the close turn's yaw,
+                // and the reach is the actor's radius times three, at most 150 (0x800C3B1C: the radius by the
+                // helper 0x8009E0F8, times three, and the cap at 0x96).
                 _variant = _random() % 3;
                 _reach = Math.Max(actor.Radius * 3, 150);
                 _frames = 20;
-                _angle = _sweep[0][_variant] + actor.Yaw - 0x800;
+                // The retail's phase 1 (0x800C3B64): the angle is the table's own entry plus the unit's
+                // record at +0x3E, less 0x800. The unit's record at +0x3E is its own camera angle and is
+                // zero for the Kalivos, so the table's entry alone stands.
+                _angle = _sweep[0][_variant] + actor.CameraYaw - 0x800;
                 _focusTarget = (actor.Point.X, actor.Point.Y, actor.Point.Z);
                 (_eyeRate, _focusRate) = (100, 100);
                 _phase = 2;
                 goto case 2;
             case 2:
+                // The retail's phase 2 (0x800C3BB4): the eye stands at the actor's own point 6, its place turned
+                // by the angle and scaled by the reach (the point's X times the reach, >> 12).
                 _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096, _focusTarget.Y + _shots[4 + _variant], _focusTarget.Z + Cos(_angle) * _reach / 4096);
                 if (_frames-- > 0) break;
                 _variant = _random() % 4;

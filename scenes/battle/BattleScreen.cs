@@ -1147,7 +1147,7 @@ public partial class BattleScreen : Control
         int scale = unit.Scale == 0 ? 4096 : unit.Scale;
         var p = PointOf(i, 6);
         int screenX = _camera.Project(x * 256, 0, z * 256) is { } at ? (int)at.X : 0;
-        return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party, screenX);
+        return new CameraSubject(x, z, yaw, unit.Radius * scale / 4096, unit.Height * scale / 4096, p, unit.Speed, shown.Side == BattleSide.Party, screenX, unit.CameraYaw);
     }
 
     /// <summary>Draws for what is only shown or heard (an effect's sound or camera): they come from the game's one
