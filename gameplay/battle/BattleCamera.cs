@@ -43,9 +43,11 @@ public sealed class BattleCamera
 
     /// <summary>
     /// Routine 22's own tables (the sweep), each a run of halfwords the retail indexes by twice the variant: the close
-    /// turn's yaw and the sweep's height (0x800F2D4C), the sweep's rate (0x800F2CBC) and the sweep's angle (0x800F2CC4).
+    /// turn's yaw (0x800ED2AC), the close turn's height (0x800ED2B4), the sweep's angle (0x800ED2BC) and the sweep's
+    /// height (0x800ED2C4).
     /// </summary>
-    public const uint SweepTable = 0x800F2D4C, SweepRateTable = 0x800F2CBC, SweepAngleTable = 0x800F2CC4;
+    public const uint SweepYawTable = 0x800ED2AC, SweepCloseHeightTable = 0x800ED2B4,
+        SweepAngleTable = 0x800ED2BC, SweepHeightTable = 0x800ED2C4;
 
     // The running routine (the record's +0x01) and its phase (+0x00), as the game's frame loop calls it each frame
     // (0x800C57EC) with the action's actor and targets.
@@ -62,7 +64,7 @@ public sealed class BattleCamera
 
     private readonly short[][] _sweep;
 
-    /// <summary>The sweep's own tables (the close turn's yaw and height, the sweep's rate and its angle), each a
+    /// <summary>The sweep's own tables (the close turn's yaw and height, the sweep's angle and its height), each a
     /// halfword a variant, read from the disc.</summary>
     public IReadOnlyList<short[]> SweepTables => _sweep;
     private BattleCamera(byte[] rows, byte[] choices, byte[] routines, short[] shots, short[][] sweep)
@@ -73,14 +75,16 @@ public sealed class BattleCamera
         var raw = GameExecutable.At(executable, ShotTables, 96);
         var shots = new short[48];
         for (int i = 0; i < shots.Length; i++) shots[i] = BitConverter.ToInt16(raw[(2 * i)..]);
-        // Each table is a run of halfwords the retail indexes by twice the variant (0x800C3B50, 0x800C3BF0,
-        // 0x800C3DB0), so the variant's own entry is the one at twice its number.
-        var sweep = new short[3][];
-        foreach (var (table, index) in new[] { (SweepTable, 0), (SweepRateTable, 1), (SweepAngleTable, 2) })
+        // Each table is a run of halfwords the retail indexes by the variant's own number (0x800C3B58: the
+        // variant's number shifted one left, added to the table's address, and the entry loaded as a halfword),
+        // so the variant's entry is the one at its own number.
+        var sweep = new short[4][];
+        foreach (var (table, index, count) in new[] { (SweepYawTable, 0, 3), (SweepCloseHeightTable, 1, 3),
+            (SweepAngleTable, 2, 4), (SweepHeightTable, 3, 4) })
         {
-            var values = new short[3];
-            var bytes = GameExecutable.At(executable, table, 10);
-            for (int i = 0; i < 3; i++) values[i] = BitConverter.ToInt16(bytes[(4 * i)..]);
+            var values = new short[count];
+            var bytes = GameExecutable.At(executable, table, 2 * count);
+            for (int i = 0; i < count; i++) values[i] = BitConverter.ToInt16(bytes[(2 * i)..]);
             sweep[index] = values;
         }
         return new(GameExecutable.At(executable, RowTable, 256).ToArray(), GameExecutable.At(executable, ChoiceTable, 32 * 10).ToArray(),
@@ -141,6 +145,9 @@ public sealed class BattleCamera
             if (++_unsettled >= 61) { Arrived = true; _unsettled = 0; }
         }
     }
+
+    /// <summary>The camera's own state, for the checks and the captures.</summary>
+    public string State => $"the routine {_routine} the phase {_phase} the variant {_variant} the angle {_angle} the reach {_reach:F0} the eye ({_eye.X:F0},{_eye.Y:F0},{_eye.Z:F0}) the focus ({_focus.X:F0},{_focus.Y:F0},{_focus.Z:F0})";
 
     /// <summary>Battle flag 0x23 as the camera's step leaves it (see <see cref="Frame"/>).</summary>
     public bool Arrived { get; private set; }
@@ -255,14 +262,16 @@ public sealed class BattleCamera
     }
 
     /// <summary>
-    /// Routine 22 (0x800C3A64): a close turn about the actor, then a sweep over the whole action. Phase 1 draws one of three
-    /// variants, snaps (motion 0) and for 20 frames (phase 2) keeps the eye about the actor's point 6, 3 × its radius (at
-    /// least 150) away at its facing − 2048 + the variant's 0, 512 or −512 and the variant's 0, 100 or −100 above the
-    /// point. Then (phase 3) it draws one of four, eases at 10 % and 10 %, looks at the middle of the actor and its targets'
-    /// centre from twice the larger of the targets' reach (their distance and radius, at least 200) and the actor's
-    /// distance, from beyond the targets with the variant's 992, −992, 480 or −480 added; each frame after (phase 4) the
-    /// angle moves back by a 96th of that, kept within a quarter turn of where it started, the eye the variant's −100 …
-    /// −250 high. The focus is kept within 1000 of the stage's centre (0x800C1DB0).
+    /// Routine 22 (0x800C3A64): a close turn about the actor, then a sweep over the whole action, read off the retail's
+    /// own bytes. Phase 1 draws one of three variants, snaps (motion 0) and for twenty frames (phase 2) keeps the eye
+    /// about the actor's point 6, at the angle the close turn's table gives (the table's yaw plus the unit's own camera
+    /// angle at +0x3E, less 2048) and the variant's height above the point, its distance the actor's radius times three
+    /// and no more than 150 (0x800C3B1C: the radius by the helper 0x8009E0F8, times three, and the cap at 0x96).
+    /// Then (phase 3) the eye's reach is the actor's distance from the units' own centre, doubled and a half again, and
+    /// the angle the bearing from the centre to the actor plus the sweep's own table (0x800ED2BC), the phase easing at 10 %
+    /// and 10 %. Each frame after (phase 4) the eye stands on that angle with the sweep's own height (0x800ED2C4) and the
+    /// angle is brought back to the sweep's own table's angle by a share of it, a sixteenth at a time. The focus is kept
+    /// within 1000 of the stage's centre (0x800C1DB0).
     /// </summary>
     private void Sweep()
     {
@@ -270,61 +279,76 @@ public sealed class BattleCamera
         switch (_phase)
         {
             case 1:
-                // The retail's own table (0x800F2D4C), indexed by twice the variant, holds the close turn's yaw,
-                // and the reach is the actor's radius times three, at most 150 (0x800C3B1C: the radius by the
-                // helper 0x8009E0F8, times three, and the cap at 0x96).
+                // The retail's phase 1 (0x800C3AD8): the variant is the random number modulo three (0x800C3AE0: the
+                // number times 0x55555556, which is the division by three), the reach the actor's radius times three and
+                // no more than 150 (0x800C3B1C), and the angle the close turn's yaw (0x800ED2AC) plus the unit's own
+                // camera angle at +0x3E, less 2048 (0x800C3B74).
                 _variant = _random() % 3;
-                _reach = Math.Max(actor.Radius * 3, 150);
+                _reach = Math.Min(actor.Radius * 3, 150);
                 _frames = 20;
-                // The retail's phase 1 (0x800C3B64): the angle is the table's own entry plus the unit's
-                // record at +0x3E, less 0x800. The unit's record at +0x3E is its own camera angle and is
-                // zero for the Kalivos, so the table's entry alone stands.
                 _angle = _sweep[0][_variant] + actor.CameraYaw - 0x800;
                 _focusTarget = (actor.Point.X, actor.Point.Y, actor.Point.Z);
                 (_eyeRate, _focusRate) = (100, 100);
                 _phase = 2;
                 goto case 2;
             case 2:
-                // The retail's phase 2 (0x800C3BB4): the eye stands at the actor's own point 6, its place turned
-                // by the angle and scaled by the reach (the point's X times the reach, >> 12).
-                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096, _focusTarget.Y + _shots[4 + _variant], _focusTarget.Z + Cos(_angle) * _reach / 4096);
+                // The retail's phase 2 (0x800C3BB0): the eye stands at the actor's own point 6 turned by the angle,
+                // its distance the reach scaled by the sine and the cosine (the point's x and z times the reach, >> 12),
+                // and its height the point's y plus the close turn's own height (0x800ED2B4).
+                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096,
+                    _focusTarget.Y + _sweep[1][_variant],
+                    _focusTarget.Z + Cos(_angle) * _reach / 4096);
                 if (_frames-- > 0) break;
+                // The retail's phase 3 (0x800C3C40): the frames run out and the phase changes, and the sweep's angle is
+                // drawn (0x800C3C48: the number modulo four, 0x800C3C74: the rates at ten per cent).
                 _variant = _random() % 4;
                 (_eyeRate, _focusRate) = (10, 10);
                 _phase = 3;
                 goto case 3;
             case 3:
             {
-                // The retail's phase 3 (0x800C3C98): the focus is the units' own centre (0x800C1E6C: the
-                // average of their places), the reach the distance between the actor's place and the target's
-                // (0x8009D710 over 0x8009D8D0, in 4096ths, half a unit more), and the angle the sweep's own
-                // table gives (0x800F2CC4).
+                // The retail's phase 3 (0x800C3C98): the units' own centre (0x800C1E6C: the average of their
+                // places), the focus midway between that centre and the target's place (0x800C3CAC: the sum of
+                // the two halved), the reach the largest of the units' own reach (0x800C1F4C: the distance from
+                // the centre to the unit plus the unit's radius, at least 200) and the distance from the target to
+                // that midway point, doubled (0x800C3D30), and the angle the bearing from the midway point to the
+                // target (0x8009D8D0) plus the sweep's own table (0x800ED2BC).
                 var targets = _targets();
                 var units = new List<CameraSubject> { actor };
                 units.AddRange(targets);
                 double cx = 0, cz = 0;
                 foreach (var t in units) { cx += t.X; cz += t.Z; }
                 if (units.Count > 0) { cx /= units.Count; cz /= units.Count; }
-                var middle = (cx, 0.0, cz);
-                double reach = 0;
-                foreach (var t in targets)
-                    reach = Math.Max(reach, Math.Sqrt(Square(actor.X - t.X) + Square(actor.Z - t.Z)) * 4096);
-                _reach = (reach + 0x800) / 4096;
-                _focusTarget = middle;
-                _baseAngle = (int)Math.Round(Math.Atan2(actor.X - cx, actor.Z - cz) * 4096 / Math.Tau) + 0x800;
-                _angle = _baseAngle + _sweep[2][_variant % 3];
+                var target = targets.Count > 0 ? targets[0] : actor;
+                var midway = ((cx + target.X) / 2, 0.0, (cz + target.Z) / 2);
+                double midwayX = (cx + target.X) / 2, midwayZ = (cz + target.Z) / 2;
+                // The retail's reach (0x800C1F4C): over the units, the distance from the centre to the unit plus
+                // the unit's radius, the largest of them, and at least 200 (0x800C1F5C: the best begins at 200).
+                double reach = 200;
+                foreach (var t in units)
+                {
+                    double distance = Math.Sqrt(Square(t.X - cx) + Square(t.Z - cz));
+                    reach = Math.Max(reach, distance + t.Radius);
+                }
+                // And the target's own distance from the midway point, doubled (0x800C3D30).
+                reach = Math.Max(reach, Math.Sqrt(Square(target.X - midwayX) + Square(target.Z - midwayZ)));
+                _reach = reach * 2;
+                _focusTarget = midway;
+                _baseAngle = (int)Math.Round(Math.Atan2(target.X - midwayX, target.Z - midwayZ) * 4096 / Math.Tau) + 0x800;
+                _angle = _baseAngle + _sweep[2][_variant];
                 _phase = 4;
                 goto case 4;
             }
             case 4:
-                // The retail's phase 4 (0x800C3BE0): the eye stands at the sweep's own height (0x800F2D4C, the
-                // table the close turn's yaw came from) with the phase's own height added, and the angle moves
-                // back by a 96th of the sweep's rate (0x800F2CBC) a frame, kept within a quarter turn of where
-                // it started.
-                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096,
-                    (_sweep[0][_variant % 3] + _shots[12 + _variant]) / 4096,
-                    _focusTarget.Z + Cos(_angle) * _reach / 4096);
-                _angle -= _sweep[1][_variant % 3] / 96;
+                // The retail's phase 4 (0x800C3DD4): the eye stands at the actor's own point 6 turned by the angle
+                // and scaled by the reach, at the point's height plus the sweep's own height (0x800ED2C4), and the
+                // angle is brought back by the sweep's own table's entry over 1536 a frame (0x800C3E80: the entry
+                // times 0x2AAAAAB, >> 36) and is kept within a quarter turn of where it started (0x800C3EB8).
+                _eyeTarget = (actor.Point.X + Sin(_angle) * _reach / 4096,
+                    actor.Point.Y + _sweep[3][_variant],
+                    actor.Point.Z + Cos(_angle) * _reach / 4096);
+                int offset = _sweep[2][_variant];
+                _angle -= (int)((offset * 0x2AAAAABL) >> 36);
                 _angle = Math.Clamp(_angle, _baseAngle - 0x400, _baseAngle + 0x400);
                 break;
         }
