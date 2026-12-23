@@ -487,6 +487,9 @@ public partial class BattleScreen : Control
     /// <summary>System's CursorLocation (Remember): keeps the last Fight menu cursor choice between turns.</summary>
     public bool RememberCursor { get; set; }
 
+    /// <summary>The action's own camera as it is now (for the checks and the captures).</summary>
+    public string CameraState => _shots?.State ?? "none";
+
     /// <summary>System's MotionView (G+0x991, 1 Yes): an action's own camera (<see cref="BattleCamera"/>); off, the
     /// overview the whole battle.</summary>
     public bool MotionView { get; set; }

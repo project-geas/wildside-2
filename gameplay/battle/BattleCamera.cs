@@ -146,6 +146,9 @@ public sealed class BattleCamera
         }
     }
 
+    /// <summary>The camera's own state, for the checks and the captures.</summary>
+    public string State => $"the routine {_routine} the phase {_phase} the variant {_variant} the angle {_angle} the reach {_reach:F0} the eye ({_eye.X:F0},{_eye.Y:F0},{_eye.Z:F0}) the focus ({_focus.X:F0},{_focus.Y:F0},{_focus.Z:F0})";
+
     /// <summary>Battle flag 0x23 as the camera's step leaves it (see <see cref="Frame"/>).</summary>
     public bool Arrived { get; private set; }
     private int _unsettled;
