@@ -72,6 +72,7 @@ public partial class PrologueContracts : Node
             short restPitch = 0, restYaw = 0, restDistance = 0;
             int restX = 0, restY = 0, restZ = 0;
             bool nameCaptured = false;
+            bool chaseCaptured = false;
             string prefix = character.ToString().ToLowerInvariant();
             var slots = new List<int>();
             bool trace = OS.GetCmdlineUserArgs().Contains("--trace-leader");
@@ -92,9 +93,21 @@ public partial class PrologueContracts : Node
                             lastCapturedRoom = room.Index;
                             roomFrames = 0;
                             await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}");
+                            // The room's own picture as the footage holds it, without the line up that follows: the
+                            // Brad prologue's opening (the longplay 1849.5 s) is the room 120 frames in, before
+                            // its line up is drawn over it.
+                            await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}_open");
                         }
                     }
-                    else roomFrames = 0;
+                    else roomFrames++;
+                    // The Brad prologue's chase (field 58): the room 600 frames into the first visit of it, the
+                    // footage's own moment (longplay 1781 s), where Brad stands in the canyon and the camera has
+                    // come to rest.
+                    if (room.Index == 58 && roomFrames == 600 && host.Slot?.Index == 24 && !chaseCaptured)
+                    {
+                        chaseCaptured = true;
+                        await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}_f600");
+                    }
                     // The room once more, when it has come to rest with its line up. The camp is the case
                     // that needs it: its camera eases from the truck's into the camp's over 190 frames, so
                     // the picture 120 frames into the room is still fading in with the camera in motion,
