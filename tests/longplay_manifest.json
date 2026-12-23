@@ -104,8 +104,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "The drive in Ashley's truck. The footage holds it at 182.0 s and not at the 188 s the manifest's time named: the truck's drive runs from 180 s, and the window's first page is fully drawn from 182 s.",
-      "score": 0.5208,
-      "score_blurred": 0.4976,
+      "score": 0.5201,
+      "score_blurred": 0.4975,
       "footage_ceiling": 1.0,
       "footage_time_s": 179.52
     },
@@ -117,8 +117,8 @@
       "search_window_s": 10.0,
       "mode": "field",
       "notes": "Ashley's briefing, the truck's interior. The footage holds it at 212.8 s.",
-      "score": 0.7439,
-      "score_blurred": 0.8518,
+      "score": 0.7511,
+      "score_blurred": 0.8577,
       "footage_ceiling": 0.9321,
       "footage_time_s": 222.82
     },
@@ -131,7 +131,7 @@
       "mode": "field",
       "notes": "The name entry of Ashley's prologue (the Musketeer B). The reference longplay holds it at 240.5 s: the window with 'Enter the name for Musketeer B.' over the keyboard and 'Ashley' typed in it, the girl's portrait at the left of the name's row. The window's own layout was measured against the footage and holds: the prompt's line, the name's six letters at the screen's columns 133, 143, 153, 163, 173 and 183, the keyboard's letters at the columns 55 to 456 and the buttons at the bottom right. The portrait is the disc's own cell of SY0.BIN's picture 3, thirty-two by thirty-two, at the screen's column 93 and row 33, which is what the footage holds. The words are now the retail's own ink (238, 238, 230, the palette's colour 0, which the footage's prompt peaks at) and not pure white. The capture scores 0.5461 (0.7744 with the video's low pass) against the footage's own ceiling of 1.0 for that moment: what is left of the difference is the video's own compression of the four-bit marble, which the low pass takes to 0.7744.",
       "score": 0.5474,
-      "score_blurred": 0.7748,
+      "score_blurred": 0.7731,
       "footage_ceiling": 1.0,
       "footage_time_s": 240.52
     },
@@ -143,8 +143,8 @@
       "search_window_s": 2.0,
       "mode": "field",
       "notes": "Ashley prologue's camp, the meeting with the Commander (the Withered Ruins' camp). The footage holds it at 256.8 s, with the commander's two lines over the camp: 'Our 3rd mission is to rush into the ruins where the hostage is held.' The picture is the same camp by the same measures as ours: the tent's left edge stands at the screen's column 28 in both and its top at the screen's row 175, and the message window's marble band stands at the screen's rows 167 to 227 against our 165 to 228. What is left of the difference is the recording's own picture: the footage's sand reads (115, 91, 58) and ours (129, 106, 76), because the recording is darker and softer than the disc's own output, and the score of every checkpoint that is a field picture is limited by that. The capture scores 0.3314 (0.5348 with the video's low pass) against the footage's own ceiling of 0.4080 for that moment: the blurred score is above the ceiling, which is the measure's own limit for a recording this soft.",
-      "score": 0.2779,
-      "score_blurred": 0.4512,
+      "score": 0.289,
+      "score_blurred": 0.4571,
       "footage_ceiling": 0.3693,
       "footage_time_s": 256.82
     },
@@ -156,8 +156,8 @@
       "search_window_s": 5.0,
       "mode": "field",
       "notes": "The Withered Ruins, the first field of Ashley's route. The footage holds it at 281.0 s.",
-      "score": 0.7033,
-      "score_blurred": 0.857,
+      "score": 0.7723,
+      "score_blurred": 0.8848,
       "footage_ceiling": 0.9835,
       "footage_time_s": 281.02
     },
@@ -347,8 +347,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "Brad prologue's opening (the field 62 of the canyon). The footage holds it at 1850.5 s.",
-      "score": 0.6827,
-      "score_blurred": 0.8297,
+      "score": 0.737,
+      "score_blurred": 0.8648,
       "footage_ceiling": 0.9552,
       "footage_time_s": 1850.52
     },
@@ -360,8 +360,8 @@
       "search_window_s": 4.0,
       "mode": "field",
       "notes": "The name entry of the Brad prologue. The reference longplay holds it at 1894.0 s: the window with 'Enter the name for Brad.' over the keyboard and 'Brad' typed in it, the portrait at the left of the name's row. The window's own layout and the portrait hold against the footage, and the words are the retail's own ink (238, 238, 230, the palette's colour 0). The capture scores 0.5448 (0.7716 with the video's low pass) against the footage's own ceiling of 0.9375 for that moment: what is left of the difference is the video's own compression of the four-bit marble.",
-      "score": 0.5448,
-      "score_blurred": 0.7716,
+      "score": 0.5447,
+      "score_blurred": 0.7699,
       "footage_ceiling": 0.9375,
       "footage_time_s": 1894.02
     },
@@ -373,8 +373,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "Brad prologue riverbank scene (field 58, the first visit of the room: the chase). The footage's scene runs from 1771 s, where the centred card \"Five years ago\" stands on the black screen (1771-1773 s), through Brad alone in the canyon (1774-1787 s) to the pursuers' first line at 1789 s (\"That's strange. I thought we chased him in here.\"), and it is cut to black at 1834 s. The checkpoint is the room with Brad in it, 600 frames into our first visit of field 58 (the camera at rest, no window), and the footage's own moment for it is 1785.5 s.",
-      "score": 0.5572,
-      "score_blurred": 0.6668,
+      "score": 0.5804,
+      "score_blurred": 0.6743,
       "footage_ceiling": 0.5642,
       "footage_time_s": 1785.52
     },
@@ -386,8 +386,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "Brad first player control in field 58. The footage is black from 1903 s to 1908 s (the room's fade), so the time is 1909.5 s, in the room with the player in control.",
-      "score": 0.7085,
-      "score_blurred": 0.8103,
+      "score": 0.7464,
+      "score_blurred": 0.8271,
       "footage_ceiling": 0.9043,
       "footage_time_s": 1909.27
     },
@@ -399,8 +399,8 @@
       "search_window_s": 10.0,
       "mode": "field",
       "notes": "The Lilka prologue's opening room (slot 1 field 50), the village of the Magic School. The reference longplay holds this very room at 3542.0 s: the table with the rug, the people about it, the notice board on the wall, the bookshelf and the vase with the flower, to the last of its furniture. What is left of the difference is the place's name card: the disc's own script starts it as the room is entered (slot 6 at +0x9DFB and +0x9EA3, with picture 6, so the strip's page (6 + 5) & 15 = 11), and its white ink, 'Palace Village', lies over the room's middle band for as long as the prologue's scene runs. The footage's picture of the same room holds no such card over it, the room's dialogue box being there instead: the longplay's part of the Lilka prologue begins after the card has gone, and no frame of the stretch holds the card's ink (the most white in the room's middle band is the dialogue box's, 1791 pixels at 3567.0 s). The capture scores 0.4359 (0.4296 with the video's low pass) against the footage's own ceiling of 1.0 for that moment, and the score is the card's ink, which covers about a twentieth of the frame.",
-      "score": 0.4359,
-      "score_blurred": 0.4288,
+      "score": 0.4402,
+      "score_blurred": 0.4329,
       "footage_ceiling": 0.7549,
       "footage_time_s": 3550.25
     },
@@ -413,9 +413,9 @@
       "mode": "field",
       "notes": "The name entry of the Lilka prologue. The reference longplay holds it at 3551.0 s: the window with 'Enter the mysterious girl's name.' over the keyboard and 'Lilka' typed in it, the girl's portrait at the left of the name's row. The window's own layout holds against the footage: the prompt's line, the name's five letters at the screen's columns 133, 143, 153, 163 and 173, the keyboard's letters at the columns 55 to 456 and the buttons at the bottom right, and the portrait the disc's own cell at the screen's column 93 and row 33. The words are the retail's own ink (238, 238, 230). The capture scores 0.5460 (0.7740 with the video's low pass) against the footage's own ceiling of 1.0 for that moment: what is left of the difference is the video's own compression of the four-bit marble.",
       "score": 0.546,
-      "score_blurred": 0.774,
+      "score_blurred": 0.7723,
       "footage_ceiling": 1.0,
-      "footage_time_s": 3550.92
+      "footage_time_s": 3551.17
     },
     {
       "id": "lilka_control_field82",
@@ -425,8 +425,8 @@
       "search_window_s": 12.0,
       "mode": "field",
       "notes": "Lilka first player control in Millennium Puzzle (slot 25 field 82): the four switchblocks, the gate in the middle and the tall pillars. The footage walks the puzzle twice (4170 to 4230 s and 4440 to 4560 s); the best match is 4474 s (0.4157), which is the same room seen from another camera.",
-      "score": 0.4305,
-      "score_blurred": 0.4946,
+      "score": 0.4492,
+      "score_blurred": 0.5108,
       "footage_ceiling": 0.2584,
       "footage_time_s": 4478.27
     },
@@ -503,8 +503,8 @@
       "search_window_s": 4.0,
       "mode": "field",
       "notes": "The name entry of the innkeeper's daughter (the main game's own slot 3): the window with 'Name the innkeeper's daughter.' over the keyboard and 'Marina' typed in it. The naming is the scene's own: the innkeeper's line up ends with his daughter standing in the room, and the entry opens (the screen opens for the person bank, index 2, with the text 'Marina'). The window's own layout holds against the footage, and the words are the retail's own ink (238, 238, 230, the palette's colour 0, which the footage's prompt peaks at). The capture scores 0.5537 (0.7823 with the video's low pass) against the footage's own ceiling of 0.9999 for that moment: what is left of the difference is the video's own compression of the four-bit marble, which the low pass takes to 0.7823.",
-      "score": 0.5537,
-      "score_blurred": 0.7823,
+      "score": 0.5535,
+      "score_blurred": 0.7806,
       "footage_ceiling": 0.9999,
       "footage_time_s": 5573.32
     },
@@ -516,8 +516,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "The town of Meria's square as the orphan greets the player (slot 3 field 186): 'Tomy: Hey, Dude! What's up? Thanks for\nhelpin' out the other day.' The square comes in at 5643 s after the black from 5640 s, and the line is up from 5644.5\ns, so the time is 5645 s. The camera holds its view of the square while the leader walks out of the bakery to the\norphans (the footage's 5641 to 5644.5 s), so the camera's focus stays at the script's (1232, -32, 784); with that the\nroom's own picture stands where the footage's does (the building's awning and door correlate 0.90 with the footage's\nat a shift of 0 and 2 pixels) and the window scores 0.4093 (0.6672 with the video's low pass). The leader's own place\nis settled by the footage: a script's step list moves him at the speed his actor record holds (opcode 0x19's speed),\nnot at the player's walk speed, and slot 3's 0x19 (+0x079BD) gives him 512 (two units a tick). The footage's leader\ncomes out of the bakery at 5643.3 s and stops at the doorstep at 5644.4 s, which the camera's projection inverted on him\nputs at (1229, -32, 802); our walk at that speed stops at (1232, -32, 804). What is left of the difference is the\ncobblestones' fine texture, which the video's own compression has softened: measured on the pictures, they agree at\n0.9304 in the rank correlation (a measure that does not care about the colours) with a shift of one pixel to the left,\nand at 0.8799 with the video's low pass over both pictures; ours is seven luma brighter over the frame (123.4 against\n116.2).",
-      "score": 0.4489,
-      "score_blurred": 0.7194,
+      "score": 0.5287,
+      "score_blurred": 0.7605,
       "footage_ceiling": 0.9772,
       "footage_time_s": 5645.77
     },
@@ -529,8 +529,8 @@
       "search_window_s": 10.0,
       "mode": "field",
       "notes": "Baker's room in the inn of Merria (slot 3 field 207), where the player wakes and Marina wakes them. The footage's room is up from 5596 s and the player is at the bed at 5600 s. (The checkpoint's old name, Meria Boule, is the town of the next chapter; the room is in Merria.)",
-      "score": 0.7995,
-      "score_blurred": 0.8928,
+      "score": 0.8482,
+      "score_blurred": 0.918,
       "footage_ceiling": 0.9636,
       "footage_time_s": 5602.52
     },
@@ -542,8 +542,8 @@
       "search_window_s": 8.0,
       "mode": "field",
       "notes": "The common room of the inn of Merria (slot 3 field 204), where the boy waits. Measured again against the reference longplay with the project's own verifier, the capture scores 0.3506 (0.4376 with the video's low pass over both pictures) against the footage's 5946.08 s, and the footage's own agreement with itself a quarter of a second later is 0.3112 -- the video's own compression is the ceiling here, and the checkpoint is at it. The two pictures are the same picture: the room's stairs, the window, the counter and the table stand where the footage's do, and the whole frame agrees at 0.8216 in the global measure. What is left of the difference is the video's own compression of the room's dither and the leader's place in it (the route's own walk, which is the cause the earlier turn established).",
-      "score": 0.3506,
-      "score_blurred": 0.4376,
+      "score": 0.3697,
+      "score_blurred": 0.4476,
       "footage_ceiling": 0.3112,
       "footage_time_s": 5946.02
     },
@@ -555,8 +555,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "The town of Meria's square as the orphan thanks the player: 'Scott: Thank you for helping our dear friend the other day.' The line is up at 5680 s. Measured again against the reference longplay with the project's own verifier, the capture scores 0.4005 (0.6738 with the video's low pass over both pictures) against the footage's 5680.27 s. The two pictures are the same picture: the window's dark edge stands on the same rows in both (328 to 333 of the 480), the floor is the same colour (the footage's 118, 107, 63 against our 122, 112, 67) and the window's panel the same (53, 67, 64 against 55, 71, 66), and the best of every shift of one against the other is the shift of none. What is left of the difference is the video's own compression of the cobblestones' dither, which the low pass over both pictures lifts to 0.6738.",
-      "score": 0.4005,
-      "score_blurred": 0.6738,
+      "score": 0.5492,
+      "score_blurred": 0.7672,
       "footage_ceiling": 0.999,
       "footage_time_s": 5680.27
     }

@@ -11,7 +11,8 @@
 #include "res://runtime/field/Vram.gdshaderinc"
 
 varying flat vec4 page;  // texture page x, y; colour table x, y (VRAM halfwords)
-varying flat vec2 kind;  // x: texel depth (0, 1, 2), or -1 when untextured; y: 1 when semi-transparent
+varying flat vec4 kind;  // x: texel depth (0, 1, 2), or -1 when untextured; y: 1 when semi-transparent
+	// z: the texture page's magnification bit (the GTE's texpage command 0xA0)
 
 // The GTE's depth cueing (the retail's room mesh's polygon draw, 0x8003A00C, runs the GTE's command
 // 0x4A280030 after the RTPS): the vertex's colour is mixed toward the far colour by the depth, past
@@ -21,7 +22,7 @@ varying flat vec2 kind;  // x: texel depth (0, 1, 2), or -1 when untextured; y: 
 void vertex()
 {
 	page = CUSTOM0;
-	kind = CUSTOM1.xy;
+	kind = CUSTOM1.xyzw;
 }
 
 vec3 linear_of(vec3 c)
@@ -39,7 +40,13 @@ void fragment()
 		if (texel == 0u) discard;
 		// Only texels with bit 15 set are semi-transparent; the rest of a semi-transparent primitive is opaque.
 		blended = blended && (texel & 0x8000u) != 0u;
-		colour = min(vram_rgb(texel) * COLOR.rgb * (255.0 / 128.0), vec3(1.0));
+		// The texture page's magnification bit (the GTE's texpage command 0xA0): the GPU then mixes the four texels
+		// round the point, and the field's ground is drawn that way -- the footage's cobbles are a smooth gradient
+		// and not the flat two by two blocks a nearest fetch gives (the town of Meria's street at 5680.3 s).
+		if (kind.z > 0.5)
+			colour = min(vram_magnified(ivec2(page.xy), ivec2(page.zw), int(round(kind.x)), UV) * COLOR.rgb * (255.0 / 128.0), vec3(1.0));
+		else
+			colour = min(vram_rgb(texel) * COLOR.rgb * (255.0 / 128.0), vec3(1.0));
 	}
 #ifdef DEPTH_PASS
 	// The depth pass (FieldRoomView.Depth): opaque texels only; 1 - d / range in two 8-bit steps. The picture is
