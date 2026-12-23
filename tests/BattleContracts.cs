@@ -464,6 +464,15 @@ public partial class BattleContracts : Node
                     && sweep[2].SequenceEqual(new short[] { 992, -992, 480, -480 })
                     && sweep[3].SequenceEqual(new short[] { -100, -150, -200, -250 }),
                     $"the battle camera's sweep tables are the retail's own ({string.Join(" | ", sweep.Select(v => string.Join(", ", v)))})");
+                // And the retail's own table of the command cross (0x800EC048, ten records of sixteen bytes: the five
+                // commands twice, each with its icon's index at +4) names the icons the footage shows in the fight's
+                // cross: the flame above, the pouch to the left, the vest in the middle, the arrows below and the
+                // runner to the right (the longplay at 1458.9 s).
+                var commands = Wol.Games.Wild2.Installation.GameExecutable.At(content.Executable, 0x800EC048, 5 * 16).ToArray();
+                Expect(BitConverter.ToUInt16(commands, 4) == 0 && BitConverter.ToUInt16(commands, 20) == 2
+                    && BitConverter.ToUInt16(commands, 36) == 3 && BitConverter.ToUInt16(commands, 52) == 4
+                    && BitConverter.ToUInt16(commands, 68) == 1,
+                    $"the command cross's icons are the retail's own ({BitConverter.ToUInt16(commands, 4)}, {BitConverter.ToUInt16(commands, 20)}, {BitConverter.ToUInt16(commands, 36)}, {BitConverter.ToUInt16(commands, 52)}, {BitConverter.ToUInt16(commands, 68)})");
                 // And the effect's program sets the screen colour, which the picture is drawn toward: the red 128,
                 // the green 128 and the blue 32 (0x801CC6EC), which the retail's drawing area colour tints every
                 // draw with, so the arena and the window alike take it.

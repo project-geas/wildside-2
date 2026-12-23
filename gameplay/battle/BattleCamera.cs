@@ -571,17 +571,32 @@ public sealed class BattleCamera
         TwoShot(actor, target, _eyeRate, _focusRate, turn, height);
     }
 
+    /// <summary>
+    /// Routine 2 (0x800C2594, the two of them), read off the retail's own bytes. The focus is the midway point between
+    /// the two (0x800C26D4: the two places added and halved), at the height the two's own model points give less half
+    /// their height (0x800C26A0 and 0x800C26CC: the model's +0x38 less the record's +0x76, halved). The eye stands from
+    /// the focus on the line between them, turned a quarter turn to the side (0x800C27A8: the bearing from the actor to
+    /// the target, less 1024 by the side), a distance the larger of the two's own reach (the distance between them plus
+    /// the larger radius, 0x800C26A0) and one and a half times that distance (0x800C2760), and a quarter of it below
+    /// the focus's height.
+    /// </summary>
     private void TwoShot(CameraSubject actor, CameraSubject target, int eyeRate, int focusRate, int turn = 0, int height = 0)
     {
         double fx = (actor.X + target.X) / 2.0, fz = (actor.Z + target.Z) / 2.0;
-        double fy = -(actor.Height / 2.0 + target.Height / 2.0) / 2.0;
+        // The retail's focus height (0x800C26A0): the two's own model point heights less half their own heights,
+        // halved between them (0x800C26D4).
+        double fy = ((actor.Point.Y + actor.Height / 2.0) + (target.Point.Y + target.Height / 2.0)) / 4.0;
         double dx = target.X - actor.X, dz = target.Z - actor.Z;
-        double reach = Math.Max(Math.Sqrt(dx * dx + dz * dz) * 3 / 2, 2 * Math.Max(actor.Radius, target.Radius));
+        double distance = Math.Sqrt(dx * dx + dz * dz);
+        // The retail's own reach (0x800C2624): the larger of the two's radii, the distance between them plus that
+        // radius (0x800C26A8), and one and a half times the distance (0x800C2760).
+        double reach = Math.Max(Math.Max(actor.Radius, target.Radius), distance + Math.Max(actor.Radius, target.Radius));
+        reach = Math.Max(reach, distance * 1.5);
         // The side (0x800C25FC): −1 when the target stands left of the actor on the screen (battle unit +0x90, the screen
         // x the units' step writes, 0x800A1000), else 1.
         int side = target.ScreenX < actor.ScreenX ? -1 : 1;
         int line = (int)Math.Round(Math.Atan2(dx, dz) * 4096 / Math.Tau) - 0x400 * side + turn * side;
-        var eye = (fx + Sin(line) * reach / 4096, height - reach / 4, fz + Cos(line) * reach / 4096);
+        var eye = (fx + Sin(line) * reach / 4096, fy - reach / 4, fz + Cos(line) * reach / 4096);
         Head(eye, (fx, fy, fz), eyeRate, focusRate);
     }
 }
