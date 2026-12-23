@@ -304,41 +304,48 @@ public sealed class BattleCamera
                 goto case 3;
             case 3:
             {
-                // The retail's phase 3 (0x800C3C98): the focus is the units' own centre (0x800C1E6C: the average of
-                // their places), the reach the actor's distance from that centre (0x800C1F4C: the distance over
-                // 0x8009D710, at the largest of the radius twice over), and the angle the bearing from the centre to the
-                // actor (0x8009D8D0) plus the sweep's own table (0x800ED2BC).
+                // The retail's phase 3 (0x800C3C98): the units' own centre (0x800C1E6C: the average of their
+                // places), the focus midway between that centre and the target's place (0x800C3CAC: the sum of
+                // the two halved), the reach the largest of the units' own reach (0x800C1F4C: the distance from
+                // the centre to the unit plus the unit's radius, at least 200) and the distance from the target to
+                // that midway point, doubled (0x800C3D30), and the angle the bearing from the midway point to the
+                // target (0x8009D8D0) plus the sweep's own table (0x800ED2BC).
                 var targets = _targets();
                 var units = new List<CameraSubject> { actor };
                 units.AddRange(targets);
                 double cx = 0, cz = 0;
                 foreach (var t in units) { cx += t.X; cz += t.Z; }
                 if (units.Count > 0) { cx /= units.Count; cz /= units.Count; }
-                var middle = (cx, 0.0, cz);
-                // The retail's reach (0x800C1F4C): over the units, the larger of the distance from the camera to
-                // the unit and the unit's radius twice over, and at least 200 (0x800C1F5C: the best begins at 200).
+                var target = targets.Count > 0 ? targets[0] : actor;
+                var midway = ((cx + target.X) / 2, 0.0, (cz + target.Z) / 2);
+                double midwayX = (cx + target.X) / 2, midwayZ = (cz + target.Z) / 2;
+                // The retail's reach (0x800C1F4C): over the units, the distance from the centre to the unit plus
+                // the unit's radius, the largest of them, and at least 200 (0x800C1F5C: the best begins at 200).
                 double reach = 200;
                 foreach (var t in units)
                 {
-                    double distance = Math.Sqrt(Square(_eye.X - t.X) + Square(_eye.Z - t.Z));
-                    reach = Math.Max(reach, Math.Max(distance, t.Radius * 2));
+                    double distance = Math.Sqrt(Square(t.X - cx) + Square(t.Z - cz));
+                    reach = Math.Max(reach, distance + t.Radius);
                 }
-                _reach = reach;
-                _focusTarget = middle;
-                _baseAngle = (int)Math.Round(Math.Atan2(actor.X - cx, actor.Z - cz) * 4096 / Math.Tau) + 0x800;
+                // And the target's own distance from the midway point, doubled (0x800C3D30).
+                reach = Math.Max(reach, Math.Sqrt(Square(target.X - midwayX) + Square(target.Z - midwayZ)));
+                _reach = reach * 2;
+                _focusTarget = midway;
+                _baseAngle = (int)Math.Round(Math.Atan2(target.X - midwayX, target.Z - midwayZ) * 4096 / Math.Tau) + 0x800;
                 _angle = _baseAngle + _sweep[2][_variant];
                 _phase = 4;
                 goto case 4;
             }
             case 4:
-                // The retail's phase 4 (0x800C3DD4): the eye stands on the angle with the sweep's own height
-                // (0x800ED2C4), and the angle is brought back to the sweep's own table's angle (0x800ED2BC) by a
-                // sixteenth of the difference a frame (0x800C3E80: the difference times 0x2AAAAB, >> 16 and >> 4).
-                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096,
-                    _sweep[3][_variant] / 4096.0,
-                    _focusTarget.Z + Cos(_angle) * _reach / 4096);
+                // The retail's phase 4 (0x800C3DD4): the eye stands at the actor's own point 6 turned by the angle
+                // and scaled by the reach, at the point's height plus the sweep's own height (0x800ED2C4), and the
+                // angle is brought back by the sweep's own table's entry over 1536 a frame (0x800C3E80: the entry
+                // times 0x2AAAAAB, >> 36) and is kept within a quarter turn of where it started (0x800C3EB8).
+                _eyeTarget = (actor.Point.X + Sin(_angle) * _reach / 4096,
+                    actor.Point.Y + _sweep[3][_variant],
+                    actor.Point.Z + Cos(_angle) * _reach / 4096);
                 int offset = _sweep[2][_variant];
-                _angle -= offset / 6;
+                _angle -= (int)((offset * 0x2AAAAABL) >> 36);
                 _angle = Math.Clamp(_angle, _baseAngle - 0x400, _baseAngle + 0x400);
                 break;
         }
