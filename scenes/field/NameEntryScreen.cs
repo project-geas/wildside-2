@@ -32,6 +32,9 @@ public partial class NameEntryScreen : Node2D
     private static readonly Rect2I PromptWindow = new(0, 4, Width, 26), NameWindow = new(0, 30, Width, 43), GridWindow = new(0, 73, Width, 158),
         GridPanel = new(26, 76, 268, 125);
     private static readonly int[] BlockX = [34, 124, 214];
+    /// <summary>The portrait's box: the disc's cell, thirty-two by thirty-two, at the screen's column 93 and
+    /// row 33 (the footage at 238.5 s and 3551.0 s: the head in its box with the shoulders under it).</summary>
+    private const int FaceWidth = 32, FaceHeight = 32, FaceLeft = 93, FaceTop = 33;
     private const int ColumnStep = 16, FirstRowTop = 79;
     /// <summary>The pitch of the name's cells: the footage's "Ashley" stands ten columns a letter.</summary>
     private const int NameCellStep = 10;
@@ -40,6 +43,9 @@ public partial class NameEntryScreen : Node2D
     private const double RowStep = 12.9;
     private static readonly Rect2I[] ButtonBoxes = [new(160, 209, 24, 16), new(186, 209, 24, 16), new(212, 209, 52, 16), new(266, 209, 28, 16)];
     private static readonly string[] ButtonLabels = ["<", ">", "RESET", "OK"];
+    /// <summary>The screen's ink: the retail's own field text colour (the palette's colour 0, 238, 238, 230),
+    /// which is what the footage holds (the name entry's prompt at 5573.8 s peaks at 238, 238, 230).</summary>
+    private static readonly Color Ink = WindowArt.Ink0;
     private static readonly Color Dark = new(0f, 0f, 0f, 0.25f), Light = new(0.55f, 0.62f, 0.66f, 0.55f), Dim = new(0.30f, 0.30f, 0.30f), Button = new(0.063f, 0.063f, 0.063f);
 
     private WindowArt _art = null!;
@@ -114,9 +120,12 @@ public partial class NameEntryScreen : Node2D
         _art.DrawWindow(this, NameWindow);
         _art.DrawWindow(this, GridWindow);
         DrawRect(GridPanel, Dark);
-        _art.Write(this, _prompt, 8, 11, Colors.White);
+        _art.Write(this, _prompt, 8, 11, Ink);
         int nameX = 133, nameY = 52;
-        if (_face != null) DrawTexture(_face, new Vector2(93, 33));
+        // The portrait (the footage at 238.5 s: the head fills its box, cropped at the chin, and the box is the
+        // cell's top twenty-two rows at one and a third; the disc's cell holds the whole head, so the retail's
+        // draw is a window into it).
+        if (_face != null) DrawTexture(_face, new Vector2(FaceLeft, FaceTop));
         // An entry without a face (a person) shows the name further left and higher (see the remarks).
         else { nameX -= 9; nameY -= 8; }
         // The name sits in cells of ten columns (the footage's "Ashley": the letters' origins at 133, 143, 153, 163,
@@ -126,7 +135,7 @@ public partial class NameEntryScreen : Node2D
         {
             int x = nameX + NameCellStep * i;
             if (i == entry.Caret) DrawRect(new Rect2(x - 1, nameY + 1, 11, 12), Dim, filled: false);
-            if (i < name.Length) _art.Write(this, name[i].ToString(), x, nameY, Colors.White);
+            if (i < name.Length) _art.Write(this, name[i].ToString(), x, nameY, Ink);
         }
         for (int row = 0; row < NameEntry.Rows; row++)
             for (int column = 0; column < NameEntry.Columns; column++)
@@ -136,14 +145,14 @@ public partial class NameEntryScreen : Node2D
                     DrawRect(new Rect2(cx - 1, cy, 9, 12), Light);
                 char letter = NameEntry.Grid[row][column];
                 if (letter == ' ') continue;
-                _art.Write(this, letter.ToString(), cx, cy, Colors.White);
+                _art.Write(this, letter.ToString(), cx, cy, Ink);
             }
         for (int b = 0; b < ButtonBoxes.Length; b++)
         {
             var box = ButtonBoxes[b];
             bool chosen = entry.Row == NameEntry.Rows && entry.Column == b;
             DrawRect(box, chosen ? Light : Button);
-            Color fg = chosen ? Colors.White : Dim;
+            Color fg = chosen ? Ink : Dim;
             if (b < 2)
             {
                 float cx = box.Position.X + box.Size.X * 0.5f, cy = box.Position.Y + box.Size.Y * 0.5f;

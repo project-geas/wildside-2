@@ -79,6 +79,8 @@ public partial class BattleWindow : Node2D
     /// (index * 20, 120), drawn two pixels up and left of its cell.</summary>
     public const int IconBigSize = 20, IconBigY = 120, IconBigOffset = 2;
     public const int NameX = 60, TextTop = 188, FpRight = 268;
+    /// <summary>The window's ink: the retail's own field text colour (the palette's colour 0, 238, 238, 230).</summary>
+    public static readonly Color Ink = WindowArt.Ink0;
     /// <summary>Where the HP value starts: the footage writes it from column 186 and the maximum after the slash
     /// (the footage at 535.5 s, 1457.5 s and 4620 s: "80/80", "62/100" and "73/75", all beginning at 186).</summary>
     public const int HpValueLeft = 186;
@@ -216,7 +218,7 @@ public partial class BattleWindow : Node2D
             {
                 var m = party[i];
                 int left = startX + i * colW + 4;
-                _art.Write(this, m.Name, left, 200, Colors.White);
+                _art.Write(this, m.Name, left, 200, Ink);
                 if (m.StatusTag.Length > 0) _art.Write(this, m.StatusTag, left + _art.Measure(m.Name) + 4, 200, Yellow);
                 string hpStr = m.Hp.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     maxStr = m.MaxHp.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -226,7 +228,7 @@ public partial class BattleWindow : Node2D
                 hx = _art.Write(this, "/", hx + 1, 213, Green);
                 _art.Write(this, maxStr, hx + 1, 213, hpColour);
                 _art.Write(this, "FP", left, 226, LabelGreen);
-                _art.Write(this, m.Fp.ToString(System.Globalization.CultureInfo.InvariantCulture), left + 22, 226, Colors.White);
+                _art.Write(this, m.Fp.ToString(System.Globalization.CultureInfo.InvariantCulture), left + 22, 226, Ink);
                 DrawFpBarAt(new Rect2I(left + 44, 228, 34, 3), m.Fp);
                 DrawForceGaugeAt(new Rect2I(left + 44, 232, 8, 4), m.Fp);
             }
@@ -238,7 +240,7 @@ public partial class BattleWindow : Node2D
         // The name's plate: the retail draws it round the name while the command cross is up (the footage at
         // 1440.75 s and 1457.5 s), and not with the Fight cross.
         if (_commandMode) DrawRect(new Rect2(NameBox.Position, new Vector2(NameBox.Size.X, NameBox.Size.Y)), NameFrame, filled: false, width: 1);
-        _art.Write(this, _name, NameX, TextTop, Colors.White);
+        _art.Write(this, _name, NameX, TextTop, Ink);
         if (_statusTag.Length > 0) _art.Write(this, _statusTag, NameX + _art.Measure(_name) + 6, TextTop, Yellow);
         DrawLabel(_hpLabel, HpLabelAt);
         DrawLabel(_fpLabel, FpLabelAt);
@@ -249,7 +251,7 @@ public partial class BattleWindow : Node2D
         int slash = HpValueLeft + _art.Measure(hp) + 4;
         _art.Write(this, "/", slash, TextTop, Green);
         _art.Write(this, max, slash + 7, TextTop, soloHpColour);
-        _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Colors.White);
+        _art.Write(this, fp, FpRight - _art.Measure(fp), TextTop, Ink);
         DrawFpBar();
         DrawForceGauge();
         if (StatusPanel) DrawStatusPanel();
@@ -265,7 +267,7 @@ public partial class BattleWindow : Node2D
         var plate = new Rect2(x - 1, y - 2, 58, 13);
         DrawRect(plate, StatusPlate);
         DrawRect(plate, StatusPlateEdge, filled: false, width: 1);
-        _art.Write(this, _name, x, y, Colors.White);
+        _art.Write(this, _name, x, y, Ink);
         if (_statusTag.Length > 0) _art.Write(this, _statusTag, x + _art.Measure(_name) + 6, y, Yellow);
         DrawLabel(_hpLabel, new Vector2I(StatusArea.Position.X + 73, 178));
         string max = _maxHp.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -280,7 +282,7 @@ public partial class BattleWindow : Node2D
 
     /// <summary>Retail HP colour rule (0x8003703C): gold at full HP, white above 1/3 max, red at or below 1/3 max.</summary>
     private static Color HpColour(int hp, int maxHp) =>
-        maxHp > 0 && hp >= maxHp ? Yellow : maxHp > 0 && hp > maxHp / 3 ? Colors.White : Red;
+        maxHp > 0 && hp >= maxHp ? Yellow : maxHp > 0 && hp > maxHp / 3 ? Ink : Red;
 
     /// <summary>The Fight cross: its five icons in their boxes, the one under the cursor the larger drawing.</summary>
     private void DrawFightCross()
