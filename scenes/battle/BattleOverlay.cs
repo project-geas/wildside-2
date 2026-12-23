@@ -201,7 +201,7 @@ public partial class BattleOverlay : Node2D
             int width = 0;
             foreach (var run in _message) width += _art.Measure(run.Text);
             int x = MessageArea.Position.X + (MessageArea.Size.X - width) / 2;
-            foreach (var run in _message) x = _art.Write(this, run.Text, x, MessageArea.Position.Y + 8, run.Colour == 1 ? Yellow : Colors.White);
+            foreach (var run in _message) x = _art.Write(this, run.Text, x, MessageArea.Position.Y + 8, run.Colour == 1 ? Yellow : WindowArt.Ink0);
         }
         if (_spells is { } spells)
         {
@@ -213,7 +213,7 @@ public partial class BattleOverlay : Node2D
                 int i = first + row;
                 int y = SpellLineTop + SpellLineStep * row;
                 if (i == _spellCursor) DrawRect(new Rect2(SpellArea.Position.X + 6, y - 1, SpellArea.Size.X - 12, SpellLineStep), new Color(1, 1, 1, 0.18f));
-                var colour = spells[i].Castable ? Colors.White : new Color(0.55f, 0.55f, 0.55f);
+                var colour = spells[i].Castable ? WindowArt.Ink0 : new Color(0.55f, 0.55f, 0.55f);
                 bool hasLabel = _spellLabels is { } labels && i < labels.Count;
                 if (_spellIsForce)
                 {
@@ -268,8 +268,8 @@ public partial class BattleOverlay : Node2D
             for (int i = 0; i < targets.Count; i++)
             {
                 int ty = _targetWindow.Position.Y + TargetRowTop + TargetRowStep * i;
-                _art.Write(this, targets[i].Name, _targetWindow.Position.X + TargetNameLeft, ty, Colors.White);
-                _art.Write(this, targets[i].Letter, lx + 1, ty, Colors.White);
+                _art.Write(this, targets[i].Name, _targetWindow.Position.X + TargetNameLeft, ty, WindowArt.Ink0);
+                _art.Write(this, targets[i].Letter, lx + 1, ty, WindowArt.Ink0);
                 if (i == _targetCursor) DrawRect(new Rect2(lx, ty - 2, 10, 12), LetterFrame, filled: false, width: 1);
             }
         }
@@ -291,7 +291,7 @@ public partial class BattleOverlay : Node2D
             int width = 0;
             foreach (var run in _help) width += _art.Measure(run.Text);
             int hx = _help.Count == 1 ? HelpArea.Position.X + Math.Max(8, (HelpArea.Size.X - width) / 2) : HelpArea.Position.X + 8;
-            foreach (var run in _help) hx = _art.Write(this, run.Text, hx, HelpArea.Position.Y + 7, run.Colour == 1 ? Yellow : Colors.White);
+            foreach (var run in _help) hx = _art.Write(this, run.Text, hx, HelpArea.Position.Y + 7, run.Colour == 1 ? Yellow : WindowArt.Ink0);
         }
         if (_list is { } list)
         {
