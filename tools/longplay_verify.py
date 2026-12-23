@@ -92,11 +92,17 @@ def build_crop_filter(mode: str, info: dict[str, Any], detected_crop: str | None
     # 0.1955 of the recording's width and 0.1953 of ours, and the message window's marble band stands at the
     # screen's rows 166 to 227 in both (the longplay at 256.8 s against our capture of the same moment). So the
     # frame is scaled whole, as the field scenes are.
+    #
+    # The detected crop is not used for them: cropdetect reads a dark corner of the picture as a black bar
+    # (the camp's ruins at the top left, for one) and would cut the screen's own picture away. Only the hires
+    # title art has the black side bars the crop is for.
     screen_w = int(round(h * 4 / 3))
     if mode == "hires" and w / max(h, 1) > 1.38:
         target_w = min(screen_w, w)
         offset_x = max(0, (w - target_w) // 2)
         return f"crop={target_w}:{h}:{offset_x}:0,scale=640:480:flags=bicubic"
+    if mode == "field":
+        return "scale=640:480:flags=bicubic"
     if detected_crop:
         return f"crop={detected_crop},scale=640:480:flags=bicubic"
     return "scale=640:480:flags=bicubic"

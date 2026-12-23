@@ -60,7 +60,7 @@
     {
       "id": "title_load_checking",
       "suite": "title",
-      "capture_file": "title/19_load_no_card_check.png",
+      "capture_file": "title/18_load_question.png",
       "longplay_time_s": 70.55,
       "search_window_s": 1.0,
       "mode": "field",
@@ -73,7 +73,7 @@
     {
       "id": "title_load_blocks",
       "suite": "title",
-      "capture_file": "title/19_load_no_card.png",
+      "capture_file": "title/17_load_blocks.png",
       "longplay_time_s": 63.0,
       "search_window_s": 1.0,
       "mode": "field",
@@ -130,8 +130,8 @@
       "search_window_s": 3.0,
       "mode": "field",
       "notes": "The name entry of Ashley's prologue (the Musketeer B). The reference longplay holds it at 240.5 s: the window with 'Enter the name for Musketeer B.' over the keyboard and 'Ashley' typed in it, the girl's portrait at the left of the name's row. The window's own layout was measured against the footage and holds: the prompt's line, the name's six letters at the screen's columns 133, 143, 153, 163, 173 and 183, the keyboard's letters at the columns 55 to 456 and the buttons at the bottom right. The portrait is the disc's own cell of SY0.BIN's picture 3, thirty-two by thirty-two, at the screen's column 93 and row 33, which is what the footage holds. The words are now the retail's own ink (238, 238, 230, the palette's colour 0, which the footage's prompt peaks at) and not pure white. The capture scores 0.5461 (0.7744 with the video's low pass) against the footage's own ceiling of 1.0 for that moment: what is left of the difference is the video's own compression of the four-bit marble, which the low pass takes to 0.7744.",
-      "score": 0.5461,
-      "score_blurred": 0.7744,
+      "score": 0.5474,
+      "score_blurred": 0.7748,
       "footage_ceiling": 1.0,
       "footage_time_s": 240.52
     },
@@ -143,10 +143,10 @@
       "search_window_s": 2.0,
       "mode": "field",
       "notes": "Ashley prologue's camp, the meeting with the Commander (the Withered Ruins' camp). The footage holds it at 256.8 s, with the commander's two lines over the camp: 'Our 3rd mission is to rush into the ruins where the hostage is held.' The picture is the same camp by the same measures as ours: the tent's left edge stands at the screen's column 28 in both and its top at the screen's row 175, and the message window's marble band stands at the screen's rows 167 to 227 against our 165 to 228. What is left of the difference is the recording's own picture: the footage's sand reads (115, 91, 58) and ours (129, 106, 76), because the recording is darker and softer than the disc's own output, and the score of every checkpoint that is a field picture is limited by that. The capture scores 0.3314 (0.5348 with the video's low pass) against the footage's own ceiling of 0.4080 for that moment: the blurred score is above the ceiling, which is the measure's own limit for a recording this soft.",
-      "score": 0.3314,
-      "score_blurred": 0.5348,
-      "footage_ceiling": 0.408,
-      "footage_time_s": 256.77
+      "score": 0.2779,
+      "score_blurred": 0.4512,
+      "footage_ceiling": 0.3693,
+      "footage_time_s": 256.82
     },
     {
       "id": "route_00_field7",
@@ -342,7 +342,7 @@
     {
       "id": "brad_prologue_start",
       "suite": "prologue",
-      "capture_file": "prologue/brad_slot24_field62.png",
+      "capture_file": "prologue/brad_slot24_field62_rest.png",
       "longplay_time_s": 1850.5,
       "search_window_s": 6.0,
       "mode": "field",
@@ -360,8 +360,8 @@
       "search_window_s": 4.0,
       "mode": "field",
       "notes": "The name entry of the Brad prologue. The reference longplay holds it at 1894.0 s: the window with 'Enter the name for Brad.' over the keyboard and 'Brad' typed in it, the portrait at the left of the name's row. The window's own layout and the portrait hold against the footage, and the words are the retail's own ink (238, 238, 230, the palette's colour 0). The capture scores 0.5448 (0.7716 with the video's low pass) against the footage's own ceiling of 0.9375 for that moment: what is left of the difference is the video's own compression of the four-bit marble.",
-      "score": 0.5436,
-      "score_blurred": 0.7713,
+      "score": 0.5448,
+      "score_blurred": 0.7716,
       "footage_ceiling": 0.9375,
       "footage_time_s": 1894.02
     },
@@ -400,9 +400,9 @@
       "mode": "field",
       "notes": "The Lilka prologue's opening room (slot 1 field 50), the village of the Magic School. The reference longplay holds this very room at 3542.0 s: the table with the rug, the people about it, the notice board on the wall, the bookshelf and the vase with the flower, to the last of its furniture. What is left of the difference is the place's name card: the disc's own script starts it as the room is entered (slot 6 at +0x9DFB and +0x9EA3, with picture 6, so the strip's page (6 + 5) & 15 = 11), and its white ink, 'Palace Village', lies over the room's middle band for as long as the prologue's scene runs. The footage's picture of the same room holds no such card over it, the room's dialogue box being there instead: the longplay's part of the Lilka prologue begins after the card has gone, and no frame of the stretch holds the card's ink (the most white in the room's middle band is the dialogue box's, 1791 pixels at 3567.0 s). The capture scores 0.4359 (0.4296 with the video's low pass) against the footage's own ceiling of 1.0 for that moment, and the score is the card's ink, which covers about a twentieth of the frame.",
       "score": 0.4359,
-      "score_blurred": 0.4296,
-      "footage_ceiling": 1.0,
-      "footage_time_s": 4144.27
+      "score_blurred": 0.4288,
+      "footage_ceiling": 0.7549,
+      "footage_time_s": 3550.25
     },
     {
       "id": "lilka_name_entry",
@@ -412,8 +412,8 @@
       "search_window_s": 30.0,
       "mode": "field",
       "notes": "The name entry of the Lilka prologue. The reference longplay holds it at 3551.0 s: the window with 'Enter the mysterious girl's name.' over the keyboard and 'Lilka' typed in it, the girl's portrait at the left of the name's row. The window's own layout holds against the footage: the prompt's line, the name's five letters at the screen's columns 133, 143, 153, 163 and 173, the keyboard's letters at the columns 55 to 456 and the buttons at the bottom right, and the portrait the disc's own cell at the screen's column 93 and row 33. The words are the retail's own ink (238, 238, 230). The capture scores 0.5460 (0.7740 with the video's low pass) against the footage's own ceiling of 1.0 for that moment: what is left of the difference is the video's own compression of the four-bit marble.",
-      "score": 0.5447,
-      "score_blurred": 0.7737,
+      "score": 0.546,
+      "score_blurred": 0.774,
       "footage_ceiling": 1.0,
       "footage_time_s": 3550.92
     },
@@ -438,8 +438,8 @@
       "search_window_s": 2.0,
       "mode": "field",
       "notes": "The command cross of the Kalivos fight: the five commands as the five icons of the sheet's second five cells, the member's name in its plate and the HP and the FP. The retail's own table of the command cross (0x800EC048, ten records of sixteen bytes, the five commands twice) names the icons, and the footage's fight cross at 1458.9 s shows exactly those: the vest above, the pouch to the left, the flame in the middle, the arrows below and the runner to the right. Ours had five other icons (the crossed swords, the pouch, the green starburst, the star and the shield) and now has the retail's own. The battle camera's sweep is read off the retail's own bytes at 0x800C3A64, phase by phase: the four tables at 0x800ED2AC (the close turn's yaw), 0x800ED2B4 (the close turn's height), 0x800ED2BC (the sweep's angle) and 0x800ED2C4 (the sweep's height), each at twice the variant; the reach the actor's radius times three and no more than 150 (0x800C3B28); the close turn's angle the table's yaw plus the unit's own camera angle at +0x3E less 2048 (0x800C3B74); the sweep's phase three focus the midway point between the units' centre and the target and its angle the bearing from that point to where the eye stands (0x800C3D98); and the phase four's step the sweep's own table's entry over 1536 a frame (0x800C3E80). The capture scores 0.3389 (0.4792 with the video's low pass) against the footage's own ceiling of 0.9853 for that moment.",
-      "score": 0.3319,
-      "score_blurred": 0.4705,
+      "score": 0.3398,
+      "score_blurred": 0.4803,
       "footage_ceiling": 0.9853,
       "footage_time_s": 1458.77
     },
@@ -451,8 +451,8 @@
       "search_window_s": 1.5,
       "mode": "field",
       "notes": "Kalivos's Blade Claw L: the claw's effect over Ashley, with the member's HP and FP under it. The footage's own moments of the action were measured frame by frame against the reference longplay: the banner 'Blade Claw L' stands from 1452.33 to 1454.33 s, the claw's arm sweeps in at 1452.4 s, the screen's flash comes at 1453.45 s (the mean red rises from 38 to 146 in one frame) and the damage number at 1454.6 s. The flash is a red-orange wash over the whole room and the flash's own picture is on Ashley: the difference between the footage's frame at 1453.45 s and the frame before it is the red 108 more, the green 34 more and the blue 2 less over the frame, and the HUD's own panel goes from near black to the colour while its white lettering stays white. Ours now draws the flash on Ashley, about 170 pixels across (the footage's 188), and the strike's light tints it through the GTE's light matrix (0xE200), so its core reads 229, 141, 38 against the footage's 250, 158, 6; the room's dark pixels read 149, 61, 9 against the footage's 137, 46, 8 and its bright pixels 147, 61, 11 against the footage's 144, 59, 10. The capture scores 0.3004 (0.3710 with the video's low pass) against the footage's own ceiling of 0.4867 for that moment. What is left of the difference is the camera's shot: the footage's is the sweep's close turn about the Kalivos, who fills the right of the frame, and ours is the same turn seen from further off.",
-      "score": 0.2889,
-      "score_blurred": 0.3557,
+      "score": 0.3001,
+      "score_blurred": 0.3701,
       "footage_ceiling": 0.4867,
       "footage_time_s": 1453.67
     },
@@ -464,10 +464,10 @@
       "search_window_s": 2.5,
       "mode": "field",
       "notes": "Kalivos's Blade Claw L banner: the action's name in the message window over the arena while the camera moves in to the action's shot. The reference longplay holds three banners in this stretch of the fight, and each is read off its own picture: 'ShotWeapon' from 1446.52 to 1448.50 s, 'Blade Claw L' from 1452.33 to 1454.33 s and the fight list's own from 1462.72 to 1464.48 s, and the checkpoint is the second, so the manifest's time is 1452.4 s and not the 1450.4 s it named, which is a tenth of a second before the window opens. The banner stands for two seconds and the camera moves in under it, so the picture to take is the shot the camera settles on: the sweep's close turn is twenty frames long (the retail's phase 2, 0x800C3B6C) and holds, and the capture waits for it. What is left of the difference is the shot's angle: the footage's holds the Kalivos at the left of the frame with the room about him, and ours is the same turn from a different bearing. The capture scores 0.3081 (0.3911 with the video's low pass) against the footage's own ceiling of 0.4867 for that moment.",
-      "score": 0.3038,
-      "score_blurred": 0.3907,
-      "footage_ceiling": 0.5398,
-      "footage_time_s": 1448.42
+      "score": 0.3194,
+      "score_blurred": 0.4074,
+      "footage_ceiling": 0.4867,
+      "footage_time_s": 1453.67
     },
     {
       "id": "boss_kalivos_spell_window",
@@ -477,10 +477,10 @@
       "search_window_s": 3.0,
       "mode": "field",
       "notes": "The weapon window of the Kalivos fight: the weapon and its bullets and FP cost on the left (columns 0-153) and the targets on the right (154-319). The reference longplay holds it at 1445.0 s: the left panel reads 'ShotWeapon 4/7 FP 6' and the right panel 'Kalivos' over 'Left Claw'. The window's own band is the screen's rows 172 to 238 (the footage's gold border at its rows 258 and 355 of 360), which is the band ours draws. What is left of the difference is the content, not the window: the footage's shows one target and the bullets at four of seven, and ours shows the Kalivos's three parts (Right Claw, Left Claw and the body) with the bullets at seven of seven, because the action ours is choosing at that moment is a different one of the Kalivos's. The capture scores 0.3364 (0.4571 with the video's low pass) against the footage's own ceiling of 0.9625 for that moment.",
-      "score": 0.3371,
-      "score_blurred": 0.458,
+      "score": 0.3357,
+      "score_blurred": 0.4564,
       "footage_ceiling": 0.9625,
-      "footage_time_s": 1445.52
+      "footage_time_s": 1445.02
     },
     {
       "id": "post_kalivos_camp",
@@ -503,8 +503,8 @@
       "search_window_s": 4.0,
       "mode": "field",
       "notes": "The name entry of the innkeeper's daughter (the main game's own slot 3): the window with 'Name the innkeeper's daughter.' over the keyboard and 'Marina' typed in it. The naming is the scene's own: the innkeeper's line up ends with his daughter standing in the room, and the entry opens (the screen opens for the person bank, index 2, with the text 'Marina'). The window's own layout holds against the footage, and the words are the retail's own ink (238, 238, 230, the palette's colour 0, which the footage's prompt peaks at). The capture scores 0.5537 (0.7823 with the video's low pass) against the footage's own ceiling of 0.9999 for that moment: what is left of the difference is the video's own compression of the four-bit marble, which the low pass takes to 0.7823.",
-      "score": 0.5524,
-      "score_blurred": 0.7819,
+      "score": 0.5537,
+      "score_blurred": 0.7823,
       "footage_ceiling": 0.9999,
       "footage_time_s": 5573.32
     },
