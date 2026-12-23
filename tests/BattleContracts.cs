@@ -456,13 +456,13 @@ public partial class BattleContracts : Node
                     $"the strike's light matrix is red and green and no blue ({matrix.R:F3}, {matrix.G:F3}, {matrix.B:F3})");
                 // And the retail's own sweep tables (0x800ED2AC the close turn's yaw, 0x800ED2B4 the close
                 // turn's height, 0x800ED2BC the sweep's angle and 0x800ED2C4 the sweep's height) are read from
-                // the disc, indexed by twice the variant.
+                // the disc, each at twice the variant (0x800C3B58 and 0x800C3BF4).
                 var sweep = Wol.Games.Wild2.Battle.BattleCamera.Read(content.Executable).SweepTables;
                 Expect(sweep.Count == 4
-                    && sweep[0].SequenceEqual(new short[] { 0, 512, -512 })
-                    && sweep[1].SequenceEqual(new short[] { 0, 100, -100 })
-                    && sweep[2].SequenceEqual(new short[] { 992, -992, 480, -480 })
-                    && sweep[3].SequenceEqual(new short[] { -100, -150, -200, -250 }),
+                    && sweep[0].SequenceEqual(new short[] { 0, -512, 0 })
+                    && sweep[1].SequenceEqual(new short[] { 0, -100, 992 })
+                    && sweep[2].SequenceEqual(new short[] { 992, 480, -100, -200 })
+                    && sweep[3].SequenceEqual(new short[] { -100, -200, 341, 1365 }),
                     $"the battle camera's sweep tables are the retail's own ({string.Join(" | ", sweep.Select(v => string.Join(", ", v)))})");
                 // And the retail's own table of the command cross (0x800EC048, ten records of sixteen bytes: the five
                 // commands twice, each with its icon's index at +4) names the icons the footage shows in the fight's
@@ -716,7 +716,7 @@ public partial class BattleContracts : Node
         foreach (var id in spec.Split(',').Select(int.Parse))
         {
             var u = BattleUnit.Decode(content.Battle, id);
-            GD.Print($"UNIT {id} {u.Name} +0x88 {Convert.ToHexString(archive.Part(BattleUnit.Entry(id), BattleUnit.RecordPart).Slice(0x88, 16))} stats {string.Join(",", u.Stats)} hp {u.MaxHp} elements {u.Elements} record {Convert.ToHexString(archive.Part(BattleUnit.Entry(id), BattleUnit.RecordPart)[..0x88])}");
+            GD.Print($"UNIT {id} {u.Name} the scale {u.Scale} the radius {u.Radius} the height {u.Height} the camera yaw {u.CameraYaw} the row {u.CameraRow}");
         }
     }
 
