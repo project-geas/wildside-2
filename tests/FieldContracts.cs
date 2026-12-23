@@ -577,7 +577,8 @@ public partial class FieldContracts : Node
                 }
                 else if (at < 270)
                 {
-                    // The camp: stop once its line-up window has been fully drawn.
+                    // The camp: stop once its line-up window has been fully drawn, which is the moment the
+                    // footage holds (longplay 256.8 s: the commander's two lines over the camp).
                     Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
                         && OffsetOf(host.Slot, host.Messages.Message) == 0x1C75, 90);
                 }

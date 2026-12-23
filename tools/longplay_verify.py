@@ -87,12 +87,16 @@ def build_crop_filter(mode: str, info: dict[str, Any], detected_crop: str | None
     #   title screen, which is the screen's own 320 columns at 3 pixels a column
     # - field/battle/menu: the frame is the screen, its 320 columns at 3.2 pixels, so the whole frame is
     #   the screen and is scaled whole (the menus fill it as the field scenes do)
+    #
+    # The recording's field frames are the game's own 320 by 240 screen, not stretched: the camp's tent stands
+    # 0.1955 of the recording's width and 0.1953 of ours, and the message window's marble band stands at the
+    # screen's rows 166 to 227 in both (the longplay at 256.8 s against our capture of the same moment). So the
+    # frame is scaled whole, as the field scenes are.
+    screen_w = int(round(h * 4 / 3))
     if mode == "hires" and w / max(h, 1) > 1.38:
-        target_w = int(round(h * 4 / 3))
+        target_w = min(screen_w, w)
         offset_x = max(0, (w - target_w) // 2)
         return f"crop={target_w}:{h}:{offset_x}:0,scale=640:480:flags=bicubic"
-    if mode == "field":
-        return "scale=640:480:flags=bicubic"
     if detected_crop:
         return f"crop={detected_crop},scale=640:480:flags=bicubic"
     return "scale=640:480:flags=bicubic"
