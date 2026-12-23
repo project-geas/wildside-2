@@ -717,6 +717,16 @@ public partial class BattleContracts : Node
         {
             var u = BattleUnit.Decode(content.Battle, id);
             GD.Print($"UNIT {id} {u.Name} the scale {u.Scale} the radius {u.Radius} the height {u.Height} the camera yaw {u.CameraYaw} the row {u.CameraRow}");
+            if (id == 331)
+            {
+                var pics = content.SystemPictures;
+                for (int pi = 0; pi < 40; pi++)
+                {
+                    var image = pics.Cut(1, 64 + 16 * 5, 0, 16, 16, pi);
+                    var ink = image.Pixel(8, 8);
+                    if (ink.Alpha > 0) GD.Print($"  the palette {pi}: the ink {ink.Red},{ink.Green},{ink.Blue}");
+                }
+            }
         }
     }
 

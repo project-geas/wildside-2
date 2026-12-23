@@ -48,9 +48,13 @@ public sealed class WindowArt
     /// 13, the colour 3 to the 11, the colour 4 to the 10 and the colour 5 to the 9 of SYS/SY0.BIN, and each of them
     /// holds its ink at the colour 8. The field's words are written in them by the executable's writer 0x8007F5C8.
     /// </summary>
-    public static readonly Color Ink0 = new(238 / 255f, 238 / 255f, 230 / 255f),
-        Ink1 = new(255 / 255f, 197 / 255f, 0 / 255f), Ink3 = new(180 / 255f, 65 / 255f, 65 / 255f),
-        Ink4 = new(164 / 255f, 164 / 255f, 164 / 255f), Ink5 = new(131 / 255f, 255 / 255f, 131 / 255f);
+    /// <remarks>The colours are the linear values that render at the disc's own 15-bit colours: the canvas holds
+    /// linear colours and the picture is written as sRGB, so the disc's 238, 238, 230 has to be given as the linear
+    /// value that becomes it. The footage holds the retail's own ink (the name entry's prompt at 240.5 s peaks at
+    /// 227, 230, 223 against our 243, 250, 244 before this change).</remarks>
+    public static readonly Color Ink0 = new(0.854993f, 0.854993f, 0.791298f),
+        Ink1 = new(1f, 0.558340f, 0f), Ink3 = new(0.456411f, 0.052861f, 0.052861f),
+        Ink4 = new(0.371238f, 0.371238f, 0.371238f), Ink5 = new(0.226966f, 1f, 0.226966f);
     /// <summary>The frame the executable's selection routine (0x80084D20) draws round the chosen one.</summary>
     public static readonly Color Box = new(1, 1, 1, 0.26f);
 
