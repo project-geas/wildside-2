@@ -1090,7 +1090,6 @@ public partial class BossContracts : Node
                             // to where it heads, the retail's flag 0x23), so the picture waits for the camera to arrive.
                             for (int settle = 0; settle < 60 && !shown.CameraArrived; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                             fightListCaptured = true;
-                            GD.Print($"BOSS_CAMERA: the fight list the camera: {shown.CameraState}");
                             var picture = shown.GetViewport().GetTexture().GetImage();
                             if (shown.GetViewport().UseHdr2D)
                             {
@@ -1262,7 +1261,7 @@ public partial class BossContracts : Node
                                 shot.Convert(Image.Format.Rgba8);
                                 System.IO.Directory.CreateDirectory(capture);
                                 shot.SavePng(file);
-                                GD.Print($"BOSS_CAPTURE: {file} the camera: {shown.CameraState}");
+                                GD.Print($"BOSS_CAPTURE: {file}");
                             }
                         }
                         // --capture: each effect number the first time it starts (battle_effect_N.png), a few frames in.
