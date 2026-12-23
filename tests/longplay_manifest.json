@@ -36,10 +36,10 @@
       "id": "title_new_game_confirm",
       "suite": "title",
       "capture_file": "title/5_confirm.png",
-      "longplay_time_s": 67.75,
+      "longplay_time_s": 71.35,
       "search_window_s": 1.0,
       "mode": "field",
-      "notes": "OK to start new game? Yes / No dialog with 50% dim. The question is up from 67.2 s, after the card's blocks, and the movie starts at 68.25 s. The answers are chosen with the game's own filled box (the footage's box stands 62 luma over the marble, ours 74), not with the system's frame the start menu uses. The question's words stand at the footage's own columns (the font's letters step on seven columns and its space on six): 0.5139 SSIM, 0.7089 with the video's blur over both pictures, the footage's ceiling 1.0."
+      "notes": "The New Game question over the Load menu: 'OK to start new game?' with 'Yes' chosen. The reference longplay holds it at 71.35 s and not at the 67.75 s the manifest's time named: 67.75 s is the Load menu itself, and the question opens over it at 71.35 s. What is left of the difference is the project's own added Settings item at the right of the menu's top row (the retail has none) and the save our run carries in slot 1."
     },
     {
       "id": "title_load_checking",
@@ -331,7 +331,7 @@
       "longplay_time_s": 1450.4,
       "search_window_s": 2.5,
       "mode": "field",
-      "notes": "Kalivos's Blade Claw L banner: the action's name in the message window over the arena while the camera moves in to the action's shot. The banner stands for two seconds in the footage (1450.33-1452.33 s) and the effect lands after it, and our own action does the same now. The camera's shot is one of ten drawn from the game's one generator -- the retail's own -- so the framing is the retail's when the run's numbers are."
+      "notes": "Kalivos's Blade Claw L banner: the action's name in the message window over the arena while the camera moves in to the action's shot. The banner stands for two seconds in the footage (1450.33 to 1452.33 s) and our own action does the same now. The footage's 1450.4 s is the banner over the pair shot -- the Kalivos at the left, whole, with the room about him -- and ours is over the same shot from nearer and higher, the Kalivos filling the frame. What is left of the difference is the camera's shot and not the window's: the two banners are the same picture of the same window ('Blade Claw L' in the same marble), and the camera's difference is the one the claw's effect and the fight list share."
     },
     {
       "id": "boss_kalivos_spell_window",
