@@ -1261,7 +1261,7 @@ public partial class BossContracts : Node
                                 shot.Convert(Image.Format.Rgba8);
                                 System.IO.Directory.CreateDirectory(capture);
                                 shot.SavePng(file);
-                                GD.Print($"BOSS_CAPTURE: {file} the camera: {shown.CameraState}");
+                                GD.Print($"BOSS_CAPTURE: {file}");
                             }
                         }
                         // --capture: each effect number the first time it starts (battle_effect_N.png), a few frames in.

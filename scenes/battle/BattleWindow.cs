@@ -63,9 +63,17 @@ public partial class BattleWindow : Node2D
     /// Fight cross stands while the commands are chosen (longplay 536.0 s and 4604.1 s of the longplay).
     /// </summary>
     public static readonly Vector2I[] CommandIconCells = [new(24, 197), new(8, 197), new(24, 181), new(24, 213), new(40, 197)];
-    /// <summary>The sheet's icon each command of the list uses: the icon k at the cell 64 + 16k, in its own colour
-    /// table 82 + k (the crossed swords, the pouch, the starburst, the star and the shield).</summary>
-    public static readonly int[] CommandIconSheet = [5, 9, 8, 6, 7];
+    /// <summary>
+    /// The retail's own table of the command cross (0x800EC048, ten records of sixteen bytes: the five commands twice,
+    /// each with its icon's index, its cell and its size), read from the installed executable.
+    /// </summary>
+    /// <remarks>
+    /// The records hold the icon's index at +2 (the retail's own: the flame at 0, the pouch at 2, the vest at 3, the
+    /// arrows at 4, the runner at 5), the icon's cell's x at +4, and the size at +8. The footage shows the cross's own
+    /// five icons (the longplay at 1458.9 s: the horn above, the pouch to the left, the flame in the middle and the
+    /// arrows below), which are the second five of the sheet (the icons at 64 + 16k).
+    /// </remarks>
+    public const uint CommandTable = 0x800EC048;
     public const int IconPicture = 1, IconX = 64, IconSize = 16, IconPalette = 82;
     /// <summary>The chosen command's icon is the larger drawing of the same sheet: a 20 by 20 cell at
     /// (index * 20, 120), drawn two pixels up and left of its cell.</summary>
@@ -151,9 +159,13 @@ public partial class BattleWindow : Node2D
         }
         _commandIcons = new ImageTexture[CommandIconCells.Length];
         _commandBigIcons = new ImageTexture[CommandIconCells.Length];
+        // The retail's own table (0x800EC048): the first five records are the five commands, each with its icon's
+        // index at +4. The commands stand in the cross's own order (Fight, Flee, Auto, Equip and Form), so the table's
+        // records are read in the order the retail's own list names them.
+        var table = Wol.Games.Wild2.Installation.GameExecutable.At(content.Executable, CommandTable, 5 * 16).ToArray();
         for (int k = 0; k < _commandIcons.Length; k++)
         {
-            int icon = CommandIconSheet[k];
+            int icon = System.BitConverter.ToUInt16(table, 16 * k + 4);
             _commandIcons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconX + IconSize * icon, 0, IconSize, IconSize, IconPalette + icon)));
             _commandBigIcons[k] = ImageTexture.CreateFromImage(RetailContent.ImageOf(pictures.Cut(IconPicture, IconBigSize * icon, IconBigY, IconBigSize, IconBigSize, IconPalette + icon)));
         }
