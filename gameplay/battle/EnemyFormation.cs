@@ -76,8 +76,8 @@ public readonly record struct EnemyFormation(int Number, int Level, int First, i
 
     /// <summary>
     /// The battle's overview camera, as camera routine 5 sets it (0x800C2C10) from preset <paramref name="preset"/> (the
-    /// formation's <see cref="Low"/>): the distance, taken unchanged when the arrangement is under 11 and the preset
-    /// under 5 and divided by 3 otherwise (0x800C2C84..0x800C2CD4); a = yaw + 2048; the focus (sin a × radius, focus
+    /// formation's <see cref="Low"/>): the distance, taken unchanged unless the arrangement is under 11 and the preset
+    /// is not under 5, and divided by 3 then (0x800C2C84..0x800C2CD4); a = yaw + 2048; the focus (sin a × radius, focus
     /// height, radius + cos a × radius) and the eye (focus.x + sin yaw × distance, height, focus.z + cos yaw × distance),
     /// sines in 4096ths (0x800DBE70 sine, 0x800DBF40 cosine).
     /// </summary>
@@ -87,17 +87,24 @@ public readonly record struct EnemyFormation(int Number, int Level, int First, i
     /// 4096 ("addiu $v1, $s1, 0x800" and the division at 0x800C2D64) for the focus (the sine at 0x800C2DB0 and the
     /// cosine at 0x800C2DD4) and the angle itself for the eye (the sine at 0x800C2DFC and the cosine at 0x800C2E28).
     /// The preset's words are the distance at +0, the eye's height at +2, the angle at +4, the radius at +6 and the
-    /// focus height at +8. The distance is the preset's word at +0 unchanged when the arrangement (the setup's +0xB) is
-    /// under 11 and the preset (the setup's +0xD) is under 5, and divided by 3 otherwise: the routine tests the two
-    /// bytes ("lbu $v0, 0xb($s1)" and "lbu $v0, 0xd($s1)" at 0x800C2C84 and 0x800C2C98) and takes the division by 3
-    /// (the constant 0x55555556) on the path that reaches 0x800C2CB8.
+    /// focus height at +8. The distance is the preset's word at +0, divided by 3 only when the arrangement (the setup's
+    /// +0xB) is under 11 and the preset (the setup's +0xD) is not under 5: the routine tests the arrangement
+    /// ("lbu $v0, 0xb($s1)" and "sltiu $v0, $v0, 0xb" at 0x800C2C84 and 0x800C2C8C) and jumps over the division
+    /// when it is not under 11 ("bne $v0, $zero, 0x800C2CAC" at 0x800C2C90), so the preset is not even read then;
+    /// only when the arrangement is under 11 does it test the preset ("lbu $v0, 0xd($s1)" and "sltiu $v0, $v0, 5" at
+    /// 0x800C2C98 and 0x800C2CA0) and take the division by 3 (the constant 0x55555556) when the preset is not under 5
+    /// ("bne $v0, $zero, 0x800C2CB8" at 0x800C2CA4).
+    /// <para>The footage confirms it: the Kalivos's formation 1 has the arrangement 11 and the preset 6, so the retail
+    /// leaves the distance undivided (816) and the eye stands at (122,-50,804), which puts the Kalivos at the screen's
+    /// column 144 and Ashley at 200 (the footage's 139 and 191); dividing by three gives the eye at (27,-50,268), which
+    /// puts the party behind the camera and the Kalivos at the column 128.
     /// </remarks>
     public static ((int X, int Y, int Z) Eye, (int X, int Y, int Z) Focus) CameraOf(System.ReadOnlySpan<byte> executable, int preset, int layout)
     {
         var bytes = Wol.Games.Wild2.Installation.GameExecutable.At(executable, CameraPresets + 10u * (uint)preset, 10).ToArray();
         short S(int k) => System.BitConverter.ToInt16(bytes, 2 * k);
         int distance = S(0), height = S(1), yaw = S(2), radius = S(3), focusHeight = S(4);
-        if (layout >= 11 || preset >= 5) distance /= 3;
+        if (layout < 11 && preset >= 5) distance /= 3;
         static int Sin(int angle) => (int)System.Math.Round(System.Math.Sin(angle * System.Math.Tau / 4096) * 4096);
         static int Cos(int angle) => (int)System.Math.Round(System.Math.Cos(angle * System.Math.Tau / 4096) * 4096);
         int a = (yaw + 0x800) & 0xFFF;
