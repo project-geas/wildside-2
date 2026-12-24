@@ -66,7 +66,7 @@ public sealed class WindowArt
     {
         _art = art;
         _skin = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(skin.Magnified()));
-        _font = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(art.Font));
+        _font = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(TitleArt.Magnified(art.Font)));
     }
 
     /// <summary>The width <paramref name="text"/> takes in the font.</summary>
@@ -80,8 +80,9 @@ public sealed class WindowArt
             if (code != ' ' && code >= 32 && code < 127)
             {
                 var (gx, gy) = TitleArt.Glyph(code);
+                // The magnified sheet is twice the font's own size, so the glyph's cell is doubled.
                 canvas.DrawTextureRectRegion(_font, new Rect2(x, top, TitleArt.GlyphWidth, TitleArt.GlyphHeight),
-                    new Rect2(gx, gy, TitleArt.GlyphWidth, TitleArt.GlyphHeight), colour);
+                    new Rect2(gx * 2, gy * 2, TitleArt.GlyphWidth * 2, TitleArt.GlyphHeight * 2), colour);
             }
             x += TitleArt.Advance(code);
         }
