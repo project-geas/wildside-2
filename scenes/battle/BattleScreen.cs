@@ -608,7 +608,7 @@ public partial class BattleScreen : Control
         int node = unit.Points.Count > n ? unit.Points[n] : 255;
         int modelYaw = (_facing[i] + 2048) & 0xFFF;
         // Retail 0x800BB4DC–0x800BB574: unit model scale is unit_record[+0x02] / 4096 on all three axes.
-        double unitScale = scale / 4096.0 * BattleMotion.BattleScale;
+        double unitScale = scale / 4096.0 * BattleMotion.BattleScale * unit.ModelScale;
         var at = node == 255 ? null : _playing[i].Motion.PointOf(node, x, 0, z, modelYaw, unitScale, KeyOf(i));
         return at is { } found ? ((int)found.X, (int)found.Y, (int)found.Z) : (x, -unit.Height * scale / 4096 / 2, z);
     }
@@ -2646,7 +2646,7 @@ void fragment() {
             int first = primitives.Count;
             var (ox, oz) = DodgeOffset(i);
             int modelYaw = (_facing[i] + 2048) & 0xFFF;
-            double unitScale = (unit.Scale == 0 ? 4096 : unit.Scale) / 4096.0 * BattleMotion.BattleScale;
+            double unitScale = (unit.Scale == 0 ? 4096 : unit.Scale) / 4096.0 * BattleMotion.BattleScale * unit.ModelScale;
             playing.Motion.Pose(unit, (int)(_at[i].X + ox), 0, (int)(_at[i].Z + oz), modelYaw, vertices, primitives, unitScale, at,
                 _light, ScreenDepth);
             unit.AddShadow((int)(_at[i].X + ox), (int)(_at[i].Z + oz), modelYaw, vertices, primitives);
