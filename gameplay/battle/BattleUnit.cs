@@ -103,6 +103,21 @@ public sealed class BattleUnit
     /// <summary>Record +0x73: how far the unit runs a frame; +0x62: how near it runs to strike (its first reach).</summary>
     public int Speed { get; private init; }
     public int Reach { get; private init; }
+
+    /// <summary>
+    /// The scale the unit's model is drawn at: the retail draws each model so that the model's own art stands
+    /// the unit's record height (<see cref="Height"/>) tall, so the factor is the record's height over the model's
+    /// own extent (the pieces' vertices placed by the stance's setup). The factors differ from unit to unit
+    /// (Ashley 0.9434, Lilka 0.9259, the Kobold 0.9091, the Kalivos 0.6769), so one constant cannot express it.
+    /// </summary>
+    /// <remarks>
+    /// The retail's own drawing scales the model's vertices by the unit's scale (its record's +0x02 over 4096) and the
+    /// bone's own scale (the motion's node scale, 0x800BB4DC), and the model's art is made for the unit's record:
+    /// the Kalivos's art spans 325 units against his record's height of 220, so the art is drawn at 0.6769 of its own
+    /// size. The footage agrees: the Kalivos stands 135.6 lines high in the footage and 187.6 in ours (the ratio
+    /// 0.7228, the stance's own pose making up the rest) and Ashley 134.1 against 147.0 (0.9126).
+    /// </remarks>
+    public double ModelScale { get; internal set; } = 1;
     public const int FirstLinkedPart = 35, LinkedParts = 2;
 
     private BattleUnit(int index, List<(int, int, int, int, byte[])> uploads, List<BattleUnitPiece> pieces) { Index = index; Uploads = uploads; Pieces = pieces; }
@@ -124,7 +139,7 @@ public sealed class BattleUnit
         var pieces = new List<BattleUnitPiece>();
         foreach (var piece in Pieces)
             pieces.Add(new BattleUnitPiece(piece.Vertices, piece.Primitives.Select(p => Own(p) ? p.Moved(slot, slot) : p).ToList()) { Normals = piece.Normals, Lighting = piece.Lighting });
-        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, CameraYaw = CameraYaw, Speed = Speed, Reach = Reach };
+        return new BattleUnit(Index, uploads, pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, CameraYaw = CameraYaw, Speed = Speed, Reach = Reach, ModelScale = ModelScale };
     }
 
     /// <summary>
@@ -149,7 +164,7 @@ public sealed class BattleUnit
             }
             pieces.Add(new BattleUnitPiece(piece.Vertices, kept) { Normals = piece.Normals, Lighting = lighting });
         }
-        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, CameraYaw = CameraYaw, Speed = Speed, Reach = Reach };
+        return new BattleUnit(Index, new List<(int, int, int, int, byte[])>(Uploads), pieces) { Hp = Hp, MaxHp = MaxHp, Name = Name, Exp = Exp, Gella = Gella, Drops = Drops, Status = Status, Level = Level, Stats = Stats, CounterRate = CounterRate, Abilities = Abilities, Rules = Rules, Kind = Kind, Elements = Elements, Parts = Parts, Scale = Scale, Radius = Radius, Height = Height, Points = Points, CameraRow = CameraRow, CameraYaw = CameraYaw, Speed = Speed, Reach = Reach, ModelScale = ModelScale };
     }
 
     /// <summary>
@@ -212,7 +227,45 @@ public sealed class BattleUnit
             if (linked.Length < 0x110 + 24) throw new InvalidDataException($"Battle unit {unit}'s part {k} record is short.");
             parts.Add(Read(unit, linked, [], [], []));
         }
-        return Read(unit, record, uploads, pieces, parts);
+        var read = Read(unit, record, uploads, pieces, parts);
+        // The model's own scale: the record's height over the model's own extent (see ModelScale).
+        var stance = BattleMotion.Decode(archive.Part(body, 1));
+        read.ModelScale = ModelScaleOf(record, pieces, stance);
+        return read;
+    }
+
+    /// <summary>
+    /// The scale a unit's model is drawn at: the record's height over the model's own extent, the extent being the
+    /// pieces' vertices placed by the motion's setup (the model's own first pose). One when the model has no extent.
+    /// </summary>
+    private static double ModelScaleOf(ReadOnlySpan<byte> record, List<BattleUnitPiece> pieces, BattleMotion stance)
+    {
+        int height = BitConverter.ToUInt16(record[0x76..]);
+        if (height <= 0) return 1;
+        var nodes = stance.Nodes;
+        var byId = new Dictionary<int, (int Piece, int Parent, (short X, short Y, short Z) Translation)>();
+        foreach (var node in nodes) byId[node.Id] = (node.Piece, node.Parent, node.Translation);
+        (int X, int Y, int Z) World(int id, int depth = 0)
+        {
+            var (piece, parent, translation) = byId[id];
+            if (parent == 0 || parent == id || depth > 32 || !byId.TryGetValue(parent, out var up)) return (translation.X, translation.Y, translation.Z);
+            var world = World(parent, depth + 1);
+            return (translation.X + world.X, translation.Y + world.Y, translation.Z + world.Z);
+        }
+        int low = int.MaxValue, high = int.MinValue;
+        foreach (var node in nodes)
+        {
+            if (node.Piece < 0 || node.Piece >= pieces.Count) continue;
+            var world = World(node.Id);
+            foreach (var vertex in pieces[node.Piece].Vertices)
+            {
+                int y = vertex.Y + world.Y;
+                if (y < low) low = y;
+                if (y > high) high = y;
+            }
+        }
+        if (high <= low) return 1;
+        return (double)height / (high - low);
     }
 
     /// <summary>A unit record (part <see cref="RecordPart"/>, or a linked part's) read.</summary>

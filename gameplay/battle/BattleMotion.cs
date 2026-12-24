@@ -133,6 +133,10 @@ public sealed class BattleMotion
             int first = vertices.Count;
             foreach (var v in piece.Vertices)
             {
+                // The retail's own drawing (0x800C7660): the model's own vertex is scaled by the unit's own scale
+                // (the record's +0x02 over 4096) and the bone's own scale, and the node's own translation is part of
+                // the model's own pose, so the model's own scale (the record's height over the model's own art)
+                // takes the whole pose with it.
                 var p = Apply(turn, Add(Apply(m, [v.X, v.Y, v.Z]), t));
                 p = [p[0] * scale, p[1] * scale, p[2] * scale];
                 vertices.Add(new Field.RoomVertex((short)Math.Round(p[0] + x), (short)Math.Round(p[1] + y), (short)Math.Round(p[2] + z), 0));

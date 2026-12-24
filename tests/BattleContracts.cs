@@ -226,6 +226,14 @@ public partial class BattleContracts : Node
         // Linked parts: Kalivos (unit 331) brings its Right Claw and Left Claw as fighters of their own; a claw beaten
         // gives its rewards and leaves its link empty, and the body's fall takes the other with it, without rewards.
         var kalivosUnit = BattleUnit.Decode(content.Battle, 331);
+        // The model's own scale: the retail draws each model so that the model's own art stands the unit's
+        // record height tall, and the factors differ from unit to unit (Ashley 0.9434, Lilka 0.9259, the
+        // Kobold 0.9091, the Kalivos 0.6769), so one constant cannot express it.
+        Expect(Math.Abs(BattleUnit.Decode(content.Battle, 0).ModelScale - 100.0 / 106) < 0.001
+            && Math.Abs(BattleUnit.Decode(content.Battle, 2).ModelScale - 100.0 / 108) < 0.001
+            && Math.Abs(BattleUnit.Decode(content.Battle, 18).ModelScale - 120.0 / 132) < 0.001
+            && Math.Abs(kalivosUnit.ModelScale - 220.0 / 325) < 0.001,
+            $"the models are drawn at their record's height over their own art ({BattleUnit.Decode(content.Battle, 0).ModelScale:F4}, {BattleUnit.Decode(content.Battle, 2).ModelScale:F4}, {BattleUnit.Decode(content.Battle, 18).ModelScale:F4}, {kalivosUnit.ModelScale:F4})");
         Expect(kalivosUnit.Parts.Count == 2 && kalivosUnit.Parts[0].Name == "Right Claw" && kalivosUnit.Parts[1].Name == "Left Claw" && kalivosUnit.Parts[0].MaxHp == 200,
             $"Kalivos's record links its two claws ({string.Join(", ", kalivosUnit.Parts.Select(part => part.Name))})");
         {
