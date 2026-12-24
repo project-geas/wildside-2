@@ -342,6 +342,14 @@ public partial class BattleContracts : Node
             Expect(Math.Abs(close - 150) < 2, $"the sweep starts 150 from the actor ({close:F0})");
             for (int frame = 0; frame < 60; frame++) camera.Frame();
             Expect(camera.Focus.Z < 450 && camera.Focus.Z > -270, $"then it looks between actor and target (focus z {camera.Focus.Z:F0})");
+            // The sweep's phase 4 step (0x800C3E80): the sweep's angle table's entry, sign-extended, times
+            // 0x2AAAAAAB; the product's high word over sixteen, less the sign of the entry, is the step. The retail's
+            // own instructions give the entry 992 the step 10, the entry -992 the step -10, the entry 480 the step 5
+            // and the entry -480 the step -5.
+            var steps = new[] { 992, -992, 480, -480 }
+                .Select(entry => ((int)((long)entry * 0x2AAAAAAB >> 32) >> 4) - (entry < 0 ? -1 : 0)).ToArray();
+            Expect(steps.SequenceEqual(new[] { 10, -10, 5, -5 }),
+                $"the sweep's step is the retail's own ({string.Join(", ", steps)})");
             // Effect group 1 (ShotWeapon): its data decodes: an eight-frame 64-pixel smoke sequence on page 0x2D in the
             // effect's first colour table, the texture one 4-bit page, the shot model in the units' format.
             var shotData = content.EffectData(1);
@@ -456,13 +464,14 @@ public partial class BattleContracts : Node
                     $"the strike's light matrix is red and green and no blue ({matrix.R:F3}, {matrix.G:F3}, {matrix.B:F3})");
                 // And the retail's own sweep tables (0x800ED2AC the close turn's yaw, 0x800ED2B4 the close
                 // turn's height, 0x800ED2BC the sweep's angle and 0x800ED2C4 the sweep's height) are read from
-                // the disc, each at twice the variant (0x800C3B58 and 0x800C3BF4).
+                // the disc, each at the variant itself (0x800C3B58 and 0x800C3BF4: the variant's number shifted
+                // one left and added to the table's address, so the entries are a halfword apart).
                 var sweep = Wol.Games.Wild2.Battle.BattleCamera.Read(content.Executable).SweepTables;
                 Expect(sweep.Count == 4
-                    && sweep[0].SequenceEqual(new short[] { 0, -512, 0 })
-                    && sweep[1].SequenceEqual(new short[] { 0, -100, 992 })
-                    && sweep[2].SequenceEqual(new short[] { 992, 480, -100, -200 })
-                    && sweep[3].SequenceEqual(new short[] { -100, -200, 341, 1365 }),
+                    && sweep[0].SequenceEqual(new short[] { 0, 512, -512 })
+                    && sweep[1].SequenceEqual(new short[] { 0, 100, -100 })
+                    && sweep[2].SequenceEqual(new short[] { 992, -992, 480, -480 })
+                    && sweep[3].SequenceEqual(new short[] { -100, -150, -200, -250 }),
                     $"the battle camera's sweep tables are the retail's own ({string.Join(" | ", sweep.Select(v => string.Join(", ", v)))})");
                 // And the retail's own table of the command cross (0x800EC048, ten records of sixteen bytes: the five
                 // commands twice, each with its icon's index at +4) names the icons the footage shows in the fight's
