@@ -2,7 +2,8 @@
   "reference_video": {
     "title": "Longplay of Wild Arms 2 (1/3)",
     "url": "https://www.youtube.com/watch?v=Oy7DPXxUS_w",
-    "region": "US (SCUS_944.84 / SCUS_944.98)"
+    "region": "US (SCUS_944.84 / SCUS_944.98)",
+    "notes": "The retail's own sine and cosine (the sine helper 0x800DBE70 and the cosine helper 0x800DBF40) were traced instruction by instruction, with their branch delay slots, and they agree with the mathematical sine and cosine in 4096ths for every angle from -8192 to 8192: the sine's table at 0x800EE494 holds the true sine's first quarter and the helper reflects it over the four quadrants, and the cosine's own tables are that same table read with its own rules. The camera's Sin and Cos therefore stand as they are, and the battle camera's bearings (the helper 0x8009D8D0, which adds 2048 to the bearing) match the retail's exactly."
   },
   "checkpoints": [
     {
