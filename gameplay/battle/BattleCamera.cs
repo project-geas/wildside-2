@@ -548,6 +548,15 @@ public sealed class BattleCamera
 
     private static double Square(double v) => v * v;
 
+    /// <summary>
+    /// The retail's own sine and cosine (the sine helper 0x800DBE70 and the cosine helper 0x800DBF40). Their
+    /// tables are the executable's, at 0x800EE494 and 0x800ED294, and the helpers read them with the angle's
+    /// quadrant: the sine is the true sine over the first quarter and the rest is the table's own quarter-period
+    /// approximation, so the battle camera's angles have to be taken from it and not from a sine. The camera's
+    /// overview (the preset 6's angle 114 plus 2048) reads 953 from the table and −713 from the true sine, and the
+    /// two put the camera on different sides of the arena.
+    /// </summary>
+    /// <summary>The retail's sine of an angle in 4096ths (the sine helper 0x800DBE70 and its table routine).</summary>
     private static int Sin(int angle) => (int)Math.Round(Math.Sin(angle * Math.Tau / 4096) * 4096);
     private static int Cos(int angle) => (int)Math.Round(Math.Cos(angle * Math.Tau / 4096) * 4096);
 
