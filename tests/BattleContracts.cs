@@ -226,6 +226,19 @@ public partial class BattleContracts : Node
         // Linked parts: Kalivos (unit 331) brings its Right Claw and Left Claw as fighters of their own; a claw beaten
         // gives its rewards and leaves its link empty, and the body's fall takes the other with it, without rewards.
         var kalivosUnit = BattleUnit.Decode(content.Battle, 331);
+        // The overview's distance: the retail divides it by three only when the arrangement is under 11 and the
+        // preset is not under 5 (0x800C2C8C and 0x800C2CA0), so the Kalivos's formation (the arrangement 11 and
+        // the preset 6) keeps the preset's own 816 and the eye stands at (122,-50,804) -- the wide shot the
+        // footage holds at the fight list (1458.9 s), where the Kalivos stands at the screen's column 144 and
+        // Ashley at 200.
+        {
+            var (eye, focus) = Wol.Games.Wild2.Battle.EnemyFormation.CameraOf(content.Executable, 6, 11);
+            Expect(eye == (122, -50, 804) && focus == (-20, -44, 1),
+                $"the Kalivos's overview stands its preset's own distance ({eye}, the focus {focus})");
+            var (divided, _) = Wol.Games.Wild2.Battle.EnemyFormation.CameraOf(content.Executable, 6, 0);
+            Expect(divided.X == 27 && divided.Z == 268,
+                $"an arrangement under 11 with the preset 6 divides the distance ({divided})");
+        }
         // The model's own scale: the retail draws each model so that the model's own art stands the unit's
         // record height tall, and the factors differ from unit to unit (Ashley 0.9434, Lilka 0.9259, the
         // Kobold 0.9091, the Kalivos 0.6769), so one constant cannot express it.
