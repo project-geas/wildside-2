@@ -490,11 +490,11 @@
       "longplay_time_s": 1681.0,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Post-Kalivos camp debriefing (slot 70's field 253). The footage holds the camp's window with ASHLEY's line -- 'I ignored your orders and took matters into my own hands.' -- from about 1680.5 s to 1683 s, and the Commander's third-mission line ('Our 3rd mission is to rush into the ruins where the hostage is held.') is the one before it, at 1676.5 to 1680 s; the manifest's time of 1676.5 s was the Commander's line and is now the footage's own moment, 1681 s. The scene's text is in the disc's slot 70 image: the Commander's four lines, then the Radar Technician's, then Ashley's reply -- and our run leaves the camp at the Commander's line (the player takes the control in slot 23's field 7), so the scene is cut short in our rendering and the capture is still the Commander's line. What is left of the difference is the scene's own length.",
-      "score": 0.1821,
-      "score_blurred": 0.3066,
+      "notes": "Post-Kalivos camp debriefing (slot 70's field 253). The footage holds the camp's window with ASHLEY's line -- 'I ignored your orders and took matters into my own hands.' -- from about 1680.5 s to 1683 s, and the Commander's third-mission line ('Our 3rd mission is to rush into the ruins where the hostage is held.') is the one before it, at 1676.5 to 1680 s; the manifest's time of 1676.5 s was the Commander's line and is now the footage's own moment. The scene's text is in the disc's slot 70 image: the Commander's four lines, then the Radar Technician's, then Ashley's reply -- and our run leaves the camp at the Commander's line (the player takes the control in slot 23's field 7), so the scene is cut short in our rendering and the capture is still the Commander's line while the footage holds Ashley's. The capture scores 0.1983 against the footage's own ceiling of 0.2719 for that moment. What is left of the difference is the scene's own length: the scene must run through the Radar Technician's lines to Ashley's reply.",
+      "score": 0.1983,
+      "score_blurred": 0.3086,
       "footage_ceiling": 0.2719,
-      "footage_time_s": 1681.02
+      "footage_time_s": 1684.52
     },
     {
       "id": "meria_name_entry",
