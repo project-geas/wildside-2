@@ -26,8 +26,8 @@
       "search_window_s": 3.0,
       "mode": "field",
       "notes": "The start menu with the Load chosen: 'Load', 'New Game', 'MEMORY CARD Management' on the second row and the slots below, in the marble of the skin 1 of SYS/WICON.BIN. The reference longplay holds the menu at 63.0 s and the picture is the same window by window: the first row's title, the three items of the second row, the two slots and the empty panel under them, with the same gold border pieces. What is left of the difference is the project's own added Settings item at the right of the menu's top row (the retail has none) and the video's own compression of the marble: the disc's skin 1 holds the marble in the colours (65, 82, 90), (57, 74, 74) and (49, 65, 65), which is what we draw, while the footage's picture reads (37, 53, 52) because the recording is darker than the disc. With the video's own low pass over both pictures the two are the same picture but for the Settings item, and the score rises from 0.4631 to 0.7248.",
-      "score": 0.4631,
-      "score_blurred": 0.7248,
+      "score": 0.522,
+      "score_blurred": 0.7413,
       "footage_ceiling": 1.0,
       "footage_time_s": 63.02
     },
@@ -39,8 +39,8 @@
       "search_window_s": 8.0,
       "mode": "field",
       "notes": "The start menu with New Game chosen. The reference longplay holds it at 63.0 s and the picture is the same window by window, with the same marble and the same gold border pieces. What is left of the difference is the project's own added Settings item at the right of the menu's top row (the retail has none) and the video's own compression of the marble: the disc's skin 1 holds the marble in the colours (65, 82, 90), (57, 74, 74) and (49, 65, 65), which is what we draw, while the footage's picture reads (37, 53, 52) because the recording is darker than the disc. With the video's own low pass over both pictures the two are the same picture but for the Settings item, and the score rises from 0.4621 to 0.7239.",
-      "score": 0.4621,
-      "score_blurred": 0.7239,
+      "score": 0.5208,
+      "score_blurred": 0.7404,
       "footage_ceiling": 1.0,
       "footage_time_s": 63.02
     },
@@ -52,10 +52,10 @@
       "search_window_s": 1.0,
       "mode": "field",
       "notes": "The New Game question over the Load menu: 'OK to start new game?' with 'Yes' chosen. The reference longplay holds it at 71.35 s and not at the 67.75 s the manifest's time named: 67.75 s is the Load menu itself, and the question opens over it at 71.35 s. What is left of the difference is the project's own added Settings item at the right of the menu's top row (the retail has none) and the save our run carries in slot 1.",
-      "score": 0.5139,
-      "score_blurred": 0.7089,
+      "score": 0.5274,
+      "score_blurred": 0.7052,
       "footage_ceiling": 0.9994,
-      "footage_time_s": 71.85
+      "footage_time_s": 72.1
     },
     {
       "id": "title_load_checking",
@@ -65,8 +65,8 @@
       "search_window_s": 1.0,
       "mode": "field",
       "notes": "The Load menu's own check of the card. The reference longplay holds it at 70.55 s, where the menu's slot list stands empty and 'MEMORY CARD not inserted' is over slot 2's row. The manifest's time of 60.4 s is before the menu opens (62.95 s), and the capture's file name is the project's own, which the title suite no longer writes: the suite's own captures are 17_load_blocks.png and 18_load_question.png.",
-      "score": 0.4256,
-      "score_blurred": 0.6347,
+      "score": 0.4689,
+      "score_blurred": 0.6472,
       "footage_ceiling": 0.9933,
       "footage_time_s": 70.55
     },
@@ -78,8 +78,8 @@
       "search_window_s": 1.0,
       "mode": "field",
       "notes": "The Load menu blocked by the missing card. The reference longplay holds it at 62.95 s to 66.6 s, with the fifteen blocks of slot 1, slot 2's fifteen the crossed ones, 'MEMORY CARD not inserted' over slot 2's row and 'No games found' under the rows; the manifest's time of 63.0 s is within a tenth of a second of it. Ours carries a save file, so its screen stands the card's books and a save's own panel instead.",
-      "score": 0.4285,
-      "score_blurred": 0.6439,
+      "score": 0.4743,
+      "score_blurred": 0.6555,
       "footage_ceiling": 1.0,
       "footage_time_s": 63.02
     },
@@ -105,7 +105,7 @@
       "mode": "field",
       "notes": "The drive in Ashley's truck. The footage holds it at 182.0 s and not at the 188 s the manifest's time named: the truck's drive runs from 180 s, and the window's first page is fully drawn from 182 s.",
       "score": 0.5201,
-      "score_blurred": 0.4975,
+      "score_blurred": 0.4976,
       "footage_ceiling": 1.0,
       "footage_time_s": 179.52
     },
@@ -117,8 +117,8 @@
       "search_window_s": 10.0,
       "mode": "field",
       "notes": "Ashley's briefing, the truck's interior. The footage holds it at 212.8 s.",
-      "score": 0.7511,
-      "score_blurred": 0.8577,
+      "score": 0.7653,
+      "score_blurred": 0.8607,
       "footage_ceiling": 0.9321,
       "footage_time_s": 222.82
     },
@@ -130,8 +130,8 @@
       "search_window_s": 3.0,
       "mode": "field",
       "notes": "The name entry of Ashley's prologue (the Musketeer B). The reference longplay holds it at 240.5 s: the window with 'Enter the name for Musketeer B.' over the keyboard and 'Ashley' typed in it, the girl's portrait at the left of the name's row. The window's own layout was measured against the footage and holds: the prompt's line, the name's six letters at the screen's columns 133, 143, 153, 163, 173 and 183, the keyboard's letters at the columns 55 to 456 and the buttons at the bottom right. The portrait is the disc's own cell of SY0.BIN's picture 3, thirty-two by thirty-two, at the screen's column 93 and row 33, which is what the footage holds. The words are now the retail's own ink (238, 238, 230, the palette's colour 0, which the footage's prompt peaks at) and not pure white. The capture scores 0.5461 (0.7744 with the video's low pass) against the footage's own ceiling of 1.0 for that moment: what is left of the difference is the video's own compression of the four-bit marble, which the low pass takes to 0.7744.",
-      "score": 0.5474,
-      "score_blurred": 0.7731,
+      "score": 0.603,
+      "score_blurred": 0.7884,
       "footage_ceiling": 1.0,
       "footage_time_s": 240.52
     },
@@ -143,7 +143,7 @@
       "search_window_s": 2.0,
       "mode": "field",
       "notes": "Ashley prologue's camp, the meeting with the Commander (the Withered Ruins' camp). The footage holds it at 256.8 s, with the commander's two lines over the camp: 'Our 3rd mission is to rush into the ruins where the hostage is held.' The picture is the same camp by the same measures as ours: the tent's left edge stands at the screen's column 28 in both and its top at the screen's row 175, and the message window's marble band stands at the screen's rows 167 to 227 against our 165 to 228. What is left of the difference is the recording's own picture: the footage's sand reads (115, 91, 58) and ours (129, 106, 76), because the recording is darker and softer than the disc's own output, and the score of every checkpoint that is a field picture is limited by that. The capture scores 0.3314 (0.5348 with the video's low pass) against the footage's own ceiling of 0.4080 for that moment: the blurred score is above the ceiling, which is the measure's own limit for a recording this soft.",
-      "score": 0.289,
+      "score": 0.2992,
       "score_blurred": 0.4571,
       "footage_ceiling": 0.3693,
       "footage_time_s": 256.82
@@ -360,8 +360,8 @@
       "search_window_s": 4.0,
       "mode": "field",
       "notes": "The name entry of the Brad prologue. The reference longplay holds it at 1894.0 s: the window with 'Enter the name for Brad.' over the keyboard and 'Brad' typed in it, the portrait at the left of the name's row. The window's own layout and the portrait hold against the footage, and the words are the retail's own ink (238, 238, 230, the palette's colour 0). The capture scores 0.5448 (0.7716 with the video's low pass) against the footage's own ceiling of 0.9375 for that moment: what is left of the difference is the video's own compression of the four-bit marble.",
-      "score": 0.5447,
-      "score_blurred": 0.7699,
+      "score": 0.6004,
+      "score_blurred": 0.785,
       "footage_ceiling": 0.9375,
       "footage_time_s": 1894.02
     },
@@ -412,8 +412,8 @@
       "search_window_s": 30.0,
       "mode": "field",
       "notes": "The name entry of the Lilka prologue. The reference longplay holds it at 3551.0 s: the window with 'Enter the mysterious girl's name.' over the keyboard and 'Lilka' typed in it, the girl's portrait at the left of the name's row. The window's own layout holds against the footage: the prompt's line, the name's five letters at the screen's columns 133, 143, 153, 163 and 173, the keyboard's letters at the columns 55 to 456 and the buttons at the bottom right, and the portrait the disc's own cell at the screen's column 93 and row 33. The words are the retail's own ink (238, 238, 230). The capture scores 0.5460 (0.7740 with the video's low pass) against the footage's own ceiling of 1.0 for that moment: what is left of the difference is the video's own compression of the four-bit marble.",
-      "score": 0.546,
-      "score_blurred": 0.7723,
+      "score": 0.602,
+      "score_blurred": 0.7878,
       "footage_ceiling": 1.0,
       "footage_time_s": 3551.17
     },
@@ -503,8 +503,8 @@
       "search_window_s": 4.0,
       "mode": "field",
       "notes": "The name entry of the innkeeper's daughter (the main game's own slot 3): the window with 'Name the innkeeper's daughter.' over the keyboard and 'Marina' typed in it. The naming is the scene's own: the innkeeper's line up ends with his daughter standing in the room, and the entry opens (the screen opens for the person bank, index 2, with the text 'Marina'). The window's own layout holds against the footage, and the words are the retail's own ink (238, 238, 230, the palette's colour 0, which the footage's prompt peaks at). The capture scores 0.5537 (0.7823 with the video's low pass) against the footage's own ceiling of 0.9999 for that moment: what is left of the difference is the video's own compression of the four-bit marble, which the low pass takes to 0.7823.",
-      "score": 0.5535,
-      "score_blurred": 0.7806,
+      "score": 0.6119,
+      "score_blurred": 0.7967,
       "footage_ceiling": 0.9999,
       "footage_time_s": 5573.32
     },
@@ -516,8 +516,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "The town of Meria's name card over the street (the main game's own slot 3): the card with the place's name over the room, as the disc's own script shows it (slot 6 at +0x9DFB and +0x9EA3 start it with picture 6 as a room is entered). The reference longplay holds the card's room at 5645.8 s. The capture scores 0.5287 (0.7605 with the video's low pass) against the footage's own ceiling of 0.9772 for that moment, and the ground is now drawn with the PlayStation's magnification, as the footage holds it.",
-      "score": 0.5287,
-      "score_blurred": 0.7605,
+      "score": 0.5391,
+      "score_blurred": 0.7607,
       "footage_ceiling": 0.9772,
       "footage_time_s": 5645.77
     },
@@ -555,8 +555,8 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "The town of Meria's street, the orphans thanking the player (the main game's own slot 3). The reference longplay holds it at 5680.3 s: the street, the orphan and the player, with the dialogue over the bottom. What is left of the difference was the ground: the footage's cobbles are a smooth gradient and ours were the flat two by two blocks a nearest fetch gives, because the PlayStation's texture page's magnification bit (the GTE's texpage command 0xA0) makes the GPU mix the four texels round the point. The town of Meria's room 186 draws its ground from a page whose word carries that bit (0x56) and every textured primitive of the field is drawn magnified now, which is what the footage holds. The capture scores 0.5492 (0.7672 with the video's low pass) against the footage's own ceiling of 0.9990 for that moment.",
-      "score": 0.5492,
-      "score_blurred": 0.7672,
+      "score": 0.5593,
+      "score_blurred": 0.7674,
       "footage_ceiling": 0.999,
       "footage_time_s": 5680.27
     }

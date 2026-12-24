@@ -30,6 +30,46 @@ public sealed class WindowSkin
 
     private WindowSkin(RasterImage picture) => Picture = picture;
 
+    /// <summary>
+    /// The skin's picture with the PlayStation's magnification (the texture page's bit 0, the GTE's texpage
+    /// command 0xA0): the GPU reads the four texels round the point and mixes them, so a texel of the
+    /// skin is spread over the two screen pixels it covers and the picture is a gradient and not the flat
+    /// two by two blocks a nearest fetch gives. The footage's marble is that gradient: the start menu's
+    /// marble at 63.0 s of the longplay.
+    /// </summary>
+    public RasterImage Magnified()
+    {
+        var source = Picture;
+        var magnified = new RasterImage(source.Width * 2, source.Height * 2);
+        for (int y = 0; y < magnified.Height; y++)
+            for (int x = 0; x < magnified.Width; x++)
+            {
+                // The point's place in the skin's own texels, and the fraction into it.
+                float u = (x - 0.5f) / 2f, v = (y - 0.5f) / 2f;
+                int x0 = (int)Math.Floor(u), y0 = (int)Math.Floor(v);
+                float fx = u - x0, fy = v - y0;
+                var c00 = Texel(source, x0, y0);
+                var c10 = Texel(source, x0 + 1, y0);
+                var c01 = Texel(source, x0, y0 + 1);
+                var c11 = Texel(source, x0 + 1, y0 + 1);
+                float w00 = c00.Alpha > 0 ? (1 - fx) * (1 - fy) : 0, w10 = c10.Alpha > 0 ? fx * (1 - fy) : 0;
+                float w01 = c01.Alpha > 0 ? (1 - fx) * fy : 0, w11 = c11.Alpha > 0 ? fx * fy : 0;
+                float sum = w00 + w10 + w01 + w11;
+                if (sum <= 0) { magnified.SetPixel(x, y, new Wol.Engine.Imaging.Rgba32(0, 0, 0, 0)); continue; }
+                float r = (c00.Red * w00 + c10.Red * w10 + c01.Red * w01 + c11.Red * w11) / sum;
+                float g = (c00.Green * w00 + c10.Green * w10 + c01.Green * w01 + c11.Green * w11) / sum;
+                float b = (c00.Blue * w00 + c10.Blue * w10 + c01.Blue * w01 + c11.Blue * w11) / sum;
+                magnified.SetPixel(x, y, new Wol.Engine.Imaging.Rgba32((byte)r, (byte)g, (byte)b, (byte)(255 * sum)));
+            }
+        return magnified;
+    }
+
+    /// <summary>The skin's texel at a place, transparent outside its picture.</summary>
+    private static Wol.Engine.Imaging.Rgba32 Texel(RasterImage source, int x, int y) =>
+        (uint)x < (uint)source.Width && (uint)y < (uint)source.Height
+            ? source.Pixel(x, y)
+            : new Wol.Engine.Imaging.Rgba32(0, 0, 0, 0);
+
     /// <summary>Decodes skin <paramref name="skin"/> (0 to 4) from the verified WICON.BIN.</summary>
     public static WindowSkin Decode(byte[] wicon, int skin)
     {

@@ -59,13 +59,13 @@ public sealed class WindowArt
     public static readonly Color Box = new(1, 1, 1, 0.26f);
 
     private Texture2D Skin => DesignSkin is { } skin && Skins != null
-        ? Designed[skin] ??= ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(Skins(skin).Picture))
+        ? Designed[skin] ??= ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(Skins(skin).Magnified()))
         : _skin;
 
     public WindowArt(TitleArt art, WindowSkin skin)
     {
         _art = art;
-        _skin = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(skin.Picture));
+        _skin = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(skin.Magnified()));
         _font = ImageTexture.CreateFromImage(Runtime.RetailContent.ImageOf(art.Font));
     }
 
@@ -146,6 +146,11 @@ public sealed class WindowArt
         }
     }
 
+    /// <summary>
+    /// A piece of the skin, drawn from the magnified picture: the picture is twice the skin's own size, so the
+    /// piece's place and its size are doubled and the piece is drawn at the screen's own scale.
+    /// </summary>
     private void Piece(CanvasItem canvas, (int X, int Y, int Width, int Height) piece, int x, int y, int width, int height) =>
-        canvas.DrawTextureRectRegion(Skin, new Rect2(x, y, width, height), new Rect2(piece.X, piece.Y, width, height));
+        canvas.DrawTextureRectRegion(Skin, new Rect2(x, y, width, height),
+            new Rect2(piece.X * 2, piece.Y * 2, width * 2, height * 2));
 }
