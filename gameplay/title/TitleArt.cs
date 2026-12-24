@@ -38,6 +38,45 @@ public sealed class TitleArt
     public static (int X, int Y) Glyph(char code) => ((code & 31) * GlyphWidth, GlyphTop + (code >> 5) * GlyphHeight);
 
     /// <summary>
+    /// The font with the PlayStation's magnification (the texture page's bit 0, the GTE's texpage command 0xA0):
+    /// the GPU reads the four texels round the point and mixes them, so a glyph's edge is a soft gradient and
+    /// not the hard step a nearest fetch gives. The footage's letters are that gradient: the name entry's
+    /// prompt at 240.5 s of the longplay, whose 'E' stands a pixel lower and half a tone lighter at the top
+    /// than ours does.
+    /// </summary>
+    public static RasterImage Magnified(RasterImage source)
+    {
+        var magnified = new RasterImage(source.Width * 2, source.Height * 2);
+        for (int y = 0; y < magnified.Height; y++)
+            for (int x = 0; x < magnified.Width; x++)
+            {
+                float u = (x - 0.5f) / 2f, v = (y - 0.5f) / 2f;
+                int x0 = (int)Math.Floor(u), y0 = (int)Math.Floor(v);
+                float fx = u - x0, fy = v - y0;
+                var c00 = Texel(source, x0, y0);
+                var c10 = Texel(source, x0 + 1, y0);
+                var c01 = Texel(source, x0, y0 + 1);
+                var c11 = Texel(source, x0 + 1, y0 + 1);
+                // A transparent texel takes no part in the mix, as the GPU's magnification does.
+                float w00 = c00.Alpha > 0 ? (1 - fx) * (1 - fy) : 0, w10 = c10.Alpha > 0 ? fx * (1 - fy) : 0;
+                float w01 = c01.Alpha > 0 ? (1 - fx) * fy : 0, w11 = c11.Alpha > 0 ? fx * fy : 0;
+                float sum = w00 + w10 + w01 + w11;
+                if (sum <= 0) { magnified.SetPixel(x, y, new Rgba32(0, 0, 0, 0)); continue; }
+                float r = (c00.Red * w00 + c10.Red * w10 + c01.Red * w01 + c11.Red * w11) / sum;
+                float g = (c00.Green * w00 + c10.Green * w10 + c01.Green * w01 + c11.Green * w11) / sum;
+                float b = (c00.Blue * w00 + c10.Blue * w10 + c01.Blue * w01 + c11.Blue * w11) / sum;
+                magnified.SetPixel(x, y, new Rgba32((byte)r, (byte)g, (byte)b, (byte)(255 * sum)));
+            }
+        return magnified;
+    }
+
+    /// <summary>The sheet's texel at a place, transparent outside it.</summary>
+    private static Rgba32 Texel(RasterImage source, int x, int y) =>
+        (uint)x < (uint)source.Width && (uint)y < (uint)source.Height
+            ? source.Pixel(x, y)
+            : new Rgba32(0, 0, 0, 0);
+
+    /// <summary>
     /// How far the menu font moves on after a letter: seven pixels, the advance the game gives this font. The
     /// executable's field text writer (0x8007F5C8) adds the advance it keeps at 0x800F5D14 after every character it
     /// draws, and the sixty-five places that write in this font set that advance to eight, which the writer turns into

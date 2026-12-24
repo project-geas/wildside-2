@@ -489,7 +489,10 @@ public partial class FieldRoomView : Node3D, IFieldRoom
             var (u, tv) = primitive.Textured ? primitive.TexCoords[k] : ((byte)0, (byte)0);
             _uvs.Add(new Vector2(u, tv));
             _pages.AddRange(new float[] { primitive.PageX, primitive.PageY, primitive.ClutX, primitive.ClutY });
-            _kinds.AddRange(new float[] { primitive.Textured ? primitive.Depth : -1, primitive.SemiTransparent ? 1 : 0, 0, 0 });
+            // The magnification: the room's own pages have the retail's bit set (the town of Meria's room 186:
+            // the page's word 0x56) and the models' pages carry it clear but are magnified in the footage, so
+            // every textured primitive of the field is drawn magnified.
+            _kinds.AddRange(new float[] { primitive.Textured ? primitive.Depth : -1, primitive.SemiTransparent ? 1 : 0, primitive.Textured ? 1 : 0, 0 });
         }
 
         public void AddTo(ArrayMesh mesh)

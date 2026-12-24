@@ -181,6 +181,15 @@ public sealed class RoomPrimitive
     public int Blend => TexturePage >> 5 & 3;
     public int Depth => TexturePage >> 7 & 3;
     public int ClutX => (Clut & 63) * 16;
+    /// <summary>
+    /// Bit 0 of the texture page word: the PlayStation's magnification (the GTE's texpage command 0xA0). The GPU
+    /// then reads the four texels round the point and mixes them, and the field's ground is drawn that way: the
+    /// footage's cobbles are a smooth gradient and not the flat two by two blocks a nearest fetch gives (the
+    /// town of Meria's street at 5680.3 s of the longplay). The room's own pages have the bit set (the town of
+    /// Meria's room 186: the page's word 0x56) and the models' pages carry it clear, but the footage shows those
+    /// magnified as well, so every textured primitive of the field is drawn magnified.
+    /// </summary>
+    public bool Magnified => (TexturePage & 1) != 0;
     public int ClutY => Clut >> 6;
 
     internal RoomPrimitive(byte code, int cell, ushort[] indices, (byte, byte, byte)[] colours, (byte, byte)[] texCoords, ushort clut, ushort page, ushort attribute)

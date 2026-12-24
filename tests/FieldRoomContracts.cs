@@ -95,6 +95,18 @@ public partial class FieldRoomContracts : Node
                 GetTree().Quit(0);
                 return;
             }
+            if (_arguments.TryGetValue("pages", out var pageField))
+            {
+                // --pages=field: each texture page a room's primitives draw, with the magnification bit.
+                using var map = StageMap.Open(disc);
+                var room = map.Room(int.Parse(pageField));
+                foreach (var g in room.Mesh!.Primitives.Where(p => p.Textured)
+                    .GroupBy(p => (p.PageX, p.PageY, p.Clut)).OrderBy(g => g.Key.Item1))
+                    GD.Print($"ROOM_PAGE: the page ({g.Key.Item1},{g.Key.Item2}) the clut {g.Key.Item3} the count {g.Count()} " +
+                        $"the magnification {g.First().TexturePage & 1} the page's word {g.First().TexturePage:#06x}");
+                GetTree().Quit(0);
+                return;
+            }
             if (_arguments.TryGetValue("sections", out var field))
             {
                 // --sections=field: the room's sections, their lengths and their first bytes (a reading aid).
@@ -251,6 +263,17 @@ public partial class FieldRoomContracts : Node
                             $"{mesh.Primitives.Count(p => p.Cell == cell)} primitives, its own vertices " +
                             $"x {own.Min(v => v.X)}..{own.Max(v => v.X)}, z {own.Min(v => v.Z)}..{own.Max(v => v.Z)}");
                     }
+                }
+                // The field's textures are magnified, as the footage holds them: the town of Meria's room 186
+                // draws its ground from a texture page whose word carries the PlayStation's magnification bit
+                // (0x56), and the footage's cobbles are a smooth gradient and not the flat two by two blocks a
+                // nearest fetch gives (the longplay at 5680.3 s).
+                {
+                    using var townMap = StageMap.Open(disc);
+                    var town = townMap.Room(186);
+                    var ground = town.Mesh!.Primitives.Where(p => p.Textured).ToList();
+                    Expect(ground.Count > 0 && ground.All(p => p.Magnified),
+                        "the town of Meria's room draws its textures magnified (the retail's own bit)");
                 }
                 // The page the band's primitives draw, as one picture per page and colour table.
                 var groups = room.Mesh!.Primitives.Where(p => p.Textured)

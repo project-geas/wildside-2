@@ -36,3 +36,32 @@ vec3 vram_rgb(uint texel)
 {
 	return vec3(float(texel & 31u), float((texel >> 5u) & 31u), float((texel >> 10u) & 31u)) / 31.0;
 }
+
+// The PlayStation's magnification (the GTE's texpage command 0xA0, its bit 0): the GPU reads the four
+// texels round the point and mixes them by the fraction of the way into the texel it is. The field's
+// ground is drawn this way: the footage's cobbles are a smooth gradient and not the flat two by two
+// blocks a nearest fetch gives (the town of Meria's street at 5680.3 s of the longplay).
+vec3 vram_magnified(ivec2 page_origin, ivec2 clut_origin, int depth, vec2 uv)
+{
+	vec2 base = floor(uv);
+	vec2 frac = uv - base;
+	ivec2 p = ivec2(base);
+	uint t00 = vram_texel(page_origin, clut_origin, depth, p);
+	uint t10 = vram_texel(page_origin, clut_origin, depth, p + ivec2(1, 0));
+	uint t01 = vram_texel(page_origin, clut_origin, depth, p + ivec2(0, 1));
+	uint t11 = vram_texel(page_origin, clut_origin, depth, p + ivec2(1, 1));
+	// A texel of zero is transparent and takes no part in the mix.
+	float w00 = t00 == 0u ? 0.0 : 1.0;
+	float w10 = t10 == 0u ? 0.0 : 1.0;
+	float w01 = t01 == 0u ? 0.0 : 1.0;
+	float w11 = t11 == 0u ? 0.0 : 1.0;
+	float sum = w00 * (1.0 - frac.x) * (1.0 - frac.y) + w10 * frac.x * (1.0 - frac.y)
+		+ w01 * (1.0 - frac.x) * frac.y + w11 * frac.x * frac.y;
+	if (sum <= 0.0) return vec3(0.0);
+	vec3 c00 = vram_rgb(t00) * w00;
+	vec3 c10 = vram_rgb(t10) * w10;
+	vec3 c01 = vram_rgb(t01) * w01;
+	vec3 c11 = vram_rgb(t11) * w11;
+	return (c00 * (1.0 - frac.x) * (1.0 - frac.y) + c10 * frac.x * (1.0 - frac.y)
+		+ c01 * (1.0 - frac.x) * frac.y + c11 * frac.x * frac.y) / sum;
+}

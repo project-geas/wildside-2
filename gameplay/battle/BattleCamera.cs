@@ -75,16 +75,16 @@ public sealed class BattleCamera
         var raw = GameExecutable.At(executable, ShotTables, 96);
         var shots = new short[48];
         for (int i = 0; i < shots.Length; i++) shots[i] = BitConverter.ToInt16(raw[(2 * i)..]);
-        // Each table is a run of halfwords the retail indexes by the variant's own number (0x800C3B58: the
-        // variant's number shifted one left, added to the table's address, and the entry loaded as a halfword),
-        // so the variant's entry is the one at its own number.
+        // Each table is a run of halfwords the retail indexes by twice the variant (0x800C3B58: the variant's
+        // number shifted one left, added to the table's address, and the entry loaded as a halfword), so the
+        // variant's entry is the one at twice its number.
         var sweep = new short[4][];
         foreach (var (table, index, count) in new[] { (SweepYawTable, 0, 3), (SweepCloseHeightTable, 1, 3),
             (SweepAngleTable, 2, 4), (SweepHeightTable, 3, 4) })
         {
             var values = new short[count];
-            var bytes = GameExecutable.At(executable, table, 2 * count);
-            for (int i = 0; i < count; i++) values[i] = BitConverter.ToInt16(bytes[(2 * i)..]);
+            var bytes = GameExecutable.At(executable, table, 4 * count);
+            for (int i = 0; i < count; i++) values[i] = BitConverter.ToInt16(bytes[(4 * i)..]);
             sweep[index] = values;
         }
         return new(GameExecutable.At(executable, RowTable, 256).ToArray(), GameExecutable.At(executable, ChoiceTable, 32 * 10).ToArray(),
@@ -277,9 +277,10 @@ public sealed class BattleCamera
         {
             case 1:
                 // The retail's phase 1 (0x800C3AD8): the variant is the random number modulo three (0x800C3AE0: the
-                // number times 0x55555556, which is the division by three), the reach the actor's radius times three and
-                // no more than 150 (0x800C3B1C), and the angle the close turn's yaw (0x800ED2AC) plus the unit's own
-                // camera angle at +0x3E, less 2048 (0x800C3B74).
+                // number times 0x55555556, which is the division by three), the reach the actor's radius times three
+                // (0x800C3B28: the radius shifted one left and added to itself) and at least 150 (0x800C3B34: the
+                // reach is put up to 150 only when it is under it), and the angle the close turn's yaw (0x800ED2AC)
+                // plus the unit's own camera angle at +0x3E, less 2048 (0x800C3B74).
                 _variant = _random() % 3;
                 _reach = Math.Min(actor.Radius * 3, 150);
                 _frames = 20;
@@ -327,11 +328,15 @@ public sealed class BattleCamera
                     double distance = Math.Sqrt(Square(t.X - cx) + Square(t.Z - cz));
                     reach = Math.Max(reach, distance + t.Radius);
                 }
-                // And the target's own distance from the midway point, doubled (0x800C3D30).
+                // And the target's own distance from the midway point (0x800C3D28: the distance over 0x8009D710),
+                // the reach being the larger of that and the sweep's own reach, doubled (0x800C3D48).
                 reach = Math.Max(reach, Math.Sqrt(Square(target.X - midwayX) + Square(target.Z - midwayZ)));
                 _reach = reach * 2;
                 _focusTarget = midway;
-                _baseAngle = (int)Math.Round(Math.Atan2(target.X - midwayX, target.Z - midwayZ) * 4096 / Math.Tau) + 0x800;
+                // The retail's phase 3 (0x800C3D98): the angle is the bearing from the midway point to where the eye
+                // stands now (0x8009D8D0 over the midway and the eye, plus 2048) and the sweep's own table's entry
+                // (0x800ED2BC).
+                _baseAngle = (int)Math.Round(Math.Atan2(_eye.X - midwayX, _eye.Z - midwayZ) * 4096 / Math.Tau) + 0x800;
                 _angle = _baseAngle + _sweep[2][_variant];
                 _phase = 4;
                 goto case 4;
@@ -344,8 +349,10 @@ public sealed class BattleCamera
                 _eyeTarget = (actor.Point.X + Sin(_angle) * _reach / 4096,
                     actor.Point.Y + _sweep[3][_variant],
                     actor.Point.Z + Cos(_angle) * _reach / 4096);
+                // The retail's own step (0x800C3E80): the sweep's angle table's entry, sign-extended, times
+                // 0x2AAAAB and taken to the high word (>> 36), which is the entry over 1536.
                 int offset = _sweep[2][_variant];
-                _angle -= (int)((offset * 0x2AAAAABL) >> 36);
+                _angle -= (int)((offset * 0x2AAAAB) >> 36);
                 _angle = Math.Clamp(_angle, _baseAngle - 0x400, _baseAngle + 0x400);
                 break;
         }
@@ -541,6 +548,15 @@ public sealed class BattleCamera
 
     private static double Square(double v) => v * v;
 
+    /// <summary>
+    /// The retail's own sine and cosine (the sine helper 0x800DBE70 and the cosine helper 0x800DBF40). Their
+    /// tables are the executable's, at 0x800EE494 and 0x800ED294, and the helpers read them with the angle's
+    /// quadrant: the sine is the true sine over the first quarter and the rest is the table's own quarter-period
+    /// approximation, so the battle camera's angles have to be taken from it and not from a sine. The camera's
+    /// overview (the preset 6's angle 114 plus 2048) reads 953 from the table and −713 from the true sine, and the
+    /// two put the camera on different sides of the arena.
+    /// </summary>
+    /// <summary>The retail's sine of an angle in 4096ths (the sine helper 0x800DBE70 and its table routine).</summary>
     private static int Sin(int angle) => (int)Math.Round(Math.Sin(angle * Math.Tau / 4096) * 4096);
     private static int Cos(int angle) => (int)Math.Round(Math.Cos(angle * Math.Tau / 4096) * 4096);
 
