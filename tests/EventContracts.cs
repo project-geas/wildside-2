@@ -533,6 +533,21 @@ public partial class EventContracts : Node
                 try { instructions += compiler.CompileEntry(entry).Length; programs++; }
                 catch (EventCompileException error) { failures.Add(error.Message); }
             }
+            // Every branch and every call must land on an instruction boundary: the retail's addresses
+            // count from 0x5000, so a target that landed inside an instruction would be a script the
+            // retail's own interpreter could not run.
+            var starts = compiler.Listing.Select(item => item.Offset).ToHashSet();
+            foreach (var item in compiler.Listing)
+            {
+                byte opcode = item.Opcode;
+                if (opcode != 0x01 && opcode != 0x09 && opcode != 0x0A && opcode != 0x0B && opcode != 0x0C) continue;
+                byte[] bytes = item.Bytes;
+                int operand = opcode == 0x01 || opcode == 0x09 ? 1 : opcode == 0x0A ? 1 : bytes.Length - 2;
+                if (bytes.Length < operand + 2) continue;
+                ushort address = BitConverter.ToUInt16(bytes, operand);
+                int target = (address - 0x5000) & 0xFFFF;
+                if (!starts.Contains(target)) failures.Add($"STGEVT slot {index} +0x{item.Offset:X5}: the target +0x{target:X5} is inside another instruction");
+            }
             pending.UnionWith(compiler.Pending);
             natives.UnionWith(compiler.UnresolvedNatives);
             resolved.UnionWith(compiler.ResolvedNatives);

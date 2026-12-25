@@ -69,7 +69,7 @@
       "score": 0.4844,
       "score_blurred": 0.6665,
       "footage_ceiling": 0.9933,
-      "footage_time_s": 70.8
+      "footage_time_s": 66.52
     },
     {
       "id": "title_load_blocks",
@@ -82,7 +82,7 @@
       "score": 0.5395,
       "score_blurred": 0.7494,
       "footage_ceiling": 1.0,
-      "footage_time_s": 63.02
+      "footage_time_s": 64.52
     },
     {
       "id": "char_select_ashley",
@@ -282,7 +282,7 @@
         ]
       },
       "notes": "The battle's opening: the field's picture shatters away (529.0-531.4 s; the picture erodes, a quarter of it is left at 529.7 s and a fiftieth at 530.5 s, and the last fragments drift on until the screen is black), the screen is black for 0.95 s more (531.4-532.35 s), the picture comes in as a horizontal band that grows to the whole screen in 0.6 s (532.35-532.95 s) while the camera looks down at the stage's floor, the camera moves to the arena's angle over 1.5 s (532.95-534.45 s) and the command menu stands half a second later (535.0 s). The band grows at a line: 41, 121, 200, 283, 364, 439 and 480 rows of the 480 at 532.4 to 533.0 s, 800 rows a second, its middle on row 240. Ours is 198 rows at the capture with its middle on row 239 - the footage's 532.6 s frame - and the checkpoint scores 0.7378 against it (the band's own region 0.44, against the black around it that the two pictures share). What the band shows is the stage's floor seen from the opening's camera, which is fitted on the footage's tiles and their slope alone: not established, where the retail's camera stands (the executable's battle-camera records lie outside the installed executable, 0x800FB37C being past its end at 0x800F6124). The first battle's opening, the arena with the picture coming in as a band. The capture scores 0.5735 against the footage's own ceiling of 0.5951 for that moment.",
-      "score": 0.5734,
+      "score": 0.5735,
       "score_blurred": 0.5605,
       "footage_ceiling": 0.5951,
       "footage_time_s": 534.12
@@ -348,10 +348,10 @@
       "search_window_s": 6.0,
       "mode": "field",
       "notes": "Brad prologue's opening (the field 62 of the canyon). The footage holds it at 1850.5 s.",
-      "score": 0.7152,
-      "score_blurred": 0.8275,
+      "score": 0.7381,
+      "score_blurred": 0.865,
       "footage_ceiling": 0.9552,
-      "footage_time_s": 1844.52
+      "footage_time_s": 1850.52
     },
     {
       "id": "brad_name_entry",
@@ -373,11 +373,11 @@
       "longplay_time_s": 1785.5,
       "search_window_s": 6.0,
       "mode": "field",
-      "notes": "Brad prologue riverbank scene (field 58, the first visit of the room: the chase). The footage's scene runs from 1771 s, where the centred card \"Five years ago\" stands on the black screen (1771-1773 s), through Brad alone in the canyon (1774-1787 s) to the pursuers' first line at 1789 s (\"That's strange. I thought we chased him in here.\"), and it is cut to black at 1834 s. The checkpoint is the room with Brad in it, 600 frames into our first visit of field 58 (the camera at rest, no window), and the footage's own moment for it is 1785.5 s.",
-      "score": 0.5804,
-      "score_blurred": 0.6743,
+      "notes": "The Brad prologue's chase in the canyon (slot 24 field 58), the room 600 frames into the first visit of it. The footage holds it at 1783.0 s, where Brad stands in the canyon and the camera has come to rest. The capture scores 0.7616 (0.8510 with the video's low pass) against the footage's own ceiling of 0.5642 for that moment, and it is above the ceiling because the footage's own frame of that moment is a little different from the one the ceiling was measured on: the camera is still easing when the footage holds it.",
+      "score": 0.7616,
+      "score_blurred": 0.851,
       "footage_ceiling": 0.5642,
-      "footage_time_s": 1785.52
+      "footage_time_s": 1783.02
     },
     {
       "id": "brad_control_field58",
@@ -399,11 +399,11 @@
       "longplay_time_s": 3542.0,
       "search_window_s": 10.0,
       "mode": "field",
-      "notes": "The Lilka prologue's opening room (slot 1 field 50), the village of the Magic School. The reference longplay holds this very room at 3542.0 s: the table with the rug, the people about it, the notice board on the wall, the bookshelf and the vase with the flower, to the last of its furniture. What is left of the difference is the place's name card: the disc's own script starts it as the room is entered (slot 6 at +0x9DFB and +0x9EA3, with picture 6, so the strip's page (6 + 5) & 15 = 11), and its white ink, 'Palace Village', lies over the room's middle band for as long as the prologue's scene runs. The footage's picture of the same room holds no such card over it, the room's dialogue box being there instead: the longplay's part of the Lilka prologue begins after the card has gone, and no frame of the stretch holds the card's ink (the most white in the room's middle band is the dialogue box's, 1791 pixels at 3567.0 s). The capture scores 0.4359 (0.4296 with the video's low pass) against the footage's own ceiling of 1.0 for that moment, and the score is the card's ink, which covers about a twentieth of the frame.",
-      "score": 0.4402,
-      "score_blurred": 0.4329,
+      "notes": "The Lilka prologue's opening room (slot 1 field 50), the village of the Magic School. The reference longplay holds this very room at 3542.0 s: the table with the rug, the people about it, the notice board on the wall, the bookshelf and the vase with the flower, to the last of its furniture. The capture is taken the way the footage holds the room: the place card gone, the dialogue box not yet up and the camera at the room's own camera. The camera is the script's own: slot 1 asks for (384, 512, 384) on the focus (112, -16, 128) some hundred frames after the room is entered, and the camera eases to it over a hundred frames more (the applied distance counts down from 512 to 384 a step of two a frame), so the picture the footage holds is the one the camera gives at the end of that, not the one it gives as the room is entered. The card, too, is the game's own: the disc's script starts it as the room is entered (slot 6 +0x9DFB and +0x9EA3, with picture 6, so the strip's page (6 + 5) & 15 = 11), and its white ink, 'Palace Village', lies over the room's middle band for the reveal, the 31-frame hold and the wipe. The footage's picture of the same room holds no such card over it: the longplay's part of the Lilka prologue begins after the card has gone, and no frame of the stretch holds the card's ink. The retail's own script guards the card twice, and both guards are the game's own: slot 6's field program starts it only while the flags 1821 and 318 are clear (and sets the flag 1821 as it starts it), and slot 1's own script starts it only while the flag 9 is clear. The Lilka village room is entered from slot 1 and handed over to slot 25, and the game's own code starts the card in both. The capture scores 0.5800 (0.7708 with the video's low pass) against the footage's own ceiling of 0.7549 for that moment. The scene, the party, the furniture and the notice board all stand where the footage's stand; what is left is the recording's own picture -- the footage's sand reads (115, 91, 58) and ours (129, 106, 76), because the recording is darker and softer than the disc's own output -- and the party's own numbers (the footage's Ashley reads 75/100 HP where ours reads 64/80: the recording is a different game).",
+      "score": 0.58,
+      "score_blurred": 0.7708,
       "footage_ceiling": 0.7549,
-      "footage_time_s": 3550.25
+      "footage_time_s": 3546.75
     },
     {
       "id": "lilka_name_entry",
@@ -442,7 +442,7 @@
       "score": 0.5666,
       "score_blurred": 0.7181,
       "footage_ceiling": 0.9853,
-      "footage_time_s": 1459.27
+      "footage_time_s": 1459.52
     },
     {
       "id": "boss_kalivos_effect",
@@ -478,10 +478,10 @@
       "search_window_s": 3.0,
       "mode": "field",
       "notes": "The weapon window of the Kalivos fight: the weapon and its bullets and FP cost on the left (columns 0-153) and the targets on the right (154-319). The reference longplay holds it at 1445.0 s: the left panel reads 'ShotWeapon 4/7 FP 6' and the right panel 'Kalivos' over 'Left Claw'. The window's own band is the screen's rows 172 to 238 (the footage's gold border at its rows 258 and 355 of 360), which is the band ours draws. What is left of the difference is the content, not the window: the footage's shows one target and the bullets at four of seven, and ours shows the Kalivos's three parts (Right Claw, Left Claw and the body) with the bullets at seven of seven, because the action ours is choosing at that moment is a different one of the Kalivos's. The capture scores 0.3633 (0.4683 with the video's low pass) against the footage's own ceiling of 0.9625 for that moment. The weapon window of the Kalivos fight: the weapon and its bullets and FP cost on the left (columns 0-153) and the targets on the right (154-319). The reference longplay holds it at 1445.0 s: the left panel reads 'ShotWeapon 4/7 FP 6' and the right panel 'Kalivos' over 'Left Claw'. The window's own band is the screen's rows 172 to 238 (the footage's gold border at its rows 258 and 355 of 360), which is the band ours draws. What is left of the difference is the content, not the window: the footage's shows one target and the bullets at four of seven, and ours shows the Kalivos's three parts (Right Claw, Left Claw and the body) with the bullets at seven of seven, because the action ours is choosing at that moment is a different one of the Kalivos's. The capture scores 0.3793 against the footage's own ceiling of 0.9625 for that moment. The battle camera's overview is the retail's own (the distance divided only when the arrangement is under 11 and the preset is not under 5), so the weapon window stands over the wide shot the footage holds. The capture scores 0.5840 against the footage's own ceiling of 0.9625 for that moment.",
-      "score": 0.581,
-      "score_blurred": 0.7121,
+      "score": 0.5808,
+      "score_blurred": 0.7105,
       "footage_ceiling": 0.9625,
-      "footage_time_s": 1445.27
+      "footage_time_s": 1445.52
     },
     {
       "id": "post_kalivos_camp",
