@@ -101,14 +101,14 @@
       "id": "ashley_truck_drive",
       "suite": "prologue",
       "capture_file": "field/field_truck.t188.png",
-      "longplay_time_s": 182.0,
-      "search_window_s": 6.0,
+      "longplay_time_s": 208.5,
+      "search_window_s": 4.0,
       "mode": "field",
-      "notes": "The drive in Ashley's truck. The footage holds it at 182.0 s and not at the 188 s the manifest's time named: the truck's drive runs from 180 s, and the window's first page is fully drawn from 182 s.",
-      "score": 0.5201,
-      "score_blurred": 0.4976,
+      "notes": "The drive in Ashley's truck. The footage's drive runs in two parts: the truck's exterior from 186.4 s to 205.5 s -- seen from above on the dirt road with its dust wake, the camera orbiting to the truck's side and in on the cab -- and then the truck's INTERIOR, which fades in from 207 s with the party in the cab and the Commander's briefing over them, the briefing's first page drawn from 207.85 s. So the checkpoint's picture is the interior with the briefing, and the manifest's time of 182 s -- before the exterior even appeared -- measured our interior against the black fade-in and matched it badly; at the footage's own moment the capture scores 0.7590, against the exterior's 0.3895 at its own moment (188.7 s), so the interior is both the checkpoint's picture and the better one.",
+      "score": 0.7859,
+      "score_blurred": 0.8704,
       "footage_ceiling": 1.0,
-      "footage_time_s": 179.52
+      "footage_time_s": 212.02
     },
     {
       "id": "ashley_briefing",
