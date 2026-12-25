@@ -228,9 +228,24 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/boss_contracts.tscn -- --install-root=/path/to/installation --start=ashley:72:254 --through=12000 --capture=test-results/longplay/captures/boss_kalivos
 ```
 
-At the census of 25 December 2026 (the captures made again after the post-Kalivos camp's picture was taken at the
-refusal, the claw's effect at the strike's own first frame and the claw's banner at the banner's own first moment),
-forty-one of the checkpoints are measured, their mean 0.6167 (0.6161 before the action's motion was made to start with
+A u16 script address in STGEVT.BIN names the slot offset **(address - 0x5000)**: the slot's code is loaded at
+0x80145040, so the script's own addresses count from 0x5000, 0x40 below the slot's origin (0x80145000). The disc
+settles the base. Every branch and every call in every slot lands on an instruction boundary with 0x5000 -- 318 of 318
+in slot 1, 419 of 419 in slot 6, 384 of 384 in slot 25, and so on -- and almost none with the origin's own low half
+(0x5040): with that base only 5 of slot 1's 318 targets and 28 of slot 25's 384 land on a boundary, the rest inside
+another instruction, which the retail's own interpreter could not run. The event suite checks it now, so a target that
+lands inside an instruction is a failure.
+
+The campaign of 25 December 2026 (the captures made again after the post-Kalivos camp's picture was taken at the
+refusal, the claw's effect at the strike's own first frame, the claw's banner at the banner's own first moment and
+the Lilka village's room at the room's own camera), forty-one of the checkpoints are measured, their mean 0.6251
+(0.6167 before the Lilka village's room was taken at the room's own camera: the script asks for it (384, 512, 384) on
+the focus (112, -16, 128) some hundred frames after the room is entered, and the camera eases to it over a hundred
+frames more, so the picture the footage holds -- the plain room, the place card gone and the dialogue box not yet up
+-- is the one the camera gives at the end of that easing and not the one it gives as the room is entered: the room's
+rug measures 378 columns in our picture against the footage's 387, where it measured 281 before, and the room rose
+from 0.4402 to 0.5800, the Brad chase from 0.5804 to 0.7616 and the Brad prologue's opening from 0.7152 to 0.7381;
+0.6161 before the action's motion was made to start with
 its banner, as the executable starts it (0x800C98C0), so the actor is in the action's own first pose while the banner
 stands -- the footage holds the Kalivos standing, his claw still back, where ours had him in his stance, crouched: the
 banner rose from 0.3316 to 0.3558 -- and 0.6041 before the post-Kalivos camp's picture was taken at the refusal --

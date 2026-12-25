@@ -67,8 +67,8 @@ public partial class PrologueContracts : Node
             scene.Begin(start);
             host.PadOverride = FieldPad.None;
             long awaiting = -1, naming = -1;
-            int lastCapturedRoom = -1, roomFrames = 0, lastRestRoom = -1, roomAge = 0, still = 0;
-            bool restCaptured = false;
+            int roomFrames = 0, roomAge = 0, still = 0, roomStill = 0, roomDistance = 0, roomDistanceRoom = -1;
+            bool restCaptured = false, roomCaptured = false, roomMoved = false;
             short restPitch = 0, restYaw = 0, restDistance = 0;
             int restX = 0, restY = 0, restZ = 0;
             bool nameCaptured = false;
@@ -85,21 +85,46 @@ public partial class PrologueContracts : Node
                     GD.Print($"PROLOGUE_TRACE: frame {host.Frames} slot {host.Slot?.Index} field {traced.Index} leader ({host.World.Leader.Position.X >> 8}, {host.World.Leader.Position.Y >> 8}, {host.World.Leader.Position.Z >> 8}) facing {host.Movement.Facing} control {host.HasControl}; solids {string.Join(" ", System.Linq.Enumerable.Select(scene.Room.Room?.Collision?.Solids ?? [], b => $"({b.X},{b.Z} {b.Base}..{b.Top})"))}; step {host.LeaderStep}; dash mode {host.World.Dash.Mode} dir {host.World.Dash.Direction} len {host.World.Dash.Length} speed {host.World.Dash.Speed} blocked {host.Movement.Blocked} oops {host.Movement.Oops} flags971 {host.World.Flags[971]} flags1015 {host.World.Flags[1015]} air {host.World.LeaderState.Air} yaw {host.World.Camera.YawApplied}/{host.World.Camera.YawTarget}; {host.ControlBlockers}");
                 if (_capture.Length > 0 && scene.Room.Room is { } room)
                 {
-                    if (room.Index != lastCapturedRoom)
+                    // The camera's own state, and whether it has come to rest: the applied values stop
+                    // changing when the camera has arrived. Each count is its own, so a new room starts
+                    // them again.
+                    var camp = host.World.Camera;
+                    bool atRest = camp.PitchApplied == restPitch && camp.YawApplied == restYaw && camp.DistanceApplied == restDistance
+                        && camp.FocusApplied.X == restX && camp.FocusApplied.Y == restY && camp.FocusApplied.Z == restZ;
+                    restPitch = camp.PitchApplied; restYaw = camp.YawApplied; restDistance = camp.DistanceApplied;
+                    restX = camp.FocusApplied.X; restY = camp.FocusApplied.Y; restZ = camp.FocusApplied.Z;
+                    if (room.Index != roomDistanceRoom)
                     {
-                        roomFrames++;
-                        if (roomFrames == 120)
-                        {
-                            lastCapturedRoom = room.Index;
-                            roomFrames = 0;
-                            await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}");
-                            // The room's own picture as the footage holds it, without the line up that follows: the
-                            // Brad prologue's opening (the longplay 1849.5 s) is the room 120 frames in, before
-                            // its line up is drawn over it.
-                            await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}_open");
-                        }
+                        // A new room: the camera's distance as the room was entered, and the counts again.
+                        roomDistanceRoom = room.Index; roomDistance = camp.DistanceApplied; roomMoved = false;
+                        roomStill = 0; still = 0; roomAge = 0; roomFrames = 0;
+                        roomCaptured = false; restCaptured = false;
                     }
-                    else roomFrames++;
+                    else
+                    {
+                        still = atRest ? still + 1 : 0;
+                        roomStill = atRest ? roomStill + 1 : 0;
+                        if (camp.DistanceApplied != roomDistance) roomMoved = true;
+                        roomFrames++;
+                        roomAge++;
+                    }
+                    // The room's own picture as the footage holds it: the place card (the game's own,
+                    // started as the room is entered) covers the room's middle until it has wiped away,
+                    // the dialogue box is drawn over the room's lower half after that, and the camera
+                    // eases from the previous room's into this one over a hundred frames or so. The
+                    // footage's room holds none of the three, so the room is taken at the first frame
+                    // where the card has gone, the box has not begun to open and the camera stands at
+                    // its target (the retail's own cam_is_settled).
+                    if (host.World.Overlay.NameCard.Phase >= 2 && host.Messages.Phase == MessagePhase.Closed
+                        && roomStill >= 30 && host.World.Camera.Moving() == 0 && roomMoved && !roomCaptured)
+                    {
+                        roomCaptured = true;
+                        await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}");
+                        // The room's own picture as the footage holds it, without the line up that follows: the
+                        // Brad prologue's opening (the longplay 1849.5 s) is the room before its line up is
+                        // drawn over it.
+                        await Save(host, $"{prefix}_slot{host.Slot?.Index}_field{room.Index}_open");
+                    }
                     // The Brad prologue's chase (field 58): the room 600 frames into the first visit of it, the
                     // footage's own moment (longplay 1781 s), where Brad stands in the canyon and the camera has
                     // come to rest.
@@ -112,14 +137,6 @@ public partial class PrologueContracts : Node
                     // that needs it: its camera eases from the truck's into the camp's over 190 frames, so
                     // the picture 120 frames into the room is still fading in with the camera in motion,
                     // while the footage's camp is the still picture the camera comes to rest at (253.3 s).
-                    if (room.Index != lastRestRoom) { lastRestRoom = room.Index; roomAge = 0; restCaptured = false; still = 0; }
-                    else roomAge++;
-                    var camp = host.World.Camera;
-                    bool atRest = camp.PitchApplied == restPitch && camp.YawApplied == restYaw && camp.DistanceApplied == restDistance
-                        && camp.FocusApplied.X == restX && camp.FocusApplied.Y == restY && camp.FocusApplied.Z == restZ;
-                    restPitch = camp.PitchApplied; restYaw = camp.YawApplied; restDistance = camp.DistanceApplied;
-                    restX = camp.FocusApplied.X; restY = camp.FocusApplied.Y; restZ = camp.FocusApplied.Z;
-                    still = atRest ? still + 1 : 0;
                     if (!restCaptured && still >= 5 && roomAge >= 120 && host.Messages.Phase == MessagePhase.Open)
                     {
                         restCaptured = true;
