@@ -363,6 +363,54 @@ public partial class BattleContracts : Node
             Expect(Math.Abs(close - 150) < 2, $"the sweep starts 150 from the actor ({close:F0})");
             for (int frame = 0; frame < 60; frame++) camera.Frame();
             Expect(camera.Focus.Z < 450 && camera.Focus.Z > -270, $"then it looks between actor and target (focus z {camera.Focus.Z:F0})");
+            // The sweep's own phases, as the retail's instructions give them. The phase 2's eye (0x800C3BB0): the
+            // sine's term on the x, the close turn's own height (the table at 0x800ED2B4) on the y and the cosine's
+            // term on the z, all about the actor's own point 6. The phase 3 (0x800C3C98): the focus is the centre and
+            // the TARGET's place halved (the record at sp+0x18 is the target's), the reach is the largest of the units'
+            // own doubled radii at least 200 (0x800C1F4C) against the target's distance from that midway point
+            // (0x800C3D28), doubled, and the angle the bearing from the centre to the midway point plus the sweep's
+            // own table. The phase 3 ends by making the phase 4 (0x800C3DC8), so the phase 4's body runs from the
+            // next frame -- and its eye stands about the camera's OWN focus (0x800C3DFC), not about the focus's
+            // target.
+            {
+                var sweep = BattleCamera.Read(content.Executable);
+                var actor = new CameraSubject(0, 450, 2048, 50, 100, (0, -80, 450));
+                var target = new CameraSubject(0, -270, 0, 50, 120, (0, -90, -270));
+                Expect(sweep.Action(13, () => actor, () => [target], () => 0), "the sweep runs");
+                // The phase 2: the eye at the actor's point 6, the close turn's height above it and the reach
+                // behind it. The variant 0's close turn: the yaw 0 and the height 0 (the table at 0x800ED2AC and
+                // 0x800ED2B4), so the eye stands at (0, -80, 450 - 150) and the camera yaw the unit's own at +0x3E
+                // (2048) less 2048 -- that is 0 -- plus the table's yaw.
+                sweep.Frame();
+                Expect(Math.Abs(sweep.Eye.X - 0) < 2 && Math.Abs(sweep.Eye.Y - (-80)) < 2 && Math.Abs(sweep.Eye.Z - 300) < 2,
+                    $"the phase 2's eye stands at the point 6 with the close turn's height ({sweep.Eye.X:F0},{sweep.Eye.Y:F0},{sweep.Eye.Z:F0})");
+                // The phase 2 counts its frames down (0x800C3C8C): its body runs on the frames whose counter was
+                // 20 down to 1 -- twenty bodies -- and when the counter runs out it makes the phase 3
+                // (0x800C3C88), whose own body stands for one frame (0x800C3DC8 makes the phase 4 and the routine
+                // ends there), so the phase 4's body runs from the frame after that. The focus is the centre and
+                // the TARGET's place halved (0x800C3CAC): the centre of the actor (0, 450) and the target (0, -270)
+                // is (0, 90) and the midway with the target is (0, -90), and the focus eases there at ten per cent
+                // a frame.
+                for (int frame = 0; frame < 19; frame++) sweep.Frame();
+                Expect(sweep.CameraRoutine.Contains("the phase 3"),
+                    $"the phase 2's twenty frames end with the phase 3 ({sweep.CameraRoutine})");
+                Expect(Math.Abs(sweep.Focus.Z - 450) < 2, $"the focus holds the actor's point 6 ({sweep.Focus.Z:F0})");
+                sweep.Frame();
+                Expect(sweep.CameraRoutine.Contains("the phase 4"), $"the phase 4 runs from the next frame ({sweep.CameraRoutine})");
+                Expect(Math.Abs(sweep.Focus.Z - 396) < 3,
+                    $"the phase 3's focus eases a tenth toward the midway ({sweep.Focus.Z:F0})");
+                // The phase 4's eye stands about the camera's own focus (0x800C3DFC), not about the focus's
+                // target: the eye's distance from the focus grows to the reach (the doubled radius of the
+                // largest unit, 240) as the eye eases there at ten per cent a frame, and it does not grow
+                // past it.
+                double before = Math.Sqrt(Math.Pow(sweep.Eye.X - sweep.Focus.X, 2) + Math.Pow(sweep.Eye.Y - sweep.Focus.Y, 2)
+                    + Math.Pow(sweep.Eye.Z - sweep.Focus.Z, 2));
+                for (int frame = 0; frame < 60; frame++) sweep.Frame();
+                double after = Math.Sqrt(Math.Pow(sweep.Eye.X - sweep.Focus.X, 2) + Math.Pow(sweep.Eye.Y - sweep.Focus.Y, 2)
+                    + Math.Pow(sweep.Eye.Z - sweep.Focus.Z, 2));
+                Expect(after > before && after > 100 && after < 700,
+                    $"the phase 4's eye eases out to the reach about the focus ({before:F0} -> {after:F0})");
+            }
             // The sweep's phase 4 step (0x800C3E80): the sweep's angle table's entry, sign-extended, times
             // 0x2AAAAAAB; the product's high word over sixteen, less the sign of the entry, is the step. The retail's
             // own instructions give the entry 992 the step 10, the entry -992 the step -10, the entry 480 the step 5

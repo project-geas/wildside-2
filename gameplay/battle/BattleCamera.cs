@@ -54,6 +54,10 @@ public sealed class BattleCamera
     // The running routine (the record's +0x01) and its phase (+0x00), as the game's frame loop calls it each frame
     // (0x800C57EC) with the action's actor and targets.
     private int _routine, _phase, _variant, _frames, _angle, _baseAngle;
+
+    /// <summary>The routine the camera is in and its phase, for the checks and the captures.</summary>
+    /// <summary>The camera's own routine and phase, for the captures' notes.</summary>
+    public string CameraRoutine => $"the routine {_routine} the phase {_phase}";
     private double _reach;
     private Func<CameraSubject> _actor = () => default;
     private Func<System.Collections.Generic.IReadOnlyList<CameraSubject>> _targets = () => [];
@@ -267,14 +271,15 @@ public sealed class BattleCamera
     /// angle at +0x3E, less 2048) and the variant's height above the point, its distance the actor's radius times three
     /// and at least 150 (0x800C3B1C: the radius by the helper 0x8009E0F8, times three, and the cap at 0x96, which
     /// the routine applies only to a reach that is under it and not zero).
-    /// Then (phase 3) the focus stands midway between the units' own centre and the actor's own place (0x800C3CAC),
-    /// the eye's reach is the larger of the units' own reach (0x800C1F4C: the distance from the centre to the unit
-    /// plus the unit's radius, at least 200) and the actor's distance from that midway point, doubled (0x800C3D50),
-    /// and the angle the bearing from the centre to the midway point (0x800C3D98) plus the sweep's own table
-    /// (0x800ED2BC), the phase easing at 10 % and 10 %. Each frame after (phase 4) the eye stands on that angle about
-    /// the focus with the sweep's own height (0x800ED2C4) and the angle is brought back to the sweep's own table's
-    /// angle by a share of it, over 96 a frame (0x800C3E80). The focus is kept within 1000 of the stage's centre
-    /// (0x800C1DB0).
+    /// Then (phase 3) the focus stands midway between the units' own centre and the TARGET's own place (0x800C3CAC:
+    /// the record at sp+0x18 is the target's), the eye's reach is the larger of the units' own reach (0x800C1F4C: the
+    /// unit's own radius by the helper 0x8009E0F8, doubled, at least 200) and the target's distance from that midway
+    /// point, doubled (0x800C3D50), and the angle the bearing from the centre to the midway point (0x800C3D98) plus the
+    /// sweep's own table (0x800ED2BC), the phase easing at 10 % and 10 %. The phase 3 ends by making the phase 4
+    /// (0x800C3DC8) and the routine ends there, so the phase 4's body runs from the next frame. Each frame after
+    /// (phase 4) the eye stands on that angle about the camera's OWN focus (0x800C3DFC) with the sweep's own height
+    /// (0x800ED2C4) and the angle is brought back to the sweep's own table's angle by a share of it, over 96 a frame
+    /// (0x800C3E80). The focus is kept within 1000 of the stage's centre (0x800C1DB0).
     /// </summary>
     private void Sweep()
     {
@@ -308,37 +313,36 @@ public sealed class BattleCamera
                 _variant = _random() % 4;
                 (_eyeRate, _focusRate) = (10, 10);
                 _phase = 3;
-                goto case 3;
+                break;
             case 3:
             {
                 // The retail's phase 3 (0x800C3C98): the units' own centre (0x800C1E6C: the average of their
-                // places), the focus midway between that centre and the actor's own place (0x800C3CAC: the sum of
-                // the two halved), the reach the largest of the units' own reach (0x800C1F4C: the distance from
-                // the centre to the unit plus the unit's radius, at least 200) and the distance from the actor to
-                // that midway point (0x800C3D28: the distance over 0x8009D710), doubled (0x800C3D50), and the angle
-                // the bearing from the centre to the midway point (0x800C3D98) plus the sweep's own table
-                // (0x800ED2BC).
+                // places) and the focus midway between that centre and the TARGET's own place (0x800C3CAC: the
+                // record at sp+0x18, which is the target's, and its +0x44 the x, +0x48 the z and +0x4C the y, each
+                // added to the centre's and halved), the reach the largest of the units' own reach (0x800C1F4C) and
+                // the target's distance from that midway point (0x800C3D28: the distance over 0x8009D710), doubled
+                // (0x800C3D50), and the angle the bearing from the centre to the midway point (0x800C3D98) plus the
+                // sweep's own table (0x800ED2BC).
                 var targets = _targets();
                 var units = new List<CameraSubject> { actor };
                 units.AddRange(targets);
                 double cx = 0, cz = 0;
                 foreach (var t in units) { cx += t.X; cz += t.Z; }
                 if (units.Count > 0) { cx /= units.Count; cz /= units.Count; }
-                double midwayX = (cx + actor.X) / 2, midwayZ = (cz + actor.Z) / 2;
+                var target = targets.Count > 0 ? targets[0] : actor;
+                double midwayX = (cx + target.X) / 2, midwayZ = (cz + target.Z) / 2;
                 var midway = (midwayX, 0.0, midwayZ);
-                // The retail's reach (0x800C1F4C): over the units, the distance from the point it is given to the unit
-                // plus the unit's radius, the largest of them, and at least 200 (0x800C1F5C: the best begins at
-                // 200). The point it is given is the midway one (0x800C3CD4: the call's second argument is the
-                // record's own place, which the phase 3 has already put the midway in).
+                // The retail's reach (0x800C1F4C): over the units, the unit's own radius (0x800C1FC0: the
+                // record's +0x60) by the helper 0x8009E0F8, DOUBLED (0x800C1FCC), the largest of them, and at
+                // least 200 (0x800C1F5C: the best begins at 200). The distance the helper computes at
+                // 0x800C1FB0 is not in it: the radius helper's own call overwrites it.
                 double reach = 200;
-                foreach (var t in units)
-                {
-                    double distance = Math.Sqrt(Square(t.X - midwayX) + Square(t.Z - midwayZ));
-                    reach = Math.Max(reach, distance + t.Radius);
-                }
-                // And the actor's own distance from the midway point (0x800C3D28: the distance over 0x8009D710),
-                // the reach being the larger of that and the sweep's own reach, doubled (0x800C3D50).
-                reach = Math.Max(reach, Math.Sqrt(Square(actor.X - midwayX) + Square(actor.Z - midwayZ)));
+                foreach (var t in units) reach = Math.Max(reach, t.Radius * 2);
+                // And the target's own distance from the midway point (0x800C3D28: the distance over 0x8009D710
+                // over the focus's x and y and the target's x and z -- the focus's HEIGHT where the depth belongs,
+                // which is the retail's own quirk), the reach being the larger of that and the sweep's own reach,
+                // doubled (0x800C3D50).
+                reach = Math.Max(reach, Math.Sqrt(Square(target.X - midwayX) + Square(target.Z)));
                 _reach = reach * 2;
                 _focusTarget = midway;
                 // The retail's phase 3 (0x800C3D98): the angle is the bearing from the units' centre to the midway
@@ -346,17 +350,22 @@ public sealed class BattleCamera
                 // sweep's own table's entry (0x800ED2BC) is added to it.
                 _baseAngle = (int)Math.Round(Math.Atan2(midwayX - cx, midwayZ - cz) * 4096 / Math.Tau) + 0x800;
                 _angle = _baseAngle + _sweep[2][_variant];
+                // The retail's phase 3 ends by making the phase 4 (0x800C3DC8) and the routine ends there, so the
+                // phase 4's own body runs on the next frame.
                 _phase = 4;
-                goto case 4;
+                break;
             }
             case 4:
-                // The retail's phase 4 (0x800C3DD4): the eye stands at the focus turned by the angle and scaled by
-                // the reach, at the focus's height plus the sweep's own height (0x800ED2C4), and the angle is
-                // brought back by the sweep's own table's entry a frame (0x800C3E80) and is kept within a quarter
-                // turn of where it started (0x800C3EB8).
-                _eyeTarget = (_focusTarget.X + Sin(_angle) * _reach / 4096,
-                    _focusTarget.Y + _sweep[3][_variant],
-                    _focusTarget.Z + Cos(_angle) * _reach / 4096);
+                // The retail's phase 4 (0x800C3DD4): the eye stands at the camera's OWN focus turned by the
+                // angle and scaled by the reach -- the focus's x and z are read from the camera's own record
+                // (lhu $v0, 0x38($s1) and lhu $v1, 0x3a($s1) at 0x800C3DFC and 0x800C3E20), so the eye stands
+                // about the focus as it is and not about the focus's target. The eye's height is the focus's height
+                // plus the sweep's own height (0x800ED2C4), and the angle is brought back by the sweep's own
+                // table's entry a frame (0x800C3E80) and is kept within a quarter turn of where it started
+                // (0x800C3EB8 and 0x800C3EC8).
+                _eyeTarget = (_focus.X + Sin(_angle) * _reach / 4096,
+                    _focus.Y + _sweep[3][_variant],
+                    _focus.Z + Cos(_angle) * _reach / 4096);
                 // The retail's own step (0x800C3E80): the sweep's angle table's entry, sign-extended (the entry
                 // shifted up sixteen and back down), times 0x2AAAAAAB; the product's high word over sixteen, less
                 // the sign of the entry, is the step: the entry 992 gives the step 10, the entry 480 the step 5.
