@@ -1903,6 +1903,11 @@ public partial class BattleScreen : Control
                     int atkAction = happened.Ability >= 0 ? _content.BattleActions.SkillAction(happened.Ability) : BattleActions.Attack;
                     ActionCamera(happened.Actor, happened.Target, atkAction);
                     Banner(happened.Ability >= 0 ? [new BattleTextRun(_content.BattleActions.SkillName(happened.Ability), 0)] : null);
+                    // The action's motion starts with its banner (0x800C98C0 starts the action's motion and its
+                    // camera together, and the banner is the message over them). Ours started it with the strike,
+                    // so the actor was still in its stance while the banner stood -- and the footage holds him
+                    // in the action's own first pose (the Kalivos standing, his claw still back).
+                    PlayMotion(happened.Actor, ActMotion, 1);
                     var spread = new List<Combatant>();
                     if (happened.Target != null) spread.Add(happened.Target);
                     var numbers = new List<(int Damage, Vector2 At, bool Heal)>();
@@ -1921,7 +1926,6 @@ public partial class BattleScreen : Control
                     {
                         StrikeNow(() =>
                         {
-                            PlayMotion(happened.Actor, ActMotion, 1);
                             foreach (var foe in spread)
                             {
                                 int ti = _units.FindIndex(u => ReferenceEquals(u.Fighter, foe.Body ?? foe));

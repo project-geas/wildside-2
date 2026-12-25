@@ -794,7 +794,7 @@ public partial class BattleContracts : Node
         foreach (var id in spec.Split(',').Select(int.Parse))
         {
             var u = BattleUnit.Decode(content.Battle, id);
-            GD.Print($"UNIT {id} {u.Name} the scale {u.Scale} the radius {u.Radius} the height {u.Height} the camera yaw {u.CameraYaw} the row {u.CameraRow}");
+            GD.Print($"UNIT {id} {u.Name} the scale {u.Scale} the radius {u.Radius} the height {u.Height} the camera yaw {u.CameraYaw} the row {u.CameraRow} the parts {u.Parts.Count}");
         }
     }
 
