@@ -1556,10 +1556,14 @@ man of that floor and what he says.
 `tools/longplay_verify.py` compares a capture with the retail longplay (the video in `test-results/longplay/video`,
 cut into the parts the checks need) and writes each checkpoint's SSIM. The footage is a recording and not the game: its
 frames are an upscaled picture, so an edge that is one pixel in our render is a two pixel ramp in the reference, and the
-numbers understate the game by that much. The post-Kalivos camp (slot 70's field 253) scores 0.6532 (0.8177 with the
+numbers understate the game by that much. The post-Kalivos camp (slot 70's field 253, the refusal the footage's player
+answers the Commander with) scores 0.6882 (0.8327 with the
 video's low pass over both pictures): the scene matches the footage (the same actors and props, the ground's spatial
 spectrum the same, the picture correlated at 0.75 over the ground), and what is left there is the sprites' own poses
-and the props' places, not the camera.
+and the props' places, not the camera. The scene itself is the retail's own: slot 70's field entry dispatches on the
+flags 1023, 115 and 102 and on its own mode-select ("1. From the Beginning / 2. Emergency / 3. Explosion"), and with
+the three flags set it plays the refusal (the Commander's quarters ablaze, the ARM, the camp floor, Ashley's
+"I ignored your orders and took matters into my own hands." and the Commander's sentence).
 
 The longplay has the main game's opening in it, in its 90th to 102nd minute (the part is
 `test-results/longplay/video/longplay_90_102_meria.mp4`): the `Town of Meria` card over the town's square (5526 s),

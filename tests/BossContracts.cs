@@ -2503,6 +2503,38 @@ public partial class BossContracts : Node
                         CountMessage(saidNow);
                         GD.Print($"BOSS_SAY: frame {host.Frames}: {FieldControlContracts.Plain(saidNow).Replace((char)10, (char)32)}");
                     }
+                    // --capture: the post-Kalivos camp, the refusal the footage's player answers the Commander with:
+                    // 'I ignored your orders and took matters into my own hands.' The picture is the camp floor with
+                    // that line, as the footage holds it from about 1680.5 s to 1683 s.
+                    //
+                    // The scene is the retail's own: slot 70's field entry dispatches on three flags and on its own
+                    // mode-select ('1. From the Beginning / 2. Emergency / 3. Explosion' at +0x0164B). The flag 1023
+                    // (the story's marker that Kalivos waits) and the flag 115 (slot 72 sets it at +0x027FA, just
+                    // before the battle) take the explosion's block, and the flag 102 (the marker that the fight is
+                    // over) picks the refusal's block over the Radar Technician's debriefing. With all three set the
+                    // refusal plays: the party on the camp floor, the Commander's order, Ashley's refusal and the
+                    // Commander's sentence.
+                    //
+                    // The picture is taken when the camera has stood still for a moment (the script's move is done)
+                    // and the window's page is complete (its button mark shows).
+                    if (capture != null && !campShot && host.Messages.AwaitingButton && host.Messages.Message is { } campLine
+                        && FieldControlContracts.Plain(campLine).Contains("ignored your orders", StringComparison.Ordinal))
+                    {
+                        var cam0 = host.World.Camera;
+                        if (cam0.PitchApplied == campPitch && cam0.YawApplied == campYaw && cam0.DistanceApplied == campDistance)
+                        {
+                            campStill++;
+                            if (campStill >= 4)
+                            {
+                                campShot = true;
+                                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                System.IO.Directory.CreateDirectory(capture);
+                                host.Picture().SavePng(System.IO.Path.Combine(capture, "post_kalivos_camp.png"));
+                                GD.Print($"BOSS_CAPTURE: frame {host.Frames}: post_kalivos_camp.png the slot {host.Slot?.Index} the field {scene.Room.Room?.Index} the camera pitch {cam0.PitchApplied} yaw {cam0.YawApplied} distance {cam0.DistanceApplied} focus ({cam0.FocusApplied.X >> 8},{cam0.FocusApplied.Y >> 8},{cam0.FocusApplied.Z >> 8}) the leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8})");
+                            }
+                        }
+                        else { campStill = 0; campPitch = cam0.PitchApplied; campYaw = cam0.YawApplied; campDistance = cam0.DistanceApplied; }
+                    }
                     if (host.Messages.AwaitingButton || host.Messages.Choice >= 0) { if (awaiting < 0) awaiting = host.Frames; else if (host.Frames - awaiting >= 60) { if (host.Messages.Choice >= 0) choiceWanted = -1; GD.Print($"BOSS_THROUGH: frame {host.Frames}: message confirmed: {(host.Messages.Message is { } shownMessage ? FieldControlContracts.Plain(shownMessage).Replace("\n", " ") : "")}"); host.Messages.Press(Cross); awaiting = -1; } }
                     else awaiting = -1;
                     if (scene.NameEntry.Shown && scene.NameEntry.Entry != null)
@@ -3181,34 +3213,6 @@ public partial class BossContracts : Node
                     var cam = host.World.Camera;
                     GD.Print($"BOSS_CAMP_FRAME: frame {host.Frames}: pitch {cam.PitchApplied} yaw {cam.YawApplied} distance {cam.DistanceApplied} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8})");
                     campFrames--;
-                }
-                // --capture: the post-Kalivos camp (slot 70's field 253), the visit after the Kalivos fight, where
-                // Ashley answers the Commander -- 'I ignored your orders and took matters into my own hands.' The
-                // footage holds that line from about 1680.5 s to 1683 s. The camp's two visits are the retail's own
-                // flag 102: slot 72's script sets it at +0x0217D, right before its hand-over to slot 70 field 253 at
-                // +0x021A3, and slot 70's camp reads it at +0x0173B -- the flag 102 set runs the Radar Technician's
-                // debriefing (the gosub at +0x01742, which calls the subroutine at +0x01E10: the Radar Technician's
-                // report, the Commander's order and Ashley's reply at the image's +0x284E), and the flag clear runs
-                // the prologue's briefing instead. So the picture is ASHLEY's line and not the Commander's third
-                // mission. It is taken when the camera has stood still for a moment (the script's move is done) and
-                // the window's page is complete (its button mark shows).
-                if (capture != null && host.Slot?.Index == 70 && scene.Room.Room?.Index == 253
-                    && host.Messages.AwaitingButton && host.Messages.Message is { } campLine
-                    && FieldControlContracts.Plain(campLine).Contains("ignored your orders", StringComparison.Ordinal)
-                    && !campShot)
-                {
-                    var cam0 = host.World.Camera;
-                    if (cam0.PitchApplied == campPitch && cam0.YawApplied == campYaw && cam0.DistanceApplied == campDistance)
-                    {
-                        campStill++;
-                        if (campStill < 4) continue;
-                        campShot = true;
-                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                        System.IO.Directory.CreateDirectory(capture);
-                        host.Picture().SavePng(System.IO.Path.Combine(capture, "post_kalivos_camp.png"));
-                        GD.Print($"BOSS_CAPTURE: frame {host.Frames}: post_kalivos_camp.png camera pitch {cam0.PitchApplied} yaw {cam0.YawApplied} distance {cam0.DistanceApplied} focus ({cam0.FocusApplied.X >> 8},{cam0.FocusApplied.Y >> 8},{cam0.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8})");
-                    }
-                    else { campStill = 0; campPitch = cam0.PitchApplied; campYaw = cam0.YawApplied; campDistance = cam0.DistanceApplied; }
                 }
                 // --capture: the town of Meria's opening (the main game's own slot 3): the bedroom the player
                 // wakes in, the common room below it and the town itself, each as the footage shows it.
