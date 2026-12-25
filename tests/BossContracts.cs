@@ -3182,13 +3182,19 @@ public partial class BossContracts : Node
                     GD.Print($"BOSS_CAMP_FRAME: frame {host.Frames}: pitch {cam.PitchApplied} yaw {cam.YawApplied} distance {cam.DistanceApplied} focus ({cam.FocusApplied.X >> 8},{cam.FocusApplied.Y >> 8},{cam.FocusApplied.Z >> 8}) leader ({host.World.Leader.Position.X >> 8},{host.World.Leader.Position.Y >> 8},{host.World.Leader.Position.Z >> 8})");
                     campFrames--;
                 }
-                // --capture: the post-Kalivos camp (slot 70's field 253), where the Commander briefs the party. The
-                // footage holds the room at the end of the briefing's camera move, with his third mission over two
-                // rows, so the picture is taken when the camera has stood still for a moment (the script's move is
-                // done) and the window's page is complete (its button mark shows).
+                // --capture: the post-Kalivos camp (slot 70's field 253), the visit after the Kalivos fight, where
+                // Ashley answers the Commander -- 'I ignored your orders and took matters into my own hands.' The
+                // footage holds that line from about 1680.5 s to 1683 s. The camp's two visits are the retail's own
+                // flag 102: slot 72's script sets it at +0x0217D, right before its hand-over to slot 70 field 253 at
+                // +0x021A3, and slot 70's camp reads it at +0x0173B -- the flag 102 set runs the Radar Technician's
+                // debriefing (the gosub at +0x01742, which calls the subroutine at +0x01E10: the Radar Technician's
+                // report, the Commander's order and Ashley's reply at the image's +0x284E), and the flag clear runs
+                // the prologue's briefing instead. So the picture is ASHLEY's line and not the Commander's third
+                // mission. It is taken when the camera has stood still for a moment (the script's move is done) and
+                // the window's page is complete (its button mark shows).
                 if (capture != null && host.Slot?.Index == 70 && scene.Room.Room?.Index == 253
                     && host.Messages.AwaitingButton && host.Messages.Message is { } campLine
-                    && FieldControlContracts.Plain(campLine).Contains("3rd mission", StringComparison.Ordinal)
+                    && FieldControlContracts.Plain(campLine).Contains("ignored your orders", StringComparison.Ordinal)
                     && !campShot)
                 {
                     var cam0 = host.World.Camera;
