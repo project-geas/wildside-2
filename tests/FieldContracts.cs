@@ -560,9 +560,14 @@ public partial class FieldContracts : Node
             {
                 if (at < 200)
                 {
-                    // The truck's drive: stop once its first page has been fully drawn (the footage's frame t208 is mid-page).
+                    // The truck's drive: the footage's exterior runs from 186.4 s to 205.5 s (the truck seen
+                    // from above on the dirt road with its dust wake, the camera orbiting to its side and in on
+                    // the cab) and the picture fades out to black at 205.5 s; the truck's INTERIOR fades in from
+                    // 207 s and the briefing's first page is drawn from 207.85 s. The checkpoint's picture is the
+                    // interior with the Commander's briefing over the party, so the capture stops once that
+                    // first page has been fully drawn.
                     Drive(scene, () => host.Messages.Phase == MessagePhase.Open && host.Messages.PageIndex == 0 && host.Messages.AwaitingButton
-                        && OffsetOf(host.Slot, host.Messages.Message) == 0x1931, 60);
+                        && OffsetOf(host.Slot, host.Messages.Message) == 0x1931, 90);
                 }
                 else if (at < 236)
                 {

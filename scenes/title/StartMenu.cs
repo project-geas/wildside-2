@@ -177,8 +177,14 @@ public partial class StartMenu : Node2D
                 else Block = Array.FindIndex(_blocks, game => game != null);
             }
             else if (Shown == Form.Load && _blocks.All(game => game == null)) { Visible = false; Closed?.Invoke(); return; }
-            else if (Shown == Form.Start && _blocks.All(game => game == null)) At = Stage.Items;
-            else if (Shown != Form.Save) Block = Array.FindIndex(_blocks, game => game != null);
+            // The chosen block is the first one with a game, or the first block when the card holds none: the
+            // footage's Load window with an empty card (from 66.75 s) keeps the first block chosen and the
+            // message window says "No games found".
+            else if (Shown != Form.Save)
+            {
+                int first = Array.FindIndex(_blocks, game => game != null);
+                Block = first < 0 ? 0 : first;
+            }
             QueueRedraw();
         }
         else if (At == Stage.Working && _waited >= WorkingFrames) Finish();
@@ -357,19 +363,33 @@ public partial class StartMenu : Node2D
             if (Shown == Form.Start) WriteItem(_settings, WindowLeft + WindowWidth - 1 - _art.Measure(_settings), NameTop, Selected == Item.Settings);
         }
 
-        bool card = At is Stage.Blocks or Stage.Working;
-        _art.Write(this, _text.Slot1, TextLeft, Slot1Top, card ? White : Grey);
-        _art.Write(this, _text.Slot2, TextLeft, Slot2Top, Grey);
-        if (card)
+        // The footage's start menu (63.0 s) shows the items row and nothing else -- no slots. The Load window
+        // (64.37-70.55 s of the longplay) shows slot 1's name in white, slot 2's in grey with "MEMORY CARD not
+        // inserted" over its row, and no books and no crosses -- the card is not read yet. So the slots stand with
+        // the card's own window (the checking, the blocks and the working stages) and the books and the crosses
+        // only once the card has been read.
+        bool window = At is Stage.Checking or Stage.Blocks or Stage.Working;
+        bool read = At is Stage.Blocks or Stage.Working;
+        if (window)
+        {
+            _art.Write(this, _text.Slot1, TextLeft, Slot1Top, White);
+            _art.Write(this, _text.Slot2, TextLeft, Slot2Top, Grey);
+            WriteCentred(_text.NotInserted, Slot2MessageTop, Grey);
+        }
+        if (read)
         {
             for (int block = 0; block < _blocks.Length; block++)
             {
                 int left = BlockLeft + BlockStep * block;
                 if (block == Block) DrawRect(new Rect2(left - 3, BlockTop - 2, BlockSize + 6, BlockSize + 14), Box);
                 DrawBlock(block, left, _blocks[block] != null);
-                DrawCross(left, BlockTop + Slot2Top - Slot1Top);
+                // The second slot's crossed row carries its own numbers, dimmed: the footage's Load window (from
+                // 66.75 s) shows 1 to 15 under the crosses as well as under the books.
+                int cross = BlockTop + Slot2Top - Slot1Top;
+                DrawCross(left, cross);
+                string number = (block + 1).ToString();
+                _art.Write(this, number, left + BlockSize / 2 - (_art.Measure(number) - 1) / 2, cross + BlockSize + 1, Grey);
             }
-            WriteCentred(_text.NotInserted, Slot2MessageTop, Grey);
         }
         var message = Message;
         if (At == Stage.Blocks && message.Length == 0 && _blocks[Block] is { } game) DrawSummary(game);

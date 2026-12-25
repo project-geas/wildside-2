@@ -273,11 +273,36 @@ public partial class TitleContracts : Node
         Capture("13_select_remaining");
         _title.QueueFree();
 
-        // Load: a card holding one saved game (a new game's world in Brad's prologue, saved in slot 24's field 58)
-        // shows "Checking MEMORY CARD", then its blocks with block 1 chosen and summarised; Cross asks "OK to load
-        // game?", Yes shows "Loading", and the field takes the title's place with the saved slot loaded.
+        // Load: the card is empty at first, so the Load menu's blocks window stands as the footage holds
+        // it at 62.95-66.6 s -- slot 1's fifteen blocks empty, slot 2's fifteen the crossed ones, "MEMORY CARD
+        // not inserted" over slot 2's row and "Checking MEMORY CARD" under the rows. That picture is the
+        // checkpoint's. A saved game (a new game's world in Brad's prologue, saved in slot 24's field 58) is
+        // written afterwards, and the menu's own "load a game" path is exercised with it: the window shows the
+        // save's books and its summary, Cross asks "OK to load game?", Yes shows "Loading", and the field takes
+        // the title's place with the saved slot loaded.
         var card = new Wol.Games.Wild2.Runtime.MemoryCard(ProjectSettings.GlobalizePath("user://checks/card-one"));
         if (System.IO.Directory.Exists(card.Directory)) System.IO.Directory.Delete(card.Directory, recursive: true);
+        var loading = NewTitle();
+        FieldScene? loaded = null;
+        loading.FieldStarted += scene => loaded = scene;
+        yield return 2;
+        loading.Menu.Card = card;
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // skip logos to press_start
+        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // open StartMenu (on Load)
+        Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
+        Expect(loading.Menu.At == StartMenu.Stage.Checking && loading.Menu.Message[0] == content.MenuText.Checking, "Load checks the card first");
+        // The footage holds this window at 64.37-70.55 s -- the card being checked, the slots listed and
+        // "Checking MEMORY CARD" under the rows -- and the card it holds is empty, so its books are not
+        // drawn yet. That is the picture to take.
+        yield return 4;
+        Capture("17_load_blocks");
+        yield return 36;
+        Expect(loading.Menu.At == StartMenu.Stage.Blocks && loading.Menu.Block == 0,
+            $"then shows its blocks on the empty card ({loading.Menu.At}, block {loading.Menu.Block + 1}, {string.Join(" / ", loading.Menu.Message)})");
+        // The footage holds this window too, from 66.75 s: the fifteen empty blocks and "No games found".
+        Capture("18_load_blocks_empty");
+        // The saved game (a new game's world in Brad's prologue, saved in slot 24's field 58), written now:
+        // the menu's own loading path is exercised with it.
         var saved = new Wol.Games.Wild2.Events.FieldWorld();
         saved.BeginNewGame(content.NewGame, content.Growth, content.ItemStats, content.Arms);
         saved.ResetNames(content.DefaultNames);
@@ -285,14 +310,8 @@ public partial class TitleContracts : Node
         saved.Gella = 1234;
         saved.Leader.Position.Set(864 << 8, -128 << 8, 1000 << 8);
         card.Write(0, Wol.Games.Wild2.Runtime.SavedGame.Of(saved, 24, 58));
-        var loading = NewTitle();
-        FieldScene? loaded = null;
-        loading.FieldStarted += scene => loaded = scene;
-        yield return 2;
-        loading.Menu.Card = card;
-        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // skip logos to press_start
-        Press("ps_start"); yield return 1; Release("ps_start"); yield return 2; // open StartMenu
         // MEMORY CARD Management: Delete removes the saved game and Cancel delete restores it.
+        Press("ps_circle"); yield return 1; Release("ps_circle"); yield return 2; // back to the items
         Press("ps_right"); yield return 1; Release("ps_right"); yield return 2; // NewGame
         Press("ps_right"); yield return 1; Release("ps_right"); yield return 2; // MemoryCard
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
@@ -323,7 +342,7 @@ public partial class TitleContracts : Node
         yield return 40;
         Expect(loading.Menu.At == StartMenu.Stage.Blocks && loading.Menu.Block == 0 && loading.Menu.Message.Length == 0,
             $"then shows its blocks on the saved game, summarised ({loading.Menu.At}, block {loading.Menu.Block + 1}, {string.Join(" / ", loading.Menu.Message)})");
-        Capture("17_load_blocks");
+        Capture("19_load_blocks_saved");
         Press("ps_cross"); yield return 1; Release("ps_cross"); yield return 2;
         Expect(loading.Menu.Confirming, "Cross asks to load");
         Capture("18_load_question");
