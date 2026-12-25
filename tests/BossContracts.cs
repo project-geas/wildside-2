@@ -1246,22 +1246,26 @@ public partial class BossContracts : Node
                             // fight that has gone on.
                             if (!System.IO.File.Exists(file))
                             {
-                                // The footage's banner stands for two seconds while the camera moves in to the action's
-                                // shot, and the picture to take is the shot the camera settles on: the sweep's close
-                                // turn is twenty frames long (the retail's phase 2, 0x800C3B6C), so the shot is taken
-                                // when the sweep has done its twenty frames and holds.
-                                for (int settle = 0; settle < 24; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                                var shot = shown.GetViewport().GetTexture().GetImage();
-                                if (shown.GetViewport().UseHdr2D)
-                                {
-                                    shot.Convert(Image.Format.Rgbaf);
-                                    for (int y = 0; y < shot.GetHeight(); y++)
-                                        for (int x = 0; x < shot.GetWidth(); x++) shot.SetPixel(x, y, shot.GetPixel(x, y).LinearToSrgb());
-                                }
-                                shot.Convert(Image.Format.Rgba8);
+                                // The footage's banner stands for two seconds while the camera swings about the
+                                // actor: at 1452.4 s he is close and standing, and by 1453.0 s the camera has
+                                // pulled back. The picture to take is the banner's own first moment, and the
+                                // frames that follow are kept beside it, so the footage's moment can be found
+                                // among them.
                                 System.IO.Directory.CreateDirectory(capture);
-                                shot.SavePng(file);
-                                GD.Print($"BOSS_CAPTURE: {file}");
+                                for (int settle = 0; settle < 40; settle++)
+                                {
+                                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                    var bannerFrame = shown.GetViewport().GetTexture().GetImage();
+                                    if (shown.GetViewport().UseHdr2D)
+                                    {
+                                        bannerFrame.Convert(Image.Format.Rgbaf);
+                                        for (int y = 0; y < bannerFrame.GetHeight(); y++)
+                                            for (int x = 0; x < bannerFrame.GetWidth(); x++) bannerFrame.SetPixel(x, y, bannerFrame.GetPixel(x, y).LinearToSrgb());
+                                    }
+                                    bannerFrame.Convert(Image.Format.Rgba8);
+                                    bannerFrame.SavePng(settle == 0 ? file : System.IO.Path.Combine(capture, $"{System.IO.Path.GetFileNameWithoutExtension(file)}_f{settle:00}.png"));
+                                    if (settle == 0) GD.Print($"BOSS_CAPTURE: {file}");
+                                }
                             }
                         }
                         // --capture: each effect number the first time it starts (battle_effect_N.png), a few frames in.
@@ -1290,6 +1294,7 @@ public partial class BossContracts : Node
                                 }
                                 first.Convert(Image.Format.Rgba8);
                                 first.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}.png"));
+
                                 // The frames that follow: the retail's flash lands at the end of the camera's move
                                 // in, and the effect's own frames run on after it.
                                 for (int step = 1; step <= 12; step++)
