@@ -128,7 +128,6 @@ public partial class BattleScreen : Control
 
     private SubViewport _screen = null!;
     private Control _hud = null!;
-    private ColorRect _screenColour = null!;
     /// <summary>The battle's opening: the seconds since the battle began.</summary>
     private double _opening;
     /// <summary>The phase the battle takes when the opening ends (the command menu's).</summary>
@@ -271,15 +270,6 @@ public partial class BattleScreen : Control
             StretchMode = TextureRect.StretchModeEnum.Scale, TextureFilter = TextureFilterEnum.Linear,
         };
         AddChild(_shown);
-        // The screen colour the effect's program sets (0x8009D33C): the picture is drawn toward it, the whole
-        // picture, the arena and the window alike, as the retail's drawing area colour tints every draw.
-        _screenColour = new ColorRect
-        {
-            Name = "ScreenColour", Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore,
-            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix },
-            AnchorRight = 1, AnchorBottom = 1,
-        };
-        AddChild(_screenColour);
         // The opening's bands: the black that hides the picture outside the band it comes in as (see OpeningGap).
         _bandTop = new ColorRect { Name = "BandTop", Color = Colors.Black, MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(_bandTop);
@@ -538,48 +528,76 @@ public partial class BattleScreen : Control
     private void PlaceCamera() => PlaceCamera(_shots.Eye, _shots.Focus);
 
     /// <summary>
-    /// The screen colour the effect's program sets (0x8009D33C): the picture is drawn toward it. The retail's
-    /// drawing area colour tints every draw, so the arena and the window alike take it, and the picture's own
-    /// colours keep their brightness over it -- the wash the footage holds over the room at the claw's strike,
-    /// where the HUD's own panel goes from near black to the colour and its white lettering stays white.
+    /// <summary>
+    /// The screen colour the effect's program sets (0x8009D33C): the window's own band is drawn toward it.
     /// </summary>
     /// <remarks>
-    /// The effect's program sets the colour once its own counter reaches zero (0x801CC6EC: the red 128, the green
-    /// 128 and the blue 32) and the retail's fade (0x8009D440) moves the colour from the one before toward this
-    /// one over the fade's own frames (0x529C), one step each frame; the fade's frames are one (0x8009D3FC), so
-    /// the colour is there at once. The strike's light (four times red and once green, 0x800C9880) then tints the
-    /// colour the way the GTE tints a primitive's own, which is what makes the wash red rather than amber.
+    /// <para>The effect's program sets the colour once its own counter reaches zero (0x801CC6EC: the red 128, the
+    /// green 128 and the blue 32). The retail's fade (0x8009D440) moves the colour from the one before toward this
+    /// one, one step each frame, while its position climbs to its target (the routine at 0x8009D33C sets the position
+    /// to 1 and the target to 1, or to 2 when the position is already 1); when the fade is done the colour goes back
+    /// to the neutral 128, 128, 128 (0x8009D3FC), so the band is its own again.
+    ///
+    /// The footage's own picture shows how little the colour reaches over the room: the floor away from the burst
+    /// reads (24, 24, 24) before the strike and (26, 26, 26) under it, so the flood over the room is the burst's
+    /// own pictures and not the area's colour. The colour is the window's own band, which the footage's HUD shows at
+    /// (183, 65, 29) at the strike and back to (35, 36, 31) thirty frames later.</para>
     /// </remarks>
     private void SetScreenColour(byte red, byte green, byte blue)
     {
+        // The fade's own rule (0x8009D440): the colour steps from the one before toward the new one over the fade's
+        // frames, the position climbing to its target. The effect's own handler asks for one (0x8009D33C: the position
+        // 1, the target 1), so the colour is at its height at once and the fade's own frames carry it down again.
+        _screenColourOld = _screenColourNow;
         _screenColourNow = (red, green, blue);
-        _screenColourFrames = 1;
+        _screenColourFrames = 0;
+        _screenColourTotal = ScreenColourFrames;
     }
 
-    /// <summary>The screen colour the picture is drawn toward, under the battle's light.</summary>
+    /// <summary>The screen colour the window's own band is drawn toward, under the battle's light.</summary>
     private void StepScreenColour()
     {
         if (_screenColourFrames < 0) return;
-        _screenColourFrames--;
+        if (_screenColourFrames >= _screenColourTotal)
+        {
+            // The fade is done: the colour goes back to the neutral 128, 128, 128 (0x8009D3FC), so the band is its
+            // own again.
+            _screenColourFrames = -1;
+            Window.BandColour = null;
+            return;
+        }
         var (r, g, b) = _screenColourNow;
         // The strike's light tints the colour the way the GTE tints a primitive's own colour: the light's colour
         // times the light matrix (0xE200), which the retail builds from each light's colour and its direction.
         // The light 1 of the strike is four times red and once green (0x800C9880), so the colour's red rises and
-        // its green and blue fall, and the wash is the red-orange the footage holds over the room.
+        // its green and blue fall, and the wash is the red-orange the footage holds over the window.
         float lr = 1, lg = 1, lb = 1;
         if (_light is { } light)
         {
-            var (mr, mg, mb) = light.Matrix((0, 0, 1));
+            // The picture faces the camera, so the light's own direction is the normal the GTE's matrix takes.
+            var (lx, ly, lz) = light.Direction(1);
+            double length = Math.Sqrt(lx * lx + ly * ly + lz * lz);
+            var (mr, mg, mb) = length > 0 ? light.Matrix((lx / length, ly / length, lz / length)) : (0.0, 0.0, 0.0);
             lr = 1 + (float)mr * 0.65f; lg = 1 + (float)mg - 0.6f; lb = 1 + (float)mb - 0.8f;
         }
-        float strength = 0.85f;
-        _screenColour.Color = new Color(
-            Math.Clamp(r / 255f * lr, 0f, 1f), Math.Clamp(g / 255f * lg, 0f, 1f), Math.Clamp(b / 255f * lb, 0f, 1f),
-            strength);
+        // The fade's own step (0x8009D440): the colour moves from the one before toward this one over the fade's
+        // frames, so the wash rises and falls as the footage holds it.
+        float step = _screenColourTotal > 0 ? Math.Min(1f, (float)++_screenColourFrames / _screenColourTotal) : 1f;
+        float Mix(byte from, byte to) => from + (to - from) * step;
+        // The drawing area colour is the band's own colour: the footage's black band reads (0, 0, 0) before the
+        // strike and (200, 40, 0) under it, while the band's own lettering keeps its colour over it ((225, 223, 217)
+        // before, (228, 226, 227) under), so the colour is the band's fill and not a tint over the window.
+        Window.BandColour = new Color(Mix(_screenColourOld.R, r) * lr / 255f, Mix(_screenColourOld.G, g) * lg / 255f,
+            Mix(_screenColourOld.B, b) * lb / 255f);
     }
 
+    /// <summary>The fade's own frames: the wash's own decay on the footage runs about thirty frames.</summary>
+    private const int ScreenColourFrames = 30;
+
+    private (byte R, byte G, byte B) _screenColourOld;
     private (byte R, byte G, byte B) _screenColourNow;
     private int _screenColourFrames = -1;
+    private int _screenColourTotal;
 
     /// <summary>Places the camera from an eye and a focus (the distance taken × <see cref="EyeScale"/>).</summary>
     private void PlaceCamera((double X, double Y, double Z) eye, (double X, double Y, double Z) focus)
