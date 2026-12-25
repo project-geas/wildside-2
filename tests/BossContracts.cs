@@ -1275,9 +1275,32 @@ public partial class BossContracts : Node
                             int number = shown.LastEffect;
                             if (effectCaptured.Add(number))
                             {
-                                // The footage holds the effect with the camera where it has come to (the retail's
-                                // flag 0x23, the camera's own arrival), so the picture is taken then and not on the
-                                // effect's first frames, when the camera is still easing in.
+                                // The footage's own picture of the claw's strike is the arm sweeping in, with the
+                                // camera still coming to the shot: the reference longplay holds the Kalivos close
+                                // on the right of the picture and Ashley small on the left at 1451.9 s, and the
+                                // flash itself only at 1455.45 s, three seconds later, on the claw's second
+                                // strike. The picture to take is therefore the effect's own first frame, and the
+                                // frames that follow are kept so the footage's own moment can be found among them.
+                                var first = shown.GetViewport().GetTexture().GetImage();
+                                if (shown.GetViewport().UseHdr2D)
+                                {
+                                    first.Convert(Image.Format.Rgbaf);
+                                    for (int y = 0; y < first.GetHeight(); y++)
+                                        for (int x = 0; x < first.GetWidth(); x++) first.SetPixel(x, y, first.GetPixel(x, y).LinearToSrgb());
+                                }
+                                first.Convert(Image.Format.Rgba8);
+                                first.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}.png"));
+                                // The frames that follow: the retail's flash lands at the end of the camera's move
+                                // in, and the effect's own frames run on after it.
+                                for (int step = 1; step <= 12; step++)
+                                {
+                                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                                    var shotFrame = shown.GetViewport().GetTexture().GetImage();
+                                    shotFrame.Convert(Image.Format.Rgba8);
+                                    shotFrame.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}_f{step:00}.png"));
+                                }
+                                // And the shot the camera comes to (the retail's flag 0x23, the camera's own
+                                // arrival), which is the picture the footage holds when the flash is at its height.
                                 for (int settle = 0; settle < 60 && !shown.CameraArrived; settle++)
                                     await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                                 for (int settle = 0; settle < 3; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -1289,17 +1312,7 @@ public partial class BossContracts : Node
                                         for (int x = 0; x < hit.GetWidth(); x++) hit.SetPixel(x, y, hit.GetPixel(x, y).LinearToSrgb());
                                 }
                                 hit.Convert(Image.Format.Rgba8);
-                                hit.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}.png"));
-                                // The frames that follow, so the picture the footage holds can be found among them:
-                                // the retail's flash lands at the end of the camera's move in, and the effect's own
-                                // frames run on after it.
-                                for (int step = 1; step <= 12; step++)
-                                {
-                                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                                    var shotFrame = shown.GetViewport().GetTexture().GetImage();
-                                    shotFrame.Convert(Image.Format.Rgba8);
-                                    shotFrame.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}_f{step:00}.png"));
-                                }
+                                hit.SavePng(System.IO.Path.Combine(capture, $"battle_effect_{number}_shot.png"));
                                 // And again a little later, where the effect's own pieces are in the air.
                                 for (int settle = 0; settle < 24; settle++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                                 var late = shown.GetViewport().GetTexture().GetImage();

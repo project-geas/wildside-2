@@ -93,11 +93,19 @@ public partial class BattleEffects : Node2D
     /// the caster's own scale (the caster's record at +0xAE plus the cast table's index, 0x801CC8A8; the cast table
     /// stands at 0x801CCB1C: the unit 331, the index 0 and the key 19 or 14).
     /// </summary>
-    /// <remarks>The sprite's scale on the screen is the corner times the scale times 256 over the depth (0x800B9474),
-    /// which is our own sprite task's rule (the scale in 4096ths). The scale the retail gives its claw's flash comes
-    /// from the caster's record's runtime copy, which the disc does not carry, so the size here is the one the
-    /// footage's own picture shows: the flash's falloff reaches about 150 pixels of the screen (the longplay at
-    /// 1453.5 s).</remarks>
+    /// <remarks><b>The sprite's size on the screen.</b> The retail's own rule (0x800B93BC and 0x800B9474, read from
+    /// the executable): the part's corner (a halfword, the sprite's own half-width in sprite units) times the task's
+    /// scale (the task's +0x112, in 4096ths) over twelve, gives the sprite unit's size in world units; the world
+    /// unit then takes the projection over the depth, so a sprite unit takes the scale over sixteen times the pixels
+    /// a world unit takes. The claw's burst has the corners +-32 (the disc's own) and the task starts at the scale
+    /// 4096 (0x1000, the task's +0x112 set by 0x8009E528), so its unit is 32 world units and the burst stands
+    /// 32 x 32 x 256 over the depth across: at the depth of the Kalivos's arena (about 490) that is the 1070 pixels
+    /// the footage's own picture shows, the burst's rays across the whole screen.
+    ///
+    /// The footage's flash at 1455.45 s is the burst's own pictures: the bright core about forty pixels across, the
+    /// orange-red spreading out to four hundred, and the dark room in the corners beyond. The room's own floor
+    /// reads (74, 62, 28) before the strike and the HUD's lettering (232, 232, 227) stays white under it, so the
+    /// flash is drawn over the picture and the window's own text is not tinted by it.</remarks>
     public void Claw(BattleEffectData data, Func<(int X, int Y, int Z)> target, BattleLighting? light = null,
         Action? screenColour = null)
     {
@@ -105,9 +113,9 @@ public partial class BattleEffects : Node2D
         var ring = data.Sequence(1, 0);
         // The flash's own size is the sprite's: the retail's task starts at the scale 4096 (0x1000, the task's +0x112
         // set by 0x8009E528) and the sprite drawer sizes it against the depth (0x800B9474: the corner times the
-        // scale, times 256, over the depth, then >> 12), so a sprite unit takes the scale over sixteen times the
-        // pixels a world unit takes. The flash's own corners are twenty-four units (the part's own, from the
-        // disc), so the picture stands about 150 pixels of the screen across, which is the footage's.
+        // scale over twelve, then the projection over the depth), so a sprite unit takes the scale over sixteen times
+        // the pixels a world unit takes. The flash's own corners are thirty-two units (the part's own, from the
+        // disc), so the picture stands about a thousand pixels of the screen across, which is the footage's.
         const int Scale = 0x1000;
         _tasks.Add(new Sprite
         {
@@ -414,17 +422,19 @@ public partial class BattleEffects : Node2D
     {
         Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
         // The semi-transparent pass: a separate node over the same place, with the blend the PlayStation's
-        // semi-transparent primitive uses (the half-and-half blend of the two colours).
+        // semi-transparent primitive uses (the texture mode 0x2C: the texture is added at half its own strength).
         var blended = new Blended { Name = "Blended", Effects = this };
-        blended.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix };
+        blended.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
         AddChild(blended);
     }
 
     /// <summary>
     /// The effects' semi-transparent pass: the retail draws a sprite whose part carries the semi-transparent mark
     /// (the colour table's top bit) as a **semi-transparent primitive** (the drawer 0x800B91C8 takes the other path
-    /// at 0x800B9334), which the PlayStation blends rather than adds. The claw's flash is such a sprite: its cool
-    /// violet-white over the brown arena reads warm, which is the footage's red-orange wash.
+    /// at 0x800B9334), which the PlayStation draws as the texture mode 0x2C: the texture is added to the picture at
+    /// half its own strength, and the primitive is not lit (the GTE's light matrix is the textured mode's). The
+    /// claw's flash is such a sprite: the disc's own cool colours (the burst's core is the colour 15, 248, 248, 248)
+    /// over the brown arena read warm, which is the footage's red-orange wash.
     /// </summary>
     private partial class Blended : Node2D
     {
@@ -2125,16 +2135,25 @@ public partial class BattleEffects : Node2D
         if (sprite.Frames.Count == 0 || sprite.Hidden) return;
         int x = (int)sprite.At.X, y = (int)sprite.At.Y, z = (int)sprite.At.Z;
         if (_project(x << 8, y << 8, z << 8) is not { } anchor) return;
-        // The retail sizes its sprites against the depth (0x800B9474): the corner times the scale, times 256, over
-        // the depth, then >> 12. The scale is the task's own in 4096ths and the pixels a world unit takes are the
-        // projection over the depth, so a sprite unit takes the scale over sixteen times that.
-        float size = _scale(x << 8, y << 8, z << 8) * Math.Max(0, sprite.Scale) / 4096f;
+        // The retail sizes its sprites against the depth (0x800B9474): the corner times the scale over twelve gives
+        // the sprite unit's size in world units, and the world unit takes the projection over the depth, so a sprite
+        // unit takes the scale over sixteen times the pixels a world unit takes. The scale is the task's own in
+        // 4096ths and the pixels a world unit takes are the projection over the depth.
+        float size = _scale(x << 8, y << 8, z << 8) * Math.Max(0, sprite.Scale) * 16f / 4096f;
         float turn = sprite.Turn * MathF.Tau / 4096, cos = MathF.Cos(turn), sin = MathF.Sin(turn);
         float shade = Math.Clamp(sprite.Colour, 0, 255) / 128f;
         var colour = sprite.Tint is { } tint ? new Color(tint.R / 128f, tint.G / 128f, tint.B / 128f) : new Color(shade, shade, shade);
         // The retail draws its effect sprites through the GTE's light matrix (0xE200), so the battle's light tints
         // them: the claw's flash, whose own picture is cool, takes the strike's four times red light and stands the
         // red-orange the footage holds. The sprite faces the camera, so its normal points at the eye.
+        //
+        // The GTE's light matrix (0xE200) is what a primitive's colour is multiplied by: each light's colour times
+        // its direction against the normal, and the three lights' sums making the nine registers. The GTE multiplies
+        // a primitive's colour by those registers over sixteen, so the factor is the matrix times sixteen.
+        //
+        // The strike's light 1 (four times red and once green) with its direction the target's own point tints the
+        // flash's picture red, as the footage's burst core (182, 145, 35) shows over the disc's own white
+        // (248, 248, 248): the factor is (0.73, 0.18, 0) there.
         if (_lighting is { } lighting)
         {
             var (cx, cy, cz) = _cameraPlace();
@@ -2146,8 +2165,8 @@ public partial class BattleEffects : Node2D
                 colour = new Color(colour.R * (float)mr, colour.G * (float)mg, colour.B * (float)mb, colour.A);
             }
         }
-        // The PlayStation's semi-transparent mode is the half-and-half blend of the two colours, which a standard
-        // alpha blend at half the colour's alpha is.
+        // The PlayStation's semi-transparent texture mode (0x2C) adds the texture to the picture at half its own
+        // strength, which an additive draw at half the colour's alpha is.
         if (sprite.Blended) colour = new Color(colour.R, colour.G, colour.B, colour.A / 2f);
         foreach (var part in sprite.Frames[sprite.Frame].Parts)
         {

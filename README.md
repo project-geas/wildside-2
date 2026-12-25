@@ -228,6 +228,14 @@ gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --aud
 gamescope --backend headless -w 1280 -h 960 -- godot-dotnet --fixed-fps 60 --audio-driver Dummy --path . res://tests/boss_contracts.tscn -- --install-root=/path/to/installation --start=ashley:72:254 --through=12000 --capture=test-results/longplay/captures/boss_kalivos
 ```
 
+At the census of 25 December 2026 (the captures made again after the post-Kalivos camp's picture was taken at the
+refusal and the claw's effect at the strike's own first frame), forty-one of the checkpoints are measured, their mean
+0.6161 (0.6041 before the post-Kalivos camp's picture was taken at the refusal -- the camp holds Ashley's "I ignored
+your orders and took matters into my own hands." over the camp floor, the retail's own flag 102 and its mode-select
+"1. From the Beginning / 2. Emergency / 3. Explosion" at +0x0164B choose it, and the capture rose from 0.2001 to
+0.6882 -- and 0.6041 before the claw's effect was measured at the strike's own first frame, the arm sweeping in,
+which is the footage's own moment at 1451.9 s: the effect rose from 0.3000 to 0.3384).
+
 At the census of 10 December 2026 (the captures made again after the truck drive, the battle's opening, the
 main game's opening, the message window's own height and the message window's own place, the window's rectangle read
 against the footage's picture as the whole frame, the menu font's space, the name entry screen's own place, the

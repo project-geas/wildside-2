@@ -206,12 +206,19 @@ public partial class BattleWindow : Node2D
         return ImageTexture.CreateFromImage(image);
     }
 
+    /// <summary>
+    /// The band's own colour when the drawing area colour is set (0x8009D33C), else null for the band's own black.
+    /// The footage's band reads (0, 0, 0) before the strike and (200, 40, 0) under it, and the band's own
+    /// lettering keeps its colour over it.
+    /// </summary>
+    public Color? BandColour { get; set; }
+
     public override void _Draw()
     {
         if (_art is null || _hpLabel is null || _fpLabel is null) return;
         if (_selected < 0 && _party is { Count: > 0 } party)
         {
-            DrawRect(new Rect2(0, 196, Screen.X, 44), new Color(0, 0, 0, 0.72f));
+            DrawRect(new Rect2(0, 196, Screen.X, 44), BandColour ?? new Color(0, 0, 0, 0.72f));
             const int colW = 104;
             int startX = (Screen.X - colW * party.Count) / 2;
             for (int i = 0; i < party.Count; i++)
