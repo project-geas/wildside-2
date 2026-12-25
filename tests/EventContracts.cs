@@ -543,6 +543,27 @@ public partial class EventContracts : Node
                 foreach (var (_, offset, to, field) in compiler.HandOvers.Distinct())
                     GD.Print($"FIRST_AREA_HANDOVER: slot {index} +0x{offset:X5} to slot {to}, field {field}");
         }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--program=", StringComparison.Ordinal)) is { } program)
+        {
+            // --program=slot: the compiled program's instructions, index by index, with their script offsets.
+            var slotIndex = int.Parse(program["--program=".Length..].Split(':')[0]);
+            var slot = EventSlot.Read(installation, slotIndex);
+            var compiler = new EventCompiler(slot);
+            foreach (int entry in slot.Entries.Append(slot.Init))
+            {
+                try { compiler.CompileEntry(entry); } catch (EventCompileException) { continue; }
+            }
+            // The compiler emits the instructions as it walks the entries, so the listing's order is the
+            // program's order; the index is the one the runtime's pointer counts.
+            int index = 0;
+            var seen = new HashSet<(int Offset, byte Opcode)>();
+            foreach (var item in compiler.Listing)
+            {
+                if (!seen.Add((item.Offset, item.Opcode))) continue;
+                GD.Print($"PROGRAM {slotIndex}: {index} +0x{item.Offset:X5} {EventCompiler.OpcodeName(item.Opcode) ?? $"0x{item.Opcode:X2}",-24} {Convert.ToHexString(item.Bytes)}");
+                index++;
+            }
+        }
         if (OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--list=", StringComparison.Ordinal)) is { } list)
         {
             // --list=slot:entry prints the instructions one entry reaches, in address order (a reading aid; no disc bytes kept).
