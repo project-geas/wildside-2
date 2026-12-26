@@ -184,21 +184,25 @@ is not at 5641.5 s (the frame there is black, and the square comes in at 5643 s)
 over the whole clip put our capture's best match at 5946 s. The bedroom's checkpoint is named for the inn of Merria,
 not for Meria Boule, which is the town of the next chapter.
 
-The common room's difference is **where the leader stands**, and it is the route's own doing (22 December 2026,
-this turn). Measured again against the reference longplay (the whole video is reachable again, so the census can
-measure every checkpoint), the capture scores 0.3506 (0.4376 with the video's low pass over both pictures) against
-the footage's 5946.08 s, and the footage's own agreement with itself a quarter of a second later is 0.3112: the
-checkpoint is at the video's ceiling, and the whole frame agrees at 0.8216 in the global measure. The footage's frame
-is 19 pixels higher and 13 to the left of ours, and the rank correlation of 0.9574 says
-the room itself is the same picture moved. Our leader's walk through the room -- the camera follows the leader, so
-the room's shift *is* the leader's place -- passes through (0,0), (−5,−7), (−11,−1), (−18,−13), (−28,−13) and
-(−38,−26) in the 640-wide frame, and never the footage's (−13,−19). Solving the shift for the leader's place gives
-it at about (182, −43, 235): a step up the stairs and six units across of the entry (176, −56, 235). The footage's
-player climbed the stairs; the check's own route (`W80:176`, a walk across the landing) does not. The script is the
-retail's own here: slot 3's entry 35 enters the common room at (176, −56, 235) and then runs a conditional and a
-wait, with no camera call of its own, so the camera keeps the pitch 512, the yaw 0 and the distance 512 it has.
-The capture is therefore taken where the route leaves the leader, and the checkpoint's difference is the route's
-walk and not the game's.
+The common room's difference was **where the leader stands**, and it was the route's own doing (22 December 2026).
+Measured again against the reference longplay, the capture scored 0.3697 (0.4476 with the video's low pass over both
+pictures) against the footage's 5946.08 s, and the footage's own agreement with itself a quarter of a second later is
+0.3112: the checkpoint was at the video's ceiling. The footage's frame was 19 pixels higher and 13 to the left of
+ours, and the rank correlation of 0.9574 said the room itself was the same picture moved. Our leader's walk through
+the room -- the camera follows the leader, so the room's shift *is* the leader's place -- passed through (0,0),
+(−5,−7), (−11,−1), (−18,−13), (−28,−13) and (−38,−26) in the 640-wide frame, and never the footage's (−13,−19).
+Solving the shift for the leader's place gave it at about (182, −43, 235): a step up the stairs and six units
+across of the entry (176, −56, 235). The footage's player climbed the stairs; the check's own route (`W80:176`, a
+walk across the landing) did not.
+
+The capture is now the visit the game's own code makes (26 December 2026): the one back from the town of Meria,
+which the town's touch record 22 leads to -- slot 3's entry 22 enters the common room at (112, −32, 80) -- with the
+leader at that entry's own place and Baker's wife in the room. The wife is there because the flag 118 is set: the flag
+is set when the town of Meria is entered (slot 3 +0x024A5), and while it is clear the door from the landing runs the
+entry that hides her (slot 3 +0x025F3), so the footage's visit, which came after the town, has her in the room. The
+script is the retail's own here: the entry has no camera call of its own, so the camera keeps the pitch 512, the yaw 0
+and the distance 512 it has. The capture scores 0.8173 (0.9039 with the video's low pass) against the footage's
+5942.27 s, well above the footage's own agreement with itself (0.3112).
 
 The census reads the manifest of the project it runs in (`tests/longplay_manifest.json`), so it is run from the
 project's root.
@@ -236,10 +240,15 @@ in slot 1, 419 of 419 in slot 6, 384 of 384 in slot 25, and so on -- and almost 
 another instruction, which the retail's own interpreter could not run. The event suite checks it now, so a target that
 lands inside an instruction is a failure.
 
-The campaign of 25 December 2026 (the captures made again after the post-Kalivos camp's picture was taken at the
-refusal, the claw's effect at the strike's own first frame, the claw's banner at the banner's own first moment and
-the Lilka village's room at the room's own camera), forty-one of the checkpoints are measured, their mean 0.6251
-(0.6167 before the Lilka village's room was taken at the room's own camera: the script asks for it (384, 512, 384) on
+The campaign of 26 December 2026 (the captures made again after the post-Kalivos camp's picture was taken at the
+refusal, the claw's effect at the strike's own first frame, the claw's banner at the banner's own first moment, the
+Lilka village's room at the room's own camera and the common room of the inn of Merria on the visit the game's own code
+makes), forty-one of the checkpoints are measured, their mean 0.6360 (0.6251 before the common room was taken on the
+visit back from the town of Meria, which the town's touch record 22 leads to (slot 3's entry 22 enters the common room
+at (112, -32, 80)), with the leader at that entry's own place and Baker's wife in the room -- the flag 118 is set when
+the town is entered (slot 3 +0x024A5), and while it is clear the door from the landing runs the entry that hides her
+(slot 3 +0x025F3) -- so the room rose from 0.3697 to 0.8173 and the mean with it; 0.6251 before the
+Lilka village's room was taken at the room's own camera: the script asks for it (384, 512, 384) on
 the focus (112, -16, 128) some hundred frames after the room is entered, and the camera eases to it over a hundred
 frames more, so the picture the footage holds -- the plain room, the place card gone and the dialogue box not yet up
 -- is the one the camera gives at the end of that easing and not the one it gives as the room is entered: the room's

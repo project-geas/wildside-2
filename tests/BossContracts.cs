@@ -199,7 +199,7 @@ public partial class BossContracts : Node
     /// 89, who asks for the favour). The first step is a straight walk and not the planner's way: the bed the player
     /// wakes in stands on the cell the leader gets up on, and the movement's side probes slide the leader west of it,
     /// so the planner's own way (a 16-unit step that has to end on the next cell) has none.</summary>
-    private const string MainGameOpeningRoute = "W80:176,P128:112,T61,P112:48,T89";
+    private const string MainGameOpeningRoute = "W80:176,P128:112,T61,P112:48,T89,P1232:880,P194:238";
 
     /// <summary>
     /// The main game's inn (slot 3, field 207), where the innkeeper names his daughter: the player wakes in Baker's
@@ -3238,7 +3238,14 @@ public partial class BossContracts : Node
                 {
                     string? shot = null;
                     if (host.HasControl && scene.Room.Room?.Index == 207) shot = "meria_bedroom_control.png";
-                    else if (host.HasControl && scene.Room.Room?.Index == 204) shot = "meria_common_room.png";
+                    // The common room is captured on the visit the game's own code makes: the one back from
+                    // the town of Meria, which the town's touch record 22 leads to (slot 3's entry 22, the
+                    // common room at (112, -32, 80)), with Baker's wife in the room -- the flag 118 is set when
+                    // the town is entered (slot 3 +0x024A5), and while it is clear the door from the landing
+                    // runs the entry that hides her (slot 3 +0x025F3). So the picture is the leader at the
+                    // entry's own place and the wife in the room, as the disc's own scripts make them.
+                    else if (host.HasControl && scene.Room.Room?.Index == 204 && host.World.Flags[118] != 0
+                        && (host.World.Leader.Position.X >> 8) == 112 && (host.World.Leader.Position.Z >> 8) == 80) shot = "meria_common_room.png";
                     else if (host.HasControl && scene.Room.Room?.Index == 186) shot = "meria_town_card.png";
                     else if (host.LastTalk?.Record == 89 && host.Messages.Message is { }) shot = "meria_orphans_talk.png";
                     else if (scene.Room.Room?.Index == 186 && host.Messages.AwaitingButton && host.Messages.Message is { } townLine)
