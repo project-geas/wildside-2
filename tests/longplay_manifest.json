@@ -542,11 +542,11 @@
       "longplay_time_s": 5946.0,
       "search_window_s": 8.0,
       "mode": "field",
-      "notes": "The common room of the inn of Merria (slot 3 field 204), where the boy waits. Measured again against the reference longplay with the project's own verifier, the capture scores 0.3506 (0.4376 with the video's low pass over both pictures) against the footage's 5946.08 s, and the footage's own agreement with itself a quarter of a second later is 0.3112 -- the video's own compression is the ceiling here, and the checkpoint is at it. The two pictures are the same picture: the room's stairs, the window, the counter and the table stand where the footage's do, and the whole frame agrees at 0.8216 in the global measure. What is left of the difference is the video's own compression of the room's dither and the leader's place in it (the route's own walk, which is the cause the earlier turn established).",
-      "score": 0.3697,
-      "score_blurred": 0.4476,
+      "notes": "The common room of the inn of Merria (slot 3 field 204), where the boy waits. The reference longplay holds it at 5942.3 s: the counter with its bread and its pies, the notice board, the stairs to the landing, the table with the white cloth and Baker's wife standing at it, and the player by the table. The capture is the visit the game's own code makes: the one back from the town of Meria, which the town's touch record 22 leads to -- slot 3's entry 22 enters the common room at (112, -32, 80) -- with the leader at that entry's own place and Baker's wife in the room. The wife is there because the flag 118 is set: the flag is set when the town of Meria is entered (slot 3 +0x024A5), and while it is clear the door from the landing runs the entry that hides her (slot 3 +0x025F3), so the footage's visit, which came after the town, has her in the room. The camera is the script's own (pitch 512, yaw 0, distance 512, the focus on the leader). The capture scores 0.8173 (0.9039 with the video's low pass) against the footage's own ceiling of 0.3112 for that moment: what is left of the difference is the recording's own picture -- the footage's sand reads (115, 91, 58) and ours (129, 106, 76), because the recording is darker and softer than the disc's own output -- and the party's own numbers (the footage's Ashley reads 75/100 HP where ours reads 64/80: the recording is a different game).",
+      "score": 0.8173,
+      "score_blurred": 0.9039,
       "footage_ceiling": 0.3112,
-      "footage_time_s": 5946.02
+      "footage_time_s": 5942.27
     },
     {
       "id": "meria_town_orphans",
